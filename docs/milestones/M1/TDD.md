@@ -67,8 +67,12 @@ and authority/recursion provenance independently. Any retained query error fails
 this continuity slice; missing coverage or malformed evidence invalidates it.
 Verify deterministic fixture contents/hashes and phase-specific published/served
 serials and answers, including disk-versus-serving drift during controller death.
-Candidate rejection must preserve the valid file; native rejection after deliberate
-validator bypass must preserve working answers and retain its diagnostic. All
+Candidate rejection must preserve the valid file. Native reload after deliberate
+validator bypass unloads this malformed primary zone in the measured build: require
+SERVFAIL without data on every direct/resolver transport, retain the native diagnostic
+and missing SOA, and prove validated repair plus cache reconciliation restores service.
+Retain every error and report validated-publication continuity separately from the
+intentional outage/repair phase; the all-phase continuity result remains failed. All
 post-publication observations need served serial and authoritative SOA postconditions,
 not merely successful reload acknowledgement. Require no Unbound reload, unchanged
 resolver PID/configuration, recovery and owned cleanup.

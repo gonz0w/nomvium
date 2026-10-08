@@ -25,9 +25,14 @@ def samples():
                 flags = 0x8500 if stream.startswith('nsd-') else 0x8180
                 wire = (struct.pack('!6H', ident, flags, 1, 1, 0, 0)+REPORT.CONTINUITY.QUESTION
                         +b'\xc0\x0c\x00\x01\x00\x01\x00\x00\x00\x00\x00\x04\xc0\x00\x02\x0a')
+                error = '';answer = '192.0.2.10'
+                if phase == 'native-invalid':
+                    flags = 0x8102 if stream.startswith('nsd-') else 0x8182
+                    wire = struct.pack('!6H', ident, flags, 1, 0, 0, 0)+REPORT.CONTINUITY.QUESTION
+                    error = f'invalid DNS response flags: {flags:04x}';answer = ''
                 result.append({'stream': stream, 'sequence': sequences[stream], 'phase': phase,
                                'started': '2026-10-08T22:00:00Z', 'duration_us': 1000,
-                               'wire': base64.b64encode(wire).decode(), 'answer': '192.0.2.10', 'error': ''})
+                               'wire': base64.b64encode(wire).decode(), 'answer': answer, 'error': error})
     return result
 
 
@@ -38,9 +43,11 @@ def trace(queries=None):
     for name, text in fixtures.items():corpus.extend(['FILE\t'+name, *text.splitlines()])
     for phase, (file_index, serial_index, last) in zip(REPORT.PHASES, REPORT.OBSERVED):
         file = 'bad.zone' if file_index == 'bad' else f'zone.{file_index}'
+        serial = None if serial_index is None else 2026100800+serial_index
+        answer = 'SERVFAIL' if serial is None else f'192.0.2.{last}'
         observations.append('\t'.join([phase, file, hashlib.sha256(fixtures[file].encode()).hexdigest(),
-                                      str(2026100800+serial_index), f'192.0.2.{last}', f'192.0.2.{last}', '1']))
-        serials.extend(['SERIAL\t'+phase, *serial_output(2026100800+serial_index)])
+                                      'unloaded' if serial is None else str(serial), answer, answer, '1']))
+        serials.extend(['SERIAL\t'+phase, *serial_output(serial)])
     for label, (status, count, last, name) in REPORT.CACHE.items():
         cache.extend(['CACHE\t'+label, f';; ->>HEADER<<- opcode: QUERY, status: {status}, id: 42',
                       f';; flags: qr rd ra; QUERY: 1, ANSWER: {count}, AUTHORITY: 1, ADDITIONAL: 0'])
@@ -70,6 +77,10 @@ def trace(queries=None):
 
 
 def serial_output(serial):
+    if serial is None:
+        return ['zone:\thome.arpa.', '\tstate: primary',
+                ';; ->>HEADER<<- opcode: QUERY, status: SERVFAIL, id: 42',
+                ';; flags: qr rd; QUERY: 1, ANSWER: 0, AUTHORITY: 0, ADDITIONAL: 1']
     return ['zone:\thome.arpa.', '\tstate: primary',
             ';; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 42',
             ';; flags: qr aa rd; QUERY: 1, ANSWER: 1, AUTHORITY: 0, ADDITIONAL: 1',
@@ -96,7 +107,9 @@ class AuthorityTests(unittest.TestCase):
     def test_complete_trace_requires_both_paths_and_all_four_transports(self):
         result = REPORT.analyze(trace())
         self.assertTrue(result['characterization_complete'])
-        self.assertTrue(result['continuity_passed'])
+        self.assertFalse(result['continuity_passed'])
+        self.assertTrue(result['validated_publication_continuity_passed'])
+        self.assertEqual(result['injected_invalid_zone_errors'], 64)
         self.assertEqual(result['queries'], len(REPORT.PHASES)*8*8)
         self.assertEqual(result['resolver_reload_count'], 0)
 
@@ -104,7 +117,16 @@ class AuthorityTests(unittest.TestCase):
         q = samples();q[400].update(error='EOF', answer='', wire=None)
         result = REPORT.analyze(trace(q))
         self.assertFalse(result['continuity_passed'])
-        self.assertEqual(result['failure_samples'], [q[400]])
+        self.assertFalse(result['validated_publication_continuity_passed'])
+        self.assertIn(q[400], result['failure_samples'])
+        self.assertEqual(result['errors'], 65)
+
+    def test_injected_outage_requires_servfail_and_keeps_all_failures(self):
+        original = samples()
+        for key, value in (('wire', None), ('error', 'EOF'), ('error', '')):
+            q = copy.deepcopy(original)
+            next(s for s in q if s['phase'] == 'native-invalid')[key] = value
+            with self.assertRaises(ValueError):REPORT.analyze(trace(q))
 
     def test_file_serial_cache_or_native_rejection_claims_need_raw_evidence(self):
         valid = trace()

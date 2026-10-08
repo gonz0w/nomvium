@@ -94,12 +94,16 @@ answers and resolver answers separately.
 
 Kill the fixture publisher at prepared, published-before-reload and reloaded-before-
 acknowledgement barriers. Exercise malformed candidate rejection, intentionally
-bypassed validation/native rejection, repair and eight further replacements. Query
+bypassed validation/native zone unloading, repair and eight further replacements. Query
 continuously through direct NSD and Unbound over IPv4/IPv6 UDP/TCP; the sampled A
 record has zero TTL so cache hits cannot mask a serving interruption. Separate
 120-second positive, NXDOMAIN and NODATA fixtures characterize stale resolver state
 after publication and targeted namespace flushing. Check AAAA and alias postconditions.
 Require unchanged resolver PID/configuration and no resolver reinitialization.
+Retain the deliberately injected SERVFAIL replies separately from validated
+publication errors; any error still keeps the all-phase continuity result failed.
+Keep the fault phase active through repair and scoped cache reconciliation, then
+start the repaired phase after NSD again serves the validated SOA generation.
 This is single-zone functional research; it does not establish atomic multi-zone
 publication, signed local-zone updates, held NSD connections, durable journal recovery,
 privilege isolation, resource capacity or a production backend decision.
