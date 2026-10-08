@@ -1,0 +1,36 @@
+# Agent instructions
+
+1. Read README, CONTRIBUTING and relevant milestone documents before editing.
+2. OpenBSD is the runtime target. Cross-builds and macOS/Linux fixtures do not
+   establish native support. Use disposable OpenBSD networks for native tests.
+3. The user authorized development setup and specifications on 2026-10-08.
+   M0 permits tooling/documentation. Product implementation requires approved
+   scoped PRD/EDD/Test Design, or an explicitly authorized research spike.
+   Preserve session authorization; ask only about genuinely unresolved decisions.
+4. Private LAN/VPN DNS, filtering and DHCP integration are the first-release
+   scope. Public authoritative hosting is deferred. Personal use requires the
+   documented native stability gate and explicit maintainer acceptance.
+5. Prefer OpenBSD base facilities and Go standard library. Significant new
+   dependencies require review and an ADR. No SPA, UI kit, runtime Node/Python,
+   container platform, general broker or external database by default.
+6. Follow BSD Classic: semantic HTML5, Go templates, project CSS and locally
+   pinned HTMX; keyboard/no-JS/light-dark/reduced-motion behavior is required.
+7. Management and DNS serving remain independent. HTTP handlers/templates never
+   invoke native commands. Privileged operations use typed validation and caller
+   authorization; never interpolate untrusted data into shell execution.
+8. Separate desired, published and observed state. Detect drift. Apply/recovery
+   work requires intent, validation, bounded operations, postconditions and
+   honest uncertain outcomes. Do not assume cross-daemon atomicity.
+9. Treat DHCP names, feeds, zone imports and DNS traffic as untrusted. Preserve
+   record provenance, expiration and namespace authority. TTL is not lease expiry.
+10. Use meaningful behavioral/regression tests and bounded parser fuzzing.
+    Run make verify for foundation changes; product changes add relevant native,
+    contract, race/fuzz, security and recovery gates. Update compatibility evidence.
+11. Keep signed Conventional Commit history and author DCO sign-offs. Do not
+    disable signing when unavailable. Leave PRs open for maintainer review; do not
+    merge, publish, install services or cut over a live network without authorization.
+12. Never commit secrets, private keys, real query histories, host inventories,
+    production configuration dumps or generated fixture credentials.
+13. Research is evidence until adopted in an ADR/EDD. Do not invent detailed
+    future APIs, service names or wire schemas before their milestone design.
+14. Do not spawn agents unless the user explicitly requests parallel agent work.

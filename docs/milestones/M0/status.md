@@ -1,0 +1,36 @@
+# Repository foundation status
+
+Status: Local foundation verified. Updated 2026-10-08.
+
+Scope, lifecycle, architecture proposal, native research, DHCP contract proposal,
+security/UI standards, roadmap, stability gate and draft M1 PRD/EDD/Test Design are
+recorded. Foundation tooling derives from the inspected EdgeWall/BSD Cloud scripts
+with preserved license notices. Local Git is initialized on main.
+
+## Verification
+
+Host: macOS ARM64. Python 3.14.7, repository-local Go 1.27.1, ShellCheck 0.11.0,
+Gitleaks 8.30.1 and PyYAML 6.0.3. Fresh checksum-pinned `make tools go-toolchain`
+bootstrap passed; no global tools or host services were installed.
+
+`make verify` passed: repository text/configuration/license/link checks, ShellCheck,
+all 14 foundation regression tests, Gitleaks with no findings, Go formatting/vet,
+toolchain smoke execution and OpenBSD AMD64 smoke cross-build. The smoke package
+has no behavioral Go tests; the Python regressions test foundation safeguards.
+No native DNS behavior is implied by these results.
+
+Local commit hooks and SSH signing use the same existing public-key identity as
+NAS/FWS. The final signed candidate, tree identity and post-commit verification
+results are retained in ignored `.tools/foundation-verification.json`; the
+maintainer reviews the actual Git candidate. No native DNS test, product runtime,
+fixture installation or personal-use acceptance has occurred.
+
+## Remaining bootstrap and design gates
+
+- Canonical product/module and private remote repository identity.
+- Verified remote protections/private reporting before publishing.
+- Scoped M1 design/spike acceptance and available isolated native lab.
+- Native target refresh and resolver/authority/apply capability evidence.
+- Exact EdgeWall producer/consumer contract before M4 implementation.
+
+No service, runner, login item or public repository is enabled by the foundation.

@@ -1,0 +1,24 @@
+# Compatibility and evidence
+
+No DNS product behavior is qualified. Keep documentation, build checks, synthetic
+tests and actual native evidence distinct.
+
+| Capability | Target or candidate | Status |
+|---|---|---|
+| Foundation development | macOS ARM64, Python 3.14.7 / Go 1.27.1 | Verification tracked in M0 status. |
+| Development toolchain smoke | OpenBSD AMD64 cross-build | Build gate only; no DNS runtime behavior. |
+| Native DNS baseline | Disposable patched OpenBSD 7.9 AMD64 | Proposed M1 profile; not run. |
+| Recursive UDP/TCP IPv4/IPv6 + DNSSEC | Base Unbound candidate | Documentation evidence; native gates pending. |
+| Encrypted forwarding / diagnostics | Target build capabilities | Native build/options and failure behavior pending. |
+| Private forward/reverse authority | NSD / reviewed alternative | Backend and M2 record/update contract pending. |
+| Filtering / RPZ / scoped policy | Unbound target build | M3 design and native evidence pending. |
+| EdgeWall DHCP synchronization | Versioned source/consumer contract | M4 contract and provider evidence pending. |
+| OpenBSD dhcpd export | Adapter candidate | Not implemented or qualified. |
+| Other DHCP providers / DHCPv6 facts | Per-adapter capability | Deferred qualification; no generic support claim. |
+| Personal deployment | Identified release candidate | Prohibited until stability acceptance. |
+| Public authoritative hosting | Later independent scope | Deferred. |
+
+Every native result records actual OS/patch/architecture, daemon build/digest,
+candidate source, fixture profile, test IDs, command results, resource measurements,
+teardown and limitations. A newer release or another architecture requires affected
+requalification before support is claimed. Refresh the release target at M1 entry.

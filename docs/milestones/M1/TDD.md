@@ -1,0 +1,39 @@
+# Native resolver Test Design
+
+Status: Draft. Related: [PRD](PRD.md), [EDD](EDD.md).
+TDD means Test Design Document.
+
+## Requirement traceability
+
+| Requirement | Test ID | Fixture and expected behavior | Gate |
+|---|---|---|---|
+| M1-01 | NATIVE-01 | Fresh guest receipts match actual OS/patch/architecture and binary digests; unsupported modules remain explicit. | Native |
+| M1-02 | PROTOCOL-01 | Independent deterministic A/AAAA/alias/negative queries over IPv4/IPv6 UDP/TCP and truncated-answer TCP fallback match fixture data. | Native |
+| M1-03 | VALIDATE-01 | Valid/bogus/unsigned fixtures, changed trust anchors and clock faults give expected validation results and diagnostics. | Native |
+| M1-04 | SCOPE-01 | Authorized peers resolve; unauthorized/WAN peers cannot recurse; local forward/reverse misses never query external fixture peers. | Native |
+| M1-05 | CONTINUITY-01 | Controller absence/kill/restart leaves the continuous query stream healthy; every available reload path has measured pause/cache behavior. | Native |
+| M1-06 | APPLY-01 | Malformed/truncated/oversized and wrong-owner candidates fail before replacing the working generation. | Native |
+| M1-06 | CRASH-01 | Each publication cut, lost acknowledgement and rollback failure yields identifiable actual state or explicit uncertainty; no invented success. | Native |
+| M1-07 | UPSTREAM-01 | Slow/unavailable peers, negative caching, cached expiry and configured transport failures preserve the specified mode/validation policy. | Native |
+| M1-07 | TLS-01 | Wrong name/CA, expiry, unavailable upstream and bootstrap-name cycle produce bounded failure without plaintext fallback when encrypted mode is selected. | Native if capability exists |
+| M1-08 | CONTROL-01 | Unauthorized control callers, query floods, hostile names and diagnostic stalls cannot grant privileged operations. | Native |
+| M1-08 | RESOURCE-01 | Full fixture disk, blocked log writes, FD/memory pressure and saturation are bounded or visibly fail; services recover after pressure removal. | Native |
+| M1-08 | REBOOT-01 | Guest reboot/restart restores the acknowledged baseline; resolver-kill downtime is measured separately from controller death. | Native |
+| M1-05, M1-08 | LOAD-01 | Fixed 500 QPS corpus for 30 minutes meets proposed latency/error/RSS budgets against the comparable baseline; peak reload resources retained. | Native profile |
+| M1-09 | SOAK-01 | 24-hour baseline with scheduled reload/controller/upstream failures retains all samples and no unexplained attributable errors/leaks. | Native profile |
+| M1-09 | CLEANUP-01 | Interrupt/failure/success teardown removes owned guests/peers/network resources and checks for residual processes. | Native harness |
+
+## Evidence and exclusions
+
+Acceptance uses actual native daemons and independent clients. Synthetic parser
+tests supplement native evidence but cannot replace protocol/lifecycle gates.
+Record schema/candidate source/tree, selected OS/patch/build/modules, fixture
+profile, test IDs, commands, corpus hash, timestamps, raw-result digests, observed
+state, summary and cleanup result. Sanitize logs before sharing. Keep generated
+credentials and query histories outside source control.
+
+TLS capability missing means unsupported/deferred, not passed. A fixture proving
+management absence cannot prove the later product helper survives its own crash.
+Every implemented product boundary must repeat affected native cases. Public DNS,
+feeds, DHCP reconciliation and UI acceptance remain later gates. M1 success does
+not grant personal-use readiness or network cutover.

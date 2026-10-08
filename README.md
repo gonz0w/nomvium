@@ -1,0 +1,51 @@
+# DNS
+
+Private DNS management, resolving, ad blocking, and DNS security on OpenBSD.
+Go supplies management and operator tools; server-rendered HTML5, project-owned
+CSS, and HTMX supply the console. Independent native DNS daemons serve queries.
+
+Working identity: DNS. One repository initially. The local Go module name `dns`
+is provisional until a canonical repository identity is selected. No remote
+repository or public release is configured. License: BSD-3-Clause.
+
+The maintainer confirmed private LAN/VPN scope on 2026-10-08. Public authoritative
+hosting is deferred. Private authoritative forward/reverse zones remain in scope.
+Personal deployment requires demonstrated native stability and explicit acceptance;
+starting development does not authorize live network cutover.
+
+## Current status
+
+Repository foundation and draft specifications only. There is no DNS product,
+installed service, native qualification, or production support claim. Unbound is
+the preferred resolver candidate. The authoritative backend and exact native
+configuration/apply mechanism require evidence before adoption.
+
+Read the [product requirements](docs/product/PRD.md),
+[architecture](docs/architecture/baseline.md),
+[roadmap](docs/milestones/ROADMAP.md), and
+[first milestone packet](docs/milestones/M1/README.md).
+The [stability gate](docs/testing/stability-gate.md) governs personal-use readiness.
+
+## Development
+
+```sh
+make tools go-toolchain hooks
+make verify
+```
+
+Python 3.14.7 and Go 1.27.1 match the inspected EdgeWall foundation. Bootstrap
+installs checksum-pinned development tools into ignored `.tools/`. The only Go
+program is a development toolchain smoke check. An OpenBSD cross-build establishes
+build wiring, not working DNS or native support. See the
+[development guide](docs/engineering/development.md) and
+[foundation status](docs/milestones/M0/status.md).
+
+## Design entry points
+
+- [Security and trust boundaries](docs/security/threat-model.md)
+- [DNS backend research](docs/research/dns-services.md)
+- [EdgeWall and other DHCP sources](docs/integrations/dhcp.md)
+- [BSD Classic UI baseline](docs/ui/baseline.md)
+- [Compatibility and evidence](docs/compatibility/matrix.md)
+- [Accepted scope decision](docs/adr/0001-private-scope-and-stability.md)
+- [Contribution and review](CONTRIBUTING.md)

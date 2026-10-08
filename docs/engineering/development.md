@@ -1,0 +1,28 @@
+# Development and verification
+
+Use Python 3.14.7. Install selected tools inside the repository:
+
+```sh
+make tools go-toolchain hooks
+make verify
+```
+
+Bootstrap verifies downloaded archive hashes and requires hash-pinned PyYAML
+binary wheels. Go 1.27.1 uses repository-local caches and disables automatic
+toolchain switching. Tool pins match the inspected EdgeWall foundation; they
+need ordinary review when updated. No host service or global package is installed.
+SSH signing uses the existing sibling signing key outside the repository. The
+local allowed-signers file under `.tools/` trusts the inspected maintainer public
+key for verification. Recreate it deliberately on another checkout; bootstrap
+does not generate keys or silently trust arbitrary signers.
+
+`check` inspects text, links, configuration, required documents and obvious secret
+patterns. `lint` runs ShellCheck. `test` runs meaningful foundation regressions in
+disposable Git fixtures. `secrets` runs Gitleaks. `go-check` checks formatting,
+vetting and Go tests, runs a toolchain smoke executable, and cross-builds that
+executable for OpenBSD AMD64. No product behavior is exercised by that executable.
+
+The provisional module path `dns` prevents inventing a remote project identity.
+Select a canonical module before product packages or external import consumers.
+Read the [review policy](review.md), [M1 packet](../milestones/M1/README.md), and
+[foundation status](../milestones/M0/status.md) before reporting readiness.
