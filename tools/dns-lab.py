@@ -26,6 +26,9 @@ CONTINUITY_SPEC.loader.exec_module(CONTINUITY)
 FLIGHT_SPEC = importlib.util.spec_from_file_location('flight_report', ROOT / 'tools/flight-report.py')
 FLIGHT = importlib.util.module_from_spec(FLIGHT_SPEC)
 FLIGHT_SPEC.loader.exec_module(FLIGHT)
+AUTHORITY_SPEC = importlib.util.spec_from_file_location('authority_report', ROOT / 'tools/authority-report.py')
+AUTHORITY = importlib.util.module_from_spec(AUTHORITY_SPEC)
+AUTHORITY_SPEC.loader.exec_module(AUTHORITY)
 CASES = ('udp4', 'tcp4', 'udp6', 'tcp6', 'aaaa', 'alias', 'negative', 'reverse',
          'invalid-preserves', 'reload', 'rollback')
 SECURITY_CASES = ('dnssec-valid', 'dnssec-tcp', 'dnssec-ipv6', 'dnssec-bogus',
@@ -303,6 +306,25 @@ def flight_guest(config, work, probe):
             'flight_log_sha256': digest(log), 'probe_sha256': digest(probe), **FLIGHT.analyze(text)}
 
 
+def authority_guest(config, work, probe):
+    transferred = connection(config, 'set -eu; umask 077; cat > /var/dns-lab-authority; '
+                             'chmod 600 /var/dns-lab-authority',
+                             data=(ROOT / 'tools/native/dns-authority.sh').read_bytes(), timeout=60)
+    if transferred.returncode:
+        raise RuntimeError('authority fixture transfer failed')
+    print('Private NSD publication and resolver-cache experiments started.', flush=True)
+    log = work / 'authority.log'
+    with log.open('wb') as output:
+        tested = subprocess.run(['ssh', '-F', str(config), 'fixture', 'ksh -s -- authority'],
+                                input=(ROOT / 'tools/native/dns-continuity.sh').read_bytes(),
+                                stdout=output, stderr=subprocess.STDOUT, timeout=600)
+    if tested.returncode:
+        raise RuntimeError(f'native authority fixture failed ({tested.returncode}); see authority.log')
+    text = log.read_text()
+    return {'cases': parse_results(text, AUTHORITY.CASES), 'authority_log_sha256': digest(log),
+            'probe_sha256': digest(probe), **AUTHORITY.analyze(text)}
+
+
 def continuity_guest(config, work, probe):
     print('Native service-class and controller-continuity experiments started.', flush=True)
     log = work / 'continuity.log'
@@ -330,7 +352,8 @@ def run():
                'openbsd-patches.py', 'openbsd-patches.json', 'native/patch-openbsd.sh',
                'native/unbound-smoke.sh', 'native/dns-security.sh',
                'dns-fixture/main.go', 'native/dns-continuity.sh',
-               'dns-probe/main.go', 'dns-probe/flight.go', 'continuity-report.py', 'flight-report.py')]
+               'dns-probe/main.go', 'dns-probe/flight.go', 'continuity-report.py', 'flight-report.py',
+               'native/dns-authority.sh', 'authority-report.py')]
     source = {str(path.relative_to(ROOT)): digest(path) for path in inputs}
     report = {'schema': 1, 'started': datetime.now(timezone.utc).isoformat(),
               'scope': 'isolated native functional subset; M1 incomplete',
@@ -410,9 +433,10 @@ def run():
             raise ValueError('patched resolver receipts do not match reviewed baseline')
         report['security'] = security_guest(config, work)
         probe = build_probe(config, work)
+        report['authority'] = authority_guest(config, work, probe)
         report['held_tcp'] = flight_guest(config, work, probe)
         report['continuity'] = continuity_guest(config, work, probe)
-        report['native_subset_passed'] = report['held_tcp']['continuity_passed']
+        report['native_subset_passed'] = report['held_tcp']['continuity_passed'] and report['authority']['continuity_passed']
         if not report['native_subset_passed']:
             report['error'] = 'held TCP queries interrupted by native operations'
     except (Exception, KeyboardInterrupt) as error:

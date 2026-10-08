@@ -59,6 +59,29 @@ cleanup/profile receipts invalidate characterization. Any retained client error
 fails continuity even when characterization and recovery postconditions complete.
 This is a deterministic interruption experiment, not a failure-rate or load estimate.
 
+The private-authority slice extends APPLY-01, CRASH-01 and CONTINUITY-01 through
+native NSD primary-zone publication with a fixed Unbound stub. Require every one
+of 19 phases to retain at least eight samples for each of eight streams: direct NSD
+and resolver paths, each using IPv4/IPv6 UDP/TCP. Verify raw response ID/question/data
+and authority/recursion provenance independently. Any retained query error fails
+this continuity slice; missing coverage or malformed evidence invalidates it.
+Verify deterministic fixture contents/hashes and phase-specific published/served
+serials and answers, including disk-versus-serving drift during controller death.
+Candidate rejection must preserve the valid file; native rejection after deliberate
+validator bypass must preserve working answers and retain its diagnostic. All
+post-publication observations need served serial and authoritative SOA postconditions,
+not merely successful reload acknowledgement. Require no Unbound reload, unchanged
+resolver PID/configuration, recovery and owned cleanup.
+
+Separately retain primed positive/NXDOMAIN/NODATA, stale resolver and new authoritative
+answers, then prove scoped cache flush reconciles all three. These are ordinary
+unsigned cache semantics, not DNSSEC evidence. Missing cache/provenance data, forged
+publication observations, altered corpus, missing native rejection or unexpected
+resolver reinitialization fail host analysis. Low-rate loopback samples under TCG
+cannot pass load/soak or guarantee in-flight NSD connection continuity. Wildcard/CNAME
+collisions, multi-zone generations, failed rollback and appliance persistence remain
+subsequent gates.
+
 ## Requirement traceability
 
 | Requirement | Test ID | Fixture and expected behavior | Gate |

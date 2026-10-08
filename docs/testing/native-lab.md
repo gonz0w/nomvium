@@ -274,6 +274,41 @@ authoritative zone publication without resolver reload before selecting the M2
 backend/apply model. Ordinary and cache-preserving reload cannot be assumed to meet
 the uninterrupted-update requirement; cache retention alone cannot resolve that gap.
 
+The next [authority fixture](../../tools/native/dns-authority.sh) runs in the shared
+service script's fixed `authority` mode. It adds a synthetic unsigned `home.arpa`
+primary zone and private Unix control socket to native NSD. Direct query listeners
+remain guest loopback-only on port 15454. Unbound starts with a non-fallback stub to
+that zone; only this namespace is marked insecure. It is not reloaded or reconfigured
+during the comparison. The preceding signed security suite remains separate evidence.
+
+Four direct NSD and four resolver client loops retain UDP/TCP IPv4/IPv6 queries
+through 19 phases. `router.home.arpa` has zero TTL to keep the sampled path uncached.
+The fixture rejects an invalid candidate before replacement, kills a separately
+launched publisher before/after replacement and after reload/before acknowledgement,
+restores old contents with a higher serial, deliberately bypasses validation to test
+native rejection, repairs the file and repeats publication eight times. Native
+`nsd-control reload` acknowledges queued work; observation requires served serial
+from `zonestatus` plus independent SOA/A answers. The host verifies exact zone corpus,
+published hashes, served serials, direct/resolver answers and every retained wire reply.
+The resolver PID/configuration and one initial service-start receipt must remain
+unchanged throughout. Source-bound results are pending.
+
+Separate 120-second records prime positive, NXDOMAIN and NODATA resolver entries.
+After NSD serves the new zone, retain both new direct-authority answers and stale
+resolver answers, then use `flush_zone home.arpa` and verify reconciled replies.
+Prefetch and serve-expired stay disabled. The three observations are publication,
+authority service and resolver visibility; none implies an atomic switch across them.
+AAAA and CNAME postconditions cover both paths and address families. Native logs,
+zone inputs and cache replies are synthetic and remain ignored in the run directory.
+
+The [authority analyzer](../../tools/authority-report.py) preserves query failures
+separately from characterization completion. The full runner retains this result
+before the earlier held-query reload experiment, whose errors still prevent overall
+M1 qualification. This slice does not prove signed zone updating, negative-cache
+expiry, wildcard/CNAME collision policy, multi-zone atomicity, durable product recovery,
+held NSD TCP connection continuity, resource pressure, representative load or soak.
+NSD's SSH launch FD limits are receipts only; they do not select a product service class.
+
 Reports preserve exact OS/patch, binary digests, native version/build/modules,
 raw-result digest and source identity. Every expected case must appear exactly
 once and pass. A failed run retains its failure; a later pass uses a new directory.
