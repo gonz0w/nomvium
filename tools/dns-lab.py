@@ -23,6 +23,9 @@ PATCH_SPEC.loader.exec_module(PATCHES)
 CONTINUITY_SPEC = importlib.util.spec_from_file_location('continuity_report', ROOT / 'tools/continuity-report.py')
 CONTINUITY = importlib.util.module_from_spec(CONTINUITY_SPEC)
 CONTINUITY_SPEC.loader.exec_module(CONTINUITY)
+FLIGHT_SPEC = importlib.util.spec_from_file_location('flight_report', ROOT / 'tools/flight-report.py')
+FLIGHT = importlib.util.module_from_spec(FLIGHT_SPEC)
+FLIGHT_SPEC.loader.exec_module(FLIGHT)
 CASES = ('udp4', 'tcp4', 'udp6', 'tcp6', 'aaaa', 'alias', 'negative', 'reverse',
          'invalid-preserves', 'reload', 'rollback')
 SECURITY_CASES = ('dnssec-valid', 'dnssec-tcp', 'dnssec-ipv6', 'dnssec-bogus',
@@ -273,7 +276,7 @@ def security_guest(config, work):
             **security_metadata(text)}
 
 
-def continuity_guest(config, work):
+def build_probe(config, work):
     probe = work / 'dns-lab-probe'
     environment = {**os.environ, 'GOOS': 'openbsd', 'GOARCH': 'amd64', 'CGO_ENABLED': '0'}
     subprocess.run(['sh', str(ROOT / 'tools/go.sh'), 'build', '-trimpath', '-o', str(probe),
@@ -283,6 +286,24 @@ def continuity_guest(config, work):
                           'chmod 700 /var/dns-lab-probe', data=probe.read_bytes(), timeout=60)
     if transfer.returncode:
         raise RuntimeError('continuous probe transfer failed')
+    return probe
+
+
+def flight_guest(config, work, probe):
+    print('Repeated held TCP queries across native update paths started.', flush=True)
+    log = work / 'flight.log'
+    with log.open('wb') as output:
+        tested = subprocess.run(['ssh', '-F', str(config), 'fixture', 'ksh -s -- flight'],
+                                input=(ROOT / 'tools/native/dns-continuity.sh').read_bytes(),
+                                stdout=output, stderr=subprocess.STDOUT, timeout=600)
+    if tested.returncode:
+        raise RuntimeError(f'held-query fixture failed ({tested.returncode}); see flight.log')
+    text = log.read_text()
+    return {'cases': parse_results(text, FLIGHT.CASES),
+            'flight_log_sha256': digest(log), 'probe_sha256': digest(probe), **FLIGHT.analyze(text)}
+
+
+def continuity_guest(config, work, probe):
     print('Native service-class and controller-continuity experiments started.', flush=True)
     log = work / 'continuity.log'
     with log.open('wb') as output:
@@ -309,7 +330,7 @@ def run():
                'openbsd-patches.py', 'openbsd-patches.json', 'native/patch-openbsd.sh',
                'native/unbound-smoke.sh', 'native/dns-security.sh',
                'dns-fixture/main.go', 'native/dns-continuity.sh',
-               'dns-probe/main.go', 'continuity-report.py')]
+               'dns-probe/main.go', 'dns-probe/flight.go', 'continuity-report.py', 'flight-report.py')]
     source = {str(path.relative_to(ROOT)): digest(path) for path in inputs}
     report = {'schema': 1, 'started': datetime.now(timezone.utc).isoformat(),
               'scope': 'isolated native functional subset; M1 incomplete',
@@ -388,8 +409,12 @@ def run():
         if installed != expected or report['receipts']['version'] != '1.26.1':
             raise ValueError('patched resolver receipts do not match reviewed baseline')
         report['security'] = security_guest(config, work)
-        report['continuity'] = continuity_guest(config, work)
-        report['native_subset_passed'] = True
+        probe = build_probe(config, work)
+        report['held_tcp'] = flight_guest(config, work, probe)
+        report['continuity'] = continuity_guest(config, work, probe)
+        report['native_subset_passed'] = report['held_tcp']['continuity_passed']
+        if not report['native_subset_passed']:
+            report['error'] = 'held TCP queries interrupted by native operations'
     except (Exception, KeyboardInterrupt) as error:
         report['error'] = str(error)
     finally:

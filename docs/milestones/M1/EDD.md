@@ -61,6 +61,25 @@ bulk command success establishes atomic RRset replacement or multi-record public
 Retain scoped local-data listings and raw signed-cache query results for independent
 host verification. Keep experimental `fast_reload` outside the stability baseline.
 
+The held-query extension runs separately using the same disposable service/user
+profile. A Go standard-library peer listens only on guest IPv4 loopback port 15554
+and withholds unsigned synthetic A replies for unique names under `flight.test`.
+Only this private forwarding island is marked insecure; it supplies no DNSSEC
+evidence. The signed validation suite remains required and separate.
+The native controller arms one IPv4/IPv6 TCP query at a time, waits for its matching
+upstream receipt and verifies no completion marker before the control operation.
+Release the held reply only after the native operation returns; reloads additionally
+require a new service-start log receipt and healthy control status, since acknowledgement
+can precede reinitialization. Compare baseline
+status, ordinary reload, cache-preserving reload and an actual record addition,
+eight trials per transport/method (64 total), without client retries. Require an
+unchanged resolver PID/effective UID and a healthy independent local answer after
+every operation. Retain original client and upstream request bytes, response/error,
+timestamps and ordered pending/control/recovery barriers. Characterization completion
+is distinct from continuity acceptance; any query error keeps the latter failed.
+The peer and client are development fixtures with bounded runtime/request counts;
+they do not establish product forwarding, DNSSEC, pressure or load support.
+
 ## Fixture boundary
 
 Use a disposable OpenBSD guest with separate synthetic DNS client and controlled

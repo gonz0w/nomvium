@@ -32,11 +32,15 @@ type sample struct {
 }
 
 func query(id uint16) []byte {
+	return queryName(id, question)
+}
+
+func queryName(id uint16, qname string) []byte {
 	wire := make([]byte, 12)
 	binary.BigEndian.PutUint16(wire, id)
 	wire[2] = 1 // RD
 	wire[5] = 1
-	for _, label := range strings.Split(strings.TrimSuffix(question, "."), ".") {
+	for _, label := range strings.Split(strings.TrimSuffix(qname, "."), ".") {
 		wire = append(wire, byte(len(label)))
 		wire = append(wire, label...)
 	}
@@ -80,6 +84,10 @@ func name(wire []byte, offset int) (string, int, error) {
 }
 
 func answer(wire []byte, id uint16) (string, error) {
+	return answerName(wire, id, question)
+}
+
+func answerName(wire []byte, id uint16, expectedName string) (string, error) {
 	if len(wire) < 12 || len(wire) > 4096 || binary.BigEndian.Uint16(wire) != id {
 		return "", errors.New("invalid DNS size or transaction")
 	}
@@ -91,7 +99,7 @@ func answer(wire []byte, id uint16) (string, error) {
 		return "", errors.New("question count")
 	}
 	qname, offset, err := name(wire, 12)
-	if err != nil || qname != question || offset+4 > len(wire) ||
+	if err != nil || qname != expectedName || offset+4 > len(wire) ||
 		!bytes.Equal(wire[offset:offset+4], []byte{0, 1, 0, 1}) {
 		return "", errors.New("question mismatch")
 	}
@@ -114,7 +122,7 @@ func answer(wire []byte, id uint16) (string, error) {
 				return "", errors.New("record data")
 			}
 			if section == 0 {
-				if rname != question || typeID != 1 || class != 1 || size != 4 {
+				if rname != expectedName || typeID != 1 || class != 1 || size != 4 {
 					return "", errors.New("unexpected answer")
 				}
 				values = append(values, net.IP(wire[end+10:offset]).String())
@@ -225,12 +233,22 @@ func record(dir string) error {
 }
 
 func main() {
-	if runtime.GOOS != "openbsd" || runtime.GOARCH != "amd64" || len(os.Args) != 2 ||
+	if runtime.GOOS != "openbsd" || runtime.GOARCH != "amd64" || (len(os.Args) != 2 && len(os.Args) != 3) ||
 		filepath.Dir(os.Args[1]) != "/var" || !strings.HasPrefix(filepath.Base(os.Args[1]), "dns-lab-continuity.") {
 		fmt.Fprintln(os.Stderr, "isolated OpenBSD fixture directory required")
 		os.Exit(1)
 	}
-	if err := record(os.Args[1]); err != nil {
+	var err error
+	if len(os.Args) == 3 {
+		if os.Args[2] != "flight" {
+			fmt.Fprintln(os.Stderr, "unknown fixture mode")
+			os.Exit(1)
+		}
+		err = recordFlights(os.Args[1])
+	} else {
+		err = record(os.Args[1])
+	}
+	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
