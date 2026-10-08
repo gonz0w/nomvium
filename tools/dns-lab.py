@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Development-only restricted OpenBSD lab. Never targets a supplied SSH host."""
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -8,6 +9,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import tarfile
 import time
 import uuid
 from datetime import datetime, timezone
@@ -15,8 +17,16 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 PINS = json.loads((ROOT / 'tools/openbsd-image.json').read_text())
+PATCH_SPEC = importlib.util.spec_from_file_location('openbsd_patches', ROOT / 'tools/openbsd-patches.py')
+PATCHES = importlib.util.module_from_spec(PATCH_SPEC)
+PATCH_SPEC.loader.exec_module(PATCHES)
 CASES = ('udp4', 'tcp4', 'udp6', 'tcp6', 'aaaa', 'alias', 'negative', 'reverse',
          'invalid-preserves', 'reload', 'rollback')
+SECURITY_CASES = ('dnssec-valid', 'dnssec-tcp', 'dnssec-ipv6', 'dnssec-bogus',
+                  'dnssec-expired', 'dnssec-future', 'dnssec-unsigned', 'dnssec-negative',
+                  'dnssec-nodata', 'dnssec-tcp-fallback', 'dnssec-wrong-anchor',
+                  'dnssec-trust-restored', 'dnssec-clock-override', 'upstream-cache',
+                  'upstream-unavailable', 'upstream-recovered')
 SSH_HARDEN = b'''set -eu
 umask 077
 cat > /etc/ssh/sshd_config.dns-lab <<'EOF'
@@ -87,17 +97,17 @@ def ssh_config(path, port, key, work):
     path.chmod(0o600)
 
 
-def parse_results(output):
+def parse_results(output, expected=CASES):
     results = {}
     for line in output.splitlines():
         if not line.startswith('RESULT\t'):
             continue
         parts = line.split('\t')
-        if (len(parts) != 3 or parts[1] not in CASES or parts[1] in results
+        if (len(parts) != 3 or parts[1] not in expected or parts[1] in results
                 or parts[2] != 'PASS'):
             raise ValueError('invalid native result')
         results[parts[1]] = parts[2]
-    if set(results) != set(CASES):
+    if set(results) != set(expected):
         raise ValueError('missing native results')
     return results
 
@@ -142,15 +152,136 @@ def connection(config, command, data=None, timeout=15):
                           input=data, capture_output=True, timeout=timeout)
 
 
+def wait_private_access(config):
+    deadline = time.monotonic() + 45
+    while time.monotonic() < deadline:
+        if connection(config, 'true', timeout=10).returncode == 0:
+            return
+        time.sleep(1)
+    raise RuntimeError('private fixture access did not recover after SSH reload')
+
+
+def patch_guest(config, work):
+    cache = PATCHES.verify()
+    archive = work / 'patch-mirror.tar'
+    with tarfile.open(archive, 'w') as bundle:
+        for name in PATCHES.expected_files():
+            bundle.add(cache / name, arcname='syspatch/7.9/amd64/' + name, recursive=False)
+    print('Transferring pinned patch mirror; guest egress remains disabled.', flush=True)
+    with archive.open('rb') as stream:
+        transferred = subprocess.run(
+            ['ssh', '-F', str(config), 'fixture',
+             'set -eu; mkdir -p /var/dns-lab-mirror; chmod 755 /var/dns-lab-mirror; '
+             'tar -xpf - -C /var/dns-lab-mirror; chmod -R a+rX /var/dns-lab-mirror'],
+            stdin=stream, capture_output=True, timeout=600)
+    if transferred.returncode:
+        raise RuntimeError('patch mirror transfer failed')
+    print('Native signify verification and syspatch installation started.', flush=True)
+    log = work / 'patch.log'
+    with log.open('wb') as output:
+        patched = subprocess.run(['ssh', '-F', str(config), 'fixture', 'sh -s'],
+                                 input=(ROOT / 'tools/native/patch-openbsd.sh').read_bytes(),
+                                 stdout=output, stderr=subprocess.STDOUT, timeout=2400)
+    if patched.returncode or any(marker not in log.read_bytes() for marker in (
+            b'PATCH\tsignature\tVERIFIED', b'PATCH\tinstalled\t34', b'PATCH\tpending\t0')):
+        raise RuntimeError(f'native patch installation failed ({patched.returncode}); see patch.log')
+    before = connection(config, 'sysctl -n kern.boottime')
+    if before.returncode:
+        raise RuntimeError('pre-reboot boot receipt unavailable')
+    reboot = connection(config, "nohup sh -c 'sleep 2; reboot' >/var/dns-lab-reboot.log "
+                        "2>&1 </dev/null &")
+    if reboot.returncode:
+        raise RuntimeError('fixture reboot scheduling failed')
+    print('Verified patches installed; waiting for a new native boot.', flush=True)
+    deadline = time.monotonic() + 1200
+    while time.monotonic() < deadline:
+        boot = connection(config, 'sysctl -n kern.boottime', timeout=10)
+        if boot.returncode == 0 and boot.stdout != before.stdout:
+            if connection(config, 'uname -srm').stdout.decode().strip() != 'OpenBSD 7.9 amd64':
+                raise ValueError('post-reboot OS mismatch')
+            print('New boot verified; resolver qualification starting.', flush=True)
+            return {'signature_verified': True, 'installed': 34, 'pending': 0,
+                    'manifest_sha256': PATCHES.PINS['manifest_sha256'],
+                    'public_key_sha256': PATCHES.PINS['public_key_sha256'],
+                    'patch_log_sha256': digest(log), 'reboot_verified': True,
+                    'boot_before': before.stdout.decode().strip(),
+                    'boot_after': boot.stdout.decode().strip()}
+        time.sleep(5)
+    raise TimeoutError('patched fixture reboot deadline exceeded')
+
+
+def security_metadata(text):
+    metrics = {}
+    receipts = {}
+    for line in text.splitlines():
+        if line.startswith('METRIC\t'):
+            parts = line.split('\t')
+            if (len(parts) != 3 or parts[1] != 'upstream-failure-seconds'
+                    or parts[1] in metrics or not re.fullmatch('[0-9]+', parts[2])):
+                raise ValueError('invalid native metric')
+            metrics[parts[1]] = int(parts[2])
+        elif line.startswith('SECURITYRECEIPT\t'):
+            parts = line.split('\t')
+            if (len(parts) != 3 or parts[1] not in ('nsd-sha256', 'fd-soft-limit', 'fd-hard-limit')
+                    or parts[1] in receipts):
+                raise ValueError('invalid native security receipt')
+            receipts[parts[1]] = parts[2]
+    versions = re.findall(r'^NSD version ([0-9]+\.[0-9]+\.[0-9]+)$', text, re.MULTILINE)
+    if (set(metrics) != {'upstream-failure-seconds'} or metrics['upstream-failure-seconds'] > 12
+            or set(receipts) != {'nsd-sha256', 'fd-soft-limit', 'fd-hard-limit'}
+            or not re.fullmatch('[0-9a-f]{64}', receipts['nsd-sha256'])
+            or any(not re.fullmatch(r'[0-9]+|unlimited', receipts[name])
+                   for name in ('fd-soft-limit', 'fd-hard-limit'))
+            or versions != ['4.15.2']):
+        raise ValueError('missing or invalid native security metadata')
+    return {'nsd_sha256': receipts['nsd-sha256'], 'nsd_version': versions[0],
+            'fd_soft_limit': receipts['fd-soft-limit'], 'fd_hard_limit': receipts['fd-hard-limit'],
+            'upstream_failure_seconds': metrics['upstream-failure-seconds']}
+
+
+def security_guest(config, work):
+    fixtures = work / 'dns-fixtures'
+    subprocess.run(['sh', str(ROOT / 'tools/go.sh'), 'run', './tools/dns-fixture', str(fixtures)],
+                   check=True, cwd=ROOT, capture_output=True, timeout=120)
+    archive = work / 'dns-fixtures.tar'
+    with tarfile.open(archive, 'w') as bundle:
+        for path in sorted(fixtures.iterdir()):
+            bundle.add(path, arcname=path.name, recursive=False)
+    with archive.open('rb') as stream:
+        transfer = subprocess.run(['ssh', '-F', str(config), 'fixture',
+                                   'set -eu; mkdir /var/dns-lab-fixtures; '
+                                   'tar -xpf - -C /var/dns-lab-fixtures'],
+                                  stdin=stream, capture_output=True, timeout=60)
+    if transfer.returncode:
+        raise RuntimeError('synthetic DNS fixture transfer failed')
+    print('Controlled native DNSSEC and upstream-failure experiments started.', flush=True)
+    log = work / 'security.log'
+    with log.open('wb') as output:
+        tested = subprocess.run(['ssh', '-F', str(config), 'fixture', 'ksh -s'],
+                                input=(ROOT / 'tools/native/dns-security.sh').read_bytes(),
+                                stdout=output, stderr=subprocess.STDOUT, timeout=300)
+    if tested.returncode:
+        raise RuntimeError(f'native security experiments failed ({tested.returncode}); see security.log')
+    text = log.read_text()
+    cases = parse_results(text, SECURITY_CASES)
+    return {'cases': cases, 'security_log_sha256': digest(log),
+            'fixture_archive_sha256': digest(archive),
+            'fixture': json.loads((fixtures / 'fixture.json').read_text()),
+            **security_metadata(text)}
+
+
 def run():
     os.umask(0o077)
     cache = ROOT / '.tools/openbsd'
     image = verify_image(cache)
+    PATCHES.verify()
     work = ROOT / '.tools/dns-lab-runs' / str(uuid.uuid4())
     work.mkdir(parents=True, mode=0o700)
     inputs = [ROOT / 'tools' / name for name in
               ('dns-lab.py', 'lab-supervisor.py', 'openbsd-image.json',
-               'native/unbound-smoke.sh')]
+               'openbsd-patches.py', 'openbsd-patches.json', 'native/patch-openbsd.sh',
+               'native/unbound-smoke.sh', 'native/dns-security.sh',
+               'dns-fixture/main.go')]
     source = {str(path.relative_to(ROOT)): digest(path) for path in inputs}
     report = {'schema': 1, 'started': datetime.now(timezone.utc).isoformat(),
               'scope': 'isolated native functional subset; M1 incomplete',
@@ -207,8 +338,7 @@ def run():
         hardened = connection(config, 'sh -s', data=SSH_HARDEN)
         if hardened.returncode:
             raise RuntimeError('fixture SSH hardening failed')
-        if connection(config, 'true').returncode:
-            raise RuntimeError('private fixture access rejected after SSH hardening')
+        wait_private_access(config)
         old_config = work / 'bootstrap-rejection.conf'
         ssh_config(old_config, port, bootstrap, work)
         verify_rejection(connection(old_config, 'true'))
@@ -216,13 +346,20 @@ def run():
             raise RuntimeError('private access unavailable during revocation check')
         report['bootstrap_revoked'] = True
         print('Native guest ready; public bootstrap credential revoked.', flush=True)
-        native = connection(config, 'sh -s', data=inputs[-1].read_bytes(), timeout=180)
+        report['patch_refresh'] = patch_guest(config, work)
+        native = connection(config, 'sh -s', data=(ROOT / 'tools/native/unbound-smoke.sh').read_bytes(), timeout=180)
         (work / 'native.log').write_bytes(native.stdout + native.stderr)
         report['native_log_sha256'] = digest(work / 'native.log')
         if native.returncode:
             raise RuntimeError(f'native fixture failed ({native.returncode}); see native.log')
         report['cases'] = parse_results(native.stdout.decode())
         report['receipts'] = parse_receipts(native.stdout.decode())
+        installed = report['receipts']['patches'].strip(',').split(',')
+        expected = [name.removeprefix('syspatch79-').removesuffix('.tgz')
+                    for name in PATCHES.PINS['assets']]
+        if installed != expected or report['receipts']['version'] != '1.26.1':
+            raise ValueError('patched resolver receipts do not match reviewed baseline')
+        report['security'] = security_guest(config, work)
         report['native_subset_passed'] = True
     except (Exception, KeyboardInterrupt) as error:
         report['error'] = str(error)

@@ -1,4 +1,4 @@
-.PHONY: tools go-toolchain hooks check lint test secrets go-check verify native-lab
+.PHONY: tools go-toolchain hooks check lint test secrets go-check verify native-lab lab-patches
 
 tools:
 	python3 tools/bootstrap-tools.py
@@ -13,7 +13,7 @@ check:
 	sh tools/check-repo.sh
 
 lint:
-	.tools/bin/shellcheck tools/check-repo.sh tools/go.sh tools/native/unbound-smoke.sh .githooks/pre-commit .githooks/commit-msg
+	.tools/bin/shellcheck tools/check-repo.sh tools/go.sh tools/native/*.sh .githooks/pre-commit .githooks/commit-msg
 
 test:
 	.tools/venv/bin/python3 -m unittest discover -s tools/tests -v
@@ -34,3 +34,6 @@ verify: check lint test secrets go-check
 
 native-lab:
 	.tools/venv/bin/python3 tools/dns-lab.py
+
+lab-patches:
+	.tools/venv/bin/python3 tools/openbsd-patches.py fetch

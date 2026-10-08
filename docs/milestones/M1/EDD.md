@@ -8,8 +8,13 @@ QEMU snapshots and restricted user networking with loopback-only SSH. There are
 no host mounts, bridged interfaces or outside guest routes. A supervisor owns the
 guest process group and tears it down on controller EOF, failure or termination.
 The runner rotates and revokes the public fixture bootstrap key before tests.
-Initial independent queries use the guest's base `dig` against loopback Unbound
-on port 15353. Separate client/authority peers remain a subsequent experiment.
+Independent queries use the guest's base `dig` against loopback Unbound on port
+15353. The next slice adds authenticated offline syspatches/reboot and a separate
+native NSD process on loopback port 15454 serving freshly signed test zones. A Go
+standard-library fixture writer supplies Ed25519 signatures, signed denial and
+deliberate faults. No private signing key is persisted. Fixed local trust anchors
+establish an isolated validation island without bypassing DNSSEC globally.
+Separate VM/client networks and production authority selection remain subsequent work.
 
 ## Fixture boundary
 
