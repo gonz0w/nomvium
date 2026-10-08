@@ -377,6 +377,33 @@ process group must be inspected and removed before continuing.
 
 ## Limits and next evidence
 
+Run the bounded paired SERVFAIL diagnosis separately with:
+
+```sh
+.tools/venv/bin/python tools/dns-lab.py --authority-diagnostic
+```
+
+This selector retains patch/reboot and protocol/security checks, then starts two
+fresh NSD/Unbound state directories sequentially in the disposable guest. Both arms
+warm the same cache names, publish serials 2 through 5, restore serial 6 with a
+namespace flush and repeat eight valid updates. The second arm additionally reloads
+the malformed zone before repair. Both start with verbosity 4 and `log-servfail`,
+leaving the original short retry profile intact. Seventeen phases per arm retain
+direct/resolver IPv4/IPv6 UDP/TCP samples and actual SOA/A observations; resolver
+answer failure does not abort collection. Separate namespace and infrastructure
+flushes follow the update sequence, with cache/statistics snapshots around them.
+
+Raw PCAP captures IPv4 loopback UDP port 15454, including the fixed resolver stub
+and direct UDP clients. Capture is capped at 15,000 packets; hitting the cap, truncation,
+nonfixture traffic or native dropped packets invalidates the narrow comparison.
+It does not capture direct IPv6/TCP traffic or qualify general packet analysis.
+The host retains native logs, decoded PCAP, profile/hashes and every query error.
+The deliberate outage still fails all-phase continuity. Complete characterization
+and continuity acceptance are separate results. Earlier failed runs remain retained.
+The historical publisher-death/held-query suite does not run under this diagnostic
+selector. Source-bound paired results are pending. No production settings or repair
+policy follow from the comparison, and logging overhead changes timing.
+
 This slice does not qualify public recursion/root trust, rollover/DS mismatch,
 separate VM/client network ACLs, slow/black-holed upstreams, cache expiry or negative
 cache expiry, encrypted forwarding, product management continuity, full publication recovery,

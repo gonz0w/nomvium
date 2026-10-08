@@ -110,6 +110,21 @@ privilege isolation, resource capacity or a production backend decision.
 
 ## Fixture boundary
 
+The SERVFAIL diagnosis compares two fresh native process/state directories in one
+patched disposable guest. Both use the same synthetic corpus, warm positive/negative
+cache, serial history, short retry profile and eight further validated replacements.
+One arm omits the malformed reload; the other unloads the zone, repairs it and flushes
+the namespace. Keep every query error while collecting all phase observations rather
+than aborting on a resolver-answer mismatch. Enable algorithm verbosity and SERVFAIL
+diagnostics from startup, retaining configuration hashes and one service-start receipt.
+Bounded IPv4 loopback UDP capture observes the fixed resolver/NSD stub and direct
+clients; preserve raw PCAP, native capture-loss receipts and cache/infrastructure/stats
+before/after later namespace/infrastructure flushes. A host parser checks the declared
+loopback/UDP/public-corpus scope and rejects truncated, dropped or capped capture.
+These diagnostic flushes are interventions, not an adopted repair policy. Logging
+changes timing; this comparison neither explains the earlier failure by itself nor
+establishes representative continuity, load or backend acceptance.
+
 Use a disposable OpenBSD guest with separate synthetic DNS client and controlled
 authoritative peers. Restrict fixture networking so DHCP/RA/listeners cannot reach
 the operator's LAN. Resolver root access and native configuration changes are

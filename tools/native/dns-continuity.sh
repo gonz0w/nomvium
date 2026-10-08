@@ -5,7 +5,9 @@ set -eu
 [[ $(uname -srm) = 'OpenBSD 7.9 amd64' && $(id -u) = 0 ]]
 [[ -x /var/dns-lab-probe ]]
 mode=continuity
-if [[ $# = 1 && ( $1 = flight || $1 = authority ) ]]; then mode=$1; elif [[ $# != 0 ]]; then exit 1; fi
+if [[ $# = 1 && ( $1 = flight || $1 = authority || $1 = diagnostic-fresh || $1 = diagnostic-repaired ) ]]; then mode=$1; elif [[ $# != 0 ]]; then exit 1; fi
+authority_mode=no
+if [[ $mode = authority || $mode = diagnostic-* ]]; then authority_mode=yes; fi
 service=/etc/rc.d/dns_lab_continuity
 fixture_user=_dns_lab_cont
 [[ ! -e $service ]]
@@ -17,6 +19,7 @@ probe_pid=
 controller_pid=
 resolver_pid=
 authority_pid=
+diagnostic_capture_pid=
 class_changed=no
 user_created=no
 cp -p /etc/login.conf "$lab/login.conf.before"
@@ -30,6 +33,14 @@ cleanup() {
     if [[ -n $probe_pid ]]; then
         touch "$lab/stop"
         wait "$probe_pid" 2>/dev/null || true
+    fi
+    if [[ -n $diagnostic_capture_pid ]]; then
+        kill -INT "$diagnostic_capture_pid" 2>/dev/null || true
+        wait "$diagnostic_capture_pid" 2>/dev/null || true
+        if kill -0 "$diagnostic_capture_pid" 2>/dev/null; then code=1; fi
+    fi
+    if [[ -f $lab/diagnostic.pcap ]]; then
+        openssl base64 -in "$lab/diagnostic.pcap" > "$lab/diagnostic.pcap.b64" || code=1
     fi
     if [[ -n $resolver_pid ]]; then
         "$service" stop || code=1
@@ -57,8 +68,8 @@ cleanup() {
         if id "$fixture_user" >/dev/null 2>&1; then code=1; fi
     fi
     rm -f "$service"
-    for file in launch-limits queries.jsonl resources.tsv events.tsv resolver.log update-observations.log cache-observations.log flights.jsonl flight-events.tsv flight-probe.log authority-observations.tsv authority-cache.log authority-fixtures.log authority-profile.tsv authority-probe.log authority-types.log authority-serial.log zone-status soa-observed nsd/nsd.log; do
-        if [[ $file = nsd/nsd.log && $mode != authority ]]; then continue; fi
+    for file in launch-limits queries.jsonl resources.tsv events.tsv resolver.log update-observations.log cache-observations.log flights.jsonl flight-events.tsv flight-probe.log authority-observations.tsv authority-cache.log authority-fixtures.log authority-profile.tsv authority-probe.log authority-types.log authority-serial.log zone-status soa-observed nsd/nsd.log diagnostic-observations.log diagnostic-cache.log diagnostic-profile.tsv diagnostic.pcap.b64 diagnostic-capture.log; do
+        if [[ $file = nsd/nsd.log && $authority_mode != yes ]]; then continue; fi
         if [[ -f $lab/$file ]]; then
             printf 'BEGIN\t%s\n' "$file"
             cat "$lab/$file"
@@ -68,6 +79,7 @@ cleanup() {
     if [[ $code = 0 ]]; then
         if [[ $mode = flight ]]; then printf 'RESULT\tflight-cleanup\tPASS\n';
         elif [[ $mode = authority ]]; then printf 'RESULT\tauthority-cleanup\tPASS\n';
+        elif [[ $mode = diagnostic-* ]]; then printf 'RESULT\tdiagnostic-cleanup\tPASS\n';
         else printf 'RESULT\tcontinuity-cleanup\tPASS\n'; fi
     fi
     rm -rf "$lab"
@@ -83,11 +95,15 @@ chmod -R a+rX "$lab/data"
 chown _nsd:_nsd "$lab/nsd"
 chmod 700 "$lab/nsd"
 touch "$lab/update-observations.log" "$lab/cache-observations.log"
-if [[ $mode = authority ]]; then
+if [[ $authority_mode = yes ]]; then
     [[ -f /var/dns-lab-authority ]]
     # shellcheck source=tools/native/dns-authority.sh
     . /var/dns-lab-authority
     prepare_authority
+    if [[ $mode = diagnostic-* ]]; then
+        # shellcheck source=tools/native/dns-authority-diagnostic.sh
+        . /var/dns-lab-authority-diagnostic
+    fi
 fi
 cat > "$lab/nsd.conf" <<EOF
 server:
@@ -111,7 +127,7 @@ zone:
     zonefile: "unsigned.zone"
 EOF
 chmod 644 "$lab/nsd.conf"
-if [[ $mode = authority ]]; then configure_authority_nsd; fi
+if [[ $authority_mode = yes ]]; then configure_authority_nsd; fi
 nsd-checkconf "$lab/nsd.conf"
 nsd-checkzone secure.test. "$lab/data/secure.zone"
 nsd-checkzone unsigned.secure.test. "$lab/data/unsigned.zone"
@@ -173,7 +189,8 @@ stub-zone:
     stub-addr: 127.0.0.1@15454
     stub-first: no
 EOF
-if [[ $mode = authority ]]; then configure_authority_resolver; fi
+if [[ $authority_mode = yes ]]; then configure_authority_resolver; fi
+if [[ $mode = diagnostic-* ]]; then configure_diagnostic; fi
 sed 's/192.0.2.10/192.0.2.20/' "$lab/baseline.conf" > "$lab/new.conf"
 cp "$lab/baseline.conf" "$lab/unbound.conf"
 chmod 644 "$lab/"*.conf
@@ -231,6 +248,7 @@ printf 'RESEARCH\tdaemon-login-class\t%s\n' "$(userinfo "$fixture_user" | awk '$
 printf 'RESEARCH\toutgoing-range\t%s\n' "$(unbound-checkconf -o outgoing-range "$lab/unbound.conf")"
 printf 'RESEARCH\tnsd-sha256\t%s\n' "$(sha256 -q /usr/sbin/nsd)"
 if [[ $mode = authority ]]; then run_authority; exit 0; fi
+if [[ $mode = diagnostic-* ]]; then run_diagnostic; exit 0; fi
 if [[ $mode = flight ]]; then
     service_starts() {
         awk '/info: start of service \(unbound / {n++} END {print n+0}' "$lab/resolver.log"

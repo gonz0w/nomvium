@@ -88,6 +88,19 @@ subsequent gates.
 
 ## Requirement traceability
 
+The diagnostic extension compares matched fresh and fault/repair native arms through
+17 phases each, with eight streams and at least eight queries per stream/phase.
+Require complete observations even when a resolver reply is SERVFAIL; preserve every
+failure and keep intentional fault/repair errors separate from later errors. Verify
+the unchanged configuration/PID, retry/verbosity profile, published corpus hashes,
+direct SOA/A generation and separately observed resolver answers. Missing phase data
+or malformed raw evidence invalidates characterization. Retain bounded algorithm
+logs, cache/infrastructure/statistics before/after flush interventions and raw IPv4
+UDP PCAP with zero native capture drops. Host regressions must reject capture truncation,
+non-loopback/nonfixture packets, wrong profiles, forged direct generations, missing
+streams and discarded errors. Instrumentation overhead prevents performance acceptance;
+failure diagnosis requires actual correlated logs/packets, not a passing rerun alone.
+
 | Requirement | Test ID | Fixture and expected behavior | Gate |
 |---|---|---|---|
 | M1-01 | NATIVE-01 | Fresh guest receipts match actual OS/patch/architecture and binary digests; unsupported modules remain explicit. | Native |
