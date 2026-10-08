@@ -45,6 +45,20 @@ cache RCODE/AD/data and scoped runtime RRsets; missing/duplicate observations fa
 Thread/cache-size changes, key-cache guarantees, changed anchor semantics, cache
 expiry, wildcard/CNAME collisions and atomic multi-record replacement remain untested.
 
+The held-query slice targets the observed ordinary-reload TCP EOF. Require 64
+ordered trials: baseline/status, ordinary reload, cache-preserving reload and
+record-only addition, each with eight IPv4 TCP and eight IPv6 TCP queries. A unique
+unsigned `flight.test` name and zero-TTL peer reply prevent a cache hit from passing
+the pending barrier. The peer must receive that exact name/type before the native
+operation; client completion before the barrier invalidates the fixture. Release
+the reply only after successful control return; reloads also require an observed
+new native service-start and healthy status before release. Retain all errors with no client
+retry, and independently verify every successful raw reply. Missing, duplicate or
+reordered trials/barriers, wrong upstream names, early successful replies and missing
+cleanup/profile receipts invalidate characterization. Any retained client error
+fails continuity even when characterization and recovery postconditions complete.
+This is a deterministic interruption experiment, not a failure-rate or load estimate.
+
 ## Requirement traceability
 
 | Requirement | Test ID | Fixture and expected behavior | Gate |

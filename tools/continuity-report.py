@@ -90,7 +90,7 @@ def verify_updates(raw):
             'reload_keep_cache_retains_validated_positive_negative_nodata': True}
 
 
-def verify_wire(sample):
+def verify_wire(sample, question=QUESTION):
     """Independent narrow check for this fixed one-A-answer corpus, not a DNS library."""
     wire = base64.b64decode(sample['wire'], validate=True)
     if not 12 <= len(wire) <= 4096:
@@ -99,13 +99,13 @@ def verify_wire(sample):
     expected_id = sample['sequence']*4 + STREAMS.index(sample['stream'])
     if (ident != expected_id or flags & 0x8000 == 0 or flags & 0x7a0f
             or (questions, answers, authority, additional) != (1, 1, 0, 0)
-            or wire[12:12+len(QUESTION)] != QUESTION):
+            or wire[12:12+len(question)] != question):
         raise ValueError('response header or question mismatch')
-    record = wire[12+len(QUESTION):]
+    record = wire[12+len(question):]
     if record.startswith(b'\xc0\x0c'):
         record = record[2:]
-    elif record.startswith(QUESTION[:-4]):
-        record = record[len(QUESTION)-4:]
+    elif record.startswith(question[:-4]):
+        record = record[len(question)-4:]
     else:
         raise ValueError('response owner mismatch')
     if (len(record) != 14 or record[:4] != b'\x00\x01\x00\x01'
@@ -114,13 +114,13 @@ def verify_wire(sample):
         raise ValueError('response address mismatch')
 
 
-def blocks(text):
+def blocks(text, expected=BLOCKS):
     result = {}
     current = None
     for line in text.splitlines():
         if line.startswith('BEGIN\t'):
             name = line.removeprefix('BEGIN\t')
-            if current is not None or name not in BLOCKS or name in result:
+            if current is not None or name not in expected or name in result:
                 raise ValueError('invalid continuity block')
             current = name
             result[name] = []
@@ -130,21 +130,12 @@ def blocks(text):
             current = None
         elif current is not None:
             result[current].append(line)
-    if current is not None or set(result) != set(BLOCKS):
+    if current is not None or set(result) != set(expected):
         raise ValueError('missing continuity trace')
     return result
 
 
-def analyze(text):
-    if len(text.encode()) > 32 * 1024 * 1024:
-        raise ValueError('oversized continuity evidence')
-    raw = blocks(text)
-    if raw['launch-limits'] != ['6144 6144']:
-        raise ValueError('service launch class not applied')
-    if re.search(r'cannot increase|max open fds|too many open files|reducing',
-                 '\n'.join(raw['resolver.log']), re.IGNORECASE):
-        raise ValueError('resolver FD diagnostics')
-    updates = verify_updates(raw)
+def verify_receipts(text):
     receipts = {}
     for line in text.splitlines():
         if line.startswith('RESEARCH\t'):
@@ -162,6 +153,20 @@ def analyze(text):
             or receipts['daemon-login-class'] != 'dns_lab_continuity'
             or receipts['outgoing-range'] != '4096'):
         raise ValueError('missing service profile receipt')
+    return receipts
+
+
+def analyze(text):
+    if len(text.encode()) > 32 * 1024 * 1024:
+        raise ValueError('oversized continuity evidence')
+    raw = blocks(text)
+    if raw['launch-limits'] != ['6144 6144']:
+        raise ValueError('service launch class not applied')
+    if re.search(r'cannot increase|max open fds|too many open files|reducing',
+                 '\n'.join(raw['resolver.log']), re.IGNORECASE):
+        raise ValueError('resolver FD diagnostics')
+    updates = verify_updates(raw)
+    receipts = verify_receipts(text)
     resources = {}
     for line in raw['resources.tsv']:
         fields = line.split('\t')

@@ -209,6 +209,39 @@ queries across ordinary and cache-preserving reloads, retaining failures without
 client retries, before selecting a product apply mechanism. Passing reruns cannot
 erase this failure or waive CONTINUITY-01.
 
+The [held-query analyzer](../../tools/flight-report.py) and probe extension now
+run a separate fixture before the continuous publication trace. The shared native
+script's fixed `flight` mode selects the same service/daemon-user profile and cleanup.
+A Go development peer binds only `127.0.0.1:15554` inside the guest, withholds replies
+for unique `qN.tcp4.flight.test` / `qN.tcp6.flight.test` names, then sends a synthetic
+unsigned A answer with zero TTL after release. A private forwarding zone with
+`forward-first: no` and a namespace-specific insecure setting confines this corpus;
+this slice makes no DNSSEC claim. The preceding signed security suite stays separate.
+
+There are eight trials per IPv4/IPv6 TCP transport for each of four operations:
+baseline status, ordinary reload, cache-preserving reload, and addition of a unique
+local record outside the held name. The controller waits for a matching upstream
+receipt, checks the client has not completed, runs the native command, then releases
+the reply. Reload acknowledgement can precede reinitialization: for both reload
+methods, keep the peer blocked until a new native service-start log entry and a
+successful status query are observed. Retain that additional ordered barrier and
+verify all 32 trial reload starts. Each client uses a fresh connection, a four-second operation deadline
+and no retry. The peer caps matching upstream requests at 64 per trial, uses bounded
+barrier waits and stops within the five-minute run bound. Resolver upstream retries
+are retained separately in the raw upstream receipts; they are not client retries.
+After every trial, check the same resolver PID/effective UID and an independent
+healthy local answer. Cleanup verifies service/user removal and guest teardown.
+
+Raw requests, held upstream receipts, response bytes, completion/release timestamps
+and ordered controller barriers are retained in `flight.log`. The host rejects
+missing coverage, mismatched names/IDs, forged success or incomplete barriers. It
+reports characterization completion separately from continuity acceptance and
+keeps every client error in `report.json`; any error prevents overall qualification.
+Passing characterization can demonstrate an interruption. It does not convert
+that interruption into a passed continuity gate. These fixtures measure controlled
+loopback behavior under TCG, not real-network loss rates, production deadlines,
+load or an adopted publication mechanism. Experimental `fast_reload` stays excluded.
+
 Reports preserve exact OS/patch, binary digests, native version/build/modules,
 raw-result digest and source identity. Every expected case must appear exactly
 once and pass. A failed run retains its failure; a later pass uses a new directory.

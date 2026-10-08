@@ -4,6 +4,8 @@
 set -eu
 [[ $(uname -srm) = 'OpenBSD 7.9 amd64' && $(id -u) = 0 ]]
 [[ -x /var/dns-lab-probe ]]
+mode=continuity
+if [[ $# = 1 && $1 = flight ]]; then mode=flight; elif [[ $# != 0 ]]; then exit 1; fi
 service=/etc/rc.d/dns_lab_continuity
 fixture_user=_dns_lab_cont
 [[ ! -e $service ]]
@@ -55,14 +57,17 @@ cleanup() {
         if id "$fixture_user" >/dev/null 2>&1; then code=1; fi
     fi
     rm -f "$service"
-    for file in launch-limits queries.jsonl resources.tsv events.tsv resolver.log update-observations.log cache-observations.log; do
+    for file in launch-limits queries.jsonl resources.tsv events.tsv resolver.log update-observations.log cache-observations.log flights.jsonl flight-events.tsv flight-probe.log; do
         if [[ -f $lab/$file ]]; then
             printf 'BEGIN\t%s\n' "$file"
             cat "$lab/$file"
             printf 'END\t%s\n' "$file"
         fi
     done
-    if [[ $code = 0 ]]; then printf 'RESULT\tcontinuity-cleanup\tPASS\n'; fi
+    if [[ $code = 0 ]]; then
+        if [[ $mode = flight ]]; then printf 'RESULT\tflight-cleanup\tPASS\n';
+        else printf 'RESULT\tcontinuity-cleanup\tPASS\n'; fi
+    fi
     rm -rf "$lab"
     exit "$code"
 }
@@ -215,6 +220,99 @@ printf 'RESEARCH\tkernel-maxfiles\t%s\n' "$(sysctl -n kern.maxfiles)"
 printf 'RESEARCH\tdaemon-login-class\t%s\n' "$(userinfo "$fixture_user" | awk '$1 == "class" {print $2}')"
 printf 'RESEARCH\toutgoing-range\t%s\n' "$(unbound-checkconf -o outgoing-range "$lab/unbound.conf")"
 printf 'RESEARCH\tnsd-sha256\t%s\n' "$(sha256 -q /usr/sbin/nsd)"
+if [[ $mode = flight ]]; then
+    service_starts() {
+        awk '/info: start of service \(unbound / {n++} END {print n+0}' "$lab/resolver.log"
+    }
+    wait_reload() {
+        previous=$1
+        attempts=0
+        while [[ $(service_starts) -le $previous ]]; do
+            kill -0 "$resolver_pid"
+            attempts=$((attempts + 1))
+            [[ $attempts -lt 100 ]]
+            sleep 0.1
+        done
+        [[ $(service_starts) = $((previous + 1)) ]]
+        unbound-control -c "$lab/unbound.conf" status
+    }
+    # Only this unsigned private island bypasses validation. The preceding signed
+    # suite remains separate evidence. Longer peer RTT bounds allow the barrier.
+    sed -e 's/infra-cache-min-rtt: 50/infra-cache-min-rtt: 2000/' \
+        -e 's/infra-cache-max-rtt: 500/infra-cache-max-rtt: 5000/' \
+        -e '/local-zone: "test." nodefault/a\
+    domain-insecure: "flight.test."' "$lab/baseline.conf" > "$lab/flight.conf"
+    cat >> "$lab/flight.conf" <<'EOF'
+forward-zone:
+    name: "flight.test."
+    forward-addr: 127.0.0.1@15554
+    forward-first: no
+EOF
+    chmod 644 "$lab/flight.conf"
+    unbound-checkconf "$lab/flight.conf"
+    mv "$lab/flight.conf" "$lab/unbound.conf"
+    initial_starts=$(service_starts)
+    unbound-control -c "$lab/unbound.conf" reload
+    wait_reload "$initial_starts"
+    /var/dns-lab-probe "$lab" flight > "$lab/flight-probe.log" 2>&1 &
+    probe_pid=$!
+    wait_flight() {
+        attempts=0
+        while [[ ! -f $lab/$1 || $(cat "$lab/$1") != "$2" ]]; do
+            kill -0 "$probe_pid"
+            attempts=$((attempts + 1))
+            [[ $attempts -lt 100 ]]
+            sleep 0.1
+        done
+    }
+    wait_flight flight-peer-ready ready
+    sequence=0
+    for operation in baseline reload keep-cache record-only; do
+        for round in 1 2 3 4 5 6 7 8; do
+            for stream in tcp4 tcp6; do
+                sequence=$((sequence + 1))
+                token="$operation-$stream-$round"
+                printf '%s\n' "$token" > "$lab/flight-arm.next"
+                mv "$lab/flight-arm.next" "$lab/flight-arm"
+                wait_flight flight-pending "$token"
+                # A response/error before the control operation is a harness
+                # failure, not a valid in-flight trial.
+                if [[ -f $lab/flight-completed && $(cat "$lab/flight-completed") = "$token" ]]; then exit 1; fi
+                printf '%s\tPENDING\n' "$token" >> "$lab/flight-events.tsv"
+                starts_before=$(service_starts)
+                case $operation in
+                    baseline) unbound-control -c "$lab/unbound.conf" status ;;
+                    reload) unbound-control -c "$lab/unbound.conf" reload ;;
+                    keep-cache) unbound-control -c "$lab/unbound.conf" reload_keep_cache ;;
+                    record-only) unbound-control -c "$lab/unbound.conf" local_data "change-$sequence.home.arpa. 60 IN A 192.0.2.20" ;;
+                esac
+                printf '%s\tCONTROL_OK\n' "$token" >> "$lab/flight-events.tsv"
+                if [[ $operation = reload || $operation = keep-cache ]]; then
+                    # Control acknowledgement can precede actual reinitialization.
+                    # Keep the peer blocked through the new service-start receipt.
+                    wait_reload "$starts_before"
+                    printf '%s\tRELOAD_OBSERVED\n' "$token" >> "$lab/flight-events.tsv"
+                else
+                    [[ $(service_starts) = "$starts_before" ]]
+                fi
+                printf '%s\n' "$token" > "$lab/flight-release.next"
+                mv "$lab/flight-release.next" "$lab/flight-release"
+                wait_flight flight-done "$token"
+                [[ $(cat "$lab/state/unbound.pid") = "$resolver_pid" ]]
+                kill -0 "$resolver_pid"
+                [[ $(ps -p "$resolver_pid" -o uid= | tr -d ' ') = $(id -u "$fixture_user") ]]
+                dig @127.0.0.1 -p 15353 router.home.arpa A +short +tries=1 +time=2 > "$lab/flight-recovered"
+                [[ $(cat "$lab/flight-recovered") = 192.0.2.10 ]]
+                printf '%s\tRECOVERED\n' "$token" >> "$lab/flight-events.tsv"
+            done
+        done
+    done
+    wait "$probe_pid"
+    probe_pid=
+    if grep -Ei 'cannot increase|max open fds|too many open files|reducing' "$lab/resolver.log"; then exit 1; fi
+    printf 'RESULT\tflight-held-trials\tPASS\n'
+    exit 0
+fi
 sample_resources() {
     phase=$1
     kill -0 "$resolver_pid"
