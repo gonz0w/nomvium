@@ -32,25 +32,51 @@ def fixture():
 
 
 def trace(samples=None, limits='6144 6144', log=''):
+    runtime = []
+    values = (('A 192.0.2.10',), ('A 192.0.2.10', 'A 192.0.2.20', 'AAAA 2001:db8::20'),
+              ('A 192.0.2.20', 'AAAA 2001:db8::20'), (), ('A 192.0.2.20',), (), ('A 192.0.2.20',))
+    for phase, records in zip(REPORT.RUNTIME_PHASES, values):
+        runtime.extend(['OBSERVATION\t'+phase, 'router.home.arpa. 60 IN A 192.0.2.10'])
+        runtime.extend('runtime.home.arpa. 60 IN '+rr for rr in records)
+    cache = []
+    for label, status in REPORT.CACHE_EXPECTATIONS.items():
+        negative = 'nodata' in label or status != 'NOERROR'
+        cache.extend(['CACHE\t'+label, ';; ->>HEADER<<- opcode: QUERY, status: '+status+', id: 42',
+                      ';; flags: qr rd ra'+(' ad' if status != 'SERVFAIL' else '')+'; QUERY: 1, ANSWER: '+('0' if negative else '2')+', AUTHORITY: 0, ADDITIONAL: 0'])
+        if not negative:
+            cache.append('cache.secure.test. 120 IN A 192.0.2.34')
     blocks = {'launch-limits': [limits],
               'queries.jsonl': [json.dumps(s) for s in (fixture() if samples is None else samples)],
               'resources.tsv': [f'{phase}\t12\t18000' for phase in REPORT.PHASES],
               'events.tsv': [f'2026-10-08T20:00:00Z\t{phase}' for phase in REPORT.PHASES],
-              'resolver.log': [log]}
+              'resolver.log': [log], 'update-observations.log': runtime, 'cache-observations.log': cache}
     lines = ['RESEARCH\trc-subr-sha256\t' + 'a'*64,
              'RESEARCH\tinstalled-login-conf-sha256\t' + 'b'*64,
              'RESEARCH\tresolver-pid\t123', 'RESEARCH\toutgoing-range\t4096',
              'RESEARCH\tkernel-maxfiles\t7030',
-             'RESEARCH\tdaemon-login-class\tdns_lab_continuity']
+             'RESEARCH\tdaemon-login-class\tdns_lab_continuity',
+             'RESEARCH\tnsd-sha256\t' + 'c'*64]
     for name, contents in blocks.items():
         lines.extend(['BEGIN\t'+name, *contents, 'END\t'+name])
     return '\n'.join(lines)
 
 
 class ContinuityTests(unittest.TestCase):
+    def test_cache_and_runtime_semantics_require_actual_observations(self):
+        valid = trace()
+        for broken in (valid.replace('OBSERVATION\tkeep-cache', 'OBSERVATION\truntime-add'),
+                       valid.replace('runtime.home.arpa. 60 IN A 192.0.2.20', 'runtime.home.arpa. 60 IN A 192.0.2.99'),
+                       valid.replace('retained-positive', 'unknown-cache'),
+                       valid.replace('qr rd ra ad', 'qr rd ra', 1),
+                       valid.replace('status: SERVFAIL', 'status: NOERROR'),
+                       valid.replace('cache.secure.test. 120 IN A 192.0.2.34', 'cache.secure.test. 120 IN A 192.0.2.99'),
+                       valid.replace('ANSWER: 0,', 'ANSWER: 1,', 1)):
+            with self.assertRaises(ValueError):
+                REPORT.analyze(broken)
+
     def test_complete_trace_reports_every_phase_transport_and_resource(self):
         report = REPORT.analyze(trace())
-        self.assertEqual(report['queries'], 224)
+        self.assertEqual(report['queries'], len(REPORT.PHASES)*len(REPORT.STREAMS)*8)
         self.assertEqual(report['errors'], 0)
         self.assertEqual(report['sampled_max_fds'], 12)
         self.assertEqual(report['sampled_max_rss_kib'], 18000)

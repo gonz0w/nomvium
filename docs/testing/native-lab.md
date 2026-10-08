@@ -150,6 +150,44 @@ serve the new answer, then a new worker restores it. This illustrates why publis
 and observed state must be reconciled. It does not implement appliance persistence
 or prove a future management/helper process boundary.
 
+The update/cache extension reuses that service profile and independent query
+recorder. A separately owned native NSD serves the signed fixture corpus. Prime
+authenticated positive, NXDOMAIN and NODATA answers, stop NSD, then exercise
+record-only updates and `reload_keep_cache` with unchanged cache sizes/thread
+count. Record-only changes must keep the primed authenticated answer usable.
+Cache-preserving reload must keep all three response kinds, including AD, with
+the authority still absent. Ordinary reload must instead return SERVFAIL without
+AD or answer data for the previously primed positive name. Restart NSD, clear
+fixture caches/infrastructure and verify valid answers plus bogus-data rejection.
+Prefetch and serve-expired are disabled throughout. This does not test cache
+expiry, every cache category, changed trust anchors, or changed cache/thread sizing.
+
+Runtime changes use a separate `runtime.home.arpa` name so the continuous router
+query stream measures availability throughout. Check addition, a second A plus
+AAAA, exact-RR deletion preserving other data, name deletion across types, and
+re-addition. Configuration hashes and scoped native `list_local_data` observations
+distinguish runtime edits from published state. Cache-preserving reload must remove
+the runtime-only name; publishing a validated candidate with that name and reloading
+must restore it. These are individual command postconditions, not atomic multi-record
+replacement or a durable product apply implementation. Raw cache replies and local
+record observations are retained and independently verified by the host.
+
+The continuous trace labels ordinary reload, cache-preserving reload and runtime
+updates separately. Compare sampled per-transport maxima/p95 under the declared
+TCG fixture only; the closed-loop low-rate stream can miss short pauses and does
+not satisfy the representative latency/load gate. Experimental `fast_reload`
+remains outside the stability baseline.
+
+The first update/cache experiment passed the expanded 49-case functional subset.
+Native `local_data` was additive; exact-RR deletion preserved the other A and AAAA,
+while name deletion removed both types. Runtime edits left the published file
+unchanged and disappeared on cache-preserving reload; validated file publication
+restored the record. Cache-preserving reload retained authenticated positive,
+NXDOMAIN and NODATA with NSD stopped. Ordinary reload lost the positive answer,
+and authority restoration recovered validation without accepting bogus data.
+The exploratory receipt records a modified working tree; final acceptance requires
+a clean signed-commit repeat with the same integrity/teardown gates.
+
 Reports preserve exact OS/patch, binary digests, native version/build/modules,
 raw-result digest and source identity. Every expected case must appear exactly
 once and pass. A failed run retains its failure; a later pass uses a new directory.
