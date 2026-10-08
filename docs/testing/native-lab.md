@@ -188,6 +188,27 @@ and authority restoration recovered validation without accepting bogus data.
 The exploratory receipt records a modified working tree; final acceptance requires
 a clean signed-commit repeat with the same integrity/teardown gates.
 
+The clean repeat at signed source commit
+`ccd7b95048113df03c54ed2002de669a169dfdd0` failed its independent continuity gate.
+All 49 native command/query postconditions passed, but the recorder retained one
+IPv6 TCP EOF among 706 queries. The failed sample was sequence 31 in the ordinary
+`reload` phase, started at `2026-10-08T20:44:10.009397842Z`, with no DNS response.
+The resolver log recorded service stop/restart in the same second while its PID
+remained unchanged; the next TCP sample returned the new answer. This establishes
+an observed interruption, not an IPv6-specific defect or a failure-rate estimate.
+The run retained clean source identity, authenticated patches, verified snapshot
+teardown and unchanged baseline. Its overall result remains failed.
+
+Cache/runtime observations from that failed run independently matched their
+postconditions, including authenticated positive/NXDOMAIN/NODATA retention during
+authority loss. Cache preservation and connection continuity are separate claims.
+A low-rate phase without recorded errors does not qualify the corresponding update
+path as uninterrupted. Ordinary reload is unsuitable as an assumed uninterrupted
+publication mechanism. The next experiment must repeatedly exercise in-flight TCP
+queries across ordinary and cache-preserving reloads, retaining failures without
+client retries, before selecting a product apply mechanism. Passing reruns cannot
+erase this failure or waive CONTINUITY-01.
+
 Reports preserve exact OS/patch, binary digests, native version/build/modules,
 raw-result digest and source identity. Every expected case must appear exactly
 once and pass. A failed run retains its failure; a later pass uses a new directory.
@@ -203,7 +224,7 @@ process group must be inspected and removed before continuing.
 
 This slice does not qualify public recursion/root trust, rollover/DS mismatch,
 separate VM/client network ACLs, slow/black-holed upstreams, cache expiry or negative
-cache retention, encrypted forwarding, product management continuity, full publication recovery,
+cache expiry, encrypted forwarding, product management continuity, full publication recovery,
 durable acknowledged state across reboot, resource pressure or soak. The patched
 reboot is an OS/build receipt, not the later appliance's REBOOT-01 acceptance.
 Load and soak budgets remain proposed. No filtering, DHCP, UI, complete M1

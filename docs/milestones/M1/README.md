@@ -27,3 +27,9 @@ proposed performance budgets, product privilege transport or a live deployment.
 
 The full PRD/EDD/TDD remain review baselines. The publication model and production
 privilege boundary require further evidence and adoption before M2 implementation.
+
+The expanded clean native repeat passed 49 postconditions but failed continuity:
+one TCP query received EOF during ordinary reload. See the
+[retained finding](../../testing/native-lab.md). The next research priority is
+repeated in-flight connection testing across ordinary and cache-preserving reloads;
+cache retention alone cannot select an uninterrupted publication mechanism.
