@@ -8,3 +8,5 @@
   credential revocation and supervised guest teardown for initial M1 experiments.
 - Exercise Unbound local protocol, configuration rejection, reload and rollback;
   retain obsolete-image limits and require a current patched qualification baseline.
+- Authenticate/apply a pinned offline OpenBSD patch set and verify reboot before
+  resolver experiments; add synthetic DNSSEC and controlled authority-loss tests.

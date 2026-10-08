@@ -7,9 +7,9 @@ tests and actual native evidence distinct.
 |---|---|---|
 | Foundation development | macOS ARM64, Python 3.14.7 / Go 1.27.1 | Verification tracked in M0 status. |
 | Development toolchain smoke | OpenBSD AMD64 cross-build | Build gate only; no DNS runtime behavior. |
-| Native functional lab | OpenBSD 7.9 AMD64 / Unbound 1.24.2, TCG, patches 001-014 | Initial protocol/reload subset exercised; obsolete fixture, full qualification pending. |
-| Native qualification baseline | Refreshed patched OpenBSD 7.9 AMD64 | Current patch validation, representative load and all M1 gates pending. |
-| Recursive UDP/TCP IPv4/IPv6 + DNSSEC | Base Unbound candidate | Documentation evidence; native gates pending. |
+| Native functional lab | OpenBSD 7.9 AMD64 / Unbound 1.26.1, TCG, patches 001-034 pinned 2026-10-08 | Authenticated offline patching, reboot and local protocol/reload subset exercised; full qualification pending. |
+| Native qualification baseline | Refreshed patched OpenBSD 7.9 AMD64 | 11 protocol and 16 security/failure cases exercised; representative load and full M1 gates pending. |
+| Private validation island / DNSSEC | Unbound 1.26.1 with NSD 4.15.2 synthetic authority | Valid/bogus/time/unsigned/denial/trust/TCP/cache/failure subset exercised; root/public chain and full gates pending. |
 | Encrypted forwarding / diagnostics | Target build capabilities | Native build/options and failure behavior pending. |
 | Private forward/reverse authority | NSD / reviewed alternative | Backend and M2 record/update contract pending. |
 | Filtering / RPZ / scoped policy | Unbound target build | M3 design and native evidence pending. |

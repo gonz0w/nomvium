@@ -19,6 +19,34 @@ SPEC.loader.exec_module(LAB)
 
 
 class DNSLabTests(unittest.TestCase):
+    def test_security_cases_cannot_be_inferred_from_protocol_smoke_results(self):
+        smoke = '\n'.join(f'RESULT\t{name}\tPASS' for name in LAB.CASES)
+        with self.assertRaises(ValueError):
+            LAB.parse_results(smoke, LAB.SECURITY_CASES)
+        security = '\n'.join(f'RESULT\t{name}\tPASS' for name in LAB.SECURITY_CASES)
+        self.assertEqual(set(LAB.parse_results(security, LAB.SECURITY_CASES)), set(LAB.SECURITY_CASES))
+
+    def test_security_metadata_rejects_missing_duplicate_unbounded_or_wrong_build(self):
+        lines = ['NSD version 4.15.2', 'METRIC\tupstream-failure-seconds\t2',
+                 'SECURITYRECEIPT\tnsd-sha256\t' + 'a' * 64,
+                 'SECURITYRECEIPT\tfd-soft-limit\t512',
+                 'SECURITYRECEIPT\tfd-hard-limit\t1024']
+        valid = '\n'.join(lines)
+        self.assertEqual(LAB.security_metadata(valid)['upstream_failure_seconds'], 2)
+        for output in ('\n'.join(lines[:-1]), '\n'.join(lines + [lines[1]]),
+                       valid.replace('seconds\t2', 'seconds\t13'),
+                       valid.replace('4.15.2', '4.14.1'),
+                       valid + '\nMETRIC\tunknown\t0'):
+            with self.assertRaises(ValueError):
+                LAB.security_metadata(output)
+
+    def test_ssh_reload_readiness_tolerates_a_bounded_listener_restart(self):
+        responses = [subprocess.CompletedProcess([], 255), subprocess.CompletedProcess([], 0)]
+        with patch.object(LAB, 'connection', side_effect=responses) as connect, \
+                patch.object(LAB.time, 'sleep'):
+            LAB.wait_private_access(Path('/fixture/config'))
+        self.assertEqual(connect.call_count, 2)
+
     def test_missing_receipts_or_invalid_binary_hash_cannot_qualify(self):
         lines = ['RECEIPT\tos\tOpenBSD 7.9 amd64', 'RECEIPT\tkernel\tGENERIC.MP',
                  'RECEIPT\tkernel-file\t' + 'a' * 64, 'RECEIPT\tpatches\t',

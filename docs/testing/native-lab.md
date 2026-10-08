@@ -37,9 +37,24 @@ Do not reuse a sibling's active checkpoint or process.
 
 ## Experiments and receipts
 
-Run `make native-lab` after `make tools`. Each invocation creates a unique private
-run directory, captures tool/image/source identity, rotates SSH access and streams
-the fixed [native fixture](../../tools/native/unbound-smoke.sh) into the guest.
+Run `make lab-patches` after `make tools go-toolchain`. This downloads the reviewed
+patch manifest, official public key and archives into ignored `.tools/openbsd-patches/`.
+[Patch pins](../../tools/openbsd-patches.json) fix the exact 2026-10-08 set through
+034; downloads that differ fail until the pins are deliberately reviewed/refreshed.
+Host SHA-256 verification is preparatory, not a substitute for native authentication.
+
+Run `make native-lab`. Each invocation creates a unique private run directory,
+captures tool/image/source identity and rotates SSH access. It transfers a local
+patch mirror over SSH, checks the guest's syspatch public key against the official
+pinned key, verifies the embedded manifest with native `signify`, and checks every
+archive before invoking native `syspatch` using a `file://` mirror. Guest egress
+remains disabled. Native boot kernel relinking has a bounded wait; installation
+and patched reboot each have deadlines. A changed kernel boot time, exact installed
+patch list, no missing patches and expected Unbound build gate DNS experiments.
+The updated disk exists only in the disposable snapshot; the base stays unchanged.
+
+The runner then streams the fixed [protocol fixture](../../tools/native/unbound-smoke.sh)
+and [security experiments](../../tools/native/dns-security.sh) into the guest.
 No project code is installed on the host or guest as a service.
 
 Base Unbound listens on guest loopback port 15353 and uses its own configuration,
@@ -49,6 +64,38 @@ UDP/TCP over IPv4/IPv6 loopback, rejection of an invalid candidate, validated fi
 replacement/reload and restoration of the prior answer. Query postconditions,
 not successful control exits alone, determine those results. Base service port
 53 and `/var/unbound/etc/unbound.conf` are untouched.
+
+The Go [fixture writer](../../tools/dns-fixture/main.go) uses standard-library
+Ed25519 signing for fixed synthetic zones under `secure.test`. Fresh private keys
+remain in host memory; only public DNS records/anchors and corpus hashes are written
+to the ignored run directory. This is a narrow test fixture, not a product DNS
+signer or authoritative management engine. Native NSD parses/serves the zones;
+Unbound independently validates them using the explicit private trust anchor.
+
+The security suite checks authentic A answers over UDP/TCP and IPv6, altered A data,
+expired and not-yet-valid signatures, unsigned child delegation with signed denial
+of DS, signed NXDOMAIN/NODATA, and a large signed TXT response forcing TCP fallback.
+A guest loopback capture records upstream TCP while `dig` reports client fallback.
+Replacing the trust anchor must fail closed; restoring it must restore AD answers.
+A fixture-only validator clock override tests time rejection, then is removed.
+The guest's system clock is not altered and production clock policy remains untested.
+
+The authority process is stopped: a primed positive cache answer must remain valid,
+while an uncached existing record must return SERVFAIL within the fixture's declared
+12-second bound. The fixture uses one retry and 50-500 ms upstream RTT bounds;
+this measures functional failure behavior, not a production timeout promise.
+Restarting the authority and flushing fixture infrastructure/zone caches must restore
+the original authenticated answer. No plaintext/encrypted mode fallback is inferred.
+Unbound and NSD use private state directories and loopback ports 15353/15454;
+they do not change the base service configurations.
+
+The preliminary patched run passed 11 protocol and 16 security/failure cases with
+Unbound 1.26.1 and NSD 4.15.2. Its uncached authority-loss response was under one
+second at whole-second measurement resolution; this is not a latency percentile.
+The runner records soft/hard FD limits. SSH-launched Unbound reloads reported a
+512-FD limit and reduced available UDP ports. Resource behavior and the actual
+OpenBSD service login class/limits need separate qualification; a passing functional
+case does not waive these diagnostics or establish production capacity.
 
 Reports preserve exact OS/patch, binary digests, native version/build/modules,
 raw-result digest and source identity. Every expected case must appear exactly
@@ -63,21 +110,26 @@ process group must be inspected and removed before continuing.
 
 ## Limits and next evidence
 
-This slice has no external recursion, controlled authoritative peer, DNSSEC fixture,
-truncated-answer TCP fallback, unauthorized client, continuing load stream, product
-controller, interruption matrix, reboot or soak. Empty `syspatch -l` means no
-patches reported, not current-patch qualification; restricted networking prevents
-online patch installation. A reviewed patched fixture is required for the full
-profile. Load and soak budgets remain proposed. No filtering, DHCP, UI, complete
-M1 qualification or personal-use approval follows from a passing functional subset.
+This slice does not qualify public recursion/root trust, rollover/DS mismatch,
+separate VM/client network ACLs, slow/black-holed upstreams, cache expiry or negative
+cache retention, encrypted forwarding, management continuity, publication interruption,
+durable acknowledged state across reboot, resource pressure or soak. The patched
+reboot is an OS/build receipt, not the later appliance's REBOOT-01 acceptance.
+Load and soak budgets remain proposed. No filtering, DHCP, UI, complete M1
+qualification or personal-use approval follows from this functional subset.
 
 The first inspected image reports patches 001 through 014 and Unbound 1.24.2.
 On 2026-10-08, [OpenBSD 7.9 errata](https://www.openbsd.org/errata79.html)
 listed patches through 034, including 023 updating Unbound to 1.26.1. This image
-is an obsolete capability fixture. Refreshing it through authenticated native
-patch verification, reboot and repeat testing is required before qualification.
+is an obsolete bootstrap image. Every current run authenticates/applies the pinned
+patch set and reboots before qualification experiments. Patch currency is dated;
+new errata require reviewed pins and affected native tests. The official mirror's
+signed manifest and the native installed list are retained in each run's evidence.
 
 Primary references: [QEMU networking](https://www.qemu.org/docs/master/system/qemu-manpage.html),
 [Unbound configuration](https://man.openbsd.org/unbound.conf),
 [native control](https://man.openbsd.org/unbound-control),
-[dig](https://man.openbsd.org/dig), [syspatch](https://man.openbsd.org/syspatch).
+[dig](https://man.openbsd.org/dig), [syspatch](https://man.openbsd.org/syspatch),
+[NSD configuration](https://man.openbsd.org/nsd.conf),
+[DNSSEC RR formats](https://www.rfc-editor.org/rfc/rfc4034),
+[Ed25519 DNSSEC](https://www.rfc-editor.org/rfc/rfc8080).

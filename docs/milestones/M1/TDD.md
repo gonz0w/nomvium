@@ -7,9 +7,16 @@ TDD means Test Design Document.
 The initial [native harness](../../testing/native-lab.md) exercises a subset of
 NATIVE-01, PROTOCOL-01 and APPLY-01: local A/AAAA/CNAME/PTR/NXDOMAIN, UDP/TCP over
 IPv4/IPv6 loopback, invalid configuration rejection and observed reload/rollback.
-It does not pass those full IDs: recursive peers, DNSSEC, TCP fallback, hostile
-candidates, publication cuts and continuous-query measurements remain required.
-Host regressions exercise image verification, strict result parsing and supervisor
+It does not pass those full IDs: separate client networks, hostile candidates,
+publication cuts and continuous-query measurements remain required.
+The expanded slice adds offline signature/checksum/installed-patch verification,
+native reboot receipts, valid/bogus/expired/future/unsigned/negative DNSSEC cases,
+wrong-anchor rejection/restoration, a validator clock override, TCP fallback,
+positive-cache retention during authority loss, bounded uncached failure and recovery.
+These extend VALIDATE-01 and UPSTREAM-01 evidence without passing their entire scope.
+System-clock changes, delegation rollover, slow peers, cache expiry, transport policy,
+resource tests and appliance acknowledged-state reboot remain outstanding.
+Host regressions exercise patch/image verification, strict result parsing and supervisor
 EOF/forced termination. Guest teardown and baseline integrity gate every result.
 
 ## Requirement traceability

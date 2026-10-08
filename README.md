@@ -34,8 +34,9 @@ make verify
 ```
 
 Python 3.14.7 and Go 1.27.1 match the inspected EdgeWall foundation. Bootstrap
-installs checksum-pinned development tools into ignored `.tools/`. The only Go
-program is a development toolchain smoke check. An OpenBSD cross-build establishes
+installs checksum-pinned development tools into ignored `.tools/`. The Go programs
+are a development toolchain smoke check and a synthetic signed-zone fixture writer.
+An OpenBSD cross-build establishes
 build wiring, not working DNS or native support. See the
 [development guide](docs/engineering/development.md) and
 [foundation status](docs/milestones/M0/status.md).
