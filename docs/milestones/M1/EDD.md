@@ -43,6 +43,24 @@ the unchanged resolver PID and sampled FD/RSS observations for every phase.
 Full product transaction recovery, all native reload paths, cache continuity,
 resource pressure, crash-at-every-cut and peak resources remain later gates.
 
+The update/cache extension retains this same continuous local-record stream and
+service profile while comparing ordinary reload, `reload_keep_cache` and runtime
+`local_data`/`local_data_remove`. An independent native NSD serves the signed fixture
+corpus. Prime authenticated positive, NXDOMAIN and NODATA responses, then stop the
+authority before runtime updates and cache-preserving reload. Query observations
+must prove the expected answer/RCODE and AD flag; ordinary reload must lose the
+primed positive answer while the authority remains unavailable. Restore the authority
+and recheck valid/bogus DNSSEC behavior. Disable prefetch and serve-expired so those
+features cannot mask cache loss. Cache sizes and thread count stay fixed.
+
+Use a separate synthetic runtime name: prove addition is additive, exact-RR removal
+preserves the other address family, name removal removes all RR types, runtime edits
+do not modify the published file, reload reconciles back to that file, and explicit
+validated publication makes the record survive reload. Neither this experiment nor
+bulk command success establishes atomic RRset replacement or multi-record publication.
+Retain scoped local-data listings and raw signed-cache query results for independent
+host verification. Keep experimental `fast_reload` outside the stability baseline.
+
 ## Fixture boundary
 
 Use a disposable OpenBSD guest with separate synthetic DNS client and controlled

@@ -14,6 +14,7 @@ chmod 755 "$lab"
 probe_pid=
 controller_pid=
 resolver_pid=
+authority_pid=
 class_changed=no
 user_created=no
 cp -p /etc/login.conf "$lab/login.conf.before"
@@ -35,6 +36,10 @@ cleanup() {
             code=1
         fi
     fi
+    if [[ -n $authority_pid ]]; then
+        kill "$authority_pid" 2>/dev/null || true
+        wait "$authority_pid" 2>/dev/null || true
+    fi
     if [[ $class_changed = yes ]]; then
         cp -p "$lab/login.conf.before" /etc/login.conf
         cap_mkdb /etc/login.conf || code=1
@@ -50,7 +55,7 @@ cleanup() {
         if id "$fixture_user" >/dev/null 2>&1; then code=1; fi
     fi
     rm -f "$service"
-    for file in launch-limits queries.jsonl resources.tsv events.tsv resolver.log; do
+    for file in launch-limits queries.jsonl resources.tsv events.tsv resolver.log update-observations.log cache-observations.log; do
         if [[ -f $lab/$file ]]; then
             printf 'BEGIN\t%s\n' "$file"
             cat "$lab/$file"
@@ -65,6 +70,54 @@ trap cleanup EXIT
 trap 'exit 130' HUP INT TERM
 mkdir "$lab/state"
 chmod 700 "$lab/state"
+mkdir "$lab/data" "$lab/nsd"
+cp /var/dns-lab-fixtures/* "$lab/data/"
+chmod -R a+rX "$lab/data"
+chown _nsd:_nsd "$lab/nsd"
+chmod 700 "$lab/nsd"
+touch "$lab/update-observations.log" "$lab/cache-observations.log"
+cat > "$lab/nsd.conf" <<EOF
+server:
+    ip-address: 127.0.0.1
+    port: 15454
+    username: "_nsd"
+    chroot: ""
+    zonesdir: "$lab/data"
+    pidfile: "$lab/nsd/nsd.pid"
+    logfile: "$lab/nsd/nsd.log"
+    zonelistfile: "$lab/nsd/zone.list"
+    xfrdfile: "$lab/nsd/xfrd.state"
+    xfrdir: "$lab/nsd"
+remote-control:
+    control-enable: no
+zone:
+    name: "secure.test."
+    zonefile: "secure.zone"
+zone:
+    name: "unsigned.secure.test."
+    zonefile: "unsigned.zone"
+EOF
+chmod 644 "$lab/nsd.conf"
+nsd-checkconf "$lab/nsd.conf"
+nsd-checkzone secure.test. "$lab/data/secure.zone"
+nsd-checkzone unsigned.secure.test. "$lab/data/unsigned.zone"
+start_authority() {
+    nsd -d -c "$lab/nsd.conf" >> "$lab/authority-start.log" 2>&1 &
+    authority_pid=$!
+    attempts=0
+    while [[ $(dig @127.0.0.1 -p 15454 cache.secure.test A +short +time=1 +tries=1) != 192.0.2.34 ]]; do
+        attempts=$((attempts + 1))
+        [[ $attempts -lt 15 ]]
+        sleep 1
+    done
+}
+stop_authority() {
+    kill "$authority_pid"
+    wait "$authority_pid" 2>/dev/null || true
+    if kill -0 "$authority_pid" 2>/dev/null; then return 1; fi
+    authority_pid=
+}
+start_authority
 cat > "$lab/baseline.conf" <<EOF
 server:
     interface: 127.0.0.1@15353
@@ -78,6 +131,15 @@ server:
     verbosity: 1
     num-threads: 1
     outgoing-range: 4096
+    do-not-query-localhost: no
+    local-zone: "test." nodefault
+    trust-anchor-file: "$lab/data/anchor"
+    outbound-msg-retry: 1
+    infra-cache-min-rtt: 50
+    infra-cache-max-rtt: 500
+    val-max-restart: 1
+    serve-expired: no
+    prefetch: no
     access-control: 0.0.0.0/0 refuse
     access-control: ::0/0 refuse
     access-control: 127.0.0.0/8 allow
@@ -88,6 +150,14 @@ remote-control:
     control-enable: yes
     control-interface: "$lab/state/control.sock"
     control-use-cert: no
+stub-zone:
+    name: "secure.test."
+    stub-addr: 127.0.0.1@15454
+    stub-first: no
+stub-zone:
+    name: "unsigned.secure.test."
+    stub-addr: 127.0.0.1@15454
+    stub-first: no
 EOF
 sed 's/192.0.2.10/192.0.2.20/' "$lab/baseline.conf" > "$lab/new.conf"
 cp "$lab/baseline.conf" "$lab/unbound.conf"
@@ -144,6 +214,7 @@ printf 'RESEARCH\tresolver-pid\t%s\n' "$resolver_pid"
 printf 'RESEARCH\tkernel-maxfiles\t%s\n' "$(sysctl -n kern.maxfiles)"
 printf 'RESEARCH\tdaemon-login-class\t%s\n' "$(userinfo "$fixture_user" | awk '$1 == "class" {print $2}')"
 printf 'RESEARCH\toutgoing-range\t%s\n' "$(unbound-checkconf -o outgoing-range "$lab/unbound.conf")"
+printf 'RESEARCH\tnsd-sha256\t%s\n' "$(sha256 -q /usr/sbin/nsd)"
 sample_resources() {
     phase=$1
     kill -0 "$resolver_pid"
@@ -260,6 +331,146 @@ set_phase recovered
 expect 192.0.2.10
 collect recovered
 printf 'RESULT\tcontroller-recovered\tPASS\n'
+# Keep the independent router stream running through all update/cache experiments.
+control() { unbound-control -c "$lab/unbound.conf" "$@"; }
+runtime_query() {
+    dig @127.0.0.1 -p 15353 runtime.home.arpa "$1" +short +tries=1 +time=2 | sort
+}
+observe_runtime() {
+    printf 'OBSERVATION\t%s\n' "$1" >> "$lab/update-observations.log"
+    control list_local_data > "$lab/local-data.$1"
+    awk '$1 == "router.home.arpa." || $1 == "runtime.home.arpa." {print}' "$lab/local-data.$1" >> "$lab/update-observations.log"
+}
+cache_query() {
+    label=$1
+    name=$2
+    kind=$3
+    address=$4
+    transport=$5
+    output="$lab/cache.$label.log"
+    if [[ $transport = tcp ]]; then
+        dig "$address" +tcp -p 15353 "$name" "$kind" +dnssec +tries=1 +time=10 +noall +comments +answer +authority > "$output"
+    else
+        dig "$address" -p 15353 "$name" "$kind" +dnssec +tries=1 +time=10 +noall +comments +answer +authority > "$output"
+    fi
+    printf 'CACHE\t%s\n' "$label" >> "$lab/cache-observations.log"
+    cat "$output" >> "$lab/cache-observations.log"
+}
+authenticated() {
+    grep -q "status: $2," "$lab/cache.$1.log"
+    grep -Eq 'flags: [^;]*[[:space:]]ad([[:space:]]|;)' "$lab/cache.$1.log"
+}
+prime_cache() {
+    prefix=$1
+    control flush_infra all
+    control flush_zone secure.test.
+    cache_query "$prefix-positive" cache.secure.test A @127.0.0.1 udp
+    authenticated "$prefix-positive" NOERROR
+    grep -Eq 'IN[[:space:]]+A[[:space:]]+192\.0\.2\.34$' "$lab/cache.$prefix-positive.log"
+    cache_query "$prefix-negative" absent.secure.test A @127.0.0.1 udp
+    authenticated "$prefix-negative" NXDOMAIN
+    cache_query "$prefix-nodata" ok.secure.test AAAA @127.0.0.1 udp
+    authenticated "$prefix-nodata" NOERROR
+    if grep -Eq '^[^;].*[[:space:]]IN[[:space:]]+AAAA[[:space:]]' "$lab/cache.$prefix-nodata.log"; then return 1; fi
+}
+prime_cache prime
+stop_authority
+published_before=$(sha256 -q "$lab/unbound.conf")
+set_phase runtime-add
+control local_data 'runtime.home.arpa. 60 IN A 192.0.2.10'
+[[ $(runtime_query A) = 192.0.2.10 ]]
+[[ $(sha256 -q "$lab/unbound.conf") = "$published_before" ]]
+observe_runtime runtime-add
+cache_query runtime-add-cached cache.secure.test A @127.0.0.1 tcp
+authenticated runtime-add-cached NOERROR
+collect runtime-add
+printf 'RESULT\truntime-add-drift\tPASS\n'
+set_phase runtime-append
+control local_data 'runtime.home.arpa. 60 IN A 192.0.2.20'
+control local_data 'runtime.home.arpa. 60 IN AAAA 2001:db8::20'
+expected=$(printf '192.0.2.10\n192.0.2.20')
+[[ $(runtime_query A) = "$expected" ]]
+[[ $(runtime_query AAAA) = 2001:db8::20 ]]
+observe_runtime runtime-append
+cache_query runtime-append-cached cache.secure.test A @127.0.0.1 tcp
+authenticated runtime-append-cached NOERROR
+collect runtime-append
+printf 'RESULT\truntime-add-is-additive\tPASS\n'
+set_phase runtime-specific-remove
+control local_data_remove 'runtime.home.arpa. 60 IN A 192.0.2.10'
+[[ $(runtime_query A) = 192.0.2.20 ]]
+[[ $(runtime_query AAAA) = 2001:db8::20 ]]
+observe_runtime runtime-specific-remove
+cache_query runtime-specific-remove-cached cache.secure.test A @127.0.0.1 tcp
+authenticated runtime-specific-remove-cached NOERROR
+collect runtime-specific-remove
+printf 'RESULT\truntime-specific-remove\tPASS\n'
+set_phase runtime-name-remove
+control local_data_remove runtime.home.arpa.
+dig @127.0.0.1 -p 15353 runtime.home.arpa AAAA +tries=1 +time=2 +noall +comments +answer > "$lab/removed.log"
+grep -q 'status: NXDOMAIN,' "$lab/removed.log"
+[[ -z $(runtime_query A) && -z $(runtime_query AAAA) ]]
+observe_runtime runtime-name-remove
+cache_query runtime-name-remove-cached cache.secure.test A @127.0.0.1 tcp
+authenticated runtime-name-remove-cached NOERROR
+collect runtime-name-remove
+printf 'RESULT\truntime-name-remove-all-types\tPASS\n'
+set_phase runtime-readd
+control local_data 'runtime.home.arpa. 60 IN A 192.0.2.20'
+[[ $(runtime_query A) = 192.0.2.20 ]]
+[[ $(sha256 -q "$lab/unbound.conf") = "$published_before" ]]
+observe_runtime runtime-readd
+cache_query runtime-readd-cached cache.secure.test A @127.0.0.1 tcp
+authenticated runtime-readd-cached NOERROR
+collect runtime-readd
+printf 'RESULT\truntime-readd-drift\tPASS\n'
+
+set_phase keep-cache
+control reload_keep_cache
+expect 192.0.2.10
+cache_query retained-positive cache.secure.test A @127.0.0.1 tcp
+authenticated retained-positive NOERROR
+grep -Eq 'IN[[:space:]]+A[[:space:]]+192\.0\.2\.34$' "$lab/cache.retained-positive.log"
+cache_query retained-negative absent.secure.test A @::1 udp
+authenticated retained-negative NXDOMAIN
+cache_query retained-nodata ok.secure.test AAAA @::1 tcp
+authenticated retained-nodata NOERROR
+if grep -Eq '^[^;].*[[:space:]]IN[[:space:]]+AAAA[[:space:]]' "$lab/cache.retained-nodata.log"; then exit 1; fi
+collect keep-cache
+printf 'RESULT\tkeep-cache-authenticated-positive\tPASS\n'
+printf 'RESULT\tkeep-cache-authenticated-negative\tPASS\n'
+printf 'RESULT\tkeep-cache-authenticated-nodata\tPASS\n'
+[[ -z $(runtime_query A) ]]
+observe_runtime keep-cache
+printf 'RESULT\tkeep-cache-reconciles-runtime-drift\tPASS\n'
+set_phase reload-flush
+control reload
+cache_query flushed-positive cache.secure.test A @127.0.0.1 udp
+grep -q 'status: SERVFAIL,' "$lab/cache.flushed-positive.log"
+if grep -Eq 'flags: [^;]*[[:space:]]ad([[:space:]]|;)|^[^;].*[[:space:]]IN[[:space:]]' "$lab/cache.flushed-positive.log"; then exit 1; fi
+collect reload-flush
+printf 'RESULT\tordinary-reload-drops-positive-cache\tPASS\n'
+set_phase cache-recovered
+start_authority
+prime_cache recovered
+cache_query recovered-bogus bogus.secure.test A @127.0.0.1 udp
+grep -q 'status: SERVFAIL,' "$lab/cache.recovered-bogus.log"
+if grep -Eq 'flags: [^;]*[[:space:]]ad([[:space:]]|;)|^[^;].*[[:space:]]IN[[:space:]]' "$lab/cache.recovered-bogus.log"; then exit 1; fi
+collect cache-recovered
+printf 'RESULT\tcache-authority-recovered\tPASS\n'
+printf 'RESULT\tupdate-validation-remains-enforced\tPASS\n'
+# Publish the record explicitly; a cache-preserving reload must restore it from disk.
+set_phase runtime-persisted
+sed '/local-data: "router.home.arpa./a\
+    local-data: "runtime.home.arpa. 60 IN A 192.0.2.20"' "$lab/baseline.conf" > "$lab/persisted.conf"
+chmod 644 "$lab/persisted.conf"
+unbound-checkconf "$lab/persisted.conf"
+mv "$lab/persisted.conf" "$lab/unbound.conf"
+control reload_keep_cache
+[[ $(runtime_query A) = 192.0.2.20 ]]
+observe_runtime runtime-persisted
+collect runtime-persisted
+printf 'RESULT\tpublished-runtime-record-reconciled\tPASS\n'
 touch "$lab/stop"
 wait "$probe_pid"
 probe_pid=

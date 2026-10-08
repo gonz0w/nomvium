@@ -11,6 +11,7 @@ tests and actual native evidence distinct.
 | Native qualification baseline | Refreshed patched OpenBSD 7.9 AMD64 | 11 protocol and 16 security/failure cases exercised; representative load and full M1 gates pending. |
 | Private validation island / DNSSEC | Unbound 1.26.1 with NSD 4.15.2 synthetic authority | Valid/bogus/time/unsigned/denial/trust/TCP/cache/failure subset exercised; root/public chain and full gates pending. |
 | Native service / fixture publisher continuity | OpenBSD rc.d and matching service/daemon-user class, 6144 launch FDs | Nine functional checks exercised with continuous IPv4/IPv6 UDP/TCP queries; acceptance requires a clean source-bound receipt. Product recovery, pressure, load and soak remain unqualified. |
+| Runtime record updates / cache-preserving reload | Unbound 1.26.1, same service class, fixed cache/thread sizing | Thirteen further functional checks exercised: additive/exact-RR/name update semantics, runtime/published reconciliation, retained signed positive/NXDOMAIN/NODATA during authority loss, ordinary-reload cache loss and validation recovery. Cache expiry, changed sizing/anchors and atomic RRset publication remain unqualified. |
 | Encrypted forwarding / diagnostics | Target build capabilities | Native build/options and failure behavior pending. |
 | Private forward/reverse authority | NSD / reviewed alternative | Backend and M2 record/update contract pending. |
 | Filtering / RPZ / scoped policy | Unbound target build | M3 design and native evidence pending. |

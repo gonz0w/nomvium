@@ -33,6 +33,18 @@ must repeat its own failure/recovery tests. Other reload paths, cache effects,
 missed durable acknowledgement, rollback failure, separate client networks and
 load/soak remain outstanding.
 
+The update/cache slice extends CONTINUITY-01 and UPSTREAM-01 with runtime-additive
+RRset checks, exact-RR/name removal, disk/runtime drift and validated publication.
+Require an unchanged resolver PID and all four continuous client transports through
+each update phase. With the authority stopped, record-only changes must retain the
+primed authenticated answer; `reload_keep_cache` must retain positive, NXDOMAIN and
+NODATA responses with AD. Ordinary reload must cause the primed positive query to
+fail without AD or answer data. After authority recovery, valid responses must
+validate and bogus data must fail closed. The host independently checks all retained
+cache RCODE/AD/data and scoped runtime RRsets; missing/duplicate observations fail.
+Thread/cache-size changes, key-cache guarantees, changed anchor semantics, cache
+expiry, wildcard/CNAME collisions and atomic multi-record replacement remain untested.
+
 ## Requirement traceability
 
 | Requirement | Test ID | Fixture and expected behavior | Gate |
