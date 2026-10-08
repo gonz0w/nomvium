@@ -29,6 +29,7 @@ go-check:
 	sh tools/go.sh build -trimpath -o .tools/build/go-smoke ./tools/go-smoke
 	.tools/build/go-smoke
 	GOOS=openbsd GOARCH=amd64 sh tools/go.sh build -trimpath -o .tools/build/go-smoke-openbsd-amd64 ./tools/go-smoke
+	GOOS=openbsd GOARCH=amd64 CGO_ENABLED=0 sh tools/go.sh build -trimpath -o .tools/build/dns-probe-openbsd-amd64 ./tools/dns-probe
 
 verify: check lint test secrets go-check
 

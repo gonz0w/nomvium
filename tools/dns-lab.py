@@ -20,6 +20,9 @@ PINS = json.loads((ROOT / 'tools/openbsd-image.json').read_text())
 PATCH_SPEC = importlib.util.spec_from_file_location('openbsd_patches', ROOT / 'tools/openbsd-patches.py')
 PATCHES = importlib.util.module_from_spec(PATCH_SPEC)
 PATCH_SPEC.loader.exec_module(PATCHES)
+CONTINUITY_SPEC = importlib.util.spec_from_file_location('continuity_report', ROOT / 'tools/continuity-report.py')
+CONTINUITY = importlib.util.module_from_spec(CONTINUITY_SPEC)
+CONTINUITY_SPEC.loader.exec_module(CONTINUITY)
 CASES = ('udp4', 'tcp4', 'udp6', 'tcp6', 'aaaa', 'alias', 'negative', 'reverse',
          'invalid-preserves', 'reload', 'rollback')
 SECURITY_CASES = ('dnssec-valid', 'dnssec-tcp', 'dnssec-ipv6', 'dnssec-bogus',
@@ -270,6 +273,30 @@ def security_guest(config, work):
             **security_metadata(text)}
 
 
+def continuity_guest(config, work):
+    probe = work / 'dns-lab-probe'
+    environment = {**os.environ, 'GOOS': 'openbsd', 'GOARCH': 'amd64', 'CGO_ENABLED': '0'}
+    subprocess.run(['sh', str(ROOT / 'tools/go.sh'), 'build', '-trimpath', '-o', str(probe),
+                    './tools/dns-probe'], env=environment, cwd=ROOT, check=True,
+                   capture_output=True, timeout=180)
+    transfer = connection(config, 'set -eu; umask 077; cat > /var/dns-lab-probe; '
+                          'chmod 700 /var/dns-lab-probe', data=probe.read_bytes(), timeout=60)
+    if transfer.returncode:
+        raise RuntimeError('continuous probe transfer failed')
+    print('Native service-class and controller-continuity experiments started.', flush=True)
+    log = work / 'continuity.log'
+    with log.open('wb') as output:
+        tested = subprocess.run(['ssh', '-F', str(config), 'fixture', 'ksh -s'],
+                                input=(ROOT / 'tools/native/dns-continuity.sh').read_bytes(),
+                                stdout=output, stderr=subprocess.STDOUT, timeout=360)
+    if tested.returncode:
+        raise RuntimeError(f'native continuity experiments failed ({tested.returncode}); see continuity.log')
+    text = log.read_text()
+    return {'cases': parse_results(text, CONTINUITY.CASES),
+            'continuity_log_sha256': digest(log), 'probe_sha256': digest(probe),
+            **CONTINUITY.analyze(text)}
+
+
 def run():
     os.umask(0o077)
     cache = ROOT / '.tools/openbsd'
@@ -281,7 +308,8 @@ def run():
               ('dns-lab.py', 'lab-supervisor.py', 'openbsd-image.json',
                'openbsd-patches.py', 'openbsd-patches.json', 'native/patch-openbsd.sh',
                'native/unbound-smoke.sh', 'native/dns-security.sh',
-               'dns-fixture/main.go')]
+               'dns-fixture/main.go', 'native/dns-continuity.sh',
+               'dns-probe/main.go', 'continuity-report.py')]
     source = {str(path.relative_to(ROOT)): digest(path) for path in inputs}
     report = {'schema': 1, 'started': datetime.now(timezone.utc).isoformat(),
               'scope': 'isolated native functional subset; M1 incomplete',
@@ -360,6 +388,7 @@ def run():
         if installed != expected or report['receipts']['version'] != '1.26.1':
             raise ValueError('patched resolver receipts do not match reviewed baseline')
         report['security'] = security_guest(config, work)
+        report['continuity'] = continuity_guest(config, work)
         report['native_subset_passed'] = True
     except (Exception, KeyboardInterrupt) as error:
         report['error'] = str(error)

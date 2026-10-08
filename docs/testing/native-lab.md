@@ -54,8 +54,11 @@ patch list, no missing patches and expected Unbound build gate DNS experiments.
 The updated disk exists only in the disposable snapshot; the base stays unchanged.
 
 The runner then streams the fixed [protocol fixture](../../tools/native/unbound-smoke.sh)
-and [security experiments](../../tools/native/dns-security.sh) into the guest.
-No project code is installed on the host or guest as a service.
+and [security experiments](../../tools/native/dns-security.sh) into the guest,
+followed by the [continuity experiment](../../tools/native/dns-continuity.sh).
+The latter temporarily registers a fixture service inside the disposable guest.
+It restores the original login configuration/database and removes the script on
+cleanup. No product service is installed and the host service configuration is unchanged.
 
 Base Unbound listens on guest loopback port 15353 and uses its own configuration,
 PID, log and private Unix control socket. The script uses synthetic `home.arpa`
@@ -97,6 +100,56 @@ The runner records soft/hard FD limits. SSH-launched Unbound reloads reported a
 OpenBSD service login class/limits need separate qualification; a passing functional
 case does not waive these diagnostics or establish production capacity.
 
+The continuity experiment uses the guest's actual `rc.d` framework with a dedicated
+fixture login class, soft/hard launch FD limits 6144, one resolver thread and
+outgoing-range 4096. The exec wrapper records the limits immediately before
+executing Unbound. These are inherited launch limits, not a readout of the daemon's
+effective post-initialization limits. The installed Unbound service/class are
+unchanged; this research profile does not select the product's service settings.
+The daemon uses a temporary disabled-login user with the same fixture class;
+cleanup removes that account. The base `_unbound` account is unchanged. Each
+resource observation checks the daemon's effective UID against the fixture user.
+The first exploratory request for 8192 yielded actual launch limits 7030 and was
+rejected. The revised fixed profile requests 6144 and records `kern.maxfiles`;
+an unexpectedly lower limit fails rather than being silently accepted.
+A second exploratory run applied the 6144 launch limit and passed 278 continuous
+queries, but ordinary reload still reported a 512-FD limit and was rejected.
+Unbound's [user-context setup](https://raw.githubusercontent.com/openbsd/src/master/usr.sbin/unbound/daemon/unbound.c)
+applies the configured user's login resources after root startup. The revised
+fixture aligns both service and daemon-user classes; native tests require absence
+of the warning. Increasing only the launch limit is insufficient.
+The aligned-class exploratory experiment passed all nine service/continuity checks
+without FD-reduction diagnostics. It retained the same resolver PID and zero query
+errors, with sampled RSS about 11 MiB. Reload-crossing queries reached about 217 ms
+under TCG; this does not establish the proposed latency budget. The exploratory
+run's source-integrity guard rejected its overall report because a cleanup edit was
+made during the run. A clean signed-commit repeat is required for qualified evidence.
+An unchanged resolver PID, phase-specific `fstat` numeric-descriptor counts, `ps`
+RSS and absence of FD-reduction diagnostics are required. Sampled maxima are not
+peak measurements, pressure testing or capacity acceptance.
+
+The independent [Go recorder](../../tools/dns-probe/main.go) is cross-built and
+executed natively. Four concurrent loops query `router.home.arpa` over UDP/TCP and
+IPv4/IPv6, with a 100 ms pause after each completed query, two-second operation
+deadlines and a five-minute runtime bound. This is a low-rate functional trace,
+not an open-loop arrival schedule or a latency/load qualification. Every query
+retains its sequence, phase, timestamp, elapsed microseconds, raw synthetic DNS
+response, address and error. Missing/duplicate sequences, errors, missing transports
+or fewer than eight completed queries per transport in any phase fail the report.
+Queries allow the old/new fixture address during transition phases; separate
+`dig` postconditions check the exact answer after each operation.
+Phase labels are read before a query; an in-flight query may cross the next phase
+boundary. The trace does not claim an atomic switch or a measured generation cutover.
+
+A real, separately launched fixture publication worker validates and replaces
+candidate files and requests ordinary native reload. SIGKILL at preparation must
+leave the old file/answer. SIGKILL after file replacement must expose the new file
+while DNS still serves the old answer. A new worker reloads the new answer and
+restores the baseline. SIGKILL after reload but before acknowledgement must still
+serve the new answer, then a new worker restores it. This illustrates why published
+and observed state must be reconciled. It does not implement appliance persistence
+or prove a future management/helper process boundary.
+
 Reports preserve exact OS/patch, binary digests, native version/build/modules,
 raw-result digest and source identity. Every expected case must appear exactly
 once and pass. A failed run retains its failure; a later pass uses a new directory.
@@ -112,7 +165,7 @@ process group must be inspected and removed before continuing.
 
 This slice does not qualify public recursion/root trust, rollover/DS mismatch,
 separate VM/client network ACLs, slow/black-holed upstreams, cache expiry or negative
-cache retention, encrypted forwarding, management continuity, publication interruption,
+cache retention, encrypted forwarding, product management continuity, full publication recovery,
 durable acknowledged state across reboot, resource pressure or soak. The patched
 reboot is an OS/build receipt, not the later appliance's REBOOT-01 acceptance.
 Load and soak budgets remain proposed. No filtering, DHCP, UI, complete M1
@@ -129,6 +182,8 @@ signed manifest and the native installed list are retained in each run's evidenc
 Primary references: [QEMU networking](https://www.qemu.org/docs/master/system/qemu-manpage.html),
 [Unbound configuration](https://man.openbsd.org/unbound.conf),
 [native control](https://man.openbsd.org/unbound-control),
+[service framework](https://man.openbsd.org/rc.subr),
+[login classes](https://man.openbsd.org/login.conf), [open files](https://man.openbsd.org/fstat),
 [dig](https://man.openbsd.org/dig), [syspatch](https://man.openbsd.org/syspatch),
 [NSD configuration](https://man.openbsd.org/nsd.conf),
 [DNSSEC RR formats](https://www.rfc-editor.org/rfc/rfc4034),

@@ -16,6 +16,33 @@ deliberate faults. No private signing key is persisted. Fixed local trust anchor
 establish an isolated validation island without bypassing DNSSEC globally.
 Separate VM/client networks and production authority selection remain subsequent work.
 
+The next authorized fixture slice tests native service launch and publication
+continuity. A temporary guest-only `rc.d` script has a matching login class with
+6144 soft/hard open-file limits, one Unbound thread and outgoing-range 4096.
+An exec wrapper records inherited launch limits; these are not a measurement of
+Unbound's effective limits after initialization. The installed base service and
+its class remain unchanged. Restore the original login configuration/database and
+remove the fixture script after the experiment. This is a research profile, not
+an adopted appliance configuration.
+Create a temporary disabled-login daemon user with the same fixture class and
+remove it on cleanup. Unbound's user-context setup can replace the limits inherited
+from `rc.d`; matching the service and daemon-user classes tests both contexts
+without changing the base `_unbound` account. Record the actual daemon-user class
+and check effective UID during resource observations.
+
+A separately launched Go standard-library recorder continuously queries the fixed
+synthetic A record through IPv4/IPv6 UDP/TCP. It retains every response, error,
+sequence, phase, timestamp and elapsed query duration. Fixed loopback endpoints,
+two-second operation deadlines, five-minute runtime and per-stream sample bounds
+keep this development tool narrow. It is not the 500 QPS acceptance workload.
+A separate publication worker validates private candidates, replaces the fixture
+file and requests ordinary native reload. Kill it at explicit preparation,
+published-but-not-reloaded and reloaded-but-unacknowledged barriers. Observe disk
+and served answers separately, then run a new worker to reload/restore. Record
+the unchanged resolver PID and sampled FD/RSS observations for every phase.
+Full product transaction recovery, all native reload paths, cache continuity,
+resource pressure, crash-at-every-cut and peak resources remain later gates.
+
 ## Fixture boundary
 
 Use a disposable OpenBSD guest with separate synthetic DNS client and controlled
