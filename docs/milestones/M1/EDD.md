@@ -80,6 +80,28 @@ is distinct from continuity acceptance; any query error keeps the latter failed.
 The peer and client are development fixtures with bounded runtime/request counts;
 they do not establish product forwarding, DNSSEC, pressure or load support.
 
+The private-authority comparison adds an unsigned `home.arpa` zone to the same
+owned NSD fixture, with IPv4/IPv6 loopback query listeners and a private Unix control
+socket. Unbound uses a fixed non-fallback stub and a namespace-specific insecure
+setting; its configuration remains unchanged throughout zone publication. A native
+validator checks candidates before atomic file replacement. NSD reload acceptance
+is queued, so poll its served serial and independently query authoritative SOA/A
+before reporting observation. Restore old contents using a higher serial rather
+than decreasing the serial. Retain published file hashes, served serials, direct
+answers and resolver answers separately.
+
+Kill the fixture publisher at prepared, published-before-reload and reloaded-before-
+acknowledgement barriers. Exercise malformed candidate rejection, intentionally
+bypassed validation/native rejection, repair and eight further replacements. Query
+continuously through direct NSD and Unbound over IPv4/IPv6 UDP/TCP; the sampled A
+record has zero TTL so cache hits cannot mask a serving interruption. Separate
+120-second positive, NXDOMAIN and NODATA fixtures characterize stale resolver state
+after publication and targeted namespace flushing. Check AAAA and alias postconditions.
+Require unchanged resolver PID/configuration and no resolver reinitialization.
+This is single-zone functional research; it does not establish atomic multi-zone
+publication, signed local-zone updates, held NSD connections, durable journal recovery,
+privilege isolation, resource capacity or a production backend decision.
+
 ## Fixture boundary
 
 Use a disposable OpenBSD guest with separate synthetic DNS client and controlled

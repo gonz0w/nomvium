@@ -90,13 +90,14 @@ def verify_updates(raw):
             'reload_keep_cache_retains_validated_positive_negative_nodata': True}
 
 
-def verify_wire(sample, question=QUESTION):
+def verify_wire(sample, question=QUESTION, expected_id=None):
     """Independent narrow check for this fixed one-A-answer corpus, not a DNS library."""
     wire = base64.b64decode(sample['wire'], validate=True)
     if not 12 <= len(wire) <= 4096:
         raise ValueError('missing DNS response evidence')
     ident, flags, questions, answers, authority, additional = struct.unpack('!6H', wire[:12])
-    expected_id = sample['sequence']*4 + STREAMS.index(sample['stream'])
+    if expected_id is None:
+        expected_id = sample['sequence']*4 + STREAMS.index(sample['stream'])
     if (ident != expected_id or flags & 0x8000 == 0 or flags & 0x7a0f
             or (questions, answers, authority, additional) != (1, 1, 0, 0)
             or wire[12:12+len(question)] != question):

@@ -173,7 +173,39 @@ func exchangeFrame(conn io.ReadWriter, request []byte, tcp bool) ([]byte, error)
 	return wire[:n], err
 }
 
-func record(dir string) error {
+type endpoint struct {
+	stream, network, address string
+}
+
+func endpoints(authority bool) []endpoint {
+	var result []endpoint
+	ports := []int{15353}
+	if authority {
+		ports = []int{15454, 15353}
+	}
+	for _, port := range ports {
+		for _, network := range []string{"udp4", "tcp4", "udp6", "tcp6"} {
+			address := fmt.Sprintf("127.0.0.1:%d", port)
+			if strings.HasSuffix(network, "6") {
+				address = fmt.Sprintf("[::1]:%d", port)
+			}
+			stream := network
+			if authority {
+				prefix := "resolver-"
+				if port == 15454 {
+					prefix = "nsd-"
+				}
+				stream = prefix + network
+			}
+			result = append(result, endpoint{stream, network, address})
+		}
+	}
+	return result
+}
+
+func record(dir string) error { return recordEndpoints(dir, endpoints(false)) }
+
+func recordEndpoints(dir string, targets []endpoint) error {
 	file, err := os.OpenFile(filepath.Join(dir, "queries.jsonl"), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil {
 		return err
@@ -184,27 +216,23 @@ func record(dir string) error {
 	var workers sync.WaitGroup
 	var writeError error
 	deadline := time.Now().Add(5 * time.Minute)
-	for index, network := range []string{"udp4", "tcp4", "udp6", "tcp6"} {
+	for index, target := range targets {
 		workers.Add(1)
-		go func(index int, network string) {
+		go func(index int, target endpoint) {
 			defer workers.Done()
-			address := "127.0.0.1:15353"
-			if strings.HasSuffix(network, "6") {
-				address = "[::1]:15353"
-			}
 			for sequence := 1; sequence <= 3000 && time.Now().Before(deadline); sequence++ {
 				if _, err := os.Stat(filepath.Join(dir, "stop")); err == nil {
 					return
 				}
 				phase, err := os.ReadFile(filepath.Join(dir, "phase"))
-				s := sample{Stream: network, Sequence: sequence, Phase: strings.TrimSpace(string(phase))}
+				s := sample{Stream: target.stream, Sequence: sequence, Phase: strings.TrimSpace(string(phase))}
 				if err != nil {
 					s.Error = err.Error()
 				}
-				id := uint16(sequence*4 + index)
+				id := uint16(sequence*len(targets) + index)
 				started := time.Now()
 				s.Started = started.UTC().Format(time.RFC3339Nano)
-				wire, err := exchange(network, address, query(id))
+				wire, err := exchange(target.network, target.address, query(id))
 				s.DurationUS = time.Since(started).Microseconds()
 				s.Wire = wire
 				if err == nil {
@@ -220,7 +248,7 @@ func record(dir string) error {
 				mutex.Unlock()
 				time.Sleep(100 * time.Millisecond)
 			}
-		}(index, network)
+		}(index, target)
 	}
 	workers.Wait()
 	if writeError != nil {
@@ -240,11 +268,15 @@ func main() {
 	}
 	var err error
 	if len(os.Args) == 3 {
-		if os.Args[2] != "flight" {
+		switch os.Args[2] {
+		case "flight":
+			err = recordFlights(os.Args[1])
+		case "authority":
+			err = recordEndpoints(os.Args[1], endpoints(true))
+		default:
 			fmt.Fprintln(os.Stderr, "unknown fixture mode")
 			os.Exit(1)
 		}
-		err = recordFlights(os.Args[1])
 	} else {
 		err = record(os.Args[1])
 	}
