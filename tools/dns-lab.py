@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Development-only restricted OpenBSD lab. Never targets a supplied SSH host."""
 import hashlib
+import base64
 import importlib.util
 import json
 import os
@@ -29,6 +30,9 @@ FLIGHT_SPEC.loader.exec_module(FLIGHT)
 AUTHORITY_SPEC = importlib.util.spec_from_file_location('authority_report', ROOT / 'tools/authority-report.py')
 AUTHORITY = importlib.util.module_from_spec(AUTHORITY_SPEC)
 AUTHORITY_SPEC.loader.exec_module(AUTHORITY)
+DIAGNOSTIC_SPEC = importlib.util.spec_from_file_location('authority_diagnostic_report', ROOT / 'tools/authority-diagnostic-report.py')
+DIAGNOSTIC = importlib.util.module_from_spec(DIAGNOSTIC_SPEC)
+DIAGNOSTIC_SPEC.loader.exec_module(DIAGNOSTIC)
 CASES = ('udp4', 'tcp4', 'udp6', 'tcp6', 'aaaa', 'alias', 'negative', 'reverse',
          'invalid-preserves', 'reload', 'rollback')
 SECURITY_CASES = ('dnssec-valid', 'dnssec-tcp', 'dnssec-ipv6', 'dnssec-bogus',
@@ -340,7 +344,36 @@ def continuity_guest(config, work, probe):
             **CONTINUITY.analyze(text)}
 
 
+def diagnostic_guest(config, work, probe, arm):
+    if arm not in ('fresh', 'repaired'):
+        raise ValueError('unknown diagnostic arm')
+    for name in ('dns-authority.sh', 'dns-authority-diagnostic.sh'):
+        destination = '/var/dns-lab-authority' if name == 'dns-authority.sh' else '/var/dns-lab-authority-diagnostic'
+        transferred = connection(config, 'set -eu; umask 077; cat > '+destination+'; chmod 600 '+destination,
+                                 data=(ROOT / 'tools/native' / name).read_bytes(), timeout=60)
+        if transferred.returncode:
+            raise RuntimeError('diagnostic fixture transfer failed')
+    print('Native private authority diagnostic arm: '+arm, flush=True)
+    log = work / ('diagnostic-'+arm+'.log')
+    with log.open('wb') as output:
+        tested = subprocess.run(['ssh', '-F', str(config), 'fixture', 'ksh -s -- diagnostic-'+arm],
+                                input=(ROOT / 'tools/native/dns-continuity.sh').read_bytes(),
+                                stdout=output, stderr=subprocess.STDOUT, timeout=600)
+    if tested.returncode:
+        raise RuntimeError(f'native diagnostic arm {arm} failed ({tested.returncode}); see {log.name}')
+    text = log.read_text()
+    analyzed = DIAGNOSTIC.analyze(text, arm)
+    raw = DIAGNOSTIC.A.CONTINUITY.blocks(text, DIAGNOSTIC.BLOCKS)
+    capture = work / ('diagnostic-'+arm+'.pcap')
+    capture.write_bytes(base64.b64decode(''.join(raw['diagnostic.pcap.b64']), validate=True))
+    return {'cases': parse_results(text, DIAGNOSTIC.CASES), 'diagnostic_log_sha256': digest(log),
+            'pcap_sha256': digest(capture), 'probe_sha256': digest(probe), **analyzed}
+
+
 def run():
+    if sys.argv[1:] not in ([], ['--authority-diagnostic']):
+        raise SystemExit('usage: dns-lab.py [--authority-diagnostic]')
+    diagnostic = bool(sys.argv[1:])
     os.umask(0o077)
     cache = ROOT / '.tools/openbsd'
     image = verify_image(cache)
@@ -353,9 +386,11 @@ def run():
                'native/unbound-smoke.sh', 'native/dns-security.sh',
                'dns-fixture/main.go', 'native/dns-continuity.sh',
                'dns-probe/main.go', 'dns-probe/flight.go', 'continuity-report.py', 'flight-report.py',
-               'native/dns-authority.sh', 'authority-report.py')]
+               'native/dns-authority.sh', 'authority-report.py',
+               'native/dns-authority-diagnostic.sh', 'authority-diagnostic-report.py')]
     source = {str(path.relative_to(ROOT)): digest(path) for path in inputs}
     report = {'schema': 1, 'started': datetime.now(timezone.utc).isoformat(),
+              'run_mode': 'authority-diagnostic' if diagnostic else 'functional-subset',
               'scope': 'isolated native functional subset; M1 incomplete',
               'source': source, 'image_sha256': PINS['qcow2_sha256'],
               'profile': {'cpu': 2, 'ram_mib': 2048, 'acceleration': 'TCG',
@@ -433,12 +468,19 @@ def run():
             raise ValueError('patched resolver receipts do not match reviewed baseline')
         report['security'] = security_guest(config, work)
         probe = build_probe(config, work)
-        report['authority'] = authority_guest(config, work, probe)
-        report['held_tcp'] = flight_guest(config, work, probe)
-        report['continuity'] = continuity_guest(config, work, probe)
-        report['native_subset_passed'] = report['held_tcp']['continuity_passed'] and report['authority']['continuity_passed']
+        if diagnostic:
+            report['authority_diagnostic'] = {}
+            for arm in ('fresh', 'repaired'):
+                report['authority_diagnostic'][arm] = diagnostic_guest(config, work, probe, arm)
+            report['native_subset_passed'] = all(a['continuity_passed'] for a in report['authority_diagnostic'].values())
+        else:
+            report['authority'] = authority_guest(config, work, probe)
+            report['held_tcp'] = flight_guest(config, work, probe)
+            report['continuity'] = continuity_guest(config, work, probe)
+            report['native_subset_passed'] = report['held_tcp']['continuity_passed'] and report['authority']['continuity_passed']
         if not report['native_subset_passed']:
-            report['error'] = 'native continuity gates failed; inspect retained authority and held-query failures'
+            report['error'] = ('diagnostic queries include retained errors; not stability qualification' if diagnostic else
+                               'native continuity gates failed; inspect retained authority and held-query failures')
     except (Exception, KeyboardInterrupt) as error:
         report['error'] = str(error)
     finally:
