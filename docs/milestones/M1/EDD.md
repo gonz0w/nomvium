@@ -85,8 +85,10 @@ owned NSD fixture, with IPv4/IPv6 loopback query listeners and a private Unix co
 socket. Unbound uses a fixed non-fallback stub and a namespace-specific insecure
 setting; its configuration remains unchanged throughout zone publication. A native
 validator checks candidates before atomic file replacement. NSD reload acceptance
-is queued, so poll its served serial and independently query authoritative SOA/A
-before reporting observation. Restore old contents using a higher serial rather
+is queued, so poll the authoritative SOA serial and independently query A before
+reporting observation. Primary-zone `zonestatus` reports `state: primary` without
+a served serial in NSD 4.15.2; retain that metadata and the raw authoritative SOA
+reply separately. Restore old contents using a higher serial rather
 than decreasing the serial. Retain published file hashes, served serials, direct
 answers and resolver answers separately.
 

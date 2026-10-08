@@ -34,12 +34,13 @@ def samples():
 def trace(queries=None):
     fixtures = {f'zone.{i}': REPORT.zone(i) for i in range(1, 15)}
     fixtures['bad.zone'] = REPORT.zone(1).replace('router IN A 192.0.2.10', 'router IN A NOT_A_VALID_IP')
-    corpus = [];observations = [];cache = []
+    corpus = [];observations = [];cache = [];serials = []
     for name, text in fixtures.items():corpus.extend(['FILE\t'+name, *text.splitlines()])
     for phase, (file_index, serial_index, last) in zip(REPORT.PHASES, REPORT.OBSERVED):
         file = 'bad.zone' if file_index == 'bad' else f'zone.{file_index}'
         observations.append('\t'.join([phase, file, hashlib.sha256(fixtures[file].encode()).hexdigest(),
                                       str(2026100800+serial_index), f'192.0.2.{last}', f'192.0.2.{last}', '1']))
+        serials.extend(['SERIAL\t'+phase, *serial_output(2026100800+serial_index)])
     for label, (status, count, last, name) in REPORT.CACHE.items():
         cache.extend(['CACHE\t'+label, f';; ->>HEADER<<- opcode: QUERY, status: {status}, id: 42',
                       f';; flags: qr rd ra; QUERY: 1, ANSWER: {count}, AUTHORITY: 1, ADDITIONAL: 0'])
@@ -54,6 +55,8 @@ def trace(queries=None):
               'update-observations.log': [], 'cache-observations.log': [],
               'authority-observations.tsv': observations, 'authority-cache.log': cache,
               'authority-fixtures.log': corpus, 'authority-probe.log': [], 'authority-types.log': types,
+              'authority-serial.log': serials, 'zone-status': serial_output(2026100814)[:2],
+              'soa-observed': serial_output(2026100814)[2:],
               'nsd/nsd.log': ['error: bad IPv4 address NOT_A_VALID_IP'],
               'authority-profile.tsv': ['nsd-fd-soft\t128', 'nsd-fd-hard\t1024', 'nsd-control-sha256\t'+'a'*64,
                                         'nsd-checkzone-sha256\t'+'b'*64, 'unbound-config-sha256\t'+'c'*64,
@@ -66,7 +69,30 @@ def trace(queries=None):
     return '\n'.join(lines)
 
 
+def serial_output(serial):
+    return ['zone:\thome.arpa.', '\tstate: primary',
+            ';; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: 42',
+            ';; flags: qr aa rd; QUERY: 1, ANSWER: 1, AUTHORITY: 0, ADDITIONAL: 1',
+            f'home.arpa. 120 IN SOA ns.home.arpa. hostmaster.home.arpa. {serial} 60 60 86400 120']
+
+
 class AuthorityTests(unittest.TestCase):
+    def test_primary_generation_comes_from_authoritative_soa(self):
+        REPORT.serial_observation(serial_output(2026100801), 2026100801)
+        for lines in (serial_output(2026100802),
+                      [line.replace('qr aa rd', 'qr rd ra') for line in serial_output(2026100801)],
+                      serial_output(2026100801)+[serial_output(2026100801)[-1]],
+                      serial_output(2026100801)[:2],
+                      [line.replace('primary', 'ok') for line in serial_output(2026100801)]):
+            with self.assertRaises(ValueError):REPORT.serial_observation(lines, 2026100801)
+
+    def test_missing_or_forged_raw_served_generation_fails(self):
+        valid = trace()
+        for broken in (valid.replace('SERIAL\tbaseline', 'SERIAL\treload', 1),
+                       valid.replace(';; flags: qr aa rd;', ';; flags: qr rd ra;', 1),
+                       valid.replace('2026100801 60 60 86400 120\nSERIAL', '2026100802 60 60 86400 120\nSERIAL', 1)):
+            with self.assertRaises(ValueError):REPORT.analyze(broken)
+
     def test_complete_trace_requires_both_paths_and_all_four_transports(self):
         result = REPORT.analyze(trace())
         self.assertTrue(result['characterization_complete'])
