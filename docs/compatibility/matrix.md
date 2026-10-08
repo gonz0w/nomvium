@@ -7,7 +7,8 @@ tests and actual native evidence distinct.
 |---|---|---|
 | Foundation development | macOS ARM64, Python 3.14.7 / Go 1.27.1 | Verification tracked in M0 status. |
 | Development toolchain smoke | OpenBSD AMD64 cross-build | Build gate only; no DNS runtime behavior. |
-| Native DNS baseline | Disposable patched OpenBSD 7.9 AMD64 | Proposed M1 profile; not run. |
+| Native functional lab | OpenBSD 7.9 AMD64 / Unbound 1.24.2, TCG, patches 001-014 | Initial protocol/reload subset exercised; obsolete fixture, full qualification pending. |
+| Native qualification baseline | Refreshed patched OpenBSD 7.9 AMD64 | Current patch validation, representative load and all M1 gates pending. |
 | Recursive UDP/TCP IPv4/IPv6 + DNSSEC | Base Unbound candidate | Documentation evidence; native gates pending. |
 | Encrypted forwarding / diagnostics | Target build capabilities | Native build/options and failure behavior pending. |
 | Private forward/reverse authority | NSD / reviewed alternative | Backend and M2 record/update contract pending. |
@@ -22,3 +23,6 @@ Every native result records actual OS/patch/architecture, daemon build/digest,
 candidate source, fixture profile, test IDs, command results, resource measurements,
 teardown and limitations. A newer release or another architecture requires affected
 requalification before support is claimed. Refresh the release target at M1 entry.
+See the [native lab](../testing/native-lab.md) for fixture boundaries and the
+required patch refresh. Local functional results do not qualify recursive DNSSEC,
+filtering, management, DHCP integration or personal deployment.

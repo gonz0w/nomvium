@@ -1,4 +1,4 @@
-.PHONY: tools go-toolchain hooks check lint test secrets go-check verify
+.PHONY: tools go-toolchain hooks check lint test secrets go-check verify native-lab
 
 tools:
 	python3 tools/bootstrap-tools.py
@@ -13,7 +13,7 @@ check:
 	sh tools/check-repo.sh
 
 lint:
-	.tools/bin/shellcheck tools/check-repo.sh tools/go.sh .githooks/pre-commit .githooks/commit-msg
+	.tools/bin/shellcheck tools/check-repo.sh tools/go.sh tools/native/unbound-smoke.sh .githooks/pre-commit .githooks/commit-msg
 
 test:
 	.tools/venv/bin/python3 -m unittest discover -s tools/tests -v
@@ -31,3 +31,6 @@ go-check:
 	GOOS=openbsd GOARCH=amd64 sh tools/go.sh build -trimpath -o .tools/build/go-smoke-openbsd-amd64 ./tools/go-smoke
 
 verify: check lint test secrets go-check
+
+native-lab:
+	.tools/venv/bin/python3 tools/dns-lab.py

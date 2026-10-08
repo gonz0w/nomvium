@@ -1,6 +1,15 @@
 # Native resolver qualification design
 
 Status: Draft. Related: [PRD](PRD.md), [Test Design](TDD.md).
+Isolated research spike authorized on 2026-10-08; see [scope](README.md).
+
+The initial harness uses a checksum-pinned independent OpenBSD image copy,
+QEMU snapshots and restricted user networking with loopback-only SSH. There are
+no host mounts, bridged interfaces or outside guest routes. A supervisor owns the
+guest process group and tears it down on controller EOF, failure or termination.
+The runner rotates and revokes the public fixture bootstrap key before tests.
+Initial independent queries use the guest's base `dig` against loopback Unbound
+on port 15353. Separate client/authority peers remain a subsequent experiment.
 
 ## Fixture boundary
 

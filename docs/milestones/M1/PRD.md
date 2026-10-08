@@ -1,6 +1,7 @@
 # Native resolver qualification requirements
 
 Status: Draft. Owner: Cam. Date: 2026-10-08.
+Isolated research spike authorized on 2026-10-08; see [scope](README.md).
 Related: [EDD](EDD.md), [Test Design](TDD.md), [product scope](../../product/PRD.md).
 
 Establish native resolver protocol, failure and recovery behavior before developing

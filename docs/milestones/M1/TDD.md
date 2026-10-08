@@ -1,7 +1,16 @@
 # Native resolver Test Design
 
 Status: Draft. Related: [PRD](PRD.md), [EDD](EDD.md).
+Isolated research spike authorized on 2026-10-08; see [scope](README.md).
 TDD means Test Design Document.
+
+The initial [native harness](../../testing/native-lab.md) exercises a subset of
+NATIVE-01, PROTOCOL-01 and APPLY-01: local A/AAAA/CNAME/PTR/NXDOMAIN, UDP/TCP over
+IPv4/IPv6 loopback, invalid configuration rejection and observed reload/rollback.
+It does not pass those full IDs: recursive peers, DNSSEC, TCP fallback, hostile
+candidates, publication cuts and continuous-query measurements remain required.
+Host regressions exercise image verification, strict result parsing and supervisor
+EOF/forced termination. Guest teardown and baseline integrity gate every result.
 
 ## Requirement traceability
 
