@@ -15,8 +15,8 @@ starting development does not authorize live network cutover.
 
 ## Current status
 
-Repository foundation and draft specifications only. There is no DNS product,
-installed service, native qualification, or production support claim. Unbound is
+Repository foundation and an isolated native qualification spike. There is no DNS
+product, installed service, completed qualification or production support claim. Unbound is
 the preferred resolver candidate. The authoritative backend and exact native
 configuration/apply mechanism require evidence before adoption.
 
@@ -39,6 +39,8 @@ program is a development toolchain smoke check. An OpenBSD cross-build establish
 build wiring, not working DNS or native support. See the
 [development guide](docs/engineering/development.md) and
 [foundation status](docs/milestones/M0/status.md).
+The development-only [native lab](docs/testing/native-lab.md) starts M1 functional
+experiments in a disposable OpenBSD guest; it cannot establish personal-use readiness.
 
 ## Design entry points
 

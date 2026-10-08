@@ -27,9 +27,12 @@ fixture installation or personal-use acceptance has occurred.
 
 ## Remaining bootstrap and design gates
 
+M0's no-native-evidence statement above describes the bootstrap candidate.
+The maintainer subsequently authorized the isolated [M1 spike](../M1/README.md);
+current functional work and limitations are tracked in the [lab guide](../../testing/native-lab.md).
+
 - Canonical product/module and private remote repository identity.
 - Verified remote protections/private reporting before publishing.
-- Scoped M1 design/spike acceptance and available isolated native lab.
 - Native target refresh and resolver/authority/apply capability evidence.
 - Exact EdgeWall producer/consumer contract before M4 implementation.
 

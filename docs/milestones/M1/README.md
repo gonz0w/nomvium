@@ -1,6 +1,6 @@
 # Native resolver qualification milestone
 
-Status: Draft for review. No native implementation or qualification has run.
+Status: Implementing an authorized isolated research spike; full qualification pending.
 Related: [PRD](PRD.md), [EDD](EDD.md), [Test Design](TDD.md).
 
 The first implementation milestone answers whether the selected OpenBSD resolver
@@ -19,6 +19,11 @@ dashboard or live-network deployment.
    against private zone/update needs before adopting native mechanisms.
 6. Record findings, limits and accepted ADRs; draft M2 around observed behavior.
 
-The native harness, privilege transport and exact durable publication model are
-not yet selected. The packet defines required evidence rather than invented
-product commands, sockets, public routes or service configuration schemas.
+On 2026-10-08, the maintainer's "ok lets continue" authorized proceeding with the
+isolated M1 qualification work described in this packet. The first slice selects
+a restricted QEMU snapshot and base Unbound functional experiments. See the
+[lab guide](../../testing/native-lab.md). This authorization does not approve
+proposed performance budgets, product privilege transport or a live deployment.
+
+The full PRD/EDD/TDD remain review baselines. The publication model and production
+privilege boundary require further evidence and adoption before M2 implementation.

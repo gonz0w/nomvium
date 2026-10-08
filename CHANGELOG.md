@@ -4,3 +4,7 @@
 
 - Establish local repository tooling, private DNS scope and draft milestone plans.
 - Define native stability acceptance, DHCP ownership and DNS recovery boundaries.
+- Add a restricted disposable OpenBSD lab, strict native receipts/results,
+  credential revocation and supervised guest teardown for initial M1 experiments.
+- Exercise Unbound local protocol, configuration rejection, reload and rollback;
+  retain obsolete-image limits and require a current patched qualification baseline.
