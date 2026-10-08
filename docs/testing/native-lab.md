@@ -293,7 +293,8 @@ in NSD 4.15.2 reports `state: primary` without a served serial. Retain its raw o
 and the authoritative SOA replies; the host checks serial/data/AA provenance. The host verifies exact zone corpus,
 published hashes, served serials, direct/resolver answers and every retained wire reply.
 The resolver PID/configuration and one initial service-start receipt must remain
-unchanged throughout. Source-bound results are pending.
+unchanged throughout. The retained partial results below failed; full characterization
+remains pending.
 
 The first clean authority attempt at signed commit
 `ae996aa43b40fc4e078b53fe2f714c667852e9d5` stopped before the baseline publication
@@ -320,6 +321,32 @@ The next repeat retains this fault explicitly, checks repair and further replace
 and reports its errors separately from validated publication. Its all-phase continuity
 result must remain failed, including the earlier held-query reload failures.
 
+The clean outage/repair repeat at signed source commit
+`153134303fb95626946ffafddada79ff55971655` retained 1,471 queries. The deliberate
+malformed-zone/repair phase retained 97 SERVFAIL errors; the host must keep these
+separate from subsequent valid-update errors. Validated repair and a scoped resolver
+cache flush restored the SOA serial `2026100806` and both direct/resolver A answers.
+Three subsequent replacements passed their file/serial/answer postconditions.
+
+During the fourth subsequent replacement, Unbound returned 25 SERVFAIL replies:
+six each over IPv4 UDP, IPv4 TCP and IPv6 UDP, and seven over IPv6 TCP. Direct NSD
+queries in that phase retained zero errors, and the final authoritative SOA served
+the expected new serial `2026100810`. The first failed resolver sample started at
+`2026-10-08T22:58:48.12107684Z`; retained raw bytes prove RCODE 2 without answer data.
+The resolver remained at its original PID/configuration, with one initial service
+start. Teardown stopped it afterward. No FD-reduction, rate-limit rejection or
+request-list exhaustion was reported. These observations do not identify the cause;
+residual effects of the preceding fault and a fresh update without that fault still
+need comparison and iterator/upstream diagnostics.
+
+The run failed the resolver-answer postcondition before completing the remaining
+five phase observations. It is incomplete characterization and failed continuity,
+not a successful authority qualification. Protocol/security checks, authenticated
+patch/reboot, clean source identity, unchanged baseline and owned guest teardown
+passed. The earlier held-query failures remain independent retained evidence; those
+experiments were not rerun after this authority failure. Next diagnose the direct/
+resolver disagreement after repair before adopting a backend or apply mechanism.
+
 Separate 120-second records prime positive, NXDOMAIN and NODATA resolver entries.
 After NSD serves the new zone, retain both new direct-authority answers and stale
 resolver answers, then use `flush_zone home.arpa` and verify reconciled replies.
@@ -329,7 +356,8 @@ AAAA and CNAME postconditions cover both paths and address families. Native logs
 zone inputs and cache replies are synthetic and remain ignored in the run directory.
 
 The [authority analyzer](../../tools/authority-report.py) preserves query failures
-separately from characterization completion. The full runner retains this result
+separately from characterization completion and distinguishes the deliberate fault
+phase from validated-publication errors. The full runner retains this result
 before the earlier held-query reload experiment, whose errors still prevent overall
 M1 qualification. This slice does not prove signed zone updating, negative-cache
 expiry, wildcard/CNAME collision policy, multi-zone atomicity, durable product recovery,

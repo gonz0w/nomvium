@@ -33,7 +33,11 @@ one TCP query received EOF during ordinary reload. See the
 [retained finding](../../testing/native-lab.md). The subsequent clean held-query
 experiment completed 64 trials: both ordinary and cache-preserving reload interrupted
 all 16 held TCP queries per method; baseline and record-only additions had zero
-errors. The overall continuity gate remains failed. Next compare private authority
-publication without resolver reload and qualify record replacement/collision/recovery
-behavior before selecting the M2 backend/apply model. Cache retention alone cannot
-select an uninterrupted publication mechanism.
+errors. The overall continuity gate remains failed. The private authority comparison
+then demonstrated malformed-zone unloading and validated repair, but its clean repeat
+retained 25 unexpected resolver SERVFAIL replies during a subsequent valid update
+while direct NSD queries remained healthy. Characterization stopped before all phases
+completed. Next diagnose that disagreement and compare fresh updates against updates
+following a fault. Record replacement/collision/recovery and held NSD connections
+remain unqualified before selecting the M2 backend/apply model. Cache retention alone
+cannot select an uninterrupted publication mechanism.
