@@ -438,7 +438,7 @@ def run():
         report['continuity'] = continuity_guest(config, work, probe)
         report['native_subset_passed'] = report['held_tcp']['continuity_passed'] and report['authority']['continuity_passed']
         if not report['native_subset_passed']:
-            report['error'] = 'held TCP queries interrupted by native operations'
+            report['error'] = 'native continuity gates failed; inspect retained authority and held-query failures'
     except (Exception, KeyboardInterrupt) as error:
         report['error'] = str(error)
     finally:

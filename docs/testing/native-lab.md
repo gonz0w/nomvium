@@ -305,6 +305,21 @@ The corrected checker polls authoritative SOA instead and retains raw metadata/D
 outputs, including the final polling outputs on failure. This is a fixture correction;
 the failed attempt supplies no evidence of an NSD serving defect.
 
+The corrected clean attempt at signed source commit
+`4b6f2e63f648227cd02cbe00af58fe20d7e82990` reached the deliberate validation bypass.
+Its first nine phases retained 1,140 queries with zero errors, including candidate
+rejection, publisher death, reload, scoped cache reconciliation and restoration.
+Reloading the malformed file then unloaded the primary zone: authoritative SOA
+returned SERVFAIL with EDE 14, "Zone is configured but not loaded". The following
+2,514 queries retained 2,498 SERVFAIL errors across all eight streams. This disproves
+the fixture's old assumption that native rejection preserves the previous zone.
+The run failed before repair; source/baseline integrity and owned teardown passed.
+Do not treat successful reload acknowledgement as validation or assume NSD rolls
+back malformed published state. Pre-publication native validation remains necessary.
+The next repeat retains this fault explicitly, checks repair and further replacements,
+and reports its errors separately from validated publication. Its all-phase continuity
+result must remain failed, including the earlier held-query reload failures.
+
 Separate 120-second records prime positive, NXDOMAIN and NODATA resolver entries.
 After NSD serves the new zone, retain both new direct-authority answers and stale
 resolver answers, then use `flush_zone home.arpa` and verify reconciled replies.

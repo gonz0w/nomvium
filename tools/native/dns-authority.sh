@@ -142,6 +142,29 @@ authority_observe() {
     printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$phase" "$file" "$(sha256 -q "$lab/data/home.zone")" "$serial" "$(cat "$lab/router.15454")" "$(cat "$lab/router.15353")" "$starts" >> "$lab/authority-observations.tsv"
     authority_collect "$phase"
 }
+authority_unloaded() {
+    attempts=0
+    while :; do
+        served_serial > "$lab/serial-after-invalid"
+        if grep -q 'status: SERVFAIL,' "$lab/soa-observed"; then break; fi
+        attempts=$((attempts + 1))
+        [[ $attempts -lt 100 ]]
+        sleep 0.1
+    done
+    [[ ! -s $lab/serial-after-invalid ]]
+    printf 'SERIAL\tnative-invalid\n' >> "$lab/authority-serial.log"
+    cat "$lab/zone-status" "$lab/soa-observed" >> "$lab/authority-serial.log"
+    for port in 15454 15353; do
+        dig @127.0.0.1 -p "$port" router.home.arpa A +tries=1 +time=2 +noall +comments +answer > "$lab/rejected.$port"
+        grep -q 'status: SERVFAIL,' "$lab/rejected.$port"
+        grep -q 'ANSWER: 0,' "$lab/rejected.$port"
+    done
+    cmp -s "$lab/bad.zone" "$lab/data/home.zone"
+    [[ $(sha256 -q "$lab/unbound.conf") = "$resolver_conf_hash" ]]
+    [[ $(awk '/info: start of service \(unbound / {n++} END {print n+0}' "$lab/resolver.log") = 1 ]]
+    printf 'native-invalid\tbad.zone\t%s\tunloaded\tSERVFAIL\tSERVFAIL\t1\n' "$(sha256 -q "$lab/data/home.zone")" >> "$lab/authority-observations.tsv"
+    authority_collect native-invalid
+}
 authority_cache_query() {
     label=$1
     port=$2
@@ -292,10 +315,12 @@ EOF
         [[ $attempts -lt 100 ]]
         sleep 0.1
     done
-    authority_observe native-invalid bad.zone 2026100805 192.0.2.10
-    printf 'RESULT\tauthority-native-invalid-preserves\tPASS\n'
-    authority_phase repaired
+    authority_unloaded
+    printf 'RESULT\tauthority-native-invalid-unloads\tPASS\n'
+    # Keep deliberate outage and repair inside the fault phase; retain every sample.
     authority_publish 6
+    resolver_control flush_zone home.arpa.
+    authority_phase repaired
     authority_observe repaired zone.6 2026100806 192.0.2.10
     printf 'RESULT\tauthority-repaired\tPASS\n'
     for index in 7 8 9 10 11 12 13 14; do

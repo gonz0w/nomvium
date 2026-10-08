@@ -21,7 +21,7 @@ CASES = ('service-login-class', 'authority-baseline', 'authority-invalid-preserv
          'authority-prepare-kill', 'authority-published-drift', 'authority-reload',
          'authority-aaaa-alias', 'authority-cache-drift-observed', 'authority-cache-reconciled',
          'authority-rollback', 'authority-lost-acknowledgement', 'authority-recovered',
-         'authority-native-invalid-preserves', 'authority-repaired',
+         'authority-native-invalid-unloads', 'authority-repaired',
          'authority-repeated-publication', 'authority-resolver-independent', 'authority-cleanup')
 BLOCKS = ('launch-limits', 'queries.jsonl', 'resources.tsv', 'events.tsv', 'resolver.log',
           'update-observations.log', 'cache-observations.log', 'authority-observations.tsv',
@@ -30,7 +30,7 @@ BLOCKS = ('launch-limits', 'queries.jsonl', 'resources.tsv', 'events.tsv', 'reso
           'zone-status', 'soa-observed', 'nsd/nsd.log')
 FILES = tuple(f'zone.{i}' for i in range(1, 15))+('bad.zone',)
 OBSERVED = ((1, 1, 10), (1, 1, 10), (1, 1, 10), (2, 1, 10), (2, 2, 20), (2, 2, 20),
-            (3, 3, 10), (4, 4, 20), (5, 5, 10), ('bad', 5, 10), (6, 6, 10),
+            (3, 3, 10), (4, 4, 20), (5, 5, 10), ('bad', None, None), (6, 6, 10),
             *((i, i, 20 if i % 2 else 10) for i in range(7, 15)))
 CACHE = {f'{prefix}-{kind}': ('NXDOMAIN' if kind == 'negative' and prefix in ('prime', 'stale') else 'NOERROR',
                              0 if kind in ('negative', 'nodata') and prefix in ('prime', 'stale') else 1,
@@ -55,11 +55,11 @@ def serial_observation(lines, serial):
     text = '\n'.join(lines)
     if (re.findall(r'^zone:\s+(\S+)$', text, re.MULTILINE) != ['home.arpa.']
             or re.findall(r'^\s+state:\s+(\S+)$', text, re.MULTILINE) != ['primary']
-            or re.findall(r'status: ([A-Z]+),', text) != ['NOERROR']
-            or re.findall(r'ANSWER: ([0-9]+),', text) != ['1']
-            or re.findall(r'flags: ([^;]+);', text) != ['qr aa rd']
+            or re.findall(r'status: ([A-Z]+),', text) != ['SERVFAIL' if serial is None else 'NOERROR']
+            or re.findall(r'ANSWER: ([0-9]+),', text) != ['0' if serial is None else '1']
+            or re.findall(r'flags: ([^;]+);', text) != ['qr rd' if serial is None else 'qr aa rd']
             or re.findall(r'^home\.arpa\.\s+[0-9]+\s+IN\s+SOA\s+(.+)$', text, re.MULTILINE)
-                != [f'ns.home.arpa. hostmaster.home.arpa. {serial} 60 60 86400 120']):
+                != ([] if serial is None else [f'ns.home.arpa. hostmaster.home.arpa. {serial} 60 60 86400 120'])):
         raise ValueError('primary status/authoritative served SOA mismatch')
 
 
@@ -100,10 +100,13 @@ def analyze(text):
     for phase, observation, (file_index, serial_index, last) in zip(PHASES, observations, OBSERVED):
         file = 'bad.zone' if file_index == 'bad' else f'zone.{file_index}'
         checksum = hashlib.sha256(expected_files[file].encode()).hexdigest()
-        expected = [phase, file, checksum, str(2026100800+serial_index), f'192.0.2.{last}', f'192.0.2.{last}', '1']
+        serial = None if serial_index is None else 2026100800+serial_index
+        expected = [phase, file, checksum, 'unloaded' if serial is None else str(serial),
+                    'SERVFAIL' if serial is None else f'192.0.2.{last}',
+                    'SERVFAIL' if serial is None else f'192.0.2.{last}', '1']
         if observation.split('\t') != expected:
             raise ValueError('published/served/resolver state mismatch')
-        serial_observation(serials[phase], 2026100800+serial_index)
+        serial_observation(serials[phase], serial)
     serial_observation(raw['zone-status']+raw['soa-observed'], 2026100814)
     cache = CONTINUITY.observations(raw['authority-cache.log'], 'CACHE', CACHE)
     for label, (status, count, last, name) in CACHE.items():
@@ -165,7 +168,12 @@ def analyze(text):
             if sample['answer']:
                 raise ValueError('failed authority query claims answer')
             if sample['wire'] is not None:
-                base64.b64decode(sample['wire'], validate=True)
+                wire = base64.b64decode(sample['wire'], validate=True)
+            if phase == 'native-invalid':
+                flags = 0x8102 if stream.startswith('nsd-') else 0x8182
+                expected_wire = struct.pack('!6H', sample['sequence']*8+STREAMS.index(stream), flags, 1, 0, 0, 0)+CONTINUITY.QUESTION
+                if sample['wire'] is None or wire != expected_wire or sample['error'] != f'invalid DNS response flags: {flags:04x}':
+                    raise ValueError('injected invalid zone did not retain exact SERVFAIL')
             failures.append(sample)
         else:
             if sample['answer'] not in ('192.0.2.10', '192.0.2.20') or phase in PHASES[:4] and sample['answer'] != '192.0.2.10':
@@ -182,10 +190,14 @@ def analyze(text):
             samples = groups[phase][stream]
             if len(samples) < 8 or seen[stream] != list(PHASES):
                 raise ValueError('missing authority transport/phase coverage')
+            if phase == 'native-invalid' and not any(s['error'] for s in samples):
+                raise ValueError('injected zone outage missing from transport trace')
             durations = sorted(s['duration_us'] for s in samples)
             summary[phase][stream] = {'queries': len(samples), 'errors': sum(bool(s['error']) for s in samples),
                                      'max_us': durations[-1], 'p95_us': durations[math.ceil(len(durations)*0.95)-1]}
     return {'characterization_complete': True, 'continuity_passed': not failures,
+            'validated_publication_continuity_passed': not any(s['phase'] != 'native-invalid' for s in failures),
+            'injected_invalid_zone_errors': sum(s['phase'] == 'native-invalid' for s in failures),
             'queries': sum(sequences.values()), 'errors': len(failures), 'failure_samples': failures,
             'phases': summary, 'resources': resources, 'receipts': receipts, 'authority_profile': profile,
             'sampled_max_fds': max(v['fds'] for v in resources.values()),
