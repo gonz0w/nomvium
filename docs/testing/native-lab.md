@@ -287,11 +287,23 @@ The fixture rejects an invalid candidate before replacement, kills a separately
 launched publisher before/after replacement and after reload/before acknowledgement,
 restores old contents with a higher serial, deliberately bypasses validation to test
 native rejection, repairs the file and repeats publication eight times. Native
-`nsd-control reload` acknowledges queued work; observation requires served serial
-from `zonestatus` plus independent SOA/A answers. The host verifies exact zone corpus,
+`nsd-control reload` acknowledges queued work; observation requires the served serial
+from an authoritative SOA reply plus independent A answers. Primary-zone `zonestatus`
+in NSD 4.15.2 reports `state: primary` without a served serial. Retain its raw output
+and the authoritative SOA replies; the host checks serial/data/AA provenance. The host verifies exact zone corpus,
 published hashes, served serials, direct/resolver answers and every retained wire reply.
 The resolver PID/configuration and one initial service-start receipt must remain
 unchanged throughout. Source-bound results are pending.
+
+The first clean authority attempt at signed commit
+`ae996aa43b40fc4e078b53fe2f714c667852e9d5` stopped before the baseline publication
+postcondition: its checker incorrectly expected a `served-serial` field for a primary
+zone. The retained trace contains 1,357 queries with zero errors across all eight
+streams, but no complete phase coverage, so it cannot qualify the authority slice.
+Patch/reboot, source integrity, baseline integrity and owned guest teardown passed.
+The corrected checker polls authoritative SOA instead and retains raw metadata/DNS
+outputs, including the final polling outputs on failure. This is a fixture correction;
+the failed attempt supplies no evidence of an NSD serving defect.
 
 Separate 120-second records prime positive, NXDOMAIN and NODATA resolver entries.
 After NSD serves the new zone, retain both new direct-authority answers and stale

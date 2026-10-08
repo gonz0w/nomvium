@@ -78,7 +78,10 @@ authority_control() { nsd-control -c "$lab/nsd.conf" "$@"; }
 resolver_control() { unbound-control -c "$lab/unbound.conf" "$@"; }
 served_serial() {
     authority_control zonestatus home.arpa. > "$lab/zone-status"
-    awk '$1 == "served-serial:" {print $2}' "$lab/zone-status"
+    # NSD 4.15.2 primary zonestatus has no served-serial; query the serving worker.
+    grep -Eq '^[[:space:]]*state: primary$' "$lab/zone-status"
+    dig @127.0.0.1 -p 15454 home.arpa SOA +tries=1 +time=2 +noall +comments +answer > "$lab/soa-observed"
+    awk '$4 == "SOA" {print $7}' "$lab/soa-observed"
 }
 wait_authority_serial() {
     expected_serial=$1
@@ -89,8 +92,6 @@ wait_authority_serial() {
         [[ $attempts -lt 100 ]]
         sleep 0.1
     done
-    dig @127.0.0.1 -p 15454 home.arpa SOA +short +tries=1 +time=2 > "$lab/soa-observed"
-    [[ $(awk '{print $3}' "$lab/soa-observed") = "$expected_serial" ]]
 }
 authority_phase() {
     printf '%s\n' "$1" > "$lab/phase.next"
@@ -128,6 +129,8 @@ authority_observe() {
     serial=$3
     value=$4
     wait_authority_serial "$serial"
+    printf 'SERIAL\t%s\n' "$phase" >> "$lab/authority-serial.log"
+    cat "$lab/zone-status" "$lab/soa-observed" >> "$lab/authority-serial.log"
     for port in 15454 15353; do
         dig @127.0.0.1 -p "$port" router.home.arpa A +short +tries=1 +time=2 > "$lab/router.$port"
         [[ $(cat "$lab/router.$port") = "$value" ]]
@@ -207,7 +210,7 @@ if [[ \$cut != prepare ]]; then mv "$lab/authority-candidate" "$lab/data/home.zo
 if [[ \$cut = acklost ]]; then
     nsd-control -c "$lab/nsd.conf" reload home.arpa.
     attempts=0
-    while [[ \$(nsd-control -c "$lab/nsd.conf" zonestatus home.arpa. | awk '\$1 == "served-serial:" {print \$2}') != 2026100804 ]]; do
+    while [[ \$(dig @127.0.0.1 -p 15454 home.arpa SOA +short +tries=1 +time=2 | awk '{print \$3}') != 2026100804 ]]; do
         attempts=\$((attempts + 1))
         [[ \$attempts -lt 100 ]]
         sleep 0.1

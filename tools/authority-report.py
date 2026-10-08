@@ -26,7 +26,8 @@ CASES = ('service-login-class', 'authority-baseline', 'authority-invalid-preserv
 BLOCKS = ('launch-limits', 'queries.jsonl', 'resources.tsv', 'events.tsv', 'resolver.log',
           'update-observations.log', 'cache-observations.log', 'authority-observations.tsv',
           'authority-cache.log', 'authority-fixtures.log', 'authority-profile.tsv',
-          'authority-probe.log', 'authority-types.log', 'nsd/nsd.log')
+          'authority-probe.log', 'authority-types.log', 'authority-serial.log',
+          'zone-status', 'soa-observed', 'nsd/nsd.log')
 FILES = tuple(f'zone.{i}' for i in range(1, 15))+('bad.zone',)
 OBSERVED = ((1, 1, 10), (1, 1, 10), (1, 1, 10), (2, 1, 10), (2, 2, 20), (2, 2, 20),
             (3, 3, 10), (4, 4, 20), (5, 5, 10), ('bad', 5, 10), (6, 6, 10),
@@ -47,6 +48,19 @@ def zone(index):
     if last == 20:
         text += 'added IN A 192.0.2.20\nhost IN A 192.0.2.20\n'
     return text
+
+
+def serial_observation(lines, serial):
+    """Primary control metadata does not contain the served generation."""
+    text = '\n'.join(lines)
+    if (re.findall(r'^zone:\s+(\S+)$', text, re.MULTILINE) != ['home.arpa.']
+            or re.findall(r'^\s+state:\s+(\S+)$', text, re.MULTILINE) != ['primary']
+            or re.findall(r'status: ([A-Z]+),', text) != ['NOERROR']
+            or re.findall(r'ANSWER: ([0-9]+),', text) != ['1']
+            or re.findall(r'flags: ([^;]+);', text) != ['qr aa rd']
+            or re.findall(r'^home\.arpa\.\s+[0-9]+\s+IN\s+SOA\s+(.+)$', text, re.MULTILINE)
+                != [f'ns.home.arpa. hostmaster.home.arpa. {serial} 60 60 86400 120']):
+        raise ValueError('primary status/authoritative served SOA mismatch')
 
 
 def analyze(text):
@@ -82,12 +96,15 @@ def analyze(text):
     observations = raw['authority-observations.tsv']
     if len(observations) != len(PHASES):
         raise ValueError('missing authority publication observations')
+    serials = CONTINUITY.observations(raw['authority-serial.log'], 'SERIAL', PHASES)
     for phase, observation, (file_index, serial_index, last) in zip(PHASES, observations, OBSERVED):
         file = 'bad.zone' if file_index == 'bad' else f'zone.{file_index}'
         checksum = hashlib.sha256(expected_files[file].encode()).hexdigest()
         expected = [phase, file, checksum, str(2026100800+serial_index), f'192.0.2.{last}', f'192.0.2.{last}', '1']
         if observation.split('\t') != expected:
             raise ValueError('published/served/resolver state mismatch')
+        serial_observation(serials[phase], 2026100800+serial_index)
+    serial_observation(raw['zone-status']+raw['soa-observed'], 2026100814)
     cache = CONTINUITY.observations(raw['authority-cache.log'], 'CACHE', CACHE)
     for label, (status, count, last, name) in CACHE.items():
         output = '\n'.join(cache[label])
