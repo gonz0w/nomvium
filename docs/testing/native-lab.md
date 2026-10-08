@@ -242,6 +242,38 @@ that interruption into a passed continuity gate. These fixtures measure controll
 loopback behavior under TCG, not real-network loss rates, production deadlines,
 load or an adopted publication mechanism. Experimental `fast_reload` stays excluded.
 
+The clean signed-source run at
+`44e9246182e06841ea2db28f35cadec093230e29` completed all 64 held-query trials with
+Unbound 1.26.1 on patched OpenBSD 7.9 AMD64 under TCG:
+
+| Operation | IPv4 TCP trials / errors | IPv6 TCP trials / errors |
+|---|---|---|
+| Baseline status | 8 / 0 | 8 / 0 |
+| Ordinary reload | 8 / 8 | 8 / 8 |
+| Cache-preserving reload | 8 / 8 | 8 / 8 |
+| Record-only addition | 8 / 0 | 8 / 0 |
+
+Every interrupted query failed with `read-length: EOF`, before a DNS response frame
+arrived. The native controller observed reinitialization before releasing the peer
+reply, checked the unchanged resolver PID/effective UID, and verified a healthy local
+answer after each trial. Baseline and record-only trials independently verified the
+returned A record. These counts characterize deliberately held queries, not a normal
+traffic failure rate. They establish that both reload paths can interrupt an in-flight
+TCP query in this build/profile; the earlier single EOF was not specific to IPv6.
+
+The separate continuous publication trace in the same run passed 676 queries with
+zero errors and all 49 native protocol/security/update postconditions passed. This
+does not supersede the controlled failures: the overall native subset remains failed.
+Authenticated patch/reboot, clean source identity, unchanged baseline and verified
+owned-guest teardown all passed. Source-bound raw receipts preserve all 32 errors.
+
+Record-only additions remain a candidate for further research, not an adopted
+publication mechanism. Replacement/deletion, CNAME/wildcard collisions, multi-record
+transitions and durable recovery need their own continuity evidence. Compare private
+authoritative zone publication without resolver reload before selecting the M2
+backend/apply model. Ordinary and cache-preserving reload cannot be assumed to meet
+the uninterrupted-update requirement; cache retention alone cannot resolve that gap.
+
 Reports preserve exact OS/patch, binary digests, native version/build/modules,
 raw-result digest and source identity. Every expected case must appear exactly
 once and pass. A failed run retains its failure; a later pass uses a new directory.
