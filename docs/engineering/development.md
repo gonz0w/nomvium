@@ -29,6 +29,14 @@ native Unbound and NSD. `make lab-patches` prepares a reviewed offline patch mir
 reboot. These are explicit development actions, separate from ordinary `make verify`.
 See the [lab guide](../testing/native-lab.md) for prerequisites and limits.
 
+The bounded continuous-query recorder adds malformed/compressed DNS and fragmented
+TCP-frame regressions, race/fuzz checks, and an OpenBSD AMD64 cross-build. The lab
+executes it natively through fixture publication-worker crashes and reloads.
+Its raw trace is independently checked against the fixed synthetic response corpus;
+missing/error samples cannot be replaced by aggregate success claims. Fixture service
+login classes and sampled resources are research evidence, not a product service or
+load qualification.
+
 The canonical module path is `github.com/gonz0w/dns`, matching the private remote.
 Read the [review policy](review.md), [M1 packet](../milestones/M1/README.md), and
 [foundation status](../milestones/M0/status.md) before reporting readiness.

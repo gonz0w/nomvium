@@ -10,6 +10,7 @@ tests and actual native evidence distinct.
 | Native functional lab | OpenBSD 7.9 AMD64 / Unbound 1.26.1, TCG, patches 001-034 pinned 2026-10-08 | Authenticated offline patching, reboot and local protocol/reload subset exercised; full qualification pending. |
 | Native qualification baseline | Refreshed patched OpenBSD 7.9 AMD64 | 11 protocol and 16 security/failure cases exercised; representative load and full M1 gates pending. |
 | Private validation island / DNSSEC | Unbound 1.26.1 with NSD 4.15.2 synthetic authority | Valid/bogus/time/unsigned/denial/trust/TCP/cache/failure subset exercised; root/public chain and full gates pending. |
+| Native service / fixture publisher continuity | OpenBSD rc.d and matching service/daemon-user class, 6144 launch FDs | Nine functional checks exercised with continuous IPv4/IPv6 UDP/TCP queries; acceptance requires a clean source-bound receipt. Product recovery, pressure, load and soak remain unqualified. |
 | Encrypted forwarding / diagnostics | Target build capabilities | Native build/options and failure behavior pending. |
 | Private forward/reverse authority | NSD / reviewed alternative | Backend and M2 record/update contract pending. |
 | Filtering / RPZ / scoped policy | Unbound target build | M3 design and native evidence pending. |

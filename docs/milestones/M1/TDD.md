@@ -19,6 +19,20 @@ resource tests and appliance acknowledged-state reboot remain outstanding.
 Host regressions exercise patch/image verification, strict result parsing and supervisor
 EOF/forced termination. Guest teardown and baseline integrity gate every result.
 
+The service/continuity slice extends CONTINUITY-01, CRASH-01 and RESOURCE-01:
+verify native `rc.d` selects the fixture login class, retain inherited launch FD
+limits, align the temporary daemon user's login class, check effective UID and
+daemon diagnostics, and query continuously across publication-worker
+SIGKILL barriers, reload and restoration. Require at least eight completed samples
+per phase and each IPv4/IPv6 UDP/TCP transport, contiguous client sequences, no
+query errors, explicit disk-versus-answer postconditions and an unchanged resolver
+PID. Sampling FD/RSS once per phase establishes observations, not transient peaks
+or sustained capacity. Restore the original login configuration and remove the
+fixture service/user; guest teardown remains mandatory. The eventual product controller
+must repeat its own failure/recovery tests. Other reload paths, cache effects,
+missed durable acknowledgement, rollback failure, separate client networks and
+load/soak remain outstanding.
+
 ## Requirement traceability
 
 | Requirement | Test ID | Fixture and expected behavior | Gate |
