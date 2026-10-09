@@ -590,10 +590,9 @@ documents a default 1900 ms `discard-timeout`: expired UDP replies are dropped w
 recursion continues, whereas an open stream can still receive its reply. This is a
 candidate explanation for the transport split, inferred from the documented default
 and observed durations. This run did not record the actual native option or capture
-client-facing port 15353, so it does not prove that mechanism. The next experiment
-must retain those receipts, the unknown-server initial timeout, client-facing IPv4
-and IPv6 traffic and matched bounded delay/loss trials before varying that protection.
-Then revisit the private NSD update disagreement with the established controls.
+client-facing port 15353, so it does not prove that mechanism. Those missing receipts
+motivate the following matched comparison before revisiting the private NSD update
+disagreement with the established controls.
 No production retry profile, backend adoption or resolution of earlier SERVFAIL/TCP
 EOF findings follows from this matrix. The ignored evidence bundle keeps native
 source hashes separate from later host-analysis source hashes and retains all three
@@ -615,9 +614,52 @@ accepts only unfragmented loopback IPv4 UDP and OpenBSD IPv6 UDP without extensi
 headers, and the analyzer matches all requests/replies to exact synthetic probe
 bytes and ports. Both captures require zero native drops and the same bounded drain.
 TCP raw client results remain in the probe; TCP packet reassembly is outside this
-capture's scope. A captured reply cannot erase a transport error. Native results
-are pending; this intervention does not adopt a production deadline or resolve
-earlier private NSD/update or held-TCP failures.
+capture's scope. A captured reply cannot erase a transport error.
+
+The clean native run at `cb367966c17c40d8fbcb63d90d3b2930c0bc646b`
+completed both arms on patched OpenBSD 7.9 AMD64 / Unbound 1.26.1, retaining 112
+queries and 96 independently observed empty infrastructure resets. Both verified
+the actual 376 ms initial timeout and their declared discard deadlines. Each had
+one initial resolver start and unchanged configuration/PID/service-class receipts;
+all 27 protocol/security cases, authenticated patch/reboot, source/baseline and
+owned cleanup/guest teardown checks passed. Every upstream request and peer write
+matched its capture, with 99 requests and 67 replies per arm. Both upstream and
+client captures reported zero native kernel drops.
+
+| Native discard deadline | 750 ms delay, eight trials | Silent peer, eight trials | IPv4/IPv6 client UDP capture |
+|---|---|---|---|
+| Default 1900 ms | Four TCP answers, four UDP timeouts | Four TCP SERVFAIL, four UDP timeouts | 28 requests; 20 replies; eight unanswered |
+| Bounded 5000 ms | Eight answers, 1.91-2.69 seconds | Eight SERVFAIL, 2.68-2.69 seconds | 28 requests; 28 replies; none unanswered |
+
+Both arms answered all immediate, 250 ms delay, first-request loss and flushed
+recovery queries. Both retained eight unflushed-recovery SERVFAIL replies without
+a new peer request; message and infrastructure state were retained together.
+The default arm's eight UDP timeouts exhausted the 12-second client deadline,
+and no reply for any of those queries appeared in client capture. The longer
+deadline arm had no transport errors and passed the all-transport bounded silent-peer
+SERVFAIL check. Its only 16 errors were deliberately retained silent-peer and
+unflushed-recovery SERVFAIL replies. Across both arms, 76 queries succeeded and
+36 failed (28 SERVFAIL, eight UDP timeouts); the original overall report remains
+failed, with every error preserved.
+
+Changing only the discard deadline removed the UDP split while matching the peer
+request/reply counts. The actual option receipts and missing default-arm client
+replies strongly support the documented reply-discard behavior in this fixture.
+The [1.26.1 reply-processing source](https://raw.githubusercontent.com/NLnetLabs/unbound/release-1.26.1/services/mesh.c)
+also checks the age of UDP replies against this deadline while allowing open stream
+replies. The [logging levels](https://raw.githubusercontent.com/NLnetLabs/unbound/release-1.26.1/util/log.h)
+place the branch's algorithm-level discard log at verbosity 4, above this run's 3;
+these receipts do not prove execution of that specific code branch. Two sequential
+fresh arms under TCG/diagnostic overhead do not establish failure rates or production
+timing, and the 5000 ms deadline is an experiment, not an adopted default. The ignored
+evidence bundle binds both raw captures and analyses to the clean native source and
+retains the earlier reports unchanged.
+
+Next revisit the original private NSD/update disagreement with matched controls,
+explicit native timeout receipts and the established cold-infrastructure/capture
+checks. Confirm behavior beyond this small sequential comparison before adopting
+any timeout policy. Earlier resolver SERVFAIL and held-TCP EOF findings, full M1
+qualification and personal-use acceptance remain unresolved.
 
 This slice does not qualify public recursion/root trust, rollover/DS mismatch,
 separate VM/client network ACLs, slow/black-holed upstreams, cache expiry or negative
