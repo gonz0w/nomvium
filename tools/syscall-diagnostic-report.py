@@ -48,9 +48,14 @@ def decode(lines,pid):
             if call['name']!=m[1]:raise ValueError('mismatched syscall return')
             call.update(duration_us=time-call['started_us'],finished_us=time,result=m[2],tid=tid)
             if call['io']:
-                if not re.fullmatch('[0-9]+',m[2]) or sum(i['bytes'] for i in call['io'])!=int(m[2]):
+                if re.fullmatch('[0-9]+',m[2]):
+                    if sum(i['bytes'] for i in call['io'])!=int(m[2]):
+                        raise ValueError('I/O disagrees with syscall result')
+                    for item in call['io']:item['completed']=True
+                elif not re.fullmatch(r'-1 errno [1-9][0-9]*|RESTART|JUSTRETURN',m[2]):
                     raise ValueError('I/O disagrees with syscall result')
-                for item in call['io']:item['completed']=True
+                # recvit can emit GIO before later copyout fails. Keep the
+                # bytes and paired return, without claiming successful I/O.
             calls.append(call)
         else:
             m=re.fullmatch(r'fd ([0-9]+) (read|wrote) ([0-9]+) bytes',r['body'])
@@ -111,7 +116,7 @@ def analyze(text):
     traced=decode(raw['trace/kdump.log'],int(profile['pid']))
     packets=D.packets(base64.b64decode(''.join(raw['diagnostic.pcap.b64']),validate=True))
     matched=correlate(traced,packets)
-    writes=[c for c in traced['calls'] if c['name'] in IO_WRITE and any(i['fd']==2 for i in c['io'])]
+    writes=[c for c in traced['calls'] if c['name'] in IO_WRITE and any(i['fd']==2 and i['completed'] for i in c['io'])]
     timers=[]
     for i in traced['io']:
         if i['completed'] and i['fd']==2 and i['direction']=='wrote':
@@ -125,4 +130,11 @@ def analyze(text):
              stderr_write_calls=len(writes),max_stderr_write_call_us=max(c['duration_us'] for c in writes),
              observed_udp_timers=timers,**matched,
              scope='Bounded owned resolver syscall/I/O trace around initial queries and first publication; exact unique reply bytes correlate packet arrival with completed reads. No original-failure, file-blocking, timer-callback or scheduling causation; tracing perturbs timings.')
+    unsuccessful=[c for c in traced['calls'] if c['io'] and not all(i['completed'] for i in c['io'])]
+    if unsuccessful:
+        a['unsuccessful_io_returns']=[{'name':c['name'],'tid':c['tid'],'result':c['result'],
+            'started_us':c['started_us'],'finished_us':c['finished_us'],
+            'io':[{'fd':i['fd'],'direction':i['direction'],'bytes':i['bytes'],'time_us':i['time_us'],
+                   'displayed_bytes':len(i['wire']),'displayed_sha256':hashlib.sha256(i['wire']).hexdigest(),
+                   'completed':False} for i in c['io']]} for c in unsuccessful]
     return a

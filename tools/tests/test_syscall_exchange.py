@@ -24,6 +24,15 @@ def fixture(offset=0,ident=42):
 
 
 class SyscallExchangeTests(unittest.TestCase):
+    def test_failed_io_cannot_borrow_a_completed_match_from_another_lifetime(self):
+        first,p=fixture();failed,_=fixture(200)
+        failed=[line.replace(f'RET sendto {len(QUERY)}','RET sendto -1 errno 14')
+                    .replace(f'RET recvfrom {len(WIRE)}','RET recvfrom -1 errno 14') for line in failed]
+        a=E.exchanges(E.decode(first+failed,123),p)
+        self.assertEqual(len(a['exchanges']),1)
+        self.assertEqual(a['exchanges'][0]['generation'],1)
+        self.assertEqual(a['omitted_udp_lifetimes'],1)
+
     def test_complete_exchange_and_reuse_have_distinct_lifetimes(self):
         first,p=fixture();second,q=fixture(200,43)
         a=E.exchanges(E.S.decode(first+second,123),p+q)
