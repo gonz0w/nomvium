@@ -44,8 +44,14 @@ zero errors in this repeat. The earlier, more verbose fresh diagnostic run retai
 460 resolver SERVFAIL replies despite matched NSD packet exchanges; a malformed
 reload is not required for that disagreement. Error caching amplified three native
 timeout decisions, whose cause remains unresolved. A passing short repeat does not
-erase these failures. Next isolate retry/timer and response-processing behavior,
-including controlled upstream delay and bounded genuine failure. See the
+erase these failures. The subsequent four-profile delay/loss matrix collected all
+224 trials and 192 cold resets. Separate host analysis retains 108 SERVFAIL replies
+and eight UDP timeouts; the original report's empty-UDP-wire rejection remains.
+Combining five retries with a 2000 ms maximum RTT recovered first-request loss on
+every transport, but delayed/silent UDP queries exhausted their 12-second deadlines
+while TCP completed. Next record the actual native UDP discard/initial-timeout
+options and client-facing capture to test that transport split, then revisit the
+private authority disagreement. No production retry profile is adopted. See the
 [diagnostic evidence and limits](../../testing/native-lab.md#limits-and-next-evidence).
 Record replacement/collision/recovery and held NSD connections remain unqualified
 before selecting the M2 backend/apply model. Cache retention alone cannot select an

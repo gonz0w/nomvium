@@ -109,7 +109,7 @@ def analyze(text, profile):
             C.verify_wire(s,q,t['sequence'])
             if struct.unpack('!H',decode(s['wire'])[2:4])[0]!=0x8180:raise ValueError('wrong resolver provenance')
             outcome = 'success'
-        elif s['wire'] is None:
+        elif s['wire'] is None or s['wire']=='' and t['stream'].startswith('udp'):
             if s['answer']:raise ValueError('transport failure claims answer')
             outcome = 'transport-error'
         else:
