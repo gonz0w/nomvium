@@ -153,6 +153,27 @@ and packet response times as fixture observations. This varies diagnostic work a
 file writes together; it does not isolate write blocking, socket consumption or
 kernel scheduling, and a passing repeat does not resolve the retained failures.
 
+The syscall diagnostic runs the fresh verbosity-4 authority sequence with base
+`ktrace -t ci -p` attached only to the owned resolver PID, without descendants,
+environment or other processes. Attach after priming, detach after the first
+replacement or a guard of 100 polls at 0.1-second intervals. A size guard detaches
+at 8 MiB; exceeding the acceptance bound fails the fixture. Clear tracing on
+all exits before service shutdown. Keep the binary trace and native `kdump`
+decode (absolute microsecond timestamps, thread IDs, decimal returns, hex I/O,
+128 displayed bytes per I/O). Limit accepted binary/text traces to 8/16 MiB and
+retain tool hashes, PID, guard reason and artifact hashes. The host transport
+bound is 64 MiB for this additional evidence; the existing 16 MiB resolver-log
+bound is unchanged. Decode all recorded PIDs rather than filtering away mistakes.
+
+The host checks CALL/RET pairs and descriptor/I/O/return agreement, allowing only
+attachment/detachment boundary calls. Correlate complete DNS reply bytes with
+capture only when both observed read and packet are unique. Retain ambiguity and
+signed capture-to-read offsets; do not assume microsecond ordering precision.
+Correlated completed reads establish observed delivery to the resolver process,
+not timer-callback ordering, user-space completion or a blocked-write cause.
+The synthetic-only trace includes no host/SSH process or real query history.
+This is an instrumentation capability slice, not failure reproduction or acceptance.
+
 The controlled retry extension holds query verbosity at 3 and independently varies
 `outbound-msg-retry` (1/5) and `infra-cache-max-rtt` (500/2000 ms), keeping the 50 ms
 minimum and other fixture options unchanged. Each profile starts fresh native daemon

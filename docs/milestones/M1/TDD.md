@@ -110,6 +110,18 @@ and require query, snapshot and logged timeout checks for continuity. Host
 regressions cover mismatched settings, failed transport retention and log bounds.
 These are short sequential TCG observations, not a causal or performance gate.
 
+The bounded syscall diagnostic preserves all 17 fresh phases while tracing only
+the opening query/first-replacement interval of the owned resolver PID. Require
+base tracing/decoding hashes, accepted byte bounds, successful decode and guard
+receipts, exact PID, matched native options and the independent source/teardown
+gates. Host regressions reject another PID, malformed or missing I/O, inconsistent
+CALL/RET/FD/byte counts and midstream gaps. Boundary incomplete calls cannot prove
+reads. Duplicate wire bytes on either side remain ambiguous, and negative clock
+offsets remain observations. Require at least one uniquely captured completed
+reply read, stderr write and logged UDP timer; retain all query/snapshot/timeouts
+as continuity failures. Parser fuzzing stays bounded. Trace overhead and the
+limited window prevent a causal or earlier-failure resolution claim.
+
 The private-authority timing matrix requires all four short/bounded fresh/repaired
 arms, all 17 phases and eight streams with at least eight samples per phase/stream.
 Verify exact native retry/maximum-RTT/discard/initial-timeout profiles and a genuinely

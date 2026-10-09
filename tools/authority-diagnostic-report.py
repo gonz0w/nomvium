@@ -21,6 +21,8 @@ BLOCKS = tuple(b for b in A.BLOCKS if b != 'authority-serial.log') + (
 CASES = ('service-login-class', 'diagnostic-complete', 'diagnostic-cleanup')
 TIMING_ARMS = ('short-fresh', 'short-repaired', 'bounded-fresh', 'bounded-repaired')
 LOGGING_ARMS = ('log3-first', 'log4-first', 'log4-second', 'log3-second')
+TRACE_ARMS = ('trace4',)
+TRACE_BLOCKS = ('trace/profile.tsv','trace/native.ktrace.b64','trace/kdump.log','trace/decode.log','trace/watch.log')
 
 
 def packets(data, fixture='authority'):
@@ -123,11 +125,12 @@ def packet_pairs(parsed):
 
 
 def analyze(text, arm, verbosity=3, timing_profile=None, logging_arm=None):
-    if arm not in ('fresh', 'repaired') or verbosity not in (3, 4) or timing_profile not in (None,'short','bounded') or len(text.encode()) > 32*1024*1024:raise ValueError('invalid diagnostic arm/size')
-    if logging_arm is not None and (logging_arm not in LOGGING_ARMS or timing_profile or arm != 'fresh' or verbosity != int(logging_arm[3])):
+    tracing = logging_arm in TRACE_ARMS
+    if arm not in ('fresh', 'repaired') or verbosity not in (3, 4) or timing_profile not in (None,'short','bounded') or len(text.encode()) > (64 if tracing else 32)*1024*1024:raise ValueError('invalid diagnostic arm/size')
+    if logging_arm is not None and (logging_arm not in LOGGING_ARMS+TRACE_ARMS or timing_profile or arm != 'fresh' or verbosity != (4 if tracing else int(logging_arm[3]))):
         raise ValueError('invalid logging comparison')
     cold_profile = timing_profile is not None or logging_arm is not None
-    raw = A.CONTINUITY.blocks(text, BLOCKS+('diagnostic-reset.log',) if cold_profile else BLOCKS);receipts = A.CONTINUITY.verify_receipts(text)
+    raw = A.CONTINUITY.blocks(text, BLOCKS+('diagnostic-reset.log',)+(TRACE_BLOCKS if tracing else ()) if cold_profile else BLOCKS);receipts = A.CONTINUITY.verify_receipts(text)
     if raw['launch-limits'] != ['6144 6144'] or raw['authority-probe.log']:raise ValueError('diagnostic launch/probe failure')
     profile = dict(line.split('\t') for line in raw['diagnostic-profile.tsv'])
     expected_profile = {

@@ -961,3 +961,29 @@ unexpected parser exceptions. Earlier successful/failing raw diagnostic analyses
 were rechecked unchanged. Go probe sources still match the previously raced and
 fuzzed native slice. Full M1 qualification, admitted-query behavior, backend
 adoption and personal-use acceptance remain pending.
+
+
+## Bounded resolver syscall tracing
+
+```sh
+.tools/venv/bin/python3 tools/dns-lab.py --syscall-diagnostic
+```
+
+This synthetic-only slice uses OpenBSD base [ktrace](https://man.openbsd.org/OpenBSD-7.9/ktrace.1)
+and [kdump](https://man.openbsd.org/OpenBSD-7.9/kdump.1), attaching syscall/I/O
+trace points only to the owned resolver PID. It starts after cache priming and
+ends after the first replacement, or at the 100-poll/8 MiB guard. Polls sleep
+0.1 seconds; scheduling can extend that interval, and an oversized trace fails.
+All exits detach before daemon shutdown. The 17-phase fresh verbosity-4 sequence,
+timer settings, clients and 16 MiB resolver-log gate remain in effect.
+
+Retain private guest trace files, binary/base64, native decode and tool/PID/hash/
+guard receipts. Accepted binary/decode bounds are 8/16 MiB. This selector permits
+a 64 MiB host transport trace for the extra artifacts. Decode retains every PID;
+128 bytes of each I/O are displayed, so incomplete payloads never prove exact DNS
+read matches. Check syscall pairs and descriptor/return/byte agreement. Only
+complete, successful reads with unique exact reply bytes on both sides correlate
+with capture. Preserve ambiguous matches, incomplete edge calls and signed time
+offsets. Observed socket reads and traced log writes do not reveal user-space
+timer callback order or establish write blocking. Tracing changes the workload.
+Native results are pending; prior failures and all stability/adoption gates remain.

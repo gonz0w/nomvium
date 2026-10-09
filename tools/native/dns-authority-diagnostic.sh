@@ -4,6 +4,7 @@
 : "${mode:?}" "${lab:?}"
 diagnostic_profile=legacy
 diagnostic_verbosity=3
+resolver_pid=${resolver_pid-}
 case $mode in
     diagnostic-fresh) diagnostic_arm=fresh ;;
     diagnostic-repaired) diagnostic_arm=repaired ;;
@@ -13,6 +14,7 @@ case $mode in
     diagnostic-bounded-repaired) diagnostic_profile=bounded; diagnostic_arm=repaired ;;
     diagnostic-log3-first|diagnostic-log3-second) diagnostic_profile=logging; diagnostic_arm=fresh ;;
     diagnostic-log4-first|diagnostic-log4-second) diagnostic_profile=logging; diagnostic_arm=fresh; diagnostic_verbosity=4 ;;
+    diagnostic-trace4) diagnostic_profile=tracing; diagnostic_arm=fresh; diagnostic_verbosity=4 ;;
     *) exit 1 ;;
 esac
 configure_diagnostic() {
@@ -26,6 +28,46 @@ configure_diagnostic() {
     discard-timeout: 5000' "$lab/baseline.conf" > "$lab/diagnostic.next"
         mv "$lab/diagnostic.next" "$lab/baseline.conf"
     fi
+}
+diagnostic_trace_start() {
+    mkdir "$lab/trace"; chmod 700 "$lab/trace"
+    printf 'pid\t%s\npoints\tci\nmax-raw-bytes\t8388608\nmax-text-bytes\t16777216\nmax-polls\t100\n' "$resolver_pid" > "$lab/trace/profile.tsv"
+    for tool in ktrace kdump; do
+        printf '%s-sha256\t%s\n' "$tool" "$(sha256 -q "/usr/bin/$tool")" >> "$lab/trace/profile.tsv"
+    done
+    ktrace -t ci -f "$lab/trace/native.ktrace" -p "$resolver_pid"
+    trace_active=yes
+    (
+        attempts=0
+        while [[ ! -f $lab/trace/stop ]]; do
+            if [[ $(wc -c < "$lab/trace/native.ktrace") -ge 8388608 ]]; then
+                printf 'size\n' > "$lab/trace/guard"
+                break
+            fi
+            attempts=$((attempts + 1))
+            if [[ $attempts -ge 100 ]]; then printf 'polls\n' > "$lab/trace/guard"; break; fi
+            sleep 0.1
+        done
+        ktrace -c -p "$resolver_pid"
+    ) > "$lab/trace/watch.log" 2>&1 &
+    trace_watch_pid=$!
+}
+diagnostic_trace_stop() {
+    [[ $trace_active = yes && -n $trace_watch_pid ]]
+    touch "$lab/trace/stop"
+    wait "$trace_watch_pid"; trace_watch_pid=
+    ktrace -c -p "$resolver_pid"; trace_active=no
+    [[ -s $lab/trace/native.ktrace && $(wc -c < "$lab/trace/native.ktrace") -lt 8388608 ]]
+    if [[ -f $lab/trace/guard ]]; then
+        [[ $(cat "$lab/trace/guard") = polls ]]
+        printf 'stop\tpolls\n' >> "$lab/trace/profile.tsv"
+    else printf 'stop\tcontroller\n' >> "$lab/trace/profile.tsv"; fi
+    # Native decoding is bounded and retains all traced PIDs, not a filtered view.
+    (ulimit -f 32768; kdump -H -T -n -d -x -m 128 -t ci -f "$lab/trace/native.ktrace") > "$lab/trace/kdump.log" 2> "$lab/trace/decode.log"
+    [[ ! -s $lab/trace/decode.log && ! -s $lab/trace/watch.log ]]
+    [[ $(wc -c < "$lab/trace/kdump.log") -lt 16777216 ]]
+    printf 'raw-bytes\t%s\nraw-sha256\t%s\ntext-sha256\t%s\n' "$(wc -c < "$lab/trace/native.ktrace" | tr -d ' ')" "$(sha256 -q "$lab/trace/native.ktrace")" "$(sha256 -q "$lab/trace/kdump.log")" >> "$lab/trace/profile.tsv"
+    openssl base64 -in "$lab/trace/native.ktrace" > "$lab/trace/native.ktrace.b64"
 }
 diagnostic_reset() {
     printf 'RESET\t%s\nCONTROL\tbefore\n' "$1" >> "$lab/diagnostic-reset.log"
@@ -85,7 +127,7 @@ run_diagnostic() {
         done
         diagnostic_reset initial
     fi
-    if [[ $diagnostic_profile = logging ]]; then
+    if [[ $diagnostic_profile = logging || $diagnostic_profile = tracing ]]; then
         for option in logfile use-syslog; do
             printf '%s\t%s\n' "$option" "$(unbound-checkconf -o "$option" "$lab/unbound.conf")" >> "$lab/diagnostic-profile.tsv"
         done
@@ -99,6 +141,7 @@ run_diagnostic() {
         attempts=$((attempts + 1)); [[ $attempts -lt 100 ]]; sleep 0.1
     done
     authority_prime_cache
+    if [[ $diagnostic_profile = tracing ]]; then diagnostic_trace_start; fi
     authority_phase baseline
     /var/dns-lab-probe "$lab" authority > "$lab/authority-probe.log" 2>&1 &
     probe_pid=$!
@@ -108,6 +151,7 @@ run_diagnostic() {
         authority_phase "history-$index"
         authority_publish "$index"
         diagnostic_snapshot "history-$index"
+        if [[ $diagnostic_profile = tracing && $index = 2 ]]; then diagnostic_trace_stop; fi
     done
     authority_phase fault
     if [[ $diagnostic_arm = repaired ]]; then
