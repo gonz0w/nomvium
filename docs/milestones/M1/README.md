@@ -100,3 +100,11 @@ custom-file clear remains with partial binary evidence; explicit owned-file clea
 passed on repeat. This establishes a tracing/correlation capability and does not
 explain the original failures or qualify load, callback ordering or logging cause.
 See the [trace findings](../../testing/native-lab.md#bounded-resolver-syscall-tracing).
+
+Subsequent host-only analysis matched all 33 unique outgoing queries and incoming
+replies within observed closed UDP socket lifetimes, distinguishing descriptor
+reuse. Send entry to completed read ranged from 695 to 24,169 microseconds in
+this successful traced window. Original native artifacts and analysis remain
+unchanged. Timer identity, callback completion and earlier failure causes remain
+unresolved; no native run or qualification gate was added. See the
+[retrospective findings](../../testing/native-lab.md#retrospective-socket-exchange-analysis).
