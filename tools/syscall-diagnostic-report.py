@@ -77,7 +77,9 @@ def decode(lines,pid,*,process_name='unbound'):
     if not calls or not io:raise ValueError('trace has no completed I/O')
     result={'calls':calls,'io':io,'records':len(records),'initial_returns':initial_returns,'terminal_calls':len(pending),
             'first_record_us':min(r['time_us'] for r in records),'last_record_us':max(r['time_us'] for r in records)}
-    if process_name=='nsd':result['terminal_call_details']=[dict(c,tid=tid) for tid,c in pending.items()]
+    if process_name=='nsd':
+        result['terminal_call_details']=[dict(c,tid=tid) for tid,c in pending.items()]
+        result['observed_threads']=sorted({r['tid'] for r in records})
     return result
 
 

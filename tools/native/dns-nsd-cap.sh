@@ -28,16 +28,30 @@ cap_event() {
     printf '%s\t%s\t%s\n' "$stream" "$1" "$(/var/dns-lab-probe "$lab" nsd-cap-stamp)" >> "$lab/nsd-cap-events.tsv"
 }
 cap_owner() {
-    ps -ww -p "$authority_pid" -o pid=,ppid=,user=,args= > "$lab/cap-main"
-    ps -axww -o pid=,ppid=,user=,args= | awk -v parent="$authority_pid" \
-        '$2 == parent && $3 == "_nsd" && $4 == "nsd:" && $5 == "server" && $6 == "1" && $7 == "(nsd)" && NF == 7 {print}' > "$lab/cap-worker"
+    ps -ww -p "$authority_pid" -o pid=,ppid=,user=,args= > "$lab/cap-root"
+    # NSD's originally launched process becomes xfrd; its child is main.
+    ps -axww -o pid=,ppid=,user=,args= > "$lab/cap-processes"
+    {
+        printf 'SELECT\t%s\n' "$1"
+        cat "$lab/cap-root"
+        awk -v parent="$authority_pid" '$2 == parent {print}' "$lab/cap-processes"
+    } >> "$lab/nsd-cap-selection.log"
+    awk -v parent="$authority_pid" \
+        '$2 == parent && $3 == "_nsd" && $4 == "nsd:" && $5 == "main" && $6 == "(nsd)" && NF == 6 {print}' "$lab/cap-processes" > "$lab/cap-main"
+    [[ $(wc -l < "$lab/cap-main") = 1 ]]
+    found_main=$(awk '{print $1}' "$lab/cap-main")
+    if [[ -n $nsd_cap_main ]]; then [[ $found_main = "$nsd_cap_main" ]]; fi
+    nsd_cap_main=$found_main
+    awk -v parent="$nsd_cap_main" '$2 == parent {print}' "$lab/cap-processes" >> "$lab/nsd-cap-selection.log"
+    awk -v parent="$nsd_cap_main" \
+        '$2 == parent && $3 == "_nsd" && $4 == "nsd:" && $5 == "server" && $6 == "1" && $7 == "(nsd)" && NF == 7 {print}' "$lab/cap-processes" > "$lab/cap-worker"
     [[ $(wc -l < "$lab/cap-worker") = 1 ]]
     found=$(awk '{print $1}' "$lab/cap-worker")
     if [[ -n $nsd_cap_pid ]]; then [[ $found = "$nsd_cap_pid" ]]; fi
     nsd_cap_pid=$found
     kill -0 "$nsd_cap_pid"
     printf 'OWNER\t%s\n' "$1" >> "$lab/nsd-cap-owner.log"
-    cat "$lab/cap-main" "$lab/cap-worker" >> "$lab/nsd-cap-owner.log"
+    cat "$lab/cap-root" "$lab/cap-main" "$lab/cap-worker" >> "$lab/nsd-cap-owner.log"
 }
 cap_trace_stop() {
     typeset cap_stop_code=0
@@ -56,9 +70,9 @@ run_nsd_cap() {
     cap_owner before
     cp "$lab/nsd.conf" "$lab/nsd-cap-nsd.conf"
     cp "$lab/unbound.conf" "$lab/nsd-cap-unbound.conf"
-    printf 'nsd-version\t%s\ntcp-timeout\t%s\nmaster\t%s\nworker\t%s\nnsd-config\t%s\nresolver-config\t%s\nzone\t%s\npoints\tci\nmax-polls\t150\nmax-raw-bytes\t8388608\nmax-text-bytes\t16777216\n' \
+    printf 'nsd-version\t%s\ntcp-timeout\t%s\nlaunch\t%s\nmaster\t%s\nworker\t%s\nnsd-config\t%s\nresolver-config\t%s\nzone\t%s\npoints\tci\nmax-polls\t150\nmax-raw-bytes\t8388608\nmax-text-bytes\t16777216\n' \
         "$(nsd -v 2>&1 | head -1)" "$(nsd-checkconf -o tcp-timeout "$lab/nsd.conf")" \
-        "$authority_pid" "$nsd_cap_pid" "$(sha256 -q "$lab/nsd.conf")" "$(sha256 -q "$lab/unbound.conf")" \
+        "$authority_pid" "$nsd_cap_main" "$nsd_cap_pid" "$(sha256 -q "$lab/nsd.conf")" "$(sha256 -q "$lab/unbound.conf")" \
         "$(sha256 -q "$lab/data/home.zone")" > "$lab/nsd-cap-profile.tsv"
     for tool in ktrace kdump; do
         printf '%s-sha256\t%s\n' "$tool" "$(sha256 -q "/usr/bin/$tool")" >> "$lab/nsd-cap-profile.tsv"

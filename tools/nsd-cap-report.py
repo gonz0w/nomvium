@@ -14,7 +14,7 @@ S=importlib.util.module_from_spec(SPEC);SPEC.loader.exec_module(S)
 C=S.D.A.CONTINUITY
 CASES=('service-login-class','nsd-cap-trials','nsd-cap-cleanup')
 BLOCKS=('launch-limits','resolver.log','nsd/nsd.log','nsd-cap.jsonl','nsd-cap.ktrace.b64',
-        'nsd-cap-profile.tsv','nsd-cap-owner.log','nsd-cap-events.tsv','nsd-cap-kdump.log',
+        'nsd-cap-profile.tsv','nsd-cap-owner.log','nsd-cap-selection.log','nsd-cap-events.tsv','nsd-cap-kdump.log',
         'nsd-cap-decode.log','nsd-cap-watch.log','nsd-cap-probe.log','nsd-cap-zone',
         'nsd-cap-nsd.conf','nsd-cap-unbound.conf','nsd-cap-control.log','nsd-cap-validation.log',
         'nsd-cap-soa.log','nsd-cap-direct.log')
@@ -63,7 +63,7 @@ def bulk_frame(frame,ident):
     return generation
 
 def tcp_lifetimes(trace,samples):
-    if len({c['tid'] for c in trace['calls']}|{c['tid'] for c in trace['terminal_call_details']})!=1:
+    if len(trace['observed_threads'])!=1:
         raise ValueError('multiple worker syscall threads')
     opened={};lifetimes=[];generations={}
     for c in trace['calls']:
@@ -78,7 +78,7 @@ def tcp_lifetimes(trace,samples):
             first=c['args'].split(',')[0]
             fd=int(first) if first.isdigit() else -1
             if fd not in opened:continue
-            if c['name']=='fcntl' and c['args'].split(',')[1] not in ('3','4'):
+            if c['name']=='fcntl' and not re.fullmatch(r'[0-9]+,(3|4),[^\n]+',c['args']):
                 raise ValueError('unsupported TCP descriptor duplication')
             opened[fd]['calls'].append(c)
             if c['name']=='close' and c['result']=='0':
@@ -129,7 +129,7 @@ def analyze(text):
     if len(text.encode())>40*1024*1024:raise ValueError('oversized capability evidence')
     raw=C.blocks(text,BLOCKS);receipts=C.verify_receipts(text)
     p=dict(line.split('\t') for line in raw['nsd-cap-profile.tsv'])
-    required={'nsd-version','tcp-timeout','master','worker','nsd-config','resolver-config','zone','points',
+    required={'nsd-version','tcp-timeout','launch','master','worker','nsd-config','resolver-config','zone','points',
               'max-polls','max-raw-bytes','max-text-bytes','ktrace-sha256','kdump-sha256',
               'net.inet.tcp.sendspace','net.inet.tcp.recvspace','ktrace-before','ktrace-after',
               'raw-bytes','raw-sha256','text-sha256'}
@@ -137,7 +137,8 @@ def analyze(text):
             or p['tcp-timeout']!='15' or p['points']!='ci' or p['max-polls']!='150'
             or p['max-raw-bytes']!='8388608' or p['max-text-bytes']!='16777216'
             or not re.fullmatch('[1-9][0-9]*',p['worker']) or not re.fullmatch('[1-9][0-9]*',p['master'])
-            or p['worker']==p['master'] or int(p['ktrace-before'],0)!=0 or int(p['ktrace-after'],0)!=0):
+            or not re.fullmatch('[1-9][0-9]*',p['launch']) or len({p['launch'],p['master'],p['worker']})!=3
+            or int(p['ktrace-before'],0)!=0 or int(p['ktrace-after'],0)!=0):
         raise ValueError('invalid worker tracing profile')
     for key in ('ktrace-sha256','kdump-sha256'):
         if not re.fullmatch('[0-9a-f]{64}',p[key]):raise ValueError('missing native tool hash')
@@ -156,10 +157,11 @@ def analyze(text):
     if raw['launch-limits']!=['6144 6144'] or sum('info: start of service (unbound ' in l for l in raw['resolver.log'])!=1:
         raise ValueError('launcher/restart failure')
     owners=raw['nsd-cap-owner.log']
-    if len(owners)!=6 or owners[0]!='OWNER\tbefore' or owners[3]!='OWNER\tafter':raise ValueError('missing ownership receipts')
-    for offset in (0,3):
-        main=owners[offset+1].split();worker=owners[offset+2].split()
-        if (len(main)!=6 or main[0]!=p['master'] or main[2:]!=['_nsd','nsd:','main','(nsd)']
+    if len(owners)!=8 or owners[0]!='OWNER\tbefore' or owners[4]!='OWNER\tafter':raise ValueError('missing ownership receipts')
+    for offset in (0,4):
+        root=owners[offset+1].split();main=owners[offset+2].split();worker=owners[offset+3].split()
+        if (len(root)!=6 or root[0]!=p['launch'] or root[2:]!=['_nsd','nsd:','xfrd','(nsd)']
+                or main!=[p['master'],p['launch'],'_nsd','nsd:','main','(nsd)']
                 or worker!=[p['worker'],p['master'],'_nsd','nsd:','server','1','(nsd)']):raise ValueError('invalid worker ancestry')
     samples=[json.loads(l,object_pairs_hook=unique_object) for l in raw['nsd-cap.jsonl']]
     events=raw['nsd-cap-events.tsv']

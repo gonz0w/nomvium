@@ -58,7 +58,7 @@ def trace(samples=None,lines=None,events=None):
     zone=N.S.D.A.zone(1)+''.join(f'bulk IN AAAA 2001:db8:1::{i:x}\n' for i in range(1,2001))
     config='server:\n    tcp-timeout: 15\n'
     h=lambda text:hashlib.sha256(text.encode()).hexdigest()
-    profile={'nsd-version':'NSD version 4.15.2','tcp-timeout':'15','master':'122','worker':'123',
+    profile={'nsd-version':'NSD version 4.15.2','tcp-timeout':'15','launch':'121','master':'122','worker':'123',
              'nsd-config':h(config),'resolver-config':h(config),'zone':h(zone),'points':'ci','max-polls':'150',
              'max-raw-bytes':'8388608','max-text-bytes':'16777216','ktrace-sha256':'a'*64,'kdump-sha256':'b'*64,
              'net.inet.tcp.sendspace':'16384','net.inet.tcp.recvspace':'16384','ktrace-before':'0x0','ktrace-after':'0x0',
@@ -67,8 +67,8 @@ def trace(samples=None,lines=None,events=None):
     raw.update({'launch-limits':['6144 6144'],'resolver.log':['info: start of service (unbound 1.26.1).'],
                 'nsd-cap.jsonl':[json.dumps(s) for s in samples],'nsd-cap.ktrace.b64':[base64.b64encode(binary).decode()],
                 'nsd-cap-profile.tsv':[key+'\t'+value for key,value in profile.items()],
-                'nsd-cap-owner.log':['OWNER\tbefore','122 1 _nsd nsd: main (nsd)','123 122 _nsd nsd: server 1 (nsd)',
-                                     'OWNER\tafter','122 1 _nsd nsd: main (nsd)','123 122 _nsd nsd: server 1 (nsd)'],
+                'nsd-cap-owner.log':['OWNER\tbefore','121 1 _nsd nsd: xfrd (nsd)','122 121 _nsd nsd: main (nsd)','123 122 _nsd nsd: server 1 (nsd)',
+                                     'OWNER\tafter','121 1 _nsd nsd: xfrd (nsd)','122 121 _nsd nsd: main (nsd)','123 122 _nsd nsd: server 1 (nsd)'],
                 'nsd-cap-events.tsv':events,'nsd-cap-kdump.log':lines,'nsd-cap-zone':zone.splitlines(),
                 'nsd-cap-nsd.conf':config.splitlines(),'nsd-cap-unbound.conf':config.splitlines(),
                 'nsd-cap-soa.log':['home.arpa. 120 IN SOA ns.home.arpa. hostmaster.home.arpa. 2026100801 60 60 86400 120'],
@@ -135,5 +135,20 @@ class NSDCapabilityTests(unittest.TestCase):
         with self.assertRaises(ValueError):N.S.decode(lines,123)
         with self.assertRaises(ValueError):N.S.decode(lines,123,process_name='sshd')
         self.assertGreater(N.S.decode(lines,123,process_name='nsd')['records'],0)
+
+    def test_launched_xfrd_pid_is_not_the_serving_worker_parent(self):
+        good=trace()
+        for bad in (good.replace('122 121 _nsd nsd: main','122 1 _nsd nsd: main'),
+                    good.replace('123 122 _nsd nsd: server','123 121 _nsd nsd: server')):
+            with self.assertRaisesRegex(ValueError,'ancestry'):N.analyze(bad)
+
+    def test_boundary_thread_and_malformed_fcntl_are_rejected(self):
+        samples,lines,_=fixture()
+        edge=header(1,'RET','kevent 1').replace('123/123','123/124')
+        with self.assertRaisesRegex(ValueError,'threads'):
+            N.tcp_lifetimes(N.S.decode([edge]+lines,123,process_name='nsd'),samples)
+        malformed=[header(105000,'CALL','fcntl(8)'),header(105001,'RET','fcntl 0')]
+        with self.assertRaisesRegex(ValueError,'descriptor'):
+            N.tcp_lifetimes(N.S.decode(lines[:10]+malformed+lines[10:],123,process_name='nsd'),samples)
 
 if __name__=='__main__':unittest.main()

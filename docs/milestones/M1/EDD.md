@@ -305,7 +305,7 @@ research plan, with no new native result or production operation adopted.
 
 Its first capability implementation uses `--nsd-cap`: two status-only TCP trials,
 IPv4 then IPv6, in one observed `_nsd` serving worker directly descended from the
-owned master. Trace only that PID with base `ktrace -t ci`, before accept through
+owned master, itself a child of the launched xfrd process. Trace only the worker PID with base `ktrace -t ci`, before accept through
 connection close, with a 150-poll/0.1-second and 8/16 MiB binary/text guard. No
 descendant inheritance or publication occurs. A 2,000-address synthetic AAAA answer
 and pre-connect 1,024-byte requested client receive buffer exercise backpressure;
