@@ -1049,3 +1049,48 @@ completed without unexpected exceptions. Earlier logging and 460-error raw resul
 reanalyzed unchanged. Go probe sources still match the previously raced/fuzzed
 slice. Three signed DCO commits retain implementation, control correction and
 findings; full M1, backend adoption and personal-use acceptance remain pending.
+
+### Retrospective socket exchange analysis
+
+The later host-only analyzer at signed source
+`f47aba7eb263b88a093a8b2cc0a06002a686345d` extends interpretation of the same
+successful native run `60613d56-365f-4559-b328-1abd0113e5c2`; it does not rerun
+OpenBSD or change the original native source/report. The ignored
+`.tools/m1-exchange-evidence.json` independently rechecks the original report,
+evidence bundle, capture, binary and decode hashes and confirms the earlier
+analysis remains identical. Original native execution inputs still match their
+signed snapshot. Its separate analysis-source hashes identify the later tool.
+
+All 33 uniquely captured queries and replies matched single completed sends and
+reads within observed, closed IPv4 UDP socket lifetimes. Descriptors 11 and 13
+were reused; generation numbers distinguish allocations, including intervening
+accepted connections. No UDP lifetime was omitted in this retained window.
+The 236 non-log I/O records outside observed UDP lifetimes are excluded from
+exchange claims; their absence from this analysis is not a packet-loss finding.
+The model requires one observed trace thread, including boundary records, and
+rejects unsupported descriptor operations. Missing opens/closes, multiple
+sends/reads, repeated exact wires or mismatched capture identities cannot supply
+an exchange. It does not assign a logged timer to an adjacent socket.
+
+| Instrumented interval, microseconds | Minimum | Median | p95 | Maximum |
+|---|---:|---:|---:|---:|
+| Send syscall entry to completed read return | 695 | 1,097 | 17,219 | 24,169 |
+| Captured request to captured reply | 307 | 419 | 1,138 | 16,443 |
+| Send I/O trace to request capture | 33 | 53 | 111 | 166 |
+| Reply capture to completed read return | 217 | 481 | 7,338 | 22,983 |
+
+The table uses nearest-rank percentiles over the 33 exchanges; p99 equals the
+maximum in this sample. Signed capture offsets remain in every row; none was
+negative here. These measurements extend the previous I/O-record offsets with
+successful syscall-return endpoints. They include tracing and emulation and
+do not measure callback completion, timer expiration or untraced latency. All
+observations come from the earlier successful opening window, so the original
+25/460 SERVFAIL failures and reload EOFs remain unresolved. An actual failing
+exchange and timer/callback evidence are still needed before attributing cause.
+
+`make verify` passed 91 Python tests and the repository, ShellCheck, secret, Go
+and cross-build checks. Six new behavioral regressions cover descriptor reuse,
+boundary loss, duplicates, identity disagreement, signed offsets and unsupported
+descriptor/thread changes. Twenty thousand bounded decode/exchange mutations
+completed without unexpected exceptions. Existing native reports and evidence
+were preserved; this analysis adds no native, load/soak or acceptance gate.
