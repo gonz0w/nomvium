@@ -72,7 +72,12 @@ in every reload-bearing trial and zero errors in 32 status/rejection trials. All
 cuts and 16 rejections were retained. The original host configuration-layout failure
 remains alongside separate analysis after a host-only parser correction. This keeps
 connection continuity failed and does not test complete queries already admitted
-by NSD. Record replacement/collisions, admitted-query behavior and durable/concurrent
-recovery remain unqualified before selecting the M2 backend/apply model. Cache
-retention alone cannot select an
-uninterrupted publication mechanism.
+by NSD. The subsequent record-collision/replacement slice completed all 21 phases
+with 3,851 continuous queries/zero errors, 432 typed observations and three publisher
+cut recoveries. Address/CNAME and wildcard transitions matched native expectations.
+The checker rejected nine candidates, but accepted duplicates, mixed TTLs with a
+warning and a CNAME cycle without a warning; classifications never changed the live
+zone. Native acceptance alone does not define semantic validation policy. Admitted-query
+behavior, earlier timeout decisions, semantic policy and durable/concurrent recovery
+remain unqualified before selecting the M2 backend/apply model. Cache retention
+alone cannot select an uninterrupted publication mechanism.

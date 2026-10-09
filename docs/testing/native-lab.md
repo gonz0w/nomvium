@@ -826,9 +826,57 @@ explicit namespace flushes isolate serving postconditions. Eight continuous
 sentinel streams retain all failures; 432 typed dig observations independently
 check record semantics, including wildcard suppression and closest-encloser misses.
 The question, answer/provenance/counts and negative SOA serial are checked rather
-than accepting a command exit or empty output. Native results are pending. This
-does not adopt an import/validation policy or qualify concurrent/durable product
+than accepting a command exit or empty output. This does not adopt an
+import/validation policy or qualify concurrent/durable product
 recovery, signed updates, load or personal use. Semantic references:
 [RFC 1034](https://www.rfc-editor.org/rfc/rfc1034),
 [RFC 4592](https://www.rfc-editor.org/rfc/rfc4592), and
 [native zone checking](https://nsd.docs.nlnetlabs.nl/en/latest/manpages/nsd-checkzone.html).
+
+The clean signed-source run at `7bc704ee2dd05d38cde6dbddf33c0f853de38e1f`
+completed all 21 phases with 3,851 continuous queries and zero errors. All eight
+direct/resolver IPv4/IPv6 UDP/TCP streams retained at least eight samples per phase.
+All 432 typed observations passed: address RRsets changed to a CNAME and back,
+wildcard removal produced NXDOMAIN, restoration as CNAME resolved to the declared
+target, an existing AAAA-only owner suppressed A wildcard synthesis, and a name
+below an existing empty branch remained NXDOMAIN. All six generations matched
+their file hashes and fresh served SOA observations. The three killed-and-reaped
+publishers retained preparation state, published-file/old-served drift and observed
+reload without acknowledgement; reconciliation restored the expected record types.
+These are deterministic process cuts, not durable transaction recovery.
+
+| Candidate class | Native checker outcome | Published? |
+|---|---|---|
+| CNAME with A, AAAA or TXT | Rejected all three | No |
+| Multiple CNAME targets, apex CNAME, mixed-case collision, wildcard collision | Rejected all four | No |
+| Invalid A address, foreign owner | Rejected both | No |
+| Duplicate identical A records | Accepted | No |
+| Mixed TTLs in an A RRset | Accepted with TTL mismatch warning | No |
+| CNAME cycle within the zone | Accepted without a warning | No |
+
+The working file and served generation stayed unchanged during all twelve
+classifications. Native validation correctly rejected the tested record conflicts,
+but acceptance does not prove loop-free alias resolution or define a consistent
+TTL/duplicate policy. Those are subsequent semantic policy decisions. The accepted
+cycle and TTL candidates were never served; this run does not establish their
+resolver or normalization behavior. No production validator/apply design is adopted.
+
+Run `590d8d87-fdfb-4dda-b926-67b7e13ba9be` used patched OpenBSD 7.9 AMD64,
+NSD 4.15.2 and Unbound 1.26.1, with an unchanged fixed stub and one resolver
+initialization. Native daemon PIDs/configuration hashes stayed unchanged. All
+27 baseline protocol/security checks and authenticated installation of the dated
+34-patch mirror/reboot passed. Source/image integrity, guest cleanup and owned
+QEMU teardown passed; its process group was independently absent. The raw trace
+was 1,215,622 bytes. Peak phase samples were 13 resolver FDs and 11,144 KiB RSS;
+these observations do not establish transient peaks or load capacity.
+
+The ignored `.tools/m1-record-collision-evidence.json` hashes the original passing
+subset report, raw trace, transferred public corpus, all 27 source inputs, verification
+and earlier failure bundles. Local verification passed 76 Python tests, Go checks,
+repository/lint/security checks and the OpenBSD cross-build. The typed-output parser
+completed 100,000 bounded mutations. Go probe sources are unchanged from the prior
+race/fuzz-tested snapshot; their current checks pass. This successful short repeat
+does not explain the earlier private-stub SERVFAIL findings or erase either daemon's
+held TCP EOF results. Admitted-query behavior, correlated timeout diagnosis,
+concurrent/durable publication, signed updates and load/soak remain outstanding
+before backend adoption and personal-use acceptance.
