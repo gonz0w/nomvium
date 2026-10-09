@@ -38,14 +38,14 @@ cap_owner() {
     } >> "$lab/nsd-cap-selection.log"
     awk -v parent="$authority_pid" \
         '$2 == parent && $3 == "_nsd" && $4 == "nsd:" && $5 == "main" && $6 == "(nsd)" && NF == 6 {print}' "$lab/cap-processes" > "$lab/cap-main"
-    [[ $(wc -l < "$lab/cap-main") = 1 ]]
+    [[ $(wc -l < "$lab/cap-main") -eq 1 ]]
     found_main=$(awk '{print $1}' "$lab/cap-main")
     if [[ -n $nsd_cap_main ]]; then [[ $found_main = "$nsd_cap_main" ]]; fi
     nsd_cap_main=$found_main
     awk -v parent="$nsd_cap_main" '$2 == parent {print}' "$lab/cap-processes" >> "$lab/nsd-cap-selection.log"
     awk -v parent="$nsd_cap_main" \
         '$2 == parent && $3 == "_nsd" && $4 == "nsd:" && $5 == "server" && $6 == "1" && $7 == "(nsd)" && NF == 7 {print}' "$lab/cap-processes" > "$lab/cap-worker"
-    [[ $(wc -l < "$lab/cap-worker") = 1 ]]
+    [[ $(wc -l < "$lab/cap-worker") -eq 1 ]]
     found=$(awk '{print $1}' "$lab/cap-worker")
     if [[ -n $nsd_cap_pid ]]; then [[ $found = "$nsd_cap_pid" ]]; fi
     nsd_cap_pid=$found
