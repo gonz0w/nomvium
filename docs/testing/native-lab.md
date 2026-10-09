@@ -503,6 +503,23 @@ the overall diagnostic run keeps deliberate errors and remains unqualified. Nati
 matrix results are pending. This selector does not rerun authority publication or held
 TCP reload trials, measure error rates or resolve the earlier timing disagreement.
 
+The first clean matrix attempt at `ef4cc3eb8b4b8b126c58e282af420a765e34aeb2`
+completed 56 native trials in its first profile, but host analysis rejected the
+comparison: only the first two queries reached the peer, while the remaining 54
+returned SERVFAIL without upstream traffic. Only two request/reply pairs were captured.
+The repeat must retain this failure; later profiles did not execute. All native
+protocol/security, patch/reboot, source/baseline and owned teardown receipts passed.
+
+The fixture's `flush_infra 127.0.0.1` acknowledged a command without establishing a
+cold high-port peer. The [1.26.1 control source](https://raw.githubusercontent.com/NLnetLabs/unbound/release-1.26.1/daemon/remote.c)
+parses IP-only flushes using port 53 and compares the complete socket address against
+the infrastructure key; this fixture uses port 15554. The corrected fixture flushes
+all infrastructure entries in its disposable resolver and requires an empty native
+`dump_infra` after each reset. Before/after snapshots remain raw evidence. This also
+limits interpretation of the earlier authority diagnostic's IP-only flush at port
+15454: its acknowledged flush is not proof that the relevant entry was cleared.
+No live or product-wide cache-reset policy follows from this fixture correction.
+
 This slice does not qualify public recursion/root trust, rollover/DS mismatch,
 separate VM/client network ACLs, slow/black-holed upstreams, cache expiry or negative
 cache expiry, encrypted forwarding, product management continuity, full publication recovery,

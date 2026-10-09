@@ -104,6 +104,8 @@ failure diagnosis requires actual correlated logs/packets, not a passing rerun a
 The retry matrix requires all 56 ordered trials per profile across the four fixed
 retry/timeout combinations. Verify native options, unchanged configuration/PID,
 matched service class, every control reset and per-trial resources. Independently
+verify empty native infrastructure snapshots after every cold reset, rejecting
+retained high-port entries even if the reset command acknowledged success. Independently
 check raw client transaction/question/provenance, peer request/response preservation,
 actual delayed writes and deliberate first/silent drops. Retain SERVFAIL and transport
 errors without aborting complete characterization. Match peer writes exactly to bounded

@@ -55,10 +55,21 @@ run_retry() {
                 wait_retry retry-pending "$sequence"
                 reset=yes
                 if [[ $scenario = cached-recovery ]]; then reset=no; fi
+                printf 'OBSERVATION\t%s\nCONTROL\tbefore\n' "$sequence" >> "$lab/retry-infra.log"
+                unbound-control -c "$lab/unbound.conf" dump_infra > "$lab/retry-infra.before"
+                [[ $(wc -l < "$lab/retry-infra.before") -lt 2000 ]]
+                cat "$lab/retry-infra.before" >> "$lab/retry-infra.log"
                 if [[ $reset = yes ]]; then
                     unbound-control -c "$lab/unbound.conf" flush_zone retry.test.
-                    unbound-control -c "$lab/unbound.conf" flush_infra 127.0.0.1
+                    # IP-only flush matches port 53, not this high-port fixture.
+                    # Empty only this disposable resolver's infrastructure cache.
+                    unbound-control -c "$lab/unbound.conf" flush_infra all
                 fi
+                printf 'CONTROL\tafter\n' >> "$lab/retry-infra.log"
+                unbound-control -c "$lab/unbound.conf" dump_infra > "$lab/retry-infra.after"
+                [[ $(wc -l < "$lab/retry-infra.after") -lt 2000 ]]
+                if [[ $reset = yes ]]; then [[ ! -s $lab/retry-infra.after ]]; fi
+                cat "$lab/retry-infra.after" >> "$lab/retry-infra.log"
                 printf '%s\t%s\t%s\t%s\t%s\n' "$sequence" "$stream" "$scenario" "$reset" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$lab/retry-events.tsv"
                 printf '%s\n' "$sequence" > "$lab/retry-go.next"
                 mv "$lab/retry-go.next" "$lab/retry-go"

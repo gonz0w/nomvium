@@ -16,7 +16,7 @@ C = D.A.CONTINUITY
 PROFILES = ('retry-1-500', 'retry-5-500', 'retry-1-2000', 'retry-5-2000')
 SCENARIOS = ('immediate', 'delay-250', 'delay-750', 'drop-first', 'blackhole', 'cached-recovery', 'flushed-recovery')
 BLOCKS = ('launch-limits', 'resources.tsv', 'resolver.log', 'update-observations.log', 'cache-observations.log',
-          'retries.jsonl', 'retry-events.tsv', 'retry-profile.tsv', 'retry-probe.log',
+          'retries.jsonl', 'retry-events.tsv', 'retry-profile.tsv', 'retry-probe.log', 'retry-infra.log',
           'diagnostic.pcap.b64', 'diagnostic-capture.log')
 CASES = ('service-login-class', 'retry-complete', 'retry-cleanup')
 
@@ -84,6 +84,7 @@ def analyze(text, profile):
             r'cannot increase|max open fds|too many open files|reducing.*(ports|fds)|Restart of unbound',log,re.IGNORECASE):
         raise ValueError('retry resolver initialization/resources')
     planned = trials()
+    infra = C.observations(raw['retry-infra.log'],'OBSERVATION',tuple(str(i) for i in range(1,57)))
     if any(len(raw[k]) != 56 for k in ('retries.jsonl','resources.tsv','retry-events.tsv')):raise ValueError('missing retry trial')
     requests = Counter();responses = Counter();rows = [];failures = [];known = set();peer_records = []
     for t, line, event, resource in zip(planned, raw['retries.jsonl'], raw['retry-events.tsv'], raw['resources.tsv']):
@@ -96,6 +97,8 @@ def analyze(text, profile):
         if elapsed < 0 or abs(elapsed*1e6-s['duration_us']) > 10000:raise ValueError('retry timing mismatch')
         fields = event.split('\t')
         reset = 'no' if t['scenario']=='cached-recovery' else 'yes'
+        observed_infra=C.observations(infra[str(t['sequence'])],'CONTROL',('before','after'))
+        if reset=='yes' and observed_infra['after']:raise ValueError('cold infrastructure reset not observed')
         if len(fields)!=5 or fields[:4]!=[str(t['sequence']),t['stream'],t['scenario'],reset]:raise ValueError('retry control mismatch')
         if stamp(fields[4]) > stamp(s['started'])+1:raise ValueError('retry control follows client')
         if not re.fullmatch(str(t['sequence'])+r'\t[1-9][0-9]*\t[1-9][0-9]*',resource):raise ValueError('missing retry resource receipt')
@@ -168,4 +171,5 @@ def analyze(text, profile):
             'capture_sha256':D.hashlib.sha256(captured).hexdigest(),'capture_packets':len(packets),
             'capture_pairs':D.packet_pairs(packets),'peer_received_requests':sum(requests.values()),
             'peer_sent_replies':sum(responses.values()),'captured_unread_requests':sum((captured_requests-requests).values()),
+            'cold_infrastructure_resets_observed':48,
             'scope':'Two trials per scenario/transport; cold infrastructure except cached recovery; fixed IPv4 UDP peer; TCG/logging overhead; not failure rate, DNSSEC, production tuning or continuity qualification'}
