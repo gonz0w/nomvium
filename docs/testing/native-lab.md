@@ -814,3 +814,21 @@ and unexplained private-stub SERVFAIL findings remain open. Next characterize
 record collisions/replacement, admitted full-query behavior and correlated timeout
 decisions before adopting the M2 backend/apply design. No personal-use acceptance
 or production configuration follows.
+
+## Record collisions and replacement recovery
+
+Run `.tools/venv/bin/python3 tools/dns-lab.py --record-collisions` for the bounded
+21-phase extension. Twelve candidate validation results leave the working file
+unchanged, including candidates that the native tool accepts. Six validated
+generations and three publisher crash cuts exercise address/CNAME replacement,
+wildcard removal/restoration and file/served drift. A fixed resolver stub and
+explicit namespace flushes isolate serving postconditions. Eight continuous
+sentinel streams retain all failures; 432 typed dig observations independently
+check record semantics, including wildcard suppression and closest-encloser misses.
+The question, answer/provenance/counts and negative SOA serial are checked rather
+than accepting a command exit or empty output. Native results are pending. This
+does not adopt an import/validation policy or qualify concurrent/durable product
+recovery, signed updates, load or personal use. Semantic references:
+[RFC 1034](https://www.rfc-editor.org/rfc/rfc1034),
+[RFC 4592](https://www.rfc-editor.org/rfc/rfc4592), and
+[native zone checking](https://nsd.docs.nlnetlabs.nl/en/latest/manpages/nsd-checkzone.html).

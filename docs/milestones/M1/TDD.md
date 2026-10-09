@@ -193,3 +193,19 @@ missing/reordered barriers, false cut receipts and invented recovery. Meaningful
 stream tests prove the second request is incomplete until release, handle fragmented
 replies and retain closure; fuzz the authoritative answer parser. This does not
 qualify admitted full-query continuity, multi-zone atomicity or load/soak.
+
+The record-collision extension requires exact hashes/content of eighteen public
+candidates/generations, twelve native validation results, all 21 state/resource
+observations and three killed-and-reaped publisher receipts. Require at least eight
+sentinel samples in every phase and all eight streams; retain every error and
+verify raw successful replies independently. The sentinel permits either known
+address through a transition; it is a health check rather than an atomic-generation
+assertion. All 432 typed observations must match question, RCODE, authority/recursion
+flags, answer counts, exact RRset/type/target and current negative SOA generation.
+An existing wildcard child with only AAAA must return A NODATA, while an unknown
+name below an existing empty branch must return NXDOMAIN. Accepted conflicts fail
+the native conflict-rejection gate; acceptance of the other diagnostic candidates
+is recorded without authorizing publication. Reject missing coverage, discarded
+errors, changed corpus, incorrect disk-versus-serving cuts, false exit receipts and
+resolver reinitialization/configuration drift. Scope excludes DNSSEC mutation,
+multi-zone atomicity, durable rollback, TTL normalization policy and load/soak.
