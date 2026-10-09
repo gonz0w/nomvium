@@ -5,9 +5,9 @@ set -eu
 [[ $(uname -srm) = 'OpenBSD 7.9 amd64' && $(id -u) = 0 ]]
 [[ -x /var/dns-lab-probe ]]
 mode=continuity
-if [[ $# = 1 && ( $1 = flight || $1 = authority || $1 = diagnostic-fresh || $1 = diagnostic-repaired || $1 = diagnostic-short-fresh || $1 = diagnostic-short-repaired || $1 = diagnostic-bounded-fresh || $1 = diagnostic-bounded-repaired || $1 = retry-1-500 || $1 = retry-5-500 || $1 = retry-1-2000 || $1 = retry-5-2000 || $1 = retry-discard-1900 || $1 = retry-discard-5000 ) ]]; then mode=$1; elif [[ $# != 0 ]]; then exit 1; fi
+if [[ $# = 1 && ( $1 = nsd-held || $1 = flight || $1 = authority || $1 = diagnostic-fresh || $1 = diagnostic-repaired || $1 = diagnostic-short-fresh || $1 = diagnostic-short-repaired || $1 = diagnostic-bounded-fresh || $1 = diagnostic-bounded-repaired || $1 = retry-1-500 || $1 = retry-5-500 || $1 = retry-1-2000 || $1 = retry-5-2000 || $1 = retry-discard-1900 || $1 = retry-discard-5000 ) ]]; then mode=$1; elif [[ $# != 0 ]]; then exit 1; fi
 authority_mode=no
-if [[ $mode = authority || $mode = diagnostic-* ]]; then authority_mode=yes; fi
+if [[ $mode = authority || $mode = nsd-held || $mode = diagnostic-* ]]; then authority_mode=yes; fi
 service=/etc/rc.d/dns_lab_continuity
 fixture_user=_dns_lab_cont
 [[ ! -e $service ]]
@@ -77,7 +77,10 @@ cleanup() {
         if id "$fixture_user" >/dev/null 2>&1; then code=1; fi
     fi
     rm -f "$service"
-    for file in launch-limits queries.jsonl resources.tsv events.tsv resolver.log update-observations.log cache-observations.log flights.jsonl flight-events.tsv flight-probe.log authority-observations.tsv authority-cache.log authority-fixtures.log authority-profile.tsv authority-probe.log authority-types.log authority-serial.log zone-status soa-observed nsd/nsd.log diagnostic-observations.log diagnostic-cache.log diagnostic-profile.tsv diagnostic.pcap.b64 diagnostic-capture.log diagnostic-reset.log retries.jsonl retry-events.tsv retry-profile.tsv retry-probe.log retry-infra.log client-udp.pcap.b64 client-udp-capture.log; do
+    for file in nsd-held-direct.log nsd-held-nsd.conf nsd-held-unbound.conf nsd-held.jsonl nsd-held-events.tsv nsd-held-observations.tsv nsd-held-corpus.log nsd-held-profile.tsv nsd-held-probe.log nsd-held-validation.log launch-limits queries.jsonl resources.tsv events.tsv resolver.log update-observations.log cache-observations.log flights.jsonl flight-events.tsv flight-probe.log authority-observations.tsv authority-cache.log authority-fixtures.log authority-profile.tsv authority-probe.log authority-types.log authority-serial.log zone-status soa-observed nsd/nsd.log diagnostic-observations.log diagnostic-cache.log diagnostic-profile.tsv diagnostic.pcap.b64 diagnostic-capture.log diagnostic-reset.log retries.jsonl retry-events.tsv retry-profile.tsv retry-probe.log retry-infra.log client-udp.pcap.b64 client-udp-capture.log; do
+        if [[ $mode = nsd-held ]]; then
+            case $file in nsd-held.*|nsd-held-*|launch-limits|resolver.log|nsd/nsd.log) ;; *) continue ;; esac
+        fi
         if [[ $file = nsd/nsd.log && $authority_mode != yes ]]; then continue; fi
         if [[ -f $lab/$file ]]; then
             printf 'BEGIN\t%s\n' "$file"
@@ -86,7 +89,8 @@ cleanup() {
         fi
     done
     if [[ $code = 0 ]]; then
-        if [[ $mode = flight ]]; then printf 'RESULT\tflight-cleanup\tPASS\n';
+        if [[ $mode = nsd-held ]]; then printf 'RESULT\tnsd-held-cleanup\tPASS\n';
+        elif [[ $mode = flight ]]; then printf 'RESULT\tflight-cleanup\tPASS\n';
         elif [[ $mode = authority ]]; then printf 'RESULT\tauthority-cleanup\tPASS\n';
         elif [[ $mode = diagnostic-* ]]; then printf 'RESULT\tdiagnostic-cleanup\tPASS\n';
         elif [[ $mode = retry-* ]]; then printf 'RESULT\tretry-cleanup\tPASS\n';
@@ -110,6 +114,10 @@ if [[ $authority_mode = yes ]]; then
     # shellcheck source=tools/native/dns-authority.sh
     . /var/dns-lab-authority
     prepare_authority
+    if [[ $mode = nsd-held ]]; then
+        # shellcheck source=tools/native/dns-nsd-held.sh
+        . /var/dns-lab-nsd-held
+    fi
     if [[ $mode = diagnostic-* ]]; then
         # shellcheck source=tools/native/dns-authority-diagnostic.sh
         . /var/dns-lab-authority-diagnostic
@@ -138,6 +146,11 @@ zone:
 EOF
 chmod 644 "$lab/nsd.conf"
 if [[ $authority_mode = yes ]]; then configure_authority_nsd; fi
+if [[ $mode = nsd-held ]]; then
+    sed '/minimal-responses: yes/a\
+    tcp-timeout: 15' "$lab/nsd.conf" > "$lab/nsd.next"
+    mv "$lab/nsd.next" "$lab/nsd.conf"
+fi
 nsd-checkconf "$lab/nsd.conf"
 nsd-checkzone secure.test. "$lab/data/secure.zone"
 nsd-checkzone unsigned.secure.test. "$lab/data/unsigned.zone"
@@ -262,6 +275,7 @@ printf 'RESEARCH\tkernel-maxfiles\t%s\n' "$(sysctl -n kern.maxfiles)"
 printf 'RESEARCH\tdaemon-login-class\t%s\n' "$(userinfo "$fixture_user" | awk '$1 == "class" {print $2}')"
 printf 'RESEARCH\toutgoing-range\t%s\n' "$(unbound-checkconf -o outgoing-range "$lab/unbound.conf")"
 printf 'RESEARCH\tnsd-sha256\t%s\n' "$(sha256 -q /usr/sbin/nsd)"
+if [[ $mode = nsd-held ]]; then run_nsd_held; exit 0; fi
 if [[ $mode = authority ]]; then run_authority; exit 0; fi
 if [[ $mode = diagnostic-* ]]; then run_diagnostic; exit 0; fi
 if [[ $mode = retry-* ]]; then run_retry; exit 0; fi

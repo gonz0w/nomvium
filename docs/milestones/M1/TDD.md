@@ -176,3 +176,18 @@ management absence cannot prove the later product helper survives its own crash.
 Every implemented product boundary must repeat affected native cases. Public DNS,
 feeds, DHCP reconciliation and UI acceptance remain later gates. M1 success does
 not grant personal-use readiness or network cutover.
+
+The NSD connection extension requires all 96 ordered trials and 192 control/recovery
+observations. Independently check the warm response, partial TCP frame, request
+IDs/questions, authoritative provenance, loopback endpoints and barrier chronology.
+Native event receipts have second precision; use their time intervals without
+inventing a cross-clock skew budget. Require the exact deterministic file/served
+generations at each crash cut, 48 killed-and-reaped publisher receipts, 16 candidate
+rejections, unchanged daemon config hashes/PIDs and one Unbound initialization.
+Every fresh connection must observe recovery. Preserve held EOF/errors and old
+generation answers separately; old answers must not be reported as current merely
+because the connection survived. Host regressions reject altered corpus/provenance,
+missing/reordered barriers, false cut receipts and invented recovery. Meaningful
+stream tests prove the second request is incomplete until release, handle fragmented
+replies and retain closure; fuzz the authoritative answer parser. This does not
+qualify admitted full-query continuity, multi-zone atomicity or load/soak.

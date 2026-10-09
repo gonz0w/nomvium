@@ -747,3 +747,19 @@ Primary references: [QEMU networking](https://www.qemu.org/docs/master/system/qe
 [NSD configuration](https://man.openbsd.org/nsd.conf),
 [DNSSEC RR formats](https://www.rfc-editor.org/rfc/rfc4034),
 [Ed25519 DNSSEC](https://www.rfc-editor.org/rfc/rfc8080).
+
+## Held NSD connections and publication recovery
+
+Run `.tools/venv/bin/python3 tools/dns-lab.py --nsd-held` for the bounded,
+source-bound 96-trial extension. Each IPv4/IPv6 TCP connection first completes a
+query, then holds a partial next frame while the owned publisher runs status,
+validated reload, preparation death, published-before-reload death, lost-acknowledgement
+death or candidate rejection. Recovery observes disk contents and a fresh SOA/A
+generation before releasing the frame; another connection checks the new generation.
+No query retry can mask a held connection error. Old connection answers remain
+separate from fresh serving state. This tests partial-request connection survival;
+a complete query is not admitted until after the control/recovery barrier. Native
+results are pending. This does not clear earlier resolver failures, select NSD or
+establish production publication, load or stability acceptance. The configured
+TCP timeout is a bounded research setting; see the
+[upstream option documentation](https://nsd.docs.nlnetlabs.nl/en/latest/manpages/nsd.conf.html).
