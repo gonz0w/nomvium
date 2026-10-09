@@ -108,12 +108,16 @@ verify empty native infrastructure snapshots after every cold reset, rejecting
 retained high-port entries even if the reset command acknowledged success. Independently
 check raw client transaction/question/provenance, peer request/response preservation,
 actual delayed writes and deliberate first/silent drops. Retain SERVFAIL and transport
-errors without aborting complete characterization. Match peer writes exactly to bounded
+errors without aborting complete characterization. An empty byte string from a
+failed UDP read remains a transport failure, with no answer; it must not become a
+successful DNS reply or satisfy the bounded-SERVFAIL gate. Match peer writes exactly to bounded
 zero-drop loopback PCAP; retain unanswered and late requests. A responsive recovery
 before flushing is an observation, while the following flushed recovery must be
 reported separately. Meaningful Go socket tests cover late writes after resolver
 failure and first-request loss; host regressions reject changed profiles, missing
 trials, forged reset/delay/drop/wire evidence, capture disagreement and discarded errors.
+Retain syscall/capture offsets without imposing an unestablished cross-clock skew
+budget; check requested delays independently within peer and capture timestamps.
 No timing/rate/continuity acceptance follows from a passing characterization receipt.
 
 | Requirement | Test ID | Fixture and expected behavior | Gate |

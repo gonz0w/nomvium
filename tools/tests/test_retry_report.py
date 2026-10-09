@@ -104,6 +104,16 @@ class RetryTests(unittest.TestCase):
         self.assertEqual(a['scenario_counts']['delay-250']['servfail'],1)
         self.assertFalse(a['immediate_and_flushed_recovery_passed'])
 
+    def test_zero_byte_udp_timeout_stays_a_failure_and_fails_bounded_servfail_gate(self):
+        b=fixture();s=json.loads(b['retries.jsonl'][4])
+        s.update(wire='',error='read udp4 127.0.0.1:42000->127.0.0.1:15353: i/o timeout')
+        b['retries.jsonl'][4]=json.dumps(s)
+        a=R.analyze(trace(b),'retry-5-500')
+        self.assertEqual(a['errors'],16)
+        self.assertEqual(a['scenario_counts']['blackhole']['transport-error'],1)
+        self.assertFalse(a['bounded_blackhole_servfail'])
+        self.assertFalse(a['all_queries_succeeded'])
+
     def test_capture_must_match_peer_write_receipts(self):
         b=fixture();cap=base64.b64decode(b['diagnostic.pcap.b64'][0]);b['diagnostic.pcap.b64']=[B64(cap[:-1])]
         with self.assertRaises(ValueError):R.analyze(trace(b),'retry-5-500')

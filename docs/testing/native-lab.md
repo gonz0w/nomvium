@@ -499,8 +499,8 @@ are 12/14 seconds. Capture scope is port 15554 and `t01` through `t56` under the
 The [retry analyzer](../../tools/retry-report.py) checks exact trial/control/profile
 coverage and raw wires, measured peer delays/drops, bounded resources and matched
 peer-write/capture evidence. Complete characterization is distinct from query success;
-the overall diagnostic run keeps deliberate errors and remains unqualified. Native
-matrix results are pending. This selector does not rerun authority publication or held
+the overall diagnostic run keeps deliberate errors and remains unqualified. This
+selector does not rerun authority publication or held
 TCP reload trials, measure error rates or resolve the earlier timing disagreement.
 
 The first clean matrix attempt at `ef4cc3eb8b4b8b126c58e282af420a765e34aeb2`
@@ -542,9 +542,62 @@ cross-clock skew budget was established. The analyzer now retains these offsets 
 data while continuing to require exact packet bytes and the requested delay within
 the capture's own timestamps. The original report remains failed. Native profiles
 will all be collected before host analysis, so a later rejection retains every raw
-arm while still failing characterization and acceptance. Full matrix results remain
-pending; neither this instrumentation correction nor a post-hoc analysis clears a
+arm while still failing characterization and acceptance. Neither this instrumentation
+correction nor a post-hoc analysis clears a
 failed native receipt or establishes the earlier resolver timeout cause.
+
+The clean native matrix at `61a18ae014bf4a405fda8699f2afc409f3c46e46`
+collected all four profiles: 224 client trials and 192 observed empty infrastructure
+resets. All 11 protocol and 16 security cases, authenticated patch/reboot, native
+helper cleanup, unchanged source/baseline and owned guest teardown receipts passed.
+Each profile retained one initial resolver start, unchanged configuration/PID and
+the matched 6144-descriptor service class. Every peer write matched captured bytes;
+all four captures reported zero kernel drops. These are bounded fixture receipts,
+not load or continuity acceptance.
+
+The original host pipeline failed while analyzing the fourth profile: Go encoded
+zero bytes from a timed-out UDP read as an empty base64 string, which the analyzer
+rejected as an invalid DNS wire. A host-only correction accepts that representation
+as a transport error when the UDP query already reports an error and no answer.
+A regression requires that it remain a failure and fail the bounded-SERVFAIL gate.
+Separate post-hoc analysis completes all four characterizations without rewriting
+the original failed report or rerunning native code.
+
+Each table cell covers eight trials (two per client transport). All profiles answered
+every immediate, 250 ms delay and flushed-recovery trial. All unflushed recoveries
+returned SERVFAIL without a new peer request; both message and infrastructure state
+were retained, so this does not isolate a single cache's responsibility.
+
+| Outbound retries | Maximum RTT (ms) | 750 ms delay | First request dropped | Silent peer |
+|---|---|---|---|---|
+| 1 | 500 | 8 SERVFAIL | 8 SERVFAIL | 8 SERVFAIL, about 0.39 seconds |
+| 5 | 500 | 8 SERVFAIL | 8 SERVFAIL | 8 SERVFAIL, about 0.39 seconds |
+| 1 | 2000 | 8 SERVFAIL | 8 SERVFAIL | 8 SERVFAIL, about 0.39 seconds |
+| 5 | 2000 | 4 TCP answers; 4 UDP timeouts | 8 answers | 4 TCP SERVFAIL, about 2.68 seconds; 4 UDP timeouts |
+
+The combined 5/2000 profile recovered first-request loss in roughly 0.39 seconds.
+Its delayed TCP answers arrived in 1.91-2.68 seconds; all eight UDP timeouts across
+the delayed/silent scenarios exhausted the 12-second client deadline. Overall,
+108 queries answered successfully and 116 failed: 108 SERVFAIL replies and eight
+UDP transport timeouts. Deliberate silent-peer failures remain in these totals.
+The combined profile fails the requirement that every silent-peer trial receive a
+bounded SERVFAIL. Increasing either setting alone did not recover first-request
+loss or the 750 ms delay in this small matrix; this is observed behavior, not a
+recommendation or a measured failure rate.
+
+The [native configuration manual](https://man.openbsd.org/unbound.conf#discard-timeout:)
+documents a default 1900 ms `discard-timeout`: expired UDP replies are dropped while
+recursion continues, whereas an open stream can still receive its reply. This is a
+candidate explanation for the transport split, inferred from the documented default
+and observed durations. This run did not record the actual native option or capture
+client-facing port 15353, so it does not prove that mechanism. The next experiment
+must retain those receipts, the unknown-server initial timeout, client-facing IPv4
+and IPv6 traffic and matched bounded delay/loss trials before varying that protection.
+Then revisit the private NSD update disagreement with the established controls.
+No production retry profile, backend adoption or resolution of earlier SERVFAIL/TCP
+EOF findings follows from this matrix. The ignored evidence bundle keeps native
+source hashes separate from later host-analysis source hashes and retains all three
+earlier failed attempts.
 
 This slice does not qualify public recursion/root trust, rollover/DS mismatch,
 separate VM/client network ACLs, slow/black-holed upstreams, cache expiry or negative
