@@ -240,8 +240,9 @@ The `--nsd-cap` capability requires both complete status-only exchanges, fixed
 before/after, unchanged config/zone hashes, trace guards/integrity and zero tracing
 flags before attachment/after clearing. The host must match each complete query to
 one observed accepted/closed socket lifetime. Legacy TCP sysctls may be unavailable
-only with exit 1, the explicit unavailable value and exact unsupported-name diagnostic;
-blank values, missing diagnostics and other failures reject the report. Actual client
+only with the exact unsupported-name diagnostic and either exit 1 with the explicit
+unavailable value, or the observed OpenBSD exit 0 with an empty value. An empty value
+alone, missing diagnostics and other failures reject the report. Actual client
 receive buffers remain required; server socket buffer sizes remain unobserved.
 The host must validate all returned records and each
 displayed write fragment, and count successful write bytes across FD reuse. A write

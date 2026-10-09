@@ -145,7 +145,9 @@ def analyze(text):
         if not re.fullmatch('[0-9a-f]{64}',p[key]):raise ValueError('missing native tool hash')
     diagnostics=[];unavailable=[]
     for key in ('net.inet.tcp.sendspace','net.inet.tcp.recvspace'):
-        if p[key+'-exit']=='1' and p[key]=='unavailable':
+        # OpenBSD's name lookup can print an invalid-name diagnostic yet exit 0.
+        # Retain that raw empty value; only the exact diagnostic establishes absence.
+        if (p[key],p[key+'-exit']) in (('unavailable','1'),('','0')):
             diagnostics.append(key+'\tsysctl: fourth level name '+key.rsplit('.',1)[1]+' in '+key+' is invalid')
             unavailable.append(key)
         elif p[key+'-exit']!='0' or not p[key].isdigit() or not 1<=int(p[key])<=16777216:
@@ -176,7 +178,8 @@ def analyze(text):
     for index,(sample,stream) in enumerate(zip(samples,('tcp4','tcp6'))):
         if set(sample)!=FIELDS or sample['stream']!=stream or type(sample['id']) is not int or sample['id']!=1001+index:
             raise ValueError('invalid capability sample')
-        if sample['error'] or sample['generation']!=1 or type(sample['receive_buffer']) is not int or not 1<=sample['receive_buffer']<=65536:
+        if (sample['error']!='' or type(sample['generation']) is not int or sample['generation']!=1
+                or type(sample['receive_buffer']) is not int or not 1<=sample['receive_buffer']<=65536):
             raise ValueError('failed capability response/buffer')
         if decode64(sample['request'])!=request(sample['id']):raise ValueError('wrong capability query')
         frame=decode64(sample['frame']);prefix=decode64(sample['prefix'])

@@ -90,12 +90,20 @@ class NSDCapabilityTests(unittest.TestCase):
         a=N.analyze(good)
         self.assertEqual(a['unavailable_tcp_sysctls'],['net.inet.tcp.sendspace','net.inet.tcp.recvspace'])
         self.assertFalse(a['server_socket_buffer_observed'])
+        zero_exit=good.replace('\tunavailable','\t').replace('-exit\t1','-exit\t0')
+        self.assertEqual(N.analyze(zero_exit)['unavailable_tcp_sysctls'],a['unavailable_tcp_sysctls'])
+        with self.assertRaises(ValueError):N.analyze(zero_exit.replace(diagnostics[0]+'\n',''))
         for bad in (good.replace('sendspace-exit\t1','sendspace-exit\t0'),
                     good.replace('sendspace\tunavailable','sendspace\t'),
                     good.replace(diagnostics[0]+'\n',''),good.replace(' is invalid',' failed'),
                     good.replace('recvspace-exit\t1','recvspace-exit\t2'),
                     good.replace(diagnostics[0],diagnostics[0]+'\n'+diagnostics[0])):
             with self.assertRaises(ValueError):N.analyze(bad)
+
+    def test_sample_types_cannot_promote_boolean_generation_or_empty_error_container(self):
+        for key,value in (('generation',True),('error',[]),('error',None),('receive_buffer',True)):
+            samples,_,_=fixture();samples[0][key]=value
+            with self.assertRaises(ValueError):N.analyze(trace(samples=samples))
 
     def test_two_complete_requests_unfinished_at_barrier_and_fd_reuse(self):
         a=N.analyze(trace());self.assertTrue(a['unfinished_answer_coverage'])
