@@ -63,6 +63,14 @@ def trace(blocks):
 
 
 class RetryTests(unittest.TestCase):
+    def test_kernel_capture_after_peer_write_is_retained_without_a_skew_assumption(self):
+        b=fixture();cap=bytearray(base64.b64decode(b['diagnostic.pcap.b64'][0]))
+        response_offset=24+16+struct.unpack('<I',cap[32:36])[0]
+        struct.pack_into('<I',cap,response_offset+4,3000)
+        b['diagnostic.pcap.b64']=[B64(cap)]
+        a=R.analyze(trace(b),'retry-5-500')
+        self.assertEqual(a['capture_minus_peer_write_us'][0],2000)
+        self.assertTrue(a['characterization_complete'])
     def test_complete_matrix_retains_failure_and_cache_recovery(self):
         for profile in R.PROFILES:
             a=R.analyze(trace(fixture(profile)),profile)

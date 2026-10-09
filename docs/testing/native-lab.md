@@ -532,6 +532,20 @@ The fixture now allows a bounded two-second quiet interval for native BPF buffer
 before stopping tcpdump, while retaining exact peer/capture matching. This attempt
 remains failed evidence, not an accepted profile comparison.
 
+The drain repeat at `5cf5628eda884c83ac9191371d5ab2bdc314c4b8` captured all
+48 peer requests and all 32 writes, with all 48 cold resets observed. It still failed
+the host analyzer's unqualified assumption that capture must occur within 1 ms of a
+completed send syscall: one capture timestamp followed the peer-write timestamp by
+1,106 microseconds. Packet delay and exact bytes matched. Kernel capture/delivery
+and syscall completion are distinct observations; no wall-clock synchronization or
+cross-clock skew budget was established. The analyzer now retains these offsets as
+data while continuing to require exact packet bytes and the requested delay within
+the capture's own timestamps. The original report remains failed. Native profiles
+will all be collected before host analysis, so a later rejection retains every raw
+arm while still failing characterization and acceptance. Full matrix results remain
+pending; neither this instrumentation correction nor a post-hoc analysis clears a
+failed native receipt or establishes the earlier resolver timeout cause.
+
 This slice does not qualify public recursion/root trust, rollover/DS mismatch,
 separate VM/client network ACLs, slow/black-holed upstreams, cache expiry or negative
 cache expiry, encrypted forwarding, product management continuity, full publication recovery,
