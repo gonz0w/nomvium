@@ -903,4 +903,61 @@ Reversing the pair order once reduces a simple first/second-arm confound. It doe
 not isolate file-write overhead from other algorithm-level diagnostic work,
 control guest scheduling or prove when the resolver consumes a socket reply.
 Earlier 25/460 unexpected SERVFAIL replies remain acceptance failures regardless
-of this short comparison. Results are pending; no logging or retry policy is adopted.
+of this short comparison; no logging or retry policy is adopted.
+
+The clean native run at signed source `3b95a9bf4ca36ca204dc97fa43f2bfc8e904c6a8`
+completed all four arms in ignored run `5f293463-560b-46ee-a868-1fac696a61c4`.
+The hashed evidence index is `.tools/m1-logging-evidence.json`; the original native
+report passed this subset. All 68 phase observations, eight streams per phase,
+four empty initial infrastructure snapshots and 27 baseline protocol/security
+checks completed. Each arm retained a stable resolver configuration/PID, one
+service start and actual matched timer/logging options. All 34 pinned patches,
+signature verification, reboot, unchanged source/baseline and owned guest cleanup
+passed; QEMU process group 95352 was independently absent after teardown.
+
+| Ordered fresh arm | Continuous queries | Query / snapshot errors | Resolver log bytes | Matched IPv4 UDP pairs | Query observation span |
+|---|---:|---:|---:|---:|---:|
+| Verbosity 3, first | 1,764 | 0 / 0 | 934,526 | 771 | 27.50 s |
+| Verbosity 4, first | 4,448 | 0 / 0 | 10,826,991 | 1,777 | 70.21 s |
+| Verbosity 4, second | 4,378 | 0 / 0 | 10,622,698 | 1,776 | 66.90 s |
+| Verbosity 3, second | 1,772 | 0 / 0 | 966,900 | 783 | 26.82 s |
+
+The 12,362 queries retained zero transport/RCODE errors; all 272 direct/resolver
+SOA/A snapshots returned NOERROR and no upstream timeout reason was logged.
+All 5,107 captured pairs matched, with zero kernel drops or unmatched requests/
+replies. Maximum observed packet exchange ranged from 26.82 to 49.49 ms. Every
+captured router reply returned NOERROR; one priming NXDOMAIN appeared per arm.
+Final active all-entry flush snapshots repopulated in three arms and were empty
+in the second verbosity-4 arm; only the initial idle barriers prove cold state.
+Sampled FD peaks were 14/14/13/12; peak resolver RSS was 11 MiB. These
+measurements do not qualify load or resource capacity.
+
+Verbosity 4 coincided with higher resolver median exchange times in both pair
+orders: UDP medians 15.18-15.67 ms versus 8.53-10.07 ms, and TCP medians
+20.24-21.33 ms versus 11.56-13.57 ms. Direct NSD TCP medians moved in the other
+direction. The query observation windows and query counts also differed: the
+observer waits for minimum phase coverage while the recorder continues querying.
+Thus total log volume cannot be compared as equal offered work. Normalizing the
+retained log by continuous query count gives roughly 2,426-2,434 bytes/query at
+verbosity 4 and 530-546 at verbosity 3; priming, snapshots and controls also
+contribute to those logs. The [1.26.1 logging source](https://raw.githubusercontent.com/NLnetLabs/unbound/release-1.26.1/util/log.c)
+formats messages and writes them to the selected stream within the logging call.
+This supports treating logging as part of the instrumented workload, without
+identifying blocked file writes or a timer/scheduler cause.
+
+A separate bounded review of the retained original failed trace found last logged
+UDP timers of 134/50/50 ms preceding its three upstream timeout reasons.
+These are observed per-request timers, not the configured 500 ms ceiling. The
+ignored `.tools/m1-logging-historical-timers.json` retains line numbers and the
+original trace hash. Second-resolution log times and absent unique pending/socket
+correlation do not prove callback delay or socket consumption. The comparison did
+not reproduce the earlier failure and does not resolve it. The next diagnostic
+needs bounded correlation of owned resolver socket reads, timer callbacks and
+file writes; base process tracing is a research candidate, not yet exercised.
+
+`make verify` passed 80 Python tests plus repository, ShellCheck, secret, Go and
+cross-build checks; 2,000 deterministic bounded trace mutations completed without
+unexpected parser exceptions. Earlier successful/failing raw diagnostic analyses
+were rechecked unchanged. Go probe sources still match the previously raced and
+fuzzed native slice. Full M1 qualification, admitted-query behavior, backend
+adoption and personal-use acceptance remain pending.

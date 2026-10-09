@@ -81,3 +81,12 @@ zone. Native acceptance alone does not define semantic validation policy. Admitt
 behavior, earlier timeout decisions, semantic policy and durable/concurrent recovery
 remain unqualified before selecting the M2 backend/apply model. Cache retention
 alone cannot select an uninterrupted publication mechanism.
+
+
+The matched logging comparison completed fresh verbosity 3/4/4/3 arms: all 68
+phases, 12,362 queries, 272 snapshots and 5,107 matched capture pairs had zero
+query/snapshot errors or logged upstream timeouts. Higher verbosity coincided
+with more log output per query and higher resolver median exchange times in both
+pair orders; direct NSD timing and observation windows also changed. This does
+not isolate file-write overhead and did not reproduce or resolve the earlier
+25/460 SERVFAIL failures. See the [logging results and limits](../../testing/native-lab.md#matched-logging-comparison).
