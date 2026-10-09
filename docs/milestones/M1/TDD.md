@@ -239,7 +239,11 @@ The `--nsd-cap` capability requires both complete status-only exchanges, fixed
 2,000-record authoritative AAAA RRsets and fresh SOA/A recovery, owned worker ancestry
 before/after, unchanged config/zone hashes, trace guards/integrity and zero tracing
 flags before attachment/after clearing. The host must match each complete query to
-one observed accepted/closed socket lifetime, validate all returned records and each
+one observed accepted/closed socket lifetime. Legacy TCP sysctls may be unavailable
+only with exit 1, the explicit unavailable value and exact unsupported-name diagnostic;
+blank values, missing diagnostics and other failures reject the report. Actual client
+receive buffers remain required; server socket buffer sizes remain unobserved.
+The host must validate all returned records and each
 displayed write fragment, and count successful write bytes across FD reuse. A write
 spanning the barrier or unsuccessful emitted write makes progress ambiguous; a fully
 queued response cannot qualify unfinished-answer coverage. Only explicit unfinished

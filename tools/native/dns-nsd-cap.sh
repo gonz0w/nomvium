@@ -77,8 +77,20 @@ run_nsd_cap() {
     for tool in ktrace kdump; do
         printf '%s-sha256\t%s\n' "$tool" "$(sha256 -q "/usr/bin/$tool")" >> "$lab/nsd-cap-profile.tsv"
     done
+    : > "$lab/nsd-cap-sysctl.log"
     for setting in net.inet.tcp.sendspace net.inet.tcp.recvspace; do
-        printf '%s\t%s\n' "$setting" "$(sysctl -n "$setting")" >> "$lab/nsd-cap-profile.tsv"
+        if sysctl -n "$setting" > "$lab/cap-setting-value" 2> "$lab/cap-setting-error"; then
+            setting_code=0
+            setting_value=$(cat "$lab/cap-setting-value")
+        else
+            setting_code=$?
+            [[ $setting_code -eq 1 && ! -s $lab/cap-setting-value ]]
+            setting_value=unavailable
+        fi
+        {
+            printf '%s\t%s\n%s-exit\t%s\n' "$setting" "$setting_value" "$setting" "$setting_code"
+        } >> "$lab/nsd-cap-profile.tsv"
+        awk -v setting="$setting" '{printf "%s\t%s\n", setting, $0}' "$lab/cap-setting-error" >> "$lab/nsd-cap-sysctl.log"
     done
     printf 'ktrace-before\t%s\n' "$(ps -p "$nsd_cap_pid" -o ktrace= | tr -d ' ')" >> "$lab/nsd-cap-profile.tsv"
     ktrace -t ci -f "$lab/nsd-cap.ktrace" -p "$nsd_cap_pid"

@@ -311,8 +311,11 @@ descendant inheritance or publication occurs. A 2,000-address synthetic AAAA ans
 and pre-connect 1,024-byte requested client receive buffer exercise backpressure;
 retain the effective buffer, 128-byte prefix, complete frame and every partial
 failure. Pause reading for at least one second before an acknowledged guest barrier
-and timestamp status start/end separately. Observe native TCP buffer settings without
-changing them. Require exact request reads and response byte progress in accepted,
+and timestamp status start/end separately. Probe the two legacy TCP buffer sysctls
+without changing them; retain values, exit codes and diagnostics. An explicit
+unsupported-name receipt leaves that setting unavailable. Never infer server socket
+buffers from these sysctls or the client's measured receive buffer. Require exact
+request reads and response byte progress in accepted,
 closed socket lifetimes, separating descriptor reuse and ambiguous writes. Clear the
 owned trace on every exit and verify worker disappearance during guest cleanup.
 This capability precedes the proposed 48-trial publication matrix; it cannot pass

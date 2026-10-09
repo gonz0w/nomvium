@@ -14,7 +14,7 @@ S=importlib.util.module_from_spec(SPEC);SPEC.loader.exec_module(S)
 C=S.D.A.CONTINUITY
 CASES=('service-login-class','nsd-cap-trials','nsd-cap-cleanup')
 BLOCKS=('launch-limits','resolver.log','nsd/nsd.log','nsd-cap.jsonl','nsd-cap.ktrace.b64',
-        'nsd-cap-profile.tsv','nsd-cap-owner.log','nsd-cap-selection.log','nsd-cap-events.tsv','nsd-cap-kdump.log',
+        'nsd-cap-profile.tsv','nsd-cap-sysctl.log','nsd-cap-owner.log','nsd-cap-selection.log','nsd-cap-events.tsv','nsd-cap-kdump.log',
         'nsd-cap-decode.log','nsd-cap-watch.log','nsd-cap-probe.log','nsd-cap-zone',
         'nsd-cap-nsd.conf','nsd-cap-unbound.conf','nsd-cap-control.log','nsd-cap-validation.log',
         'nsd-cap-soa.log','nsd-cap-direct.log')
@@ -132,6 +132,7 @@ def analyze(text):
     required={'nsd-version','tcp-timeout','launch','master','worker','nsd-config','resolver-config','zone','points',
               'max-polls','max-raw-bytes','max-text-bytes','ktrace-sha256','kdump-sha256',
               'net.inet.tcp.sendspace','net.inet.tcp.recvspace','ktrace-before','ktrace-after',
+              'net.inet.tcp.sendspace-exit','net.inet.tcp.recvspace-exit',
               'raw-bytes','raw-sha256','text-sha256'}
     if (set(p)!=required or len(raw['nsd-cap-profile.tsv'])!=len(required) or p['nsd-version']!='NSD version 4.15.2'
             or p['tcp-timeout']!='15' or p['points']!='ci' or p['max-polls']!='150'
@@ -142,8 +143,14 @@ def analyze(text):
         raise ValueError('invalid worker tracing profile')
     for key in ('ktrace-sha256','kdump-sha256'):
         if not re.fullmatch('[0-9a-f]{64}',p[key]):raise ValueError('missing native tool hash')
+    diagnostics=[];unavailable=[]
     for key in ('net.inet.tcp.sendspace','net.inet.tcp.recvspace'):
-        if not p[key].isdigit() or not 1<=int(p[key])<=16777216:raise ValueError('invalid native TCP setting')
+        if p[key+'-exit']=='1' and p[key]=='unavailable':
+            diagnostics.append(key+'\tsysctl: fourth level name '+key.rsplit('.',1)[1]+' in '+key+' is invalid')
+            unavailable.append(key)
+        elif p[key+'-exit']!='0' or not p[key].isdigit() or not 1<=int(p[key])<=16777216:
+            raise ValueError('invalid native TCP setting')
+    if raw['nsd-cap-sysctl.log']!=diagnostics:raise ValueError('invalid native TCP setting diagnostics')
     binary=decode64(''.join(raw['nsd-cap.ktrace.b64']));decoded='\n'.join(raw['nsd-cap-kdump.log'])+'\n'
     if (not 0<len(binary)<8388608 or len(binary)!=int(p['raw-bytes']) or len(decoded.encode())>=16777216
             or hashlib.sha256(binary).hexdigest()!=p['raw-sha256'] or hashlib.sha256(decoded.encode()).hexdigest()!=p['text-sha256']):
@@ -189,4 +196,5 @@ def analyze(text):
     return {'capability_characterization_complete':True,'all_queries_succeeded':True,
             'unfinished_answer_coverage':all(l['classification']=='processed-query-unfinished-response' for l in lifetimes),
             'lifetimes':lifetimes,'trace_records':trace['records'],'profile':p,'receipts':receipts,
+            'unavailable_tcp_sysctls':unavailable,'server_socket_buffer_observed':False,
             'scope':'Two status-only TCP trials, one owned worker. No publication, drain timing or native continuity acceptance.'}

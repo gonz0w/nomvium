@@ -62,6 +62,7 @@ def trace(samples=None,lines=None,events=None):
              'nsd-config':h(config),'resolver-config':h(config),'zone':h(zone),'points':'ci','max-polls':'150',
              'max-raw-bytes':'8388608','max-text-bytes':'16777216','ktrace-sha256':'a'*64,'kdump-sha256':'b'*64,
              'net.inet.tcp.sendspace':'16384','net.inet.tcp.recvspace':'16384','ktrace-before':'0x0','ktrace-after':'0x0',
+             'net.inet.tcp.sendspace-exit':'0','net.inet.tcp.recvspace-exit':'0',
              'raw-bytes':str(len(binary)),'raw-sha256':hashlib.sha256(binary).hexdigest(),'text-sha256':h(decoded)}
     raw={name:[] for name in N.BLOCKS}
     raw.update({'launch-limits':['6144 6144'],'resolver.log':['info: start of service (unbound 1.26.1).'],
@@ -80,6 +81,22 @@ def trace(samples=None,lines=None,events=None):
     return text
 
 class NSDCapabilityTests(unittest.TestCase):
+    def test_unavailable_sysctls_require_exact_failure_receipts(self):
+        good=trace();diagnostics=[]
+        for key in ('net.inet.tcp.sendspace','net.inet.tcp.recvspace'):
+            good=good.replace(key+'\t16384',key+'\tunavailable').replace(key+'-exit\t0',key+'-exit\t1')
+            diagnostics.append(key+'\tsysctl: fourth level name '+key.rsplit('.',1)[1]+' in '+key+' is invalid')
+        good=good.replace('BEGIN\tnsd-cap-sysctl.log\n','BEGIN\tnsd-cap-sysctl.log\n'+'\n'.join(diagnostics)+'\n')
+        a=N.analyze(good)
+        self.assertEqual(a['unavailable_tcp_sysctls'],['net.inet.tcp.sendspace','net.inet.tcp.recvspace'])
+        self.assertFalse(a['server_socket_buffer_observed'])
+        for bad in (good.replace('sendspace-exit\t1','sendspace-exit\t0'),
+                    good.replace('sendspace\tunavailable','sendspace\t'),
+                    good.replace(diagnostics[0]+'\n',''),good.replace(' is invalid',' failed'),
+                    good.replace('recvspace-exit\t1','recvspace-exit\t2'),
+                    good.replace(diagnostics[0],diagnostics[0]+'\n'+diagnostics[0])):
+            with self.assertRaises(ValueError):N.analyze(bad)
+
     def test_two_complete_requests_unfinished_at_barrier_and_fd_reuse(self):
         a=N.analyze(trace());self.assertTrue(a['unfinished_answer_coverage'])
         self.assertEqual([x['descriptor_generation'] for x in a['lifetimes']],[1,2])
