@@ -14,6 +14,8 @@ D = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(D)
 C = D.A.CONTINUITY
 PROFILES = ('retry-1-500', 'retry-5-500', 'retry-1-2000', 'retry-5-2000')
+DISCARD_PROFILES = ('retry-discard-1900', 'retry-discard-5000')
+CLIENT_BLOCKS = ('client-udp.pcap.b64', 'client-udp-capture.log')
 SCENARIOS = ('immediate', 'delay-250', 'delay-750', 'drop-first', 'blackhole', 'cached-recovery', 'flushed-recovery')
 BLOCKS = ('launch-limits', 'resources.tsv', 'resolver.log', 'update-observations.log', 'cache-observations.log',
           'retries.jsonl', 'retry-events.tsv', 'retry-profile.tsv', 'retry-probe.log', 'retry-infra.log',
@@ -68,16 +70,18 @@ def peer_reply(wire, q):
 
 
 def analyze(text, profile):
-    if profile not in PROFILES or len(text.encode()) > 32*1024*1024:raise ValueError('invalid retry profile/size')
-    raw = C.blocks(text, BLOCKS)
+    if profile not in PROFILES+DISCARD_PROFILES or len(text.encode()) > 32*1024*1024:raise ValueError('invalid retry profile/size')
+    discard = profile in DISCARD_PROFILES
+    raw = C.blocks(text, BLOCKS+CLIENT_BLOCKS if discard else BLOCKS)
     receipts = C.verify_receipts(text)
     if raw['launch-limits'] != ['6144 6144'] or raw['retry-probe.log'] or raw['update-observations.log'] or raw['cache-observations.log']:
         raise ValueError('retry launch/probe failure')
     fields = dict(line.split('\t') for line in raw['retry-profile.tsv'])
-    retry, maximum = profile.split('-')[1:]
+    retry, maximum = ('5','2000') if discard else profile.split('-')[1:]
     expected = {'arm':profile, 'config-sha256':fields.get('config-sha256'), 'verbosity':'3', 'log-servfail':'yes',
                 'outbound-msg-retry':retry, 'infra-cache-min-rtt':'50', 'infra-cache-max-rtt':maximum, 'val-max-restart':'1'}
-    if len(raw['retry-profile.tsv']) != 8 or fields != expected or not re.fullmatch('[0-9a-f]{64}',fields.get('config-sha256','')):
+    if discard:expected.update({'discard-timeout':profile.split('-')[-1], 'unknown-server-time-limit':'376'})
+    if len(raw['retry-profile.tsv']) != len(expected) or fields != expected or not re.fullmatch('[0-9a-f]{64}',fields.get('config-sha256','')):
         raise ValueError('retry profile mismatch')
     log = '\n'.join(raw['resolver.log'])
     if len(log.encode()) >= 16777216 or sum('info: start of service (unbound ' in l for l in raw['resolver.log']) != 1 or re.search(
@@ -168,7 +172,7 @@ def analyze(text, profile):
     capture_log='\n'.join(raw['diagnostic-capture.log'])
     if re.findall(r'^([0-9]+) packets dropped by kernel$',capture_log,re.MULTILINE)!=['0']:raise ValueError('retry capture loss')
     summary={scenario:{outcome:sum(t['scenario']==scenario and t['outcome']==outcome for t in rows) for outcome in ('success','servfail','transport-error')} for scenario in SCENARIOS}
-    return {'characterization_complete':True,'profile':profile,'native_profile':expected,
+    result = {'characterization_complete':True,'profile':profile,'native_profile':expected,
             'receipts':receipts,'queries':56,'errors':len(failures),'all_queries_succeeded':not failures,
             'bounded_blackhole_servfail':summary['blackhole']['servfail']==8,
             'immediate_and_flushed_recovery_passed':all(t['outcome']=='success' for t in rows if t['scenario'] in ('immediate','flushed-recovery')),
@@ -179,3 +183,47 @@ def analyze(text, profile):
             'cold_infrastructure_resets_observed':48,
             'capture_minus_peer_write_us':capture_write_offsets,'peer_read_minus_capture_us':capture_read_offsets,
             'scope':'Two trials per scenario/transport; cold infrastructure except cached recovery; fixed IPv4 UDP peer; TCG/logging overhead; not failure rate, DNSSEC, production tuning or continuity qualification'}
+    if discard:result['client_udp_capture'] = analyze_client_capture(raw, rows)
+    return result
+
+
+def analyze_client_capture(raw, rows):
+    spec = importlib.util.spec_from_file_location('client_udp_capture', Path(__file__).with_name('client-udp-capture.py'))
+    capture_module = importlib.util.module_from_spec(spec);spec.loader.exec_module(capture_module)
+    data = base64.b64decode(''.join(raw['client-udp.pcap.b64']),validate=True)
+    parsed = capture_module.packets(data)
+    if re.findall(r'^([0-9]+) packets dropped by kernel$', '\n'.join(raw['client-udp-capture.log']), re.MULTILINE) != ['0']:
+        raise ValueError('client capture loss/unverified capture')
+    samples = {s['sequence']:s for s in map(json.loads, raw['retries.jsonl']) if s['stream'].startswith('udp')}
+    captured = {seq: {'request':[], 'response':[]} for seq in samples}
+    for packet in parsed:
+        s = samples.get(packet['id'])
+        if s is None or packet['stream'] != s['stream']:raise ValueError('nonfixture client capture')
+        captured[s['sequence']]['response' if packet['response'] else 'request'].append(packet)
+    observations = []
+    for row in rows:
+        if not row['stream'].startswith('udp'):continue
+        s = samples[row['sequence']];p = captured[row['sequence']]
+        if len(p['request']) != 1 or len(p['response']) > 1 or p['request'][0]['wire'] != s['request']:
+            raise ValueError('missing/duplicate/forged client request or reply')
+        request = p['request'][0];response = p['response'][0] if p['response'] else None
+        elapsed = None;rcode = None
+        if response:
+            wire = decode(response['wire']);q = question(s['name'])
+            fail = struct.pack('!6H',s['sequence'],0x8182,1,0,0,0)+q
+            answer = struct.pack('!6H',s['sequence'],0x8180,1,1,0,0)+q+peer_reply(decode(s['request']),q)[12+len(q):]
+            if wire not in (fail,answer) or response['target'] != request['source']:
+                raise ValueError('wrong client response wire/port')
+            elapsed = response['time_us']-request['time_us']
+            if elapsed < 0:raise ValueError('client capture response precedes request')
+            rcode = struct.unpack('!H',wire[2:4])[0] & 15
+        if s['wire'] not in (None,'') and (not response or response['wire'] != s['wire']):
+            raise ValueError('client raw response/capture disagreement')
+        observations.append({**{k:row[k] for k in ('sequence','stream','scenario','outcome')},
+                             'request_observed':True, 'reply_observed':bool(response),
+                             'captured_rcode':rcode, 'capture_exchange_us':elapsed})
+    return {'sha256':D.hashlib.sha256(data).hexdigest(), 'packets':len(parsed), 'requests':len(observations),
+            'responses':sum(o['reply_observed'] for o in observations),
+            'unanswered':sum(not o['reply_observed'] for o in observations),
+            'transport_failures_with_captured_reply':sum(o['outcome']=='transport-error' and o['reply_observed'] for o in observations),
+            'trials':observations, 'scope':'Client IPv4/IPv6 loopback UDP only; TCP retained in raw probe; no cross-clock timing acceptance'}

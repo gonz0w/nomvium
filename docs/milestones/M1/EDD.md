@@ -145,6 +145,17 @@ Client deadlines are 12 seconds and peer trials 14 seconds; the complete probe h
 six-minute bound. This fixed 56-trial profile is neither a rate nor a production
 timeout recommendation, and it does not identify the earlier timeout cause by itself.
 
+The UDP discard comparison reuses the 56-trial probe in two fresh arms with five
+outbound retries and a 2000 ms maximum RTT. Record actual `discard-timeout` and
+`unknown-server-time-limit` values: the first arm requires the native 1900/376 ms
+defaults, the second changes only the discard deadline to 5000 ms. The protection
+remains bounded in both arms. Independently capture guest client UDP port 15353
+over IPv4/IPv6 as well as the upstream peer. Bound and reap both owned tcpdump
+processes, retaining zero-loss receipts and raw PCAP. TCP client results retain
+raw probe replies; this extension does not capture/reassemble TCP. Keep failures
+even if a captured UDP reply disagrees with a failed client read. No production
+timeout or earlier private-authority root-cause decision follows from this intervention.
+
 Use a disposable OpenBSD guest with separate synthetic DNS client and controlled
 authoritative peers. Restrict fixture networking so DHCP/RA/listeners cannot reach
 the operator's LAN. Resolver root access and native configuration changes are

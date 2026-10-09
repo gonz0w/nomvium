@@ -120,6 +120,18 @@ Retain syscall/capture offsets without imposing an unestablished cross-clock ske
 budget; check requested delays independently within peer and capture timestamps.
 No timing/rate/continuity acceptance follows from a passing characterization receipt.
 
+The UDP discard comparison requires both fresh 56-trial arms at five retries and
+a 2000 ms maximum RTT, with exact native 1900/5000 ms discard and 376 ms initial
+unknown-server timeout receipts. Check every UDP request against its raw probe
+bytes and IPv4/IPv6 transport, and every captured reply against question, transaction,
+client port and expected resolver provenance. Every reported raw UDP answer or
+SERVFAIL requires an identical captured reply. Retain unanswered requests and any
+captured reply accompanying a client transport failure without clearing that error.
+Reject truncated/capped/dropped captures, non-loopback packets, IP fragments/IPv6
+extension headers, unrelated DNS, duplicate/missing requests and wrong responses.
+Use capture timestamps for capture exchange durations; no new cross-clock skew
+acceptance is assumed. TCP raw probe results remain separate from UDP capture.
+
 | Requirement | Test ID | Fixture and expected behavior | Gate |
 |---|---|---|---|
 | M1-01 | NATIVE-01 | Fresh guest receipts match actual OS/patch/architecture and binary digests; unsupported modules remain explicit. | Native |

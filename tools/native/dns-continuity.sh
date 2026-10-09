@@ -5,7 +5,7 @@ set -eu
 [[ $(uname -srm) = 'OpenBSD 7.9 amd64' && $(id -u) = 0 ]]
 [[ -x /var/dns-lab-probe ]]
 mode=continuity
-if [[ $# = 1 && ( $1 = flight || $1 = authority || $1 = diagnostic-fresh || $1 = diagnostic-repaired || $1 = retry-1-500 || $1 = retry-5-500 || $1 = retry-1-2000 || $1 = retry-5-2000 ) ]]; then mode=$1; elif [[ $# != 0 ]]; then exit 1; fi
+if [[ $# = 1 && ( $1 = flight || $1 = authority || $1 = diagnostic-fresh || $1 = diagnostic-repaired || $1 = retry-1-500 || $1 = retry-5-500 || $1 = retry-1-2000 || $1 = retry-5-2000 || $1 = retry-discard-1900 || $1 = retry-discard-5000 ) ]]; then mode=$1; elif [[ $# != 0 ]]; then exit 1; fi
 authority_mode=no
 if [[ $mode = authority || $mode = diagnostic-* ]]; then authority_mode=yes; fi
 service=/etc/rc.d/dns_lab_continuity
@@ -20,6 +20,7 @@ controller_pid=
 resolver_pid=
 authority_pid=
 diagnostic_capture_pid=
+client_capture_pid=
 class_changed=no
 user_created=no
 cp -p /etc/login.conf "$lab/login.conf.before"
@@ -41,6 +42,14 @@ cleanup() {
     fi
     if [[ -f $lab/diagnostic.pcap ]]; then
         openssl base64 -in "$lab/diagnostic.pcap" > "$lab/diagnostic.pcap.b64" || code=1
+    fi
+    if [[ -n $client_capture_pid ]]; then
+        kill -INT "$client_capture_pid" 2>/dev/null || true
+        wait "$client_capture_pid" 2>/dev/null || true
+        if kill -0 "$client_capture_pid" 2>/dev/null; then code=1; fi
+    fi
+    if [[ -f $lab/client-udp.pcap ]]; then
+        openssl base64 -in "$lab/client-udp.pcap" > "$lab/client-udp.pcap.b64" || code=1
     fi
     if [[ -n $resolver_pid ]]; then
         "$service" stop || code=1
@@ -68,7 +77,7 @@ cleanup() {
         if id "$fixture_user" >/dev/null 2>&1; then code=1; fi
     fi
     rm -f "$service"
-    for file in launch-limits queries.jsonl resources.tsv events.tsv resolver.log update-observations.log cache-observations.log flights.jsonl flight-events.tsv flight-probe.log authority-observations.tsv authority-cache.log authority-fixtures.log authority-profile.tsv authority-probe.log authority-types.log authority-serial.log zone-status soa-observed nsd/nsd.log diagnostic-observations.log diagnostic-cache.log diagnostic-profile.tsv diagnostic.pcap.b64 diagnostic-capture.log retries.jsonl retry-events.tsv retry-profile.tsv retry-probe.log retry-infra.log; do
+    for file in launch-limits queries.jsonl resources.tsv events.tsv resolver.log update-observations.log cache-observations.log flights.jsonl flight-events.tsv flight-probe.log authority-observations.tsv authority-cache.log authority-fixtures.log authority-profile.tsv authority-probe.log authority-types.log authority-serial.log zone-status soa-observed nsd/nsd.log diagnostic-observations.log diagnostic-cache.log diagnostic-profile.tsv diagnostic.pcap.b64 diagnostic-capture.log retries.jsonl retry-events.tsv retry-profile.tsv retry-probe.log retry-infra.log client-udp.pcap.b64 client-udp-capture.log; do
         if [[ $file = nsd/nsd.log && $authority_mode != yes ]]; then continue; fi
         if [[ -f $lab/$file ]]; then
             printf 'BEGIN\t%s\n' "$file"

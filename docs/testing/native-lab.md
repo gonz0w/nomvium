@@ -599,6 +599,26 @@ EOF findings follows from this matrix. The ignored evidence bundle keeps native
 source hashes separate from later host-analysis source hashes and retains all three
 earlier failed attempts.
 
+The next bounded comparison is available separately:
+
+```sh
+.tools/venv/bin/python tools/dns-lab.py --udp-discard-diagnostic
+```
+
+Two fresh 56-trial arms retain five outbound retries, a 2000 ms maximum RTT and
+the same peer, delays, loss and cache/reset controls. The first requires actual
+native defaults of 1900 ms `discard-timeout` and 376 ms `unknown-server-time-limit`;
+the second changes only the discard deadline to 5000 ms. Protection is never
+disabled. A second owned tcpdump records client UDP port 15353 on both loopback
+address families. The [bounded client parser](../../tools/client-udp-capture.py)
+accepts only unfragmented loopback IPv4 UDP and OpenBSD IPv6 UDP without extension
+headers, and the analyzer matches all requests/replies to exact synthetic probe
+bytes and ports. Both captures require zero native drops and the same bounded drain.
+TCP raw client results remain in the probe; TCP packet reassembly is outside this
+capture's scope. A captured reply cannot erase a transport error. Native results
+are pending; this intervention does not adopt a production deadline or resolve
+earlier private NSD/update or held-TCP failures.
+
 This slice does not qualify public recursion/root trust, rollover/DS mismatch,
 separate VM/client network ACLs, slow/black-holed upstreams, cache expiry or negative
 cache expiry, encrypted forwarding, product management continuity, full publication recovery,
