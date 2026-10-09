@@ -301,7 +301,7 @@ scopes a separate proposed admitted-query experiment. Establish owned-worker TCP
 trace capability first; a full client write or paused reader cannot prove a processed
 query with an unfinished server answer. Keep prompt/delayed-reader profiles,
 admission coverage, held-answer continuity and fresh recovery separate. This is a
-research plan, with no new native result or production operation adopted.
+research plan; the source review itself added no native result or production operation.
 
 Its first capability implementation uses `--nsd-cap`: two status-only TCP trials,
 IPv4 then IPv6, in one observed `_nsd` serving worker directly descended from the
@@ -321,6 +321,10 @@ owned trace on every exit and verify worker disappearance during guest cleanup.
 This capability precedes the proposed 48-trial publication matrix; it cannot pass
 publication/drain continuity. Existing Unbound analysis remains process-strict by
 default; NSD decoding is an explicit separate caller choice.
+The [initial native findings](../../testing/native-lab.md#owned-nsd-tcp-capability-findings)
+and later host-only checker correction establish narrow status-only coverage while
+preserving every original failed report. No publication experiment or production
+operation is adopted by this evidence.
 
 The record-collision extension classifies twelve deterministic candidate files
 with native `nsd-checkzone`: CNAME/data, multiple-target, apex, case and wildcard
