@@ -20,6 +20,7 @@ BLOCKS = tuple(b for b in A.BLOCKS if b != 'authority-serial.log') + (
     'diagnostic.pcap.b64', 'diagnostic-capture.log')
 CASES = ('service-login-class', 'diagnostic-complete', 'diagnostic-cleanup')
 TIMING_ARMS = ('short-fresh', 'short-repaired', 'bounded-fresh', 'bounded-repaired')
+LOGGING_ARMS = ('log3-first', 'log4-first', 'log4-second', 'log3-second')
 
 
 def packets(data, fixture='authority'):
@@ -121,9 +122,12 @@ def packet_pairs(parsed):
             'unmatched_replies': unmatched, 'max_exchange_us': max(elapsed, default=None)}
 
 
-def analyze(text, arm, verbosity=3, timing_profile=None):
+def analyze(text, arm, verbosity=3, timing_profile=None, logging_arm=None):
     if arm not in ('fresh', 'repaired') or verbosity not in (3, 4) or timing_profile not in (None,'short','bounded') or len(text.encode()) > 32*1024*1024:raise ValueError('invalid diagnostic arm/size')
-    raw = A.CONTINUITY.blocks(text, BLOCKS+('diagnostic-reset.log',) if timing_profile else BLOCKS);receipts = A.CONTINUITY.verify_receipts(text)
+    if logging_arm is not None and (logging_arm not in LOGGING_ARMS or timing_profile or arm != 'fresh' or verbosity != int(logging_arm[3])):
+        raise ValueError('invalid logging comparison')
+    cold_profile = timing_profile is not None or logging_arm is not None
+    raw = A.CONTINUITY.blocks(text, BLOCKS+('diagnostic-reset.log',) if cold_profile else BLOCKS);receipts = A.CONTINUITY.verify_receipts(text)
     if raw['launch-limits'] != ['6144 6144'] or raw['authority-probe.log']:raise ValueError('diagnostic launch/probe failure')
     profile = dict(line.split('\t') for line in raw['diagnostic-profile.tsv'])
     expected_profile = {
@@ -133,10 +137,12 @@ def analyze(text, arm, verbosity=3, timing_profile=None):
         if verbosity != 3:raise ValueError('timing comparison requires matched verbosity')
         expected_profile.update({'arm':'diagnostic-'+timing_profile+'-'+arm,'discard-timeout':'1900', 'unknown-server-time-limit':'376'})
         if timing_profile == 'bounded':expected_profile.update({'outbound-msg-retry':'5','infra-cache-max-rtt':'2000','discard-timeout':'5000'})
+    if logging_arm:
+        expected_profile.update({'arm':'diagnostic-'+logging_arm,'discard-timeout':'1900','unknown-server-time-limit':'376','logfile':'','use-syslog':'no'})
     if len(raw['diagnostic-profile.tsv']) != len(expected_profile) or profile != expected_profile:
         raise ValueError('diagnostic profile mismatch')
     log = '\n'.join(raw['resolver.log'])
-    if timing_profile and len(log.encode()) >= 16777216:raise ValueError('oversized timing diagnostic log')
+    if cold_profile and len(log.encode()) >= 16777216:raise ValueError('oversized diagnostic log')
     if sum('info: start of service (unbound ' in line for line in raw['resolver.log']) != 1 or re.search(
             r'cannot increase|max open fds|too many open files|reducing.*(ports|fds)|Restart of unbound', log, re.IGNORECASE):
         raise ValueError('resolver restarted or reduced FDs')
@@ -194,7 +200,7 @@ def analyze(text, arm, verbosity=3, timing_profile=None):
         ident = q['sequence']*8+A.STREAMS.index(stream)
         if q['error']:
             if q['answer']:raise ValueError('failed diagnostic query claims answer')
-            if q['wire'] is not None and not (timing_profile and q['wire']=='' and 'udp' in stream):
+            if q['wire'] is not None and not (cold_profile and q['wire']=='' and 'udp' in stream):
                 wire = base64.b64decode(q['wire'], validate=True)
                 flags = 0x8102 if stream.startswith('nsd-') else 0x8182
                 if wire != struct.pack('!6H', ident, flags, 1, 0, 0, 0)+A.CONTINUITY.QUESTION or q['error'] != f'invalid DNS response flags: {flags:04x}':raise ValueError('unexpected diagnostic error response')
@@ -220,12 +226,26 @@ def analyze(text, arm, verbosity=3, timing_profile=None):
             'capture_pairs': packet_pairs(parsed),
             'captured_response_rcodes': {str(code): sum(q['response'] and q['rcode'] == code for q in parsed) for code in range(16)},
             'scope': 'paired low-rate unsigned private-zone diagnostics with verbosity overhead; IPv4 UDP capture includes direct clients and upstream; not load, failure rate or backend acceptance'}
-    if timing_profile:
+    if cold_profile:
         resets = A.CONTINUITY.observations(raw['diagnostic-reset.log'],'RESET',('initial','flush-infra'))
         resets = {k:A.CONTINUITY.observations(v,'CONTROL',('before','after')) for k,v in resets.items()}
         if resets['initial']['after']:raise ValueError('initial cold infrastructure reset not observed')
-        result.update(timing_profile=timing_profile, initial_cold_infrastructure_reset_observed=True,
+        result.update(initial_cold_infrastructure_reset_observed=True,
                       final_flush_scope='all infrastructure in disposable resolver',
                       final_post_flush_infrastructure_empty=not resets['flush-infra']['after'],
                       resolver_log_bytes=len(log.encode()))
+        if timing_profile:result['timing_profile']=timing_profile
+    if logging_arm:
+        latencies = {}
+        for stream in A.STREAMS:
+            durations = sorted(q['duration_us'] for streams in groups.values() for q in streams[stream])
+            # Nearest-rank percentiles include failed requests; these are fixture measurements.
+            latencies[stream] = {str(p):durations[(len(durations)*p+99)//100-1] for p in (50,95,99,100)}
+        timeouts=sum('upstream server timeout' in line for line in raw['resolver.log'])
+        snapshot_errors=sum(v['status']!='NOERROR' for phase in postconditions.values() for v in phase.values())
+        result.update(logging_arm=logging_arm, client_exchange_us_percentiles=latencies,
+                      upstream_timeout_decisions=timeouts, snapshot_errors=snapshot_errors,
+                      resolver_log_lines=len(raw['resolver.log']),
+                      continuity_passed=not failures and not snapshot_errors and not timeouts,
+                      validated_update_continuity_passed=not unexpected and not snapshot_errors and not timeouts)
     return result

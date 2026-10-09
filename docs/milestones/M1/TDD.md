@@ -101,6 +101,15 @@ non-loopback/nonfixture packets, wrong profiles, forged direct generations, miss
 streams and discarded errors. Instrumentation overhead prevents performance acceptance;
 failure diagnosis requires actual correlated logs/packets, not a passing rerun alone.
 
+The logging matrix requires fresh verbosity 3/4/4/3 arms with all 17 phases and
+eight streams, at least eight samples per phase/stream and an empty initial
+infrastructure snapshot. Reject wrong verbosity, retry/timer/log-destination
+receipts, missing/corrupt captures or restarted daemons. The 16 MiB native log gate
+also applies during phase collection. Keep failed samples in latency distributions
+and require query, snapshot and logged timeout checks for continuity. Host
+regressions cover mismatched settings, failed transport retention and log bounds.
+These are short sequential TCG observations, not a causal or performance gate.
+
 The private-authority timing matrix requires all four short/bounded fresh/repaired
 arms, all 17 phases and eight streams with at least eight samples per phase/stream.
 Verify exact native retry/maximum-RTT/discard/initial-timeout profiles and a genuinely

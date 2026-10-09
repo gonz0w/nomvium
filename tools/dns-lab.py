@@ -402,7 +402,7 @@ def continuity_guest(config, work, probe):
 
 
 def diagnostic_guest(config, work, probe, arm, collect_only=False):
-    if arm not in ('fresh', 'repaired')+DIAGNOSTIC.TIMING_ARMS:
+    if arm not in ('fresh', 'repaired')+DIAGNOSTIC.TIMING_ARMS+DIAGNOSTIC.LOGGING_ARMS:
         raise ValueError('unknown diagnostic arm')
     for name in ('dns-authority.sh', 'dns-authority-diagnostic.sh'):
         destination = '/var/dns-lab-authority' if name == 'dns-authority.sh' else '/var/dns-lab-authority-diagnostic'
@@ -447,12 +447,13 @@ def retry_guest(config, work, probe, profile):
 
 
 def run():
-    if sys.argv[1:] not in ([], ['--authority-diagnostic'], ['--retry-diagnostic'], ['--udp-discard-diagnostic'], ['--authority-timing-diagnostic'], ['--nsd-held'], ['--record-collisions']):
-        raise SystemExit('usage: dns-lab.py [--authority-diagnostic | --retry-diagnostic | --udp-discard-diagnostic | --authority-timing-diagnostic | --nsd-held | --record-collisions]')
+    if sys.argv[1:] not in ([], ['--authority-diagnostic'], ['--retry-diagnostic'], ['--udp-discard-diagnostic'], ['--authority-timing-diagnostic'], ['--logging-diagnostic'], ['--nsd-held'], ['--record-collisions']):
+        raise SystemExit('usage: dns-lab.py [--authority-diagnostic | --retry-diagnostic | --udp-discard-diagnostic | --authority-timing-diagnostic | --logging-diagnostic | --nsd-held | --record-collisions]')
     records = sys.argv[1:] == ['--record-collisions']
     nsd_held = sys.argv[1:] == ['--nsd-held']
     timing = sys.argv[1:] == ['--authority-timing-diagnostic']
-    diagnostic = sys.argv[1:] == ['--authority-diagnostic'] or timing
+    logging = sys.argv[1:] == ['--logging-diagnostic']
+    diagnostic = sys.argv[1:] == ['--authority-diagnostic'] or timing or logging
     discard = sys.argv[1:] == ['--udp-discard-diagnostic']
     retry = sys.argv[1:] == ['--retry-diagnostic'] or discard
     retry_profiles = RETRY.DISCARD_PROFILES if discard else RETRY.PROFILES
@@ -475,7 +476,7 @@ def run():
                'dns-probe/retry.go', 'native/dns-retry.sh', 'retry-report.py', 'client-udp-capture.py')]
     source = {str(path.relative_to(ROOT)): digest(path) for path in inputs}
     report = {'schema': 1, 'started': datetime.now(timezone.utc).isoformat(),
-              'run_mode': 'record-collisions' if records else 'nsd-held' if nsd_held else 'authority-timing-diagnostic' if timing else 'udp-discard-diagnostic' if discard else 'retry-diagnostic' if retry else 'authority-diagnostic' if diagnostic else 'functional-subset',
+              'run_mode': 'record-collisions' if records else 'nsd-held' if nsd_held else 'logging-diagnostic' if logging else 'authority-timing-diagnostic' if timing else 'udp-discard-diagnostic' if discard else 'retry-diagnostic' if retry else 'authority-diagnostic' if diagnostic else 'functional-subset',
               'scope': 'isolated native functional subset; M1 incomplete',
               'source': source, 'image_sha256': PINS['qcow2_sha256'],
               'profile': {'cpu': 2, 'ram_mib': 2048, 'acceleration': 'TCG',
@@ -579,13 +580,17 @@ def run():
             report['native_subset_passed'] = all(a['all_queries_succeeded'] for a in report['retry_diagnostic'].values())
         elif diagnostic:
             report['authority_diagnostic'] = {}
-            if timing:
-                for arm in DIAGNOSTIC.TIMING_ARMS:
+            if timing or logging:
+                arms = DIAGNOSTIC.LOGGING_ARMS if logging else DIAGNOSTIC.TIMING_ARMS
+                for arm in arms:
                     report['authority_diagnostic'][arm] = diagnostic_guest(config,work,probe,arm,collect_only=True)
-                for arm in DIAGNOSTIC.TIMING_ARMS:
-                    profile, state = arm.split('-')
+                for arm in arms:
                     text = (work/('diagnostic-'+arm+'.log')).read_text()
-                    analyzed = DIAGNOSTIC.analyze(text,state,timing_profile=profile)
+                    if logging:
+                        analyzed = DIAGNOSTIC.analyze(text,'fresh',verbosity=int(arm[3]),logging_arm=arm)
+                    else:
+                        profile, state = arm.split('-')
+                        analyzed = DIAGNOSTIC.analyze(text,state,timing_profile=profile)
                     raw = CONTINUITY.blocks(text,DIAGNOSTIC.BLOCKS+('diagnostic-reset.log',))
                     capture = work/('diagnostic-'+arm+'.pcap')
                     capture.write_bytes(base64.b64decode(''.join(raw['diagnostic.pcap.b64']),validate=True))

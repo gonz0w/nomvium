@@ -880,3 +880,27 @@ does not explain the earlier private-stub SERVFAIL findings or erase either daem
 held TCP EOF results. Admitted-query behavior, correlated timeout diagnosis,
 concurrent/durable publication, signed updates and load/soak remain outstanding
 before backend adoption and personal-use acceptance.
+
+## Matched logging comparison
+
+Run the bounded logging diagnostic separately:
+
+```sh
+.tools/venv/bin/python3 tools/dns-lab.py --logging-diagnostic
+```
+
+Four fresh authority arms repeat the existing 17-phase valid-update sequence at
+verbosity 3, 4, 4, 3. Each starts with verified empty infrastructure; retries,
+timers, two-second clients, cache priming, corpus, namespace flushes and normal
+file logging remain matched. No malformed reload is injected. Record actual
+options, stable configuration/PIDs, all query failures, phase snapshots, native
+timeout reasons, cache/statistics and zero-drop IPv4 UDP PCAP. Retain the 16 MiB
+resolver-log bound during each phase and at completion. All native arms are
+collected before host analysis. Report client exchange percentiles including
+failed requests, log volume and capture timings as fixture measurements.
+
+Reversing the pair order once reduces a simple first/second-arm confound. It does
+not isolate file-write overhead from other algorithm-level diagnostic work,
+control guest scheduling or prove when the resolver consumes a socket reply.
+Earlier 25/460 unexpected SERVFAIL replies remain acceptance failures regardless
+of this short comparison. Results are pending; no logging or retry policy is adopted.

@@ -3,6 +3,7 @@
 # Paired disposable research arms; not a production publisher or repair policy.
 : "${mode:?}" "${lab:?}"
 diagnostic_profile=legacy
+diagnostic_verbosity=3
 case $mode in
     diagnostic-fresh) diagnostic_arm=fresh ;;
     diagnostic-repaired) diagnostic_arm=repaired ;;
@@ -10,10 +11,12 @@ case $mode in
     diagnostic-short-repaired) diagnostic_profile=short; diagnostic_arm=repaired ;;
     diagnostic-bounded-fresh) diagnostic_profile=bounded; diagnostic_arm=fresh ;;
     diagnostic-bounded-repaired) diagnostic_profile=bounded; diagnostic_arm=repaired ;;
+    diagnostic-log3-first|diagnostic-log3-second) diagnostic_profile=logging; diagnostic_arm=fresh ;;
+    diagnostic-log4-first|diagnostic-log4-second) diagnostic_profile=logging; diagnostic_arm=fresh; diagnostic_verbosity=4 ;;
     *) exit 1 ;;
 esac
 configure_diagnostic() {
-    sed -e 's/verbosity: 1/verbosity: 3/' -e '/verbosity: 3/a\
+    sed -e "s/verbosity: 1/verbosity: $diagnostic_verbosity/" -e '/verbosity: [34]/a\
     log-servfail: yes' "$lab/baseline.conf" > "$lab/diagnostic.next"
     mv "$lab/diagnostic.next" "$lab/baseline.conf"
     if [[ $diagnostic_profile = bounded ]]; then
@@ -64,6 +67,8 @@ diagnostic_snapshot() {
     [[ $(sha256 -q "$lab/unbound.conf") = "$resolver_conf_hash" ]]
     [[ $(awk '/info: start of service \(unbound / {n++} END {print n+0}' "$lab/resolver.log") = 1 ]]
     authority_collect "$snapshot_phase"
+    # Keep the original log-volume gate during collection as well as at completion.
+    [[ $(wc -c < "$lab/resolver.log") -lt 16777216 ]]
 }
 run_diagnostic() {
     : "${authority_pid:?}" "${resolver_pid:?}" "${fixture_user:?}"
@@ -79,6 +84,11 @@ run_diagnostic() {
             printf '%s\t%s\n' "$option" "$(unbound-checkconf -o "$option" "$lab/unbound.conf")" >> "$lab/diagnostic-profile.tsv"
         done
         diagnostic_reset initial
+    fi
+    if [[ $diagnostic_profile = logging ]]; then
+        for option in logfile use-syslog; do
+            printf '%s\t%s\n' "$option" "$(unbound-checkconf -o "$option" "$lab/unbound.conf")" >> "$lab/diagnostic-profile.tsv"
+        done
     fi
     # IPv4 UDP captures the fixed resolver-to-NSD stub, plus identifiable direct clients.
     tcpdump -n -i lo0 -s 4096 -c 15000 -w "$lab/diagnostic.pcap" 'ip and udp port 15454' > "$lab/diagnostic-capture.log" 2>&1 &
