@@ -62,9 +62,17 @@ SERVFAIL replies stayed within injected outage intervals. All 2,236 captured pai
 matched without native drops. This short repeat demonstrates no longer-profile
 advantage and does not explain or clear the earlier 25/460 unexpected SERVFAIL
 findings. Next obtain bounded correlated failure/timer evidence with controlled
-instrumentation effects, then finish held NSD connections and publication recovery
-before choosing the backend. No production retry profile is adopted. See the
+instrumentation effects and extend the subsequent held NSD connection results to
+admitted queries and publication collisions/recovery before choosing the backend.
+No production retry profile is adopted. See the
 [diagnostic evidence and limits](../../testing/native-lab.md#limits-and-next-evidence).
-Record replacement/collision/recovery and held NSD connections remain unqualified
-before selecting the M2 backend/apply model. Cache retention alone cannot select an
+The subsequent 96-trial NSD partial-frame connection experiment retained 64 EOFs
+in every reload-bearing trial and zero errors in 32 status/rejection trials. All
+96 fresh recovery connections and 192 state observations passed; 48 publisher
+cuts and 16 rejections were retained. The original host configuration-layout failure
+remains alongside separate analysis after a host-only parser correction. This keeps
+connection continuity failed and does not test complete queries already admitted
+by NSD. Record replacement/collisions, admitted-query behavior and durable/concurrent
+recovery remain unqualified before selecting the M2 backend/apply model. Cache
+retention alone cannot select an
 uninterrupted publication mechanism.

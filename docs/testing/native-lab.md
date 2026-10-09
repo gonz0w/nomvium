@@ -718,8 +718,9 @@ and the separate 460-error diagnostic run remain unexplained. Combined settings,
 sequential arms, limited duration and verbosity 3 cannot establish timer causation
 or erase results obtained with other histories/diagnostic overhead. Next obtain a
 bounded reproduction with correlated native timeout decisions and controlled
-instrumentation/timer effects, then finish held NSD connections and publication
-failure/recovery evidence before selecting the M2 backend. No production settings,
+instrumentation/timer effects and extend the subsequent partial-frame NSD connection
+results to admitted queries and publication collision/recovery evidence before
+selecting the M2 backend. No production settings,
 full M1, load/soak, uninterrupted publication or personal-use acceptance follows.
 
 This slice does not qualify public recursion/root trust, rollover/DS mismatch,
@@ -758,8 +759,58 @@ death or candidate rejection. Recovery observes disk contents and a fresh SOA/A
 generation before releasing the frame; another connection checks the new generation.
 No query retry can mask a held connection error. Old connection answers remain
 separate from fresh serving state. This tests partial-request connection survival;
-a complete query is not admitted until after the control/recovery barrier. Native
-results are pending. This does not clear earlier resolver failures, select NSD or
-establish production publication, load or stability acceptance. The configured
+a complete query is not admitted until after the control/recovery barrier. This
+does not clear earlier resolver failures, select NSD or establish production
+publication, load or stability acceptance. The configured
 TCP timeout is a bounded research setting; see the
 [upstream option documentation](https://nsd.docs.nlnetlabs.nl/en/latest/manpages/nsd.conf.html).
+
+The clean native run at `8f776dd2fde5154a0dcb4cc9eeccd03f28b246d3` completed
+96 trials, 192 disk/served/recovery observations, 48 killed-and-reaped publishers
+and 16 rejected candidates. It used patched OpenBSD 7.9 AMD64, NSD 4.15.2 and
+Unbound 1.26.1 in run `fabbc894-b0c3-4074-befb-596106ed3cfd`. The native
+15-second TCP timeout receipt, configuration hashes, unchanged NSD master/resolver
+PIDs and one resolver initialization were retained. All 27 baseline protocol/security
+cases, authenticated 34-patch installation/reboot, unchanged source/image, guest
+cleanup and owned QEMU teardown passed; the process group was independently absent.
+
+| Operation through recovery | Held trials | Held EOF | Fresh connection errors |
+|---|---|---|---|
+| Status baseline | 16 | 0 | 0 |
+| Validated publication/reload | 16 | 16 | 0 |
+| Prepared publisher killed, then publication/reload | 16 | 16 | 0 |
+| File published, publisher killed, then reload | 16 | 16 | 0 |
+| Reload observed, publisher killed before acknowledgement, then reconciliation reload | 16 | 16 | 0 |
+| Candidate rejected before publication | 16 | 0 | 0 |
+
+Each operation has eight trials per IPv4/IPv6 TCP transport. Every trial involving
+reload returned `read-length: EOF` on the previously accepted connection: 64 errors
+in all. The 32 baseline/rejection trials succeeded. Every warm response and every
+fresh recovery response matched the expected authoritative A value. There were no
+successful held replies carrying the previous A value after publication in this run.
+All cut trials include a reload during publication or recovery; they cannot isolate
+the effect of killing the publisher without a subsequent reload. Closure is discovered
+after release and is not a timestamp of the native FIN. This fixture has no TCP packet
+capture and does not test a complete request already admitted by NSD, XFR, concurrent
+publication, signed-zone mutation, durable journal recovery or load/soak.
+
+The original host pipeline stopped after collection on `missing bounded NSD TCP
+timeout`: OpenBSD's append emitted `tcp-timeout: 15` and `username` on one line,
+which native NSD accepted and independently reported as 15. The host checker had
+assumed one option per line. The host-only correction at
+`d9a0af3004e21fa7e675d885660f6b816d501026` checks the exact option/value and file
+hash while accepting this native layout. A regression retains timeout/duplicate/hash
+rejection. Separate `nsd-held-host-analysis.json` completes characterization with
+64 EOF failures; it does not overwrite or turn the original failed report into a pass.
+No native source was edited during execution and no native rerun is claimed.
+
+The ignored `.tools/m1-nsd-held-evidence.json` independently hashes the original
+report, raw 0.486 MB trace, separate host analysis, native source/configuration
+receipts, local verification and earlier failure bundles. Verification includes
+70 Python tests, Go/race checks, a five-second authoritative-answer fuzz run
+(237,383 executions) and 100,000 bounded host response mutations. These results
+keep partial-request connection continuity failed. The earlier Unbound reload EOF
+and unexplained private-stub SERVFAIL findings remain open. Next characterize
+record collisions/replacement, admitted full-query behavior and correlated timeout
+decisions before adopting the M2 backend/apply design. No personal-use acceptance
+or production configuration follows.

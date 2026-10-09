@@ -184,7 +184,9 @@ Native event receipts have second precision; use their time intervals without
 inventing a cross-clock skew budget. Require the exact deterministic file/served
 generations at each crash cut, 48 killed-and-reaped publisher receipts, 16 candidate
 rejections, unchanged daemon config hashes/PIDs and one Unbound initialization.
-Every fresh connection must observe recovery. Preserve held EOF/errors and old
+Native configuration options may share a line: check the option/value and exact
+file hash, rather than a layout convention. Every fresh connection must observe
+recovery. Preserve held EOF/errors and old
 generation answers separately; old answers must not be reported as current merely
 because the connection survived. Host regressions reject altered corpus/provenance,
 missing/reordered barriers, false cut receipts and invented recovery. Meaningful
