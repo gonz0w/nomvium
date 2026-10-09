@@ -37,7 +37,16 @@ errors. The overall continuity gate remains failed. The private authority compar
 then demonstrated malformed-zone unloading and validated repair, but its clean repeat
 retained 25 unexpected resolver SERVFAIL replies during a subsequent valid update
 while direct NSD queries remained healthy. Characterization stopped before all phases
-completed. Next diagnose that disagreement and compare fresh updates against updates
-following a fault. Record replacement/collision/recovery and held NSD connections
-remain unqualified before selecting the M2 backend/apply model. Cache retention alone
-cannot select an uninterrupted publication mechanism.
+completed. A subsequent bounded diagnostic comparison completed both 17-phase arms:
+1,943 fresh queries had zero errors, and 1,923 fault/repair queries retained 126
+SERVFAIL replies confined to the deliberate outage. Valid updates after repair had
+zero errors in this repeat. The earlier, more verbose fresh diagnostic run retained
+460 resolver SERVFAIL replies despite matched NSD packet exchanges; a malformed
+reload is not required for that disagreement. Error caching amplified three native
+timeout decisions, whose cause remains unresolved. A passing short repeat does not
+erase these failures. Next isolate retry/timer and response-processing behavior,
+including controlled upstream delay and bounded genuine failure. See the
+[diagnostic evidence and limits](../../testing/native-lab.md#limits-and-next-evidence).
+Record replacement/collision/recovery and held NSD connections remain unqualified
+before selecting the M2 backend/apply model. Cache retention alone cannot select an
+uninterrupted publication mechanism.
