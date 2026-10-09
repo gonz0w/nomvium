@@ -679,9 +679,48 @@ with before/after snapshots. Queries may repopulate this final snapshot, so the
 analyzer reports its state rather than claiming every active query started cold.
 The existing IPv4 UDP NSD capture retains a two-second drain and zero-loss receipts;
 this comparison does not capture client-facing UDP or reassemble TCP. All native
-arms are collected before analysis. Native results are pending. Comparing these
-combined profiles cannot isolate an individual timer, establish production settings
-or clear the earlier SERVFAIL, held-TCP, load/soak and backend-acceptance failures.
+arms are collected before analysis.
+
+The clean native comparison at `a636d2f1bc3a14923cdc00d20d6946a956068a82`
+completed all four arms: 68 phase observations and 5,638 continuous queries. All
+eight streams had at least eight samples in every phase. Native option receipts
+matched both declared profiles, with a 376 ms initial timeout throughout. Each arm
+retained an unchanged resolver configuration/PID and NSD master PID, one initial
+resolver start and the matched 6144-descriptor service class. All 27 baseline
+protocol/security cases, authenticated patch/reboot, unchanged source/baseline and
+owned fixture cleanup/guest teardown receipts passed.
+
+| Timing profile / state | Queries | Errors | Errors outside injected fault | Capture pairs / longest exchange |
+|---|---|---|---|---|
+| Short / fresh | 1,459 | 0 | 0 | 602 / 47.581 ms |
+| Short / repaired | 1,405 | 88 SERVFAIL | 0 | 550 / 17.329 ms |
+| Bounded / fresh | 1,405 | 0 | 0 | 537 / 31.412 ms |
+| Bounded / repaired | 1,369 | 96 SERVFAIL | 0 | 547 / 23.436 ms |
+
+Both repaired arms retained malformed-zone unloading and repair; every error was
+confined to the deliberately retained fault/repair interval. All later validated
+replacements had zero errors in both profiles. The combined 184 SERVFAIL replies
+remain failures in the original overall report; no transport errors were observed.
+All 2,236 captured request/reply pairs matched, with no unanswered requests, unmatched
+replies or native kernel capture drops. Captured exchange durations describe these
+packets under TCG, not accepted resolver latency or representative performance.
+
+Every initial infrastructure reset had an empty native snapshot before cache priming.
+During the final all-entry flush, both fresh arms had already repopulated the snapshot,
+while both repaired arms happened to remain empty. Those are concurrent observations;
+only the initial barrier proves cold state. Resolver logs stayed below 0.71 MB per
+arm and the 16 MiB bound. The ignored evidence bundle separately hashes the complete
+raw reports, captures, native source and earlier failure evidence.
+
+This repeat does not demonstrate an advantage for the longer profile: the short
+profile also had no valid-update errors. The earlier 25 unexpected SERVFAIL replies
+and the separate 460-error diagnostic run remain unexplained. Combined settings,
+sequential arms, limited duration and verbosity 3 cannot establish timer causation
+or erase results obtained with other histories/diagnostic overhead. Next obtain a
+bounded reproduction with correlated native timeout decisions and controlled
+instrumentation/timer effects, then finish held NSD connections and publication
+failure/recovery evidence before selecting the M2 backend. No production settings,
+full M1, load/soak, uninterrupted publication or personal-use acceptance follows.
 
 This slice does not qualify public recursion/root trust, rollover/DS mismatch,
 separate VM/client network ACLs, slow/black-holed upstreams, cache expiry or negative

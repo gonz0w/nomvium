@@ -55,9 +55,15 @@ requests without replies. Changing only the discard deadline to a bounded 5000 m
 removed transport errors, answered all delay/loss trials and returned bounded
 SERVFAIL for every silent-peer trial. This supports reply-deadline behavior in the
 controlled fixture; expected silent/cache errors remain in the overall failed report.
-Next revisit the private authority disagreement with explicit timer receipts and
-the established cold-infrastructure/capture controls. No production retry profile
-is adopted. See the
+The subsequent four-arm private-authority comparison completed 68 phases and 5,638
+queries with explicit timer receipts and verified initial cold infrastructure.
+Short and bounded profiles both had zero valid-update/post-repair errors; 184
+SERVFAIL replies stayed within injected outage intervals. All 2,236 captured pairs
+matched without native drops. This short repeat demonstrates no longer-profile
+advantage and does not explain or clear the earlier 25/460 unexpected SERVFAIL
+findings. Next obtain bounded correlated failure/timer evidence with controlled
+instrumentation effects, then finish held NSD connections and publication recovery
+before choosing the backend. No production retry profile is adopted. See the
 [diagnostic evidence and limits](../../testing/native-lab.md#limits-and-next-evidence).
 Record replacement/collision/recovery and held NSD connections remain unqualified
 before selecting the M2 backend/apply model. Cache retention alone cannot select an
