@@ -4,6 +4,19 @@ Status: M1 research spike authorized by the maintainer on 2026-10-08.
 Related: [M1 scope](../milestones/M1/README.md),
 [Test Design](../milestones/M1/TDD.md), [compatibility](../compatibility/matrix.md).
 
+## Historical evidence after PR rebase
+
+PR #2 was rebased onto merged GitHub setup on 2026-10-09. Original executed
+commit IDs referenced below remain reachable through
+`codex/archive-pr2-pre-rebase-f1ae840`, ending at
+`f1ae84001b102d2cd8ff1d4cd7401b9e1174907c`. Rebased commits are newly signed
+review candidates; they must not replace source IDs in the retained native reports.
+Original artifacts, failed reports and evidence indexes stay unchanged. Research
+tooling is identical to the archived head, while the merged setup supplies the
+canonical `github.com/gonz0w/dns` module and review policies. Fresh portable checks
+of the new candidate do not establish new native qualification. No native run or
+personal-use acceptance follows from the rebase; all prior failures remain open.
+
 ## Boundary and prerequisites
 
 Development tooling only. The harness starts a disposable OpenBSD 7.9 AMD64
