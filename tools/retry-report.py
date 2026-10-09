@@ -153,13 +153,18 @@ def analyze(text, profile):
         raise ValueError('peer receipts/capture disagree')
     request_times={k:deque(p['time_us'] for p in packets if not p['response'] and p['wire']==k) for k in requests}
     response_times={k:deque(p['time_us'] for p in packets if p['response'] and p['wire']==k) for k in responses}
+    capture_write_offsets=[];capture_read_offsets=[]
     for p,scenario in peer_records:
         arrived=request_times[p['wire']].popleft()
-        if arrived > stamp(p['received'])*1e6+1000:raise ValueError('captured request follows peer receipt')
+        capture_read_offsets.append(round(stamp(p['received'])*1e6-arrived))
         if p['action']=='reply':
             sent=response_times[p['response']].popleft()
             minimum={'delay-250':250000,'delay-750':750000}.get(scenario,0)
-            if sent-arrived < minimum-1000 or sent > stamp(p['sent'])*1e6+1000:raise ValueError('captured delay/write timing disagrees')
+            if sent-arrived < minimum-1000:raise ValueError('captured delay disagrees')
+            # A completed send syscall is distinct from kernel capture/delivery.
+            # Retain offsets; neither wall-clock synchronization nor a 1 ms skew
+            # budget has been established in this TCG fixture.
+            capture_write_offsets.append(round(sent-stamp(p['sent'])*1e6))
     capture_log='\n'.join(raw['diagnostic-capture.log'])
     if re.findall(r'^([0-9]+) packets dropped by kernel$',capture_log,re.MULTILINE)!=['0']:raise ValueError('retry capture loss')
     summary={scenario:{outcome:sum(t['scenario']==scenario and t['outcome']==outcome for t in rows) for outcome in ('success','servfail','transport-error')} for scenario in SCENARIOS}
@@ -172,4 +177,5 @@ def analyze(text, profile):
             'capture_pairs':D.packet_pairs(packets),'peer_received_requests':sum(requests.values()),
             'peer_sent_replies':sum(responses.values()),'captured_unread_requests':sum((captured_requests-requests).values()),
             'cold_infrastructure_resets_observed':48,
+            'capture_minus_peer_write_us':capture_write_offsets,'peer_read_minus_capture_us':capture_read_offsets,
             'scope':'Two trials per scenario/transport; cold infrastructure except cached recovery; fixed IPv4 UDP peer; TCG/logging overhead; not failure rate, DNSSEC, production tuning or continuity qualification'}

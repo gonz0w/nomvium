@@ -385,13 +385,8 @@ def retry_guest(config, work, probe, profile):
                                 input=(ROOT/'tools/native/dns-continuity.sh').read_bytes(),
                                 stdout=output,stderr=subprocess.STDOUT,timeout=600)
     if tested.returncode:raise RuntimeError(f'native retry profile {profile} failed ({tested.returncode}); see {log.name}')
-    text = log.read_text()
-    analyzed = RETRY.analyze(text,profile)
-    raw = CONTINUITY.blocks(text,RETRY.BLOCKS)
-    capture = work / (profile+'.pcap')
-    capture.write_bytes(base64.b64decode(''.join(raw['diagnostic.pcap.b64']),validate=True))
-    return {'cases':parse_results(text,RETRY.CASES),'retry_log_sha256':digest(log),'pcap_sha256':digest(capture),
-            'probe_sha256':digest(probe),**analyzed}
+    if log.stat().st_size>32*1024*1024:raise ValueError('oversized native retry trace')
+    return {'cases':parse_results(log.read_text(),RETRY.CASES),'retry_log_sha256':digest(log),'probe_sha256':digest(probe)}
 
 
 def run():
@@ -498,6 +493,15 @@ def run():
             report['retry_diagnostic'] = {}
             for profile in RETRY.PROFILES:
                 report['retry_diagnostic'][profile] = retry_guest(config,work,probe,profile)
+            # Collect independently owned native profiles before host analysis;
+            # an analyzer rejection still fails the report and retains all raw arms.
+            for profile in RETRY.PROFILES:
+                text = (work/(profile+'.log')).read_text()
+                analyzed = RETRY.analyze(text,profile)
+                raw = CONTINUITY.blocks(text,RETRY.BLOCKS)
+                capture = work/(profile+'.pcap')
+                capture.write_bytes(base64.b64decode(''.join(raw['diagnostic.pcap.b64']),validate=True))
+                report['retry_diagnostic'][profile].update(pcap_sha256=digest(capture),**analyzed)
             report['native_subset_passed'] = all(a['all_queries_succeeded'] for a in report['retry_diagnostic'].values())
         elif diagnostic:
             report['authority_diagnostic'] = {}
