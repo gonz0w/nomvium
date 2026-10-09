@@ -1,9 +1,9 @@
 # Local review and PR policy
 
-Private [gonz0w/dns](https://github.com/gonz0w/dns) follows NAS's local-evidence
+Private [gonz0w/nomvium](https://github.com/gonz0w/nomvium) follows NAS's local-evidence
 approach. Actions are disabled. Checks run in the foreground with `make verify`;
 there is no hosted fallback, self-hosted runner or success-status publisher.
-FWS/EdgeWall runner workflows are not copied into DNS. GitHub does not enforce
+FWS/EdgeWall runner workflows are not copied into Nomvium. GitHub does not enforce
 local test results; Cam must inspect the evidence before merging.
 
 Before publishing a change, inspect the complete diff, verify signed contributor

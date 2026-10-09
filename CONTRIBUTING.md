@@ -13,7 +13,7 @@ fuzz, security and native OpenBSD evidence. Every behavior change updates its
 documentation and compatibility status. Fixtures must be disposable and teardown
 must be verified. Do not use live DNS, DHCP, gateway or NAS systems as fixtures.
 
-Open PRs against `main` in private [gonz0w/dns](https://github.com/gonz0w/dns).
+Open PRs against `main` in private [gonz0w/nomvium](https://github.com/gonz0w/nomvium).
 Leave them open for Cam to review and squash-merge. Actions are disabled;
 source-bound local evidence and relevant native evidence must accompany review.
 The [review policy](docs/engineering/review.md) defines the checks and remote rules.

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Adopt Nomvium as the project name and `github.com/gonz0w/nomvium` as the module path.
 - Establish local repository tooling, private DNS scope and draft milestone plans.
 - Define native stability acceptance, DHCP ownership and DNS recovery boundaries.
 - Add a restricted disposable OpenBSD lab, strict native receipts/results,

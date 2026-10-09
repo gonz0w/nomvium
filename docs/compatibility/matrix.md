@@ -1,7 +1,12 @@
 # Compatibility and evidence
 
-No DNS product behavior is qualified. Keep documentation, build checks, synthetic
+No Nomvium product behavior is qualified. Keep documentation, build checks, synthetic
 tests and actual native evidence distinct.
+
+The project and Go module are renamed to `nomvium` / `github.com/gonz0w/nomvium`.
+This identity change requires fresh portable foundation verification; it does not
+add native evidence or change the qualification status below. Historical fixture
+paths, requirement IDs and source identities retain their recorded names.
 
 | Capability | Target or candidate | Status |
 |---|---|---|

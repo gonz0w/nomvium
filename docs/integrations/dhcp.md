@@ -4,7 +4,7 @@ Status: Draft requirements, not an implemented EdgeWall API. EdgeWall is develop
 concurrently; this review grants no changes in its repositories. Coordinate the
 producer/consumer contract before implementing either side.
 
-EdgeWall owns DHCP scopes, reservations and lease allocation. DNS consumes
+EdgeWall owns DHCP scopes, reservations and lease allocation. Nomvium consumes
 authorized facts and owns DNS publication. Other providers need an adapter,
 capability map and conformance fixtures; there is no generic DHCP lease format.
 

@@ -1,4 +1,4 @@
-# Private DNS architecture
+# Nomvium architecture
 
 Status: Proposed implementation baseline. Runtime, Go/HTMX and private-first
 scope are confirmed; backend/apply/persistence contracts await milestone evidence.

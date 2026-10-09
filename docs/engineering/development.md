@@ -37,6 +37,6 @@ missing/error samples cannot be replaced by aggregate success claims. Fixture se
 login classes and sampled resources are research evidence, not a product service or
 load qualification.
 
-The canonical module path is `github.com/gonz0w/dns`, matching the private remote.
+The canonical module path is `github.com/gonz0w/nomvium`, matching the private remote.
 Read the [review policy](review.md), [M1 packet](../milestones/M1/README.md), and
 [foundation status](../milestones/M0/status.md) before reporting readiness.

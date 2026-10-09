@@ -31,7 +31,7 @@ M0's no-native-evidence statement above describes the bootstrap candidate.
 The maintainer subsequently authorized the isolated [M1 spike](../M1/README.md);
 current functional work and limitations are tracked in the [lab guide](../../testing/native-lab.md).
 
-- Private remote `gonz0w/dns` and canonical module `github.com/gonz0w/dns` are set.
+- Private remote `gonz0w/nomvium` and canonical module `github.com/gonz0w/nomvium` are set.
 - PR/signature/linear-history/conversation and immutable release-tag rules are
   active; Actions are disabled. See [observed settings](../../engineering/github.md).
 - Security reporting uses the existing FWS contact; the private GitHub reporting

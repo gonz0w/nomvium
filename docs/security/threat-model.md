@@ -1,4 +1,4 @@
-# DNS security and trust boundaries
+# Nomvium security and trust boundaries
 
 Status: Draft. Refine scoped abuse cases in each milestone EDD/TDD.
 
