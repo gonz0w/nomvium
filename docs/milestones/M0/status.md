@@ -1,6 +1,6 @@
 # Repository foundation status
 
-Status: Local foundation verified. Updated 2026-10-08.
+Status: Foundation verified; private GitHub bootstrap configured. Updated 2026-10-09.
 
 Scope, lifecycle, architecture proposal, native research, DHCP contract proposal,
 security/UI standards, roadmap, stability gate and draft M1 PRD/EDD/Test Design are
@@ -27,8 +27,11 @@ fixture installation or personal-use acceptance has occurred.
 
 ## Remaining bootstrap and design gates
 
-- Canonical product/module and private remote repository identity.
-- Verified remote protections/private reporting before publishing.
+- Private remote `gonz0w/dns` and canonical module `github.com/gonz0w/dns` are set.
+- PR/signature/linear-history/conversation and immutable release-tag rules are
+  active; Actions are disabled. See [observed settings](../../engineering/github.md).
+- Security reporting uses the existing FWS contact; the private GitHub reporting
+  endpoint returned 404. No hosted security scanner or native support is implied.
 - Scoped M1 design/spike acceptance and available isolated native lab.
 - Native target refresh and resolver/authority/apply capability evidence.
 - Exact EdgeWall producer/consumer contract before M4 implementation.

@@ -1,8 +1,8 @@
 # Governance
 
-Cam is the maintainer. The working project identity is DNS; naming and remote
-repository bootstrap remain open. Keep initial remote repositories private until
-deliberate publication. One repository is sufficient for the initial scope.
+Cam (@gonz0w) is the maintainer. The working project identity is DNS, hosted in
+private [gonz0w/dns](https://github.com/gonz0w/dns). Keep it private until deliberate
+publication. One repository is sufficient for the initial scope.
 
 The maintainer reviews and merges changes deliberately. Agents leave PRs open.
 Require signed history, author DCO trailers, resolved review conversations and

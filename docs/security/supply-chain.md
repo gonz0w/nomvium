@@ -3,7 +3,7 @@
 Require reviewed dependencies, signed canonical commits/tags, author DCO,
 secret scanning, maintainer review and sanitized acceptance evidence. Preserve
 licenses/provenance. Protect remote history/tags and verify remote settings before
-claiming enforcement; no remote repository exists in this foundation.
+claiming enforcement; see the [verified GitHub setup](../engineering/github.md).
 
 Tool bootstraps use pinned URLs/digests and hash-locked Python wheels. Development
 tools/caches stay ignored. Never fetch a script and pipe it into a shell. Configure
