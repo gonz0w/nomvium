@@ -243,3 +243,22 @@ the fixture. Retain exact native configs, raw SOA/direct/resolver queries, corpu
 cut exit status and ordered barriers. This single-zone experiment tests accepted
 connection survival with a partial next request, not a complete admitted query,
 zone transfers, concurrent publications, durable journal recovery or backend adoption.
+
+The record-collision extension classifies twelve deterministic candidate files
+with native `nsd-checkzone`: CNAME/data, multiple-target, apex, case and wildcard
+conflicts, malformed data, duplicate records, mixed TTLs, a CNAME cycle and foreign
+owner data. Retain every exit/diagnostic and leave the published zone unchanged
+regardless of validator acceptance. Native acceptance is not a semantic safety
+policy. Six separate validated generations replace address RRsets with a CNAME
+and back, remove a wildcard and restore it as a CNAME, then restore the address
+baseline using a higher serial. Kill the owned publisher after preparation, after
+file replacement and after observed reload without acknowledgement. Retain disk
+and served generations separately, then reconcile via reload and an explicit
+disposable namespace flush. Use a fixed Unbound stub with no resolver reload.
+Across 21 phases, the existing eight-stream Go recorder retains every sentinel
+response/error. Nine serving-state observations additionally query six record
+cases on every direct/resolver IPv4/IPv6 UDP/TCP path (432 dig observations). Test
+RRset replacement, CNAME target/family, wildcard synthesis, existing-owner NODATA
+and closest-encloser NXDOMAIN. This is unsigned single-zone research; no import
+policy, arbitrary names, concurrent writers, signed updates or durable product
+transaction design is implemented.

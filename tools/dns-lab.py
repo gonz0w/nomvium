@@ -39,6 +39,9 @@ RETRY_SPEC.loader.exec_module(RETRY)
 NSD_HELD_SPEC = importlib.util.spec_from_file_location('nsd_held_report', ROOT / 'tools/nsd-held-report.py')
 NSD_HELD = importlib.util.module_from_spec(NSD_HELD_SPEC)
 NSD_HELD_SPEC.loader.exec_module(NSD_HELD)
+RECORD_SPEC = importlib.util.spec_from_file_location('record_collision_report', ROOT / 'tools/record-collision-report.py')
+RECORD = importlib.util.module_from_spec(RECORD_SPEC)
+RECORD_SPEC.loader.exec_module(RECORD)
 CASES = ('udp4', 'tcp4', 'udp6', 'tcp6', 'aaaa', 'alias', 'negative', 'reverse',
          'invalid-preserves', 'reload', 'rollback')
 SECURITY_CASES = ('dnssec-valid', 'dnssec-tcp', 'dnssec-ipv6', 'dnssec-bogus',
@@ -316,6 +319,34 @@ def flight_guest(config, work, probe):
             'flight_log_sha256': digest(log), 'probe_sha256': digest(probe), **FLIGHT.analyze(text)}
 
 
+def record_guest(config, work, probe):
+    directory = work / 'record-corpus'
+    directory.mkdir(mode=0o700)
+    for name, value in RECORD.corpus().items():
+        (directory / name).write_text(value)
+    archive = work / 'record-corpus.tar'
+    with tarfile.open(archive, 'w', format=tarfile.USTAR_FORMAT) as bundle:
+        for path in sorted(directory.iterdir()):bundle.add(path, arcname=path.name, recursive=False)
+    transferred = connection(config, 'set -eu; umask 077; mkdir /var/dns-lab-records; '
+                             'tar -xf - -C /var/dns-lab-records', data=archive.read_bytes(), timeout=60)
+    if transferred.returncode:raise RuntimeError('record corpus transfer failed')
+    for name, destination in (('dns-authority.sh', '/var/dns-lab-authority'),
+                              ('dns-record-collisions.sh', '/var/dns-lab-record-collisions')):
+        transferred = connection(config, 'set -eu; umask 077; cat > '+destination+'; chmod 600 '+destination,
+                                 data=(ROOT / 'tools/native' / name).read_bytes(), timeout=60)
+        if transferred.returncode:raise RuntimeError('record fixture transfer failed')
+    print('Native record collisions, replacements and publication cuts started.', flush=True)
+    log = work / 'record-collisions.log'
+    with log.open('wb') as output:
+        tested = subprocess.run(['ssh', '-F', str(config), 'fixture', 'ksh -s -- record-collisions'],
+                                input=(ROOT / 'tools/native/dns-continuity.sh').read_bytes(),
+                                stdout=output, stderr=subprocess.STDOUT, timeout=600)
+    if tested.returncode:raise RuntimeError(f'native record fixture failed ({tested.returncode}); see {log.name}')
+    text=log.read_text()
+    return {'cases':parse_results(text, RECORD.CASES), 'log_sha256':digest(log),
+            'probe_sha256':digest(probe), 'corpus_sha256':digest(archive), **RECORD.analyze(text)}
+
+
 def nsd_held_guest(config, work, probe):
     for name, destination in (('dns-authority.sh', '/var/dns-lab-authority'),
                               ('dns-nsd-held.sh', '/var/dns-lab-nsd-held')):
@@ -416,8 +447,9 @@ def retry_guest(config, work, probe, profile):
 
 
 def run():
-    if sys.argv[1:] not in ([], ['--authority-diagnostic'], ['--retry-diagnostic'], ['--udp-discard-diagnostic'], ['--authority-timing-diagnostic'], ['--nsd-held']):
-        raise SystemExit('usage: dns-lab.py [--authority-diagnostic | --retry-diagnostic | --udp-discard-diagnostic | --authority-timing-diagnostic | --nsd-held]')
+    if sys.argv[1:] not in ([], ['--authority-diagnostic'], ['--retry-diagnostic'], ['--udp-discard-diagnostic'], ['--authority-timing-diagnostic'], ['--nsd-held'], ['--record-collisions']):
+        raise SystemExit('usage: dns-lab.py [--authority-diagnostic | --retry-diagnostic | --udp-discard-diagnostic | --authority-timing-diagnostic | --nsd-held | --record-collisions]')
+    records = sys.argv[1:] == ['--record-collisions']
     nsd_held = sys.argv[1:] == ['--nsd-held']
     timing = sys.argv[1:] == ['--authority-timing-diagnostic']
     diagnostic = sys.argv[1:] == ['--authority-diagnostic'] or timing
@@ -436,13 +468,14 @@ def run():
                'native/unbound-smoke.sh', 'native/dns-security.sh',
                'dns-fixture/main.go', 'native/dns-continuity.sh',
                'dns-probe/main.go', 'dns-probe/flight.go', 'dns-probe/nsd_held.go',
-               'native/dns-nsd-held.sh', 'nsd-held-report.py', 'continuity-report.py', 'flight-report.py',
+               'native/dns-nsd-held.sh', 'nsd-held-report.py',
+               'native/dns-record-collisions.sh', 'record-collision-report.py', 'continuity-report.py', 'flight-report.py',
                'native/dns-authority.sh', 'authority-report.py',
                'native/dns-authority-diagnostic.sh', 'authority-diagnostic-report.py',
                'dns-probe/retry.go', 'native/dns-retry.sh', 'retry-report.py', 'client-udp-capture.py')]
     source = {str(path.relative_to(ROOT)): digest(path) for path in inputs}
     report = {'schema': 1, 'started': datetime.now(timezone.utc).isoformat(),
-              'run_mode': 'nsd-held' if nsd_held else 'authority-timing-diagnostic' if timing else 'udp-discard-diagnostic' if discard else 'retry-diagnostic' if retry else 'authority-diagnostic' if diagnostic else 'functional-subset',
+              'run_mode': 'record-collisions' if records else 'nsd-held' if nsd_held else 'authority-timing-diagnostic' if timing else 'udp-discard-diagnostic' if discard else 'retry-diagnostic' if retry else 'authority-diagnostic' if diagnostic else 'functional-subset',
               'scope': 'isolated native functional subset; M1 incomplete',
               'source': source, 'image_sha256': PINS['qcow2_sha256'],
               'profile': {'cpu': 2, 'ram_mib': 2048, 'acceleration': 'TCG',
@@ -520,7 +553,10 @@ def run():
             raise ValueError('patched resolver receipts do not match reviewed baseline')
         report['security'] = security_guest(config, work)
         probe = build_probe(config, work)
-        if nsd_held:
+        if records:
+            report['record_collisions'] = record_guest(config, work, probe)
+            report['native_subset_passed'] = report['record_collisions']['continuity_passed'] and report['record_collisions']['native_conflict_rejection_passed']
+        elif nsd_held:
             report['nsd_held'] = nsd_held_guest(config, work, probe)
             report['native_subset_passed'] = report['nsd_held']['connection_continuity_passed']
         elif retry:
