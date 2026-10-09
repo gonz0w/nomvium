@@ -89,6 +89,9 @@ run_retry() {
     wait "$probe_pid"; probe_pid=
     [[ $(awk '/info: start of service \(unbound / {n++} END {print n+0}' "$lab/resolver.log") = 1 ]]
     if grep -Ei 'cannot increase|max open fds|too many open files|reducing.*(ports|fds)' "$lab/resolver.log"; then exit 1; fi
+    # Drain the native BPF read-timeout buffer after the peer's final packet.
+    # Exact peer-write/capture matching remains a required host postcondition.
+    sleep 2
     kill -0 "$diagnostic_capture_pid"
     kill -INT "$diagnostic_capture_pid"; wait "$diagnostic_capture_pid"; diagnostic_capture_pid=
     grep -Eq '^0 packets dropped by kernel$' "$lab/diagnostic-capture.log"
