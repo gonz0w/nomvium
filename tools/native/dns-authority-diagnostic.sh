@@ -48,7 +48,7 @@ diagnostic_trace_start() {
             if [[ $attempts -ge 100 ]]; then printf 'polls\n' > "$lab/trace/guard"; break; fi
             sleep 0.1
         done
-        ktrace -c -p "$resolver_pid"
+        ktrace -c -f "$lab/trace/native.ktrace" -p "$resolver_pid"
     ) > "$lab/trace/watch.log" 2>&1 &
     trace_watch_pid=$!
 }
@@ -56,7 +56,7 @@ diagnostic_trace_stop() {
     [[ $trace_active = yes && -n $trace_watch_pid ]]
     touch "$lab/trace/stop"
     wait "$trace_watch_pid"; trace_watch_pid=
-    ktrace -c -p "$resolver_pid"; trace_active=no
+    ktrace -c -f "$lab/trace/native.ktrace" -p "$resolver_pid"; trace_active=no
     [[ -s $lab/trace/native.ktrace && $(wc -c < "$lab/trace/native.ktrace") -lt 8388608 ]]
     if [[ -f $lab/trace/guard ]]; then
         [[ $(cat "$lab/trace/guard") = polls ]]

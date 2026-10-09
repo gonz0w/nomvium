@@ -34,7 +34,7 @@ cleanup() {
         wait "$trace_watch_pid" 2>/dev/null || code=1
     fi
     if [[ $trace_active = yes && -n $resolver_pid ]]; then
-        ktrace -c -p "$resolver_pid" || code=1
+        ktrace -c -f "$lab/trace/native.ktrace" -p "$resolver_pid" || code=1
     fi
     if [[ -f $lab/trace/native.ktrace && ! -f $lab/trace/native.ktrace.b64 ]]; then
         openssl base64 -in "$lab/trace/native.ktrace" > "$lab/trace/native.ktrace.b64" || code=1

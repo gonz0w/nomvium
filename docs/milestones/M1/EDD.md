@@ -158,7 +158,7 @@ The syscall diagnostic runs the fresh verbosity-4 authority sequence with base
 environment or other processes. Attach after priming, detach after the first
 replacement or a guard of 100 polls at 0.1-second intervals. A size guard detaches
 at 8 MiB; exceeding the acceptance bound fails the fixture. Clear tracing on
-all exits before service shutdown. Keep the binary trace and native `kdump`
+all exits before service shutdown, explicitly naming the same owned trace file. Keep the binary trace and native `kdump`
 decode (absolute microsecond timestamps, thread IDs, decimal returns, hex I/O,
 128 displayed bytes per I/O). Limit accepted binary/text traces to 8/16 MiB and
 retain tool hashes, PID, guard reason and artifact hashes. The host transport
