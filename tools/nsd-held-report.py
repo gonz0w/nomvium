@@ -103,7 +103,9 @@ def analyze(text):
     for name, key in (('nsd', 'nsd-config'), ('unbound', 'resolver-config')):
         if profile[key] != digest('\n'.join(raw['nsd-held-'+name+'.conf'])+'\n'):
             raise ValueError('native configuration hash mismatch')
-    if raw['nsd-held-nsd.conf'].count('    tcp-timeout: 15') != 1:
+    # Native NSD accepts multiple options per line; retain option/value and
+    # exact-file hash checks rather than assuming one option on each line.
+    if re.findall(r'(?:^|[ \t])tcp-timeout:\s*([0-9]+)(?=[ \t]|$)', '\n'.join(raw['nsd-held-nsd.conf']), re.MULTILINE) != ['15']:
         raise ValueError('missing bounded NSD TCP timeout')
     plans = list(plan())
     corpus = C.observations(raw['nsd-held-corpus.log'], 'FILE', tuple(str(i) for i in range(2026100801, 2026100898)))
