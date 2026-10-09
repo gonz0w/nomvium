@@ -110,6 +110,13 @@ and require query, snapshot and logged timeout checks for continuity. Host
 regressions cover mismatched settings, failed transport retention and log bounds.
 These are short sequential TCG observations, not a causal or performance gate.
 
+Retrospective exchange regressions must distinguish descriptor generations, exclude
+boundary lifetimes and repeated sends/wires, reject unsupported descriptor changes
+and additional threads, and preserve signed capture offsets. Exact request/reply
+bytes, capture identity and a single send/read in an observed closed UDP lifetime
+are required. Retain source/artifact hashes separately from the original native
+report; this host analysis does not rerun or expand the native qualification gate.
+
 The bounded syscall diagnostic preserves all 17 fresh phases while tracing only
 the opening query/first-replacement interval of the owned resolver PID. Require
 base tracing/decoding hashes, accepted byte bounds, successful decode and guard
