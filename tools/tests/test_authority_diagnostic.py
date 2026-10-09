@@ -14,13 +14,13 @@ D = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(D)
 
 
-def capture(wire=None, link=108, endian='<'):
+def capture(wire=None, link=108, endian='<', response=False, time_us=100):
     if wire is None:wire = struct.pack('!6H', 42, 0x100, 1, 0, 0, 0)+D.A.CONTINUITY.QUESTION
-    udp = struct.pack('!4H', 42000, 15454, 8+len(wire), 0)+wire
+    udp = struct.pack('!4H', 15454 if response else 42000, 42000 if response else 15454, 8+len(wire), 0)+wire
     ip = b'\x45\x00'+struct.pack('!H', 20+len(udp))+b'\x00\x00\x00\x00\x40\x11\x00\x00'+b'\x7f\x00\x00\x01'*2+udp
-    frame = struct.pack('>I' if link == 108 else endian+'I', 2)+ip
+    frame = struct.pack('>I' if link in (12, 108) else endian+'I', 2)+ip
     magic = b'\xd4\xc3\xb2\xa1' if endian == '<' else b'\xa1\xb2\xc3\xd4'
-    return magic+struct.pack(endian+'HHiIII', 2, 4, 0, 0, 4096, link)+struct.pack(endian+'4I', 1791500000, 100, len(frame), len(frame))+frame
+    return magic+struct.pack(endian+'HHiIII', 2, 4, 0, 0, 4096, link)+struct.pack(endian+'4I', 1791500000, time_us, len(frame), len(frame))+frame
 
 
 def samples(arm):
@@ -59,7 +59,7 @@ def trace(arm='fresh', queries=None):
                    'events.tsv':[f'2026-10-08T23:00:00Z\t{p}' for p in D.PHASES], 'resources.tsv':[f'{p}\t12\t11000' for p in D.PHASES],
                    'resolver.log':['info: start of service (unbound 1.26.1).'], 'authority-fixtures.log':corpus, 'diagnostic-observations.log':observed,
                    'authority-profile.tsv':['nsd-fd-soft\t128', 'nsd-fd-hard\t1024', 'nsd-control-sha256\t'+'a'*64, 'nsd-checkzone-sha256\t'+'b'*64, 'unbound-config-sha256\t'+'c'*64, 'nsd-master-pid\t456'],
-                   'diagnostic-profile.tsv':[f'arm\tdiagnostic-{arm}', 'verbosity\t4', 'log-servfail\tyes', 'outbound-msg-retry\t1', 'infra-cache-min-rtt\t50', 'infra-cache-max-rtt\t500', 'val-max-restart\t1'],
+                   'diagnostic-profile.tsv':[f'arm\tdiagnostic-{arm}', 'verbosity\t3', 'log-servfail\tyes', 'outbound-msg-retry\t1', 'infra-cache-min-rtt\t50', 'infra-cache-max-rtt\t500', 'val-max-restart\t1'],
                    'diagnostic-cache.log':[line for phase in ('fault', 'repaired', 'after-updates', 'flush-zone', 'flush-infra') for line in ('CACHE\t'+phase, 'CONTROL\tdump_cache', 'CONTROL\tdump_infra', 'CONTROL\tstats_noreset')],
                    'diagnostic.pcap.b64':[base64.b64encode(capture()).decode()], 'diagnostic-capture.log':['0 packets dropped by kernel']})
     lines = ['NSD version 4.15.2', 'RESEARCH\trc-subr-sha256\t'+'a'*64, 'RESEARCH\tinstalled-login-conf-sha256\t'+'b'*64,
@@ -70,9 +70,18 @@ def trace(arm='fresh', queries=None):
 
 
 class DiagnosticTests(unittest.TestCase):
+    def test_capture_pairs_distinguish_timing_and_missing_answers(self):
+        request = D.packets(capture(link=12))[0]
+        reply_wire = struct.pack('!6H', 42, 0x8500, 1, 1, 0, 0)+D.A.CONTINUITY.QUESTION
+        reply = D.packets(capture(reply_wire, link=12, response=True, time_us=500))[0]
+        self.assertEqual(D.packet_pairs([request, reply]), {'matched_pairs': 1, 'pending_requests': 0, 'unmatched_replies': 0, 'max_exchange_us': 400})
+        self.assertEqual(D.packet_pairs([request])['pending_requests'], 1)
+        self.assertEqual(D.packet_pairs([reply])['unmatched_replies'], 1)
+        early = copy.deepcopy(reply);early['time_us'] = request['time_us']-1
+        with self.assertRaises(ValueError):D.packet_pairs([request, early])
     def test_packets_are_bounded_and_loopback_only(self):
         for endian in ('<', '>'):
-            for link in (0, 108):
+            for link in (0, 12, 108):
                 p = D.packets(capture(link=link, endian=endian));self.assertEqual(p[0]['name'], 'router.home.arpa.');self.assertFalse(p[0]['response'])
         valid = capture()
         faults = [b'', valid[:23], valid[:-1], valid+b'!', valid.replace(b'\x7f\x00\x00\x01', b'\xc0\x00\x02\x01', 1),

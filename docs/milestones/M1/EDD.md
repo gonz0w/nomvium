@@ -115,7 +115,7 @@ patched disposable guest. Both use the same synthetic corpus, warm positive/nega
 cache, serial history, short retry profile and eight further validated replacements.
 One arm omits the malformed reload; the other unloads the zone, repairs it and flushes
 the namespace. Keep every query error while collecting all phase observations rather
-than aborting on a resolver-answer mismatch. Enable algorithm verbosity and SERVFAIL
+than aborting on a resolver-answer mismatch. Enable query verbosity and SERVFAIL
 diagnostics from startup, retaining configuration hashes and one service-start receipt.
 Bounded IPv4 loopback UDP capture observes the fixed resolver/NSD stub and direct
 clients; preserve raw PCAP, native capture-loss receipts and cache/infrastructure/stats
