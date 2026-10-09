@@ -1,0 +1,644 @@
+# SPDX-License-Identifier: BSD-3-Clause
+"""Development-only restricted OpenBSD lab. Never targets a supplied SSH host."""
+import hashlib
+import base64
+import importlib.util
+import json
+import os
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import tarfile
+import time
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+PINS = json.loads((ROOT / 'tools/openbsd-image.json').read_text())
+PATCH_SPEC = importlib.util.spec_from_file_location('openbsd_patches', ROOT / 'tools/openbsd-patches.py')
+PATCHES = importlib.util.module_from_spec(PATCH_SPEC)
+PATCH_SPEC.loader.exec_module(PATCHES)
+CONTINUITY_SPEC = importlib.util.spec_from_file_location('continuity_report', ROOT / 'tools/continuity-report.py')
+CONTINUITY = importlib.util.module_from_spec(CONTINUITY_SPEC)
+CONTINUITY_SPEC.loader.exec_module(CONTINUITY)
+FLIGHT_SPEC = importlib.util.spec_from_file_location('flight_report', ROOT / 'tools/flight-report.py')
+FLIGHT = importlib.util.module_from_spec(FLIGHT_SPEC)
+FLIGHT_SPEC.loader.exec_module(FLIGHT)
+AUTHORITY_SPEC = importlib.util.spec_from_file_location('authority_report', ROOT / 'tools/authority-report.py')
+AUTHORITY = importlib.util.module_from_spec(AUTHORITY_SPEC)
+AUTHORITY_SPEC.loader.exec_module(AUTHORITY)
+DIAGNOSTIC_SPEC = importlib.util.spec_from_file_location('authority_diagnostic_report', ROOT / 'tools/authority-diagnostic-report.py')
+DIAGNOSTIC = importlib.util.module_from_spec(DIAGNOSTIC_SPEC)
+DIAGNOSTIC_SPEC.loader.exec_module(DIAGNOSTIC)
+RETRY_SPEC = importlib.util.spec_from_file_location('retry_report', ROOT / 'tools/retry-report.py')
+RETRY = importlib.util.module_from_spec(RETRY_SPEC)
+RETRY_SPEC.loader.exec_module(RETRY)
+NSD_HELD_SPEC = importlib.util.spec_from_file_location('nsd_held_report', ROOT / 'tools/nsd-held-report.py')
+NSD_HELD = importlib.util.module_from_spec(NSD_HELD_SPEC)
+NSD_HELD_SPEC.loader.exec_module(NSD_HELD)
+RECORD_SPEC = importlib.util.spec_from_file_location('record_collision_report', ROOT / 'tools/record-collision-report.py')
+RECORD = importlib.util.module_from_spec(RECORD_SPEC)
+RECORD_SPEC.loader.exec_module(RECORD)
+SYSCALL_SPEC = importlib.util.spec_from_file_location('syscall_diagnostic_report', ROOT / 'tools/syscall-diagnostic-report.py')
+SYSCALL = importlib.util.module_from_spec(SYSCALL_SPEC)
+SYSCALL_SPEC.loader.exec_module(SYSCALL)
+CASES = ('udp4', 'tcp4', 'udp6', 'tcp6', 'aaaa', 'alias', 'negative', 'reverse',
+         'invalid-preserves', 'reload', 'rollback')
+SECURITY_CASES = ('dnssec-valid', 'dnssec-tcp', 'dnssec-ipv6', 'dnssec-bogus',
+                  'dnssec-expired', 'dnssec-future', 'dnssec-unsigned', 'dnssec-negative',
+                  'dnssec-nodata', 'dnssec-tcp-fallback', 'dnssec-wrong-anchor',
+                  'dnssec-trust-restored', 'dnssec-clock-override', 'upstream-cache',
+                  'upstream-unavailable', 'upstream-recovered')
+SSH_HARDEN = b'''set -eu
+umask 077
+cat > /etc/ssh/sshd_config.dns-lab <<'EOF'
+PermitRootLogin prohibit-password
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitEmptyPasswords no
+AuthenticationMethods publickey
+AuthorizedKeysFile .ssh/authorized_keys
+AuthorizedKeysCommand none
+AllowUsers root
+AllowAgentForwarding no
+AllowTcpForwarding no
+X11Forwarding no
+EOF
+sshd -t -f /etc/ssh/sshd_config.dns-lab
+cp /etc/ssh/sshd_config.dns-lab /etc/ssh/sshd_config
+rcctl reload sshd
+rm -f /root/.ssh/id_rsa /root/.ssh/id_rsa.pub
+'''
+
+
+def digest(path):
+    with path.open('rb') as stream:
+        return hashlib.file_digest(stream, 'sha256').hexdigest()
+
+
+def verify_image(cache):
+    expected = {name: value['sha256'] for name, value in PINS['assets'].items()}
+    image = cache / f"openbsd-{PINS['release']}.qcow2"
+    expected[image.name] = PINS['qcow2_sha256']
+    for name, checksum in expected.items():
+        path = cache / name
+        if path.is_symlink() or not path.is_file() or digest(path) != checksum:
+            raise ValueError(f'unverified fixture: {name}')
+    return image
+
+
+def qemu_command(image, port, work):
+    return [shutil.which('qemu-system-x86_64') or 'qemu-system-x86_64',
+            '-machine', 'pc,accel=tcg,hpet=off,smm=off', '-cpu', 'max',
+            '-smp', '2', '-m', '2048', '-snapshot', '-display', 'none',
+            '-monitor', 'none', '-serial', f'file:{work / "serial.log"}',
+            '-rtc', 'base=utc,clock=host', '-netdev',
+            'user,id=net0,net=192.168.122.0/24,host=192.168.122.1,'
+            'dns=192.168.122.3,dhcpstart=192.168.122.254,ipv6=off,restrict=on,'
+            f'hostfwd=tcp:127.0.0.1:{port}-192.168.122.254:22',
+            '-device', 'virtio-net-pci,netdev=net0',
+            '-device', 'virtio-balloon-pci', '-object', 'rng-builtin,id=rng0',
+            '-device', 'virtio-rng-pci,rng=rng0',
+            '-drive', f'file={image},format=qcow2,if=virtio']
+
+
+def ssh_config(path, port, key, work):
+    path.write_text(f'''Host fixture
+    HostName 127.0.0.1
+    User root
+    Port {port}
+    IdentityFile "{key}"
+    IdentitiesOnly yes
+    IdentityAgent none
+    StrictHostKeyChecking accept-new
+    UserKnownHostsFile "{work / 'known_hosts'}"
+    BatchMode yes
+    ConnectTimeout 5
+    LogLevel ERROR
+''')
+    path.chmod(0o600)
+
+
+def parse_results(output, expected=CASES):
+    results = {}
+    for line in output.splitlines():
+        if not line.startswith('RESULT\t'):
+            continue
+        parts = line.split('\t')
+        if (len(parts) != 3 or parts[1] not in expected or parts[1] in results
+                or parts[2] != 'PASS'):
+            raise ValueError('invalid native result')
+        results[parts[1]] = parts[2]
+    if set(results) != set(expected):
+        raise ValueError('missing native results')
+    return results
+
+
+def verify_rejection(response):
+    if response.returncode != 255 or b'Permission denied (publickey)' not in response.stderr:
+        raise RuntimeError('public bootstrap rejection not proven')
+
+
+def parse_receipts(output):
+    receipts = {}
+    binaries = {}
+    for line in output.splitlines():
+        if not line.startswith('RECEIPT\t'):
+            continue
+        parts = line.split('\t')
+        if len(parts) == 4 and parts[1] == 'binary':
+            if parts[2] in binaries or not re.fullmatch('[0-9a-f]{64}', parts[3]):
+                raise ValueError('invalid binary receipt')
+            binaries[parts[2]] = parts[3]
+        elif len(parts) == 3 and parts[1] in (
+                'os', 'kernel', 'kernel-file', 'patches', 'modules', 'version'):
+            if parts[1] in receipts:
+                raise ValueError('duplicate native receipt')
+            receipts[parts[1]] = parts[2]
+        else:
+            raise ValueError('unknown native receipt')
+    if (set(receipts) != {'os', 'kernel', 'kernel-file', 'patches', 'modules', 'version'}
+            or receipts['os'] != 'OpenBSD 7.9 amd64'
+            or not re.fullmatch('[0-9a-f]{64}', receipts['kernel-file'])
+            or not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', receipts['version'])
+            or not receipts['kernel'] or not receipts['modules']
+            or set(binaries) != {'/usr/sbin/unbound', '/usr/sbin/unbound-checkconf',
+                                 '/usr/sbin/unbound-control', '/usr/bin/dig'}):
+        raise ValueError('incomplete native receipts')
+    receipts['binaries'] = binaries
+    return receipts
+
+
+def connection(config, command, data=None, timeout=15):
+    return subprocess.run(['ssh', '-F', str(config), 'fixture', command],
+                          input=data, capture_output=True, timeout=timeout)
+
+
+def wait_private_access(config):
+    deadline = time.monotonic() + 45
+    while time.monotonic() < deadline:
+        if connection(config, 'true', timeout=10).returncode == 0:
+            return
+        time.sleep(1)
+    raise RuntimeError('private fixture access did not recover after SSH reload')
+
+
+def patch_guest(config, work):
+    cache = PATCHES.verify()
+    archive = work / 'patch-mirror.tar'
+    with tarfile.open(archive, 'w') as bundle:
+        for name in PATCHES.expected_files():
+            bundle.add(cache / name, arcname='syspatch/7.9/amd64/' + name, recursive=False)
+    print('Transferring pinned patch mirror; guest egress remains disabled.', flush=True)
+    with archive.open('rb') as stream:
+        transferred = subprocess.run(
+            ['ssh', '-F', str(config), 'fixture',
+             'set -eu; mkdir -p /var/dns-lab-mirror; chmod 755 /var/dns-lab-mirror; '
+             'tar -xpf - -C /var/dns-lab-mirror; chmod -R a+rX /var/dns-lab-mirror'],
+            stdin=stream, capture_output=True, timeout=600)
+    if transferred.returncode:
+        raise RuntimeError('patch mirror transfer failed')
+    print('Native signify verification and syspatch installation started.', flush=True)
+    log = work / 'patch.log'
+    with log.open('wb') as output:
+        patched = subprocess.run(['ssh', '-F', str(config), 'fixture', 'sh -s'],
+                                 input=(ROOT / 'tools/native/patch-openbsd.sh').read_bytes(),
+                                 stdout=output, stderr=subprocess.STDOUT, timeout=2400)
+    if patched.returncode or any(marker not in log.read_bytes() for marker in (
+            b'PATCH\tsignature\tVERIFIED', b'PATCH\tinstalled\t34', b'PATCH\tpending\t0')):
+        raise RuntimeError(f'native patch installation failed ({patched.returncode}); see patch.log')
+    before = connection(config, 'sysctl -n kern.boottime')
+    if before.returncode:
+        raise RuntimeError('pre-reboot boot receipt unavailable')
+    reboot = connection(config, "nohup sh -c 'sleep 2; reboot' >/var/dns-lab-reboot.log "
+                        "2>&1 </dev/null &")
+    if reboot.returncode:
+        raise RuntimeError('fixture reboot scheduling failed')
+    print('Verified patches installed; waiting for a new native boot.', flush=True)
+    deadline = time.monotonic() + 1200
+    while time.monotonic() < deadline:
+        boot = connection(config, 'sysctl -n kern.boottime', timeout=10)
+        if boot.returncode == 0 and boot.stdout != before.stdout:
+            if connection(config, 'uname -srm').stdout.decode().strip() != 'OpenBSD 7.9 amd64':
+                raise ValueError('post-reboot OS mismatch')
+            print('New boot verified; resolver qualification starting.', flush=True)
+            return {'signature_verified': True, 'installed': 34, 'pending': 0,
+                    'manifest_sha256': PATCHES.PINS['manifest_sha256'],
+                    'public_key_sha256': PATCHES.PINS['public_key_sha256'],
+                    'patch_log_sha256': digest(log), 'reboot_verified': True,
+                    'boot_before': before.stdout.decode().strip(),
+                    'boot_after': boot.stdout.decode().strip()}
+        time.sleep(5)
+    raise TimeoutError('patched fixture reboot deadline exceeded')
+
+
+def security_metadata(text):
+    metrics = {}
+    receipts = {}
+    for line in text.splitlines():
+        if line.startswith('METRIC\t'):
+            parts = line.split('\t')
+            if (len(parts) != 3 or parts[1] != 'upstream-failure-seconds'
+                    or parts[1] in metrics or not re.fullmatch('[0-9]+', parts[2])):
+                raise ValueError('invalid native metric')
+            metrics[parts[1]] = int(parts[2])
+        elif line.startswith('SECURITYRECEIPT\t'):
+            parts = line.split('\t')
+            if (len(parts) != 3 or parts[1] not in ('nsd-sha256', 'fd-soft-limit', 'fd-hard-limit')
+                    or parts[1] in receipts):
+                raise ValueError('invalid native security receipt')
+            receipts[parts[1]] = parts[2]
+    versions = re.findall(r'^NSD version ([0-9]+\.[0-9]+\.[0-9]+)$', text, re.MULTILINE)
+    if (set(metrics) != {'upstream-failure-seconds'} or metrics['upstream-failure-seconds'] > 12
+            or set(receipts) != {'nsd-sha256', 'fd-soft-limit', 'fd-hard-limit'}
+            or not re.fullmatch('[0-9a-f]{64}', receipts['nsd-sha256'])
+            or any(not re.fullmatch(r'[0-9]+|unlimited', receipts[name])
+                   for name in ('fd-soft-limit', 'fd-hard-limit'))
+            or versions != ['4.15.2']):
+        raise ValueError('missing or invalid native security metadata')
+    return {'nsd_sha256': receipts['nsd-sha256'], 'nsd_version': versions[0],
+            'fd_soft_limit': receipts['fd-soft-limit'], 'fd_hard_limit': receipts['fd-hard-limit'],
+            'upstream_failure_seconds': metrics['upstream-failure-seconds']}
+
+
+def security_guest(config, work):
+    fixtures = work / 'dns-fixtures'
+    subprocess.run(['sh', str(ROOT / 'tools/go.sh'), 'run', './tools/dns-fixture', str(fixtures)],
+                   check=True, cwd=ROOT, capture_output=True, timeout=120)
+    archive = work / 'dns-fixtures.tar'
+    with tarfile.open(archive, 'w') as bundle:
+        for path in sorted(fixtures.iterdir()):
+            bundle.add(path, arcname=path.name, recursive=False)
+    with archive.open('rb') as stream:
+        transfer = subprocess.run(['ssh', '-F', str(config), 'fixture',
+                                   'set -eu; mkdir /var/dns-lab-fixtures; '
+                                   'tar -xpf - -C /var/dns-lab-fixtures'],
+                                  stdin=stream, capture_output=True, timeout=60)
+    if transfer.returncode:
+        raise RuntimeError('synthetic DNS fixture transfer failed')
+    print('Controlled native DNSSEC and upstream-failure experiments started.', flush=True)
+    log = work / 'security.log'
+    with log.open('wb') as output:
+        tested = subprocess.run(['ssh', '-F', str(config), 'fixture', 'ksh -s'],
+                                input=(ROOT / 'tools/native/dns-security.sh').read_bytes(),
+                                stdout=output, stderr=subprocess.STDOUT, timeout=300)
+    if tested.returncode:
+        raise RuntimeError(f'native security experiments failed ({tested.returncode}); see security.log')
+    text = log.read_text()
+    cases = parse_results(text, SECURITY_CASES)
+    return {'cases': cases, 'security_log_sha256': digest(log),
+            'fixture_archive_sha256': digest(archive),
+            'fixture': json.loads((fixtures / 'fixture.json').read_text()),
+            **security_metadata(text)}
+
+
+def build_probe(config, work):
+    probe = work / 'dns-lab-probe'
+    environment = {**os.environ, 'GOOS': 'openbsd', 'GOARCH': 'amd64', 'CGO_ENABLED': '0'}
+    subprocess.run(['sh', str(ROOT / 'tools/go.sh'), 'build', '-trimpath', '-o', str(probe),
+                    './tools/dns-probe'], env=environment, cwd=ROOT, check=True,
+                   capture_output=True, timeout=180)
+    transfer = connection(config, 'set -eu; umask 077; cat > /var/dns-lab-probe; '
+                          'chmod 700 /var/dns-lab-probe', data=probe.read_bytes(), timeout=60)
+    if transfer.returncode:
+        raise RuntimeError('continuous probe transfer failed')
+    return probe
+
+
+def flight_guest(config, work, probe):
+    print('Repeated held TCP queries across native update paths started.', flush=True)
+    log = work / 'flight.log'
+    with log.open('wb') as output:
+        tested = subprocess.run(['ssh', '-F', str(config), 'fixture', 'ksh -s -- flight'],
+                                input=(ROOT / 'tools/native/dns-continuity.sh').read_bytes(),
+                                stdout=output, stderr=subprocess.STDOUT, timeout=600)
+    if tested.returncode:
+        raise RuntimeError(f'held-query fixture failed ({tested.returncode}); see flight.log')
+    text = log.read_text()
+    return {'cases': parse_results(text, FLIGHT.CASES),
+            'flight_log_sha256': digest(log), 'probe_sha256': digest(probe), **FLIGHT.analyze(text)}
+
+
+def record_guest(config, work, probe):
+    directory = work / 'record-corpus'
+    directory.mkdir(mode=0o700)
+    for name, value in RECORD.corpus().items():
+        (directory / name).write_text(value)
+    archive = work / 'record-corpus.tar'
+    with tarfile.open(archive, 'w', format=tarfile.USTAR_FORMAT) as bundle:
+        for path in sorted(directory.iterdir()):bundle.add(path, arcname=path.name, recursive=False)
+    transferred = connection(config, 'set -eu; umask 077; mkdir /var/dns-lab-records; '
+                             'tar -xf - -C /var/dns-lab-records', data=archive.read_bytes(), timeout=60)
+    if transferred.returncode:raise RuntimeError('record corpus transfer failed')
+    for name, destination in (('dns-authority.sh', '/var/dns-lab-authority'),
+                              ('dns-record-collisions.sh', '/var/dns-lab-record-collisions')):
+        transferred = connection(config, 'set -eu; umask 077; cat > '+destination+'; chmod 600 '+destination,
+                                 data=(ROOT / 'tools/native' / name).read_bytes(), timeout=60)
+        if transferred.returncode:raise RuntimeError('record fixture transfer failed')
+    print('Native record collisions, replacements and publication cuts started.', flush=True)
+    log = work / 'record-collisions.log'
+    with log.open('wb') as output:
+        tested = subprocess.run(['ssh', '-F', str(config), 'fixture', 'ksh -s -- record-collisions'],
+                                input=(ROOT / 'tools/native/dns-continuity.sh').read_bytes(),
+                                stdout=output, stderr=subprocess.STDOUT, timeout=600)
+    if tested.returncode:raise RuntimeError(f'native record fixture failed ({tested.returncode}); see {log.name}')
+    text=log.read_text()
+    return {'cases':parse_results(text, RECORD.CASES), 'log_sha256':digest(log),
+            'probe_sha256':digest(probe), 'corpus_sha256':digest(archive), **RECORD.analyze(text)}
+
+
+def nsd_held_guest(config, work, probe):
+    for name, destination in (('dns-authority.sh', '/var/dns-lab-authority'),
+                              ('dns-nsd-held.sh', '/var/dns-lab-nsd-held')):
+        transferred = connection(config, 'set -eu; umask 077; cat > '+destination+'; chmod 600 '+destination,
+                                 data=(ROOT / 'tools/native' / name).read_bytes(), timeout=60)
+        if transferred.returncode:
+            raise RuntimeError('NSD held fixture transfer failed')
+    print('Native held NSD connections and publication recovery started.', flush=True)
+    log = work / 'nsd-held.log'
+    with log.open('wb') as output:
+        tested = subprocess.run(['ssh', '-F', str(config), 'fixture', 'ksh -s -- nsd-held'],
+                                input=(ROOT / 'tools/native/dns-continuity.sh').read_bytes(),
+                                stdout=output, stderr=subprocess.STDOUT, timeout=600)
+    if tested.returncode:
+        raise RuntimeError(f'native NSD held fixture failed ({tested.returncode}); see nsd-held.log')
+    text = log.read_text()
+    return {'cases': parse_results(text, NSD_HELD.CASES), 'log_sha256': digest(log),
+            'probe_sha256': digest(probe), **NSD_HELD.analyze(text)}
+
+
+def authority_guest(config, work, probe):
+    transferred = connection(config, 'set -eu; umask 077; cat > /var/dns-lab-authority; '
+                             'chmod 600 /var/dns-lab-authority',
+                             data=(ROOT / 'tools/native/dns-authority.sh').read_bytes(), timeout=60)
+    if transferred.returncode:
+        raise RuntimeError('authority fixture transfer failed')
+    print('Private NSD publication and resolver-cache experiments started.', flush=True)
+    log = work / 'authority.log'
+    with log.open('wb') as output:
+        tested = subprocess.run(['ssh', '-F', str(config), 'fixture', 'ksh -s -- authority'],
+                                input=(ROOT / 'tools/native/dns-continuity.sh').read_bytes(),
+                                stdout=output, stderr=subprocess.STDOUT, timeout=600)
+    if tested.returncode:
+        raise RuntimeError(f'native authority fixture failed ({tested.returncode}); see authority.log')
+    text = log.read_text()
+    return {'cases': parse_results(text, AUTHORITY.CASES), 'authority_log_sha256': digest(log),
+            'probe_sha256': digest(probe), **AUTHORITY.analyze(text)}
+
+
+def continuity_guest(config, work, probe):
+    print('Native service-class and controller-continuity experiments started.', flush=True)
+    log = work / 'continuity.log'
+    with log.open('wb') as output:
+        tested = subprocess.run(['ssh', '-F', str(config), 'fixture', 'ksh -s'],
+                                input=(ROOT / 'tools/native/dns-continuity.sh').read_bytes(),
+                                stdout=output, stderr=subprocess.STDOUT, timeout=360)
+    if tested.returncode:
+        raise RuntimeError(f'native continuity experiments failed ({tested.returncode}); see continuity.log')
+    text = log.read_text()
+    return {'cases': parse_results(text, CONTINUITY.CASES),
+            'continuity_log_sha256': digest(log), 'probe_sha256': digest(probe),
+            **CONTINUITY.analyze(text)}
+
+
+def diagnostic_guest(config, work, probe, arm, collect_only=False):
+    if arm not in ('fresh', 'repaired')+DIAGNOSTIC.TIMING_ARMS+DIAGNOSTIC.LOGGING_ARMS+DIAGNOSTIC.TRACE_ARMS:
+        raise ValueError('unknown diagnostic arm')
+    for name in ('dns-authority.sh', 'dns-authority-diagnostic.sh'):
+        destination = '/var/dns-lab-authority' if name == 'dns-authority.sh' else '/var/dns-lab-authority-diagnostic'
+        transferred = connection(config, 'set -eu; umask 077; cat > '+destination+'; chmod 600 '+destination,
+                                 data=(ROOT / 'tools/native' / name).read_bytes(), timeout=60)
+        if transferred.returncode:
+            raise RuntimeError('diagnostic fixture transfer failed')
+    print('Native private authority diagnostic arm: '+arm, flush=True)
+    log = work / ('diagnostic-'+arm+'.log')
+    with log.open('wb') as output:
+        tested = subprocess.run(['ssh', '-F', str(config), 'fixture', 'ksh -s -- diagnostic-'+arm],
+                                input=(ROOT / 'tools/native/dns-continuity.sh').read_bytes(),
+                                stdout=output, stderr=subprocess.STDOUT, timeout=600)
+    if tested.returncode:
+        raise RuntimeError(f'native diagnostic arm {arm} failed ({tested.returncode}); see {log.name}')
+    if log.stat().st_size>(64 if arm in DIAGNOSTIC.TRACE_ARMS else 32)*1024*1024:raise ValueError('oversized native diagnostic trace')
+    text = log.read_text()
+    if collect_only:
+        return {'cases':parse_results(text,DIAGNOSTIC.CASES),'diagnostic_log_sha256':digest(log),'probe_sha256':digest(probe)}
+    analyzed = DIAGNOSTIC.analyze(text, arm)
+    raw = DIAGNOSTIC.A.CONTINUITY.blocks(text, DIAGNOSTIC.BLOCKS)
+    capture = work / ('diagnostic-'+arm+'.pcap')
+    capture.write_bytes(base64.b64decode(''.join(raw['diagnostic.pcap.b64']), validate=True))
+    return {'cases': parse_results(text, DIAGNOSTIC.CASES), 'diagnostic_log_sha256': digest(log),
+            'pcap_sha256': digest(capture), 'probe_sha256': digest(probe), **analyzed}
+
+
+def retry_guest(config, work, probe, profile):
+    if profile not in RETRY.PROFILES+RETRY.DISCARD_PROFILES:raise ValueError('unknown retry profile')
+    transferred = connection(config, 'set -eu; umask 077; cat > /var/dns-lab-retry; chmod 600 /var/dns-lab-retry',
+                             data=(ROOT / 'tools/native/dns-retry.sh').read_bytes(), timeout=60)
+    if transferred.returncode:raise RuntimeError('retry fixture transfer failed')
+    print('Native controlled retry profile: '+profile, flush=True)
+    log = work / (profile+'.log')
+    with log.open('wb') as output:
+        tested = subprocess.run(['ssh','-F',str(config),'fixture','ksh -s -- '+profile],
+                                input=(ROOT/'tools/native/dns-continuity.sh').read_bytes(),
+                                stdout=output,stderr=subprocess.STDOUT,timeout=600)
+    if tested.returncode:raise RuntimeError(f'native retry profile {profile} failed ({tested.returncode}); see {log.name}')
+    if log.stat().st_size>32*1024*1024:raise ValueError('oversized native retry trace')
+    return {'cases':parse_results(log.read_text(),RETRY.CASES),'retry_log_sha256':digest(log),'probe_sha256':digest(probe)}
+
+
+def run():
+    if sys.argv[1:] not in ([], ['--authority-diagnostic'], ['--retry-diagnostic'], ['--udp-discard-diagnostic'], ['--authority-timing-diagnostic'], ['--logging-diagnostic'], ['--syscall-diagnostic'], ['--nsd-held'], ['--record-collisions']):
+        raise SystemExit('usage: dns-lab.py [--authority-diagnostic | --retry-diagnostic | --udp-discard-diagnostic | --authority-timing-diagnostic | --logging-diagnostic | --syscall-diagnostic | --nsd-held | --record-collisions]')
+    records = sys.argv[1:] == ['--record-collisions']
+    nsd_held = sys.argv[1:] == ['--nsd-held']
+    timing = sys.argv[1:] == ['--authority-timing-diagnostic']
+    logging = sys.argv[1:] == ['--logging-diagnostic']
+    tracing = sys.argv[1:] == ['--syscall-diagnostic']
+    diagnostic = sys.argv[1:] == ['--authority-diagnostic'] or timing or logging or tracing
+    discard = sys.argv[1:] == ['--udp-discard-diagnostic']
+    retry = sys.argv[1:] == ['--retry-diagnostic'] or discard
+    retry_profiles = RETRY.DISCARD_PROFILES if discard else RETRY.PROFILES
+    os.umask(0o077)
+    cache = ROOT / '.tools/openbsd'
+    image = verify_image(cache)
+    PATCHES.verify()
+    work = ROOT / '.tools/dns-lab-runs' / str(uuid.uuid4())
+    work.mkdir(parents=True, mode=0o700)
+    inputs = [ROOT / 'tools' / name for name in
+              ('dns-lab.py', 'lab-supervisor.py', 'openbsd-image.json',
+               'openbsd-patches.py', 'openbsd-patches.json', 'native/patch-openbsd.sh',
+               'native/unbound-smoke.sh', 'native/dns-security.sh',
+               'dns-fixture/main.go', 'native/dns-continuity.sh',
+               'dns-probe/main.go', 'dns-probe/flight.go', 'dns-probe/nsd_held.go',
+               'native/dns-nsd-held.sh', 'nsd-held-report.py',
+               'native/dns-record-collisions.sh', 'record-collision-report.py', 'continuity-report.py', 'flight-report.py',
+               'native/dns-authority.sh', 'authority-report.py',
+               'native/dns-authority-diagnostic.sh', 'authority-diagnostic-report.py',
+               'syscall-diagnostic-report.py',
+               'dns-probe/retry.go', 'native/dns-retry.sh', 'retry-report.py', 'client-udp-capture.py')]
+    source = {str(path.relative_to(ROOT)): digest(path) for path in inputs}
+    report = {'schema': 1, 'started': datetime.now(timezone.utc).isoformat(),
+              'run_mode': 'record-collisions' if records else 'nsd-held' if nsd_held else 'syscall-diagnostic' if tracing else 'logging-diagnostic' if logging else 'authority-timing-diagnostic' if timing else 'udp-discard-diagnostic' if discard else 'retry-diagnostic' if retry else 'authority-diagnostic' if diagnostic else 'functional-subset',
+              'scope': 'isolated native functional subset; M1 incomplete',
+              'source': source, 'image_sha256': PINS['qcow2_sha256'],
+              'profile': {'cpu': 2, 'ram_mib': 2048, 'acceleration': 'TCG',
+                          'network': 'restricted user network; loopback SSH only'},
+              'passed': False}
+    report['commit'] = subprocess.check_output(
+        ['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
+    report['tree'] = subprocess.check_output(
+        ['git', 'rev-parse', 'HEAD^{tree}'], cwd=ROOT, text=True).strip()
+    report['working_changes'] = subprocess.check_output(
+        ['git', 'status', '--porcelain'], cwd=ROOT, text=True).splitlines()
+    report['qemu_sha256'] = digest(Path(qemu_command(image, 1, work)[0]).resolve())
+    report['qemu_version'] = subprocess.check_output(
+        [qemu_command(image, 1, work)[0], '--version'], text=True).splitlines()[0]
+    with socket.socket() as reservation:
+        reservation.bind(('127.0.0.1', 0))
+        port = reservation.getsockname()[1]
+    config = work / 'ssh.conf'
+    bootstrap = cache / f"openbsd-{PINS['release']}-host.id_rsa"
+    ssh_config(config, port, bootstrap, work)
+    supervisor = None
+    try:
+        with (work / 'qemu.log').open('wb') as log:
+            supervisor = subprocess.Popen(
+                [sys.executable, str(ROOT / 'tools/lab-supervisor.py'),
+                 str(work / 'teardown.json'), '--', *qemu_command(image, port, work)],
+                stdin=subprocess.PIPE, stdout=log, stderr=log)
+        print(f'Lab run: {work}\nWaiting for isolated OpenBSD boot...', flush=True)
+        deadline = time.monotonic() + 1200
+        while time.monotonic() < deadline:
+            if supervisor.poll() is not None:
+                raise RuntimeError('QEMU exited before readiness; see private qemu.log')
+            ready = connection(config, 'uname -srm', timeout=10)
+            if ready.returncode == 0:
+                if ready.stdout.decode().strip() != 'OpenBSD 7.9 amd64':
+                    raise ValueError('unexpected native OS')
+                break
+            time.sleep(5)
+        else:
+            raise TimeoutError('native boot exceeded 1200 seconds')
+        key = work / 'fixture.key'
+        subprocess.run(['ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-f', str(key)],
+                       check=True, capture_output=True, timeout=15)
+        rotated = connection(config, 'umask 077; mkdir -p /root/.ssh; '
+                             'cat > /root/.ssh/authorized_keys',
+                             data=key.with_suffix('.key.pub').read_bytes())
+        if rotated.returncode:
+            raise RuntimeError('fixture credential rotation failed')
+        ssh_config(config, port, key, work)
+        if connection(config, 'true').returncode:
+            raise RuntimeError('rotated fixture credential rejected')
+        hardened = connection(config, 'sh -s', data=SSH_HARDEN)
+        if hardened.returncode:
+            raise RuntimeError('fixture SSH hardening failed')
+        wait_private_access(config)
+        old_config = work / 'bootstrap-rejection.conf'
+        ssh_config(old_config, port, bootstrap, work)
+        verify_rejection(connection(old_config, 'true'))
+        if connection(config, 'true').returncode:
+            raise RuntimeError('private access unavailable during revocation check')
+        report['bootstrap_revoked'] = True
+        print('Native guest ready; public bootstrap credential revoked.', flush=True)
+        report['patch_refresh'] = patch_guest(config, work)
+        native = connection(config, 'sh -s', data=(ROOT / 'tools/native/unbound-smoke.sh').read_bytes(), timeout=180)
+        (work / 'native.log').write_bytes(native.stdout + native.stderr)
+        report['native_log_sha256'] = digest(work / 'native.log')
+        if native.returncode:
+            raise RuntimeError(f'native fixture failed ({native.returncode}); see native.log')
+        report['cases'] = parse_results(native.stdout.decode())
+        report['receipts'] = parse_receipts(native.stdout.decode())
+        installed = report['receipts']['patches'].strip(',').split(',')
+        expected = [name.removeprefix('syspatch79-').removesuffix('.tgz')
+                    for name in PATCHES.PINS['assets']]
+        if installed != expected or report['receipts']['version'] != '1.26.1':
+            raise ValueError('patched resolver receipts do not match reviewed baseline')
+        report['security'] = security_guest(config, work)
+        probe = build_probe(config, work)
+        if records:
+            report['record_collisions'] = record_guest(config, work, probe)
+            report['native_subset_passed'] = report['record_collisions']['continuity_passed'] and report['record_collisions']['native_conflict_rejection_passed']
+        elif nsd_held:
+            report['nsd_held'] = nsd_held_guest(config, work, probe)
+            report['native_subset_passed'] = report['nsd_held']['connection_continuity_passed']
+        elif retry:
+            report['retry_diagnostic'] = {}
+            for profile in retry_profiles:
+                report['retry_diagnostic'][profile] = retry_guest(config,work,probe,profile)
+            # Collect independently owned native profiles before host analysis;
+            # an analyzer rejection still fails the report and retains all raw arms.
+            for profile in retry_profiles:
+                text = (work/(profile+'.log')).read_text()
+                analyzed = RETRY.analyze(text,profile)
+                raw = CONTINUITY.blocks(text,RETRY.BLOCKS+RETRY.CLIENT_BLOCKS if discard else RETRY.BLOCKS)
+                capture = work/(profile+'.pcap')
+                capture.write_bytes(base64.b64decode(''.join(raw['diagnostic.pcap.b64']),validate=True))
+                report['retry_diagnostic'][profile].update(pcap_sha256=digest(capture),**analyzed)
+                if discard:
+                    capture = work/(profile+'-client-udp.pcap')
+                    capture.write_bytes(base64.b64decode(''.join(raw['client-udp.pcap.b64']),validate=True))
+                    report['retry_diagnostic'][profile]['client_pcap_sha256'] = digest(capture)
+            report['native_subset_passed'] = all(a['all_queries_succeeded'] for a in report['retry_diagnostic'].values())
+        elif diagnostic:
+            report['authority_diagnostic'] = {}
+            if timing or logging or tracing:
+                arms = DIAGNOSTIC.TRACE_ARMS if tracing else DIAGNOSTIC.LOGGING_ARMS if logging else DIAGNOSTIC.TIMING_ARMS
+                for arm in arms:
+                    report['authority_diagnostic'][arm] = diagnostic_guest(config,work,probe,arm,collect_only=True)
+                for arm in arms:
+                    text = (work/('diagnostic-'+arm+'.log')).read_text()
+                    if tracing:
+                        analyzed = SYSCALL.analyze(text)
+                    elif logging:
+                        analyzed = DIAGNOSTIC.analyze(text,'fresh',verbosity=int(arm[3]),logging_arm=arm)
+                    else:
+                        profile, state = arm.split('-')
+                        analyzed = DIAGNOSTIC.analyze(text,state,timing_profile=profile)
+                    raw = CONTINUITY.blocks(text,DIAGNOSTIC.BLOCKS+('diagnostic-reset.log',)+(DIAGNOSTIC.TRACE_BLOCKS if tracing else ()))
+                    capture = work/('diagnostic-'+arm+'.pcap')
+                    capture.write_bytes(base64.b64decode(''.join(raw['diagnostic.pcap.b64']),validate=True))
+                    if tracing:
+                        (work/'resolver.ktrace').write_bytes(base64.b64decode(''.join(raw['trace/native.ktrace.b64']),validate=True))
+                        (work/'resolver-kdump.log').write_text('\n'.join(raw['trace/kdump.log'])+'\n')
+                    report['authority_diagnostic'][arm].update(pcap_sha256=digest(capture),**analyzed)
+            else:
+                for arm in ('fresh', 'repaired'):
+                    report['authority_diagnostic'][arm] = diagnostic_guest(config, work, probe, arm)
+            report['native_subset_passed'] = all(a['continuity_passed'] for a in report['authority_diagnostic'].values())
+        else:
+            report['authority'] = authority_guest(config, work, probe)
+            report['held_tcp'] = flight_guest(config, work, probe)
+            report['continuity'] = continuity_guest(config, work, probe)
+            report['native_subset_passed'] = report['held_tcp']['continuity_passed'] and report['authority']['continuity_passed']
+        if not report['native_subset_passed']:
+            report['error'] = ('diagnostic queries include retained errors; not stability qualification' if diagnostic or retry else
+                               'native continuity gates failed; inspect retained raw connection/query failures')
+    except (Exception, KeyboardInterrupt) as error:
+        report['error'] = str(error)
+    finally:
+        if supervisor is not None:
+            supervisor.communicate(timeout=20)
+            teardown = work / 'teardown.json'
+            if teardown.is_file():
+                report['teardown'] = json.loads(teardown.read_text())
+            else:
+                report['teardown'] = {'teardown_verified': False,
+                                      'error': 'missing supervisor receipt'}
+        report['baseline_unchanged'] = digest(image) == PINS['qcow2_sha256']
+        report['source_unchanged'] = source == {
+            str(path.relative_to(ROOT)): digest(path) for path in inputs}
+        report['passed'] = bool(report.get('native_subset_passed')
+                                and report.get('teardown', {}).get('teardown_verified')
+                                and report['baseline_unchanged'] and report['source_unchanged'])
+        report['finished'] = datetime.now(timezone.utc).isoformat()
+        (work / 'report.json').write_text(json.dumps(report, indent=2) + '\n')
+        print(json.dumps(report, indent=2), flush=True)
+    return 0 if report['passed'] else 1
+
+
+if __name__ == '__main__':
+    sys.exit(run())

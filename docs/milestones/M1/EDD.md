@@ -1,8 +1,219 @@
 # Native resolver qualification design
 
 Status: Draft. Related: [PRD](PRD.md), [Test Design](TDD.md).
+Isolated research spike authorized on 2026-10-08; see [scope](README.md).
+
+The initial harness uses a checksum-pinned independent OpenBSD image copy,
+QEMU snapshots and restricted user networking with loopback-only SSH. There are
+no host mounts, bridged interfaces or outside guest routes. A supervisor owns the
+guest process group and tears it down on controller EOF, failure or termination.
+The runner rotates and revokes the public fixture bootstrap key before tests.
+Independent queries use the guest's base `dig` against loopback Unbound on port
+15353. The next slice adds authenticated offline syspatches/reboot and a separate
+native NSD process on loopback port 15454 serving freshly signed test zones. A Go
+standard-library fixture writer supplies Ed25519 signatures, signed denial and
+deliberate faults. No private signing key is persisted. Fixed local trust anchors
+establish an isolated validation island without bypassing DNSSEC globally.
+Separate VM/client networks and production authority selection remain subsequent work.
+
+The next authorized fixture slice tests native service launch and publication
+continuity. A temporary guest-only `rc.d` script has a matching login class with
+6144 soft/hard open-file limits, one Unbound thread and outgoing-range 4096.
+An exec wrapper records inherited launch limits; these are not a measurement of
+Unbound's effective limits after initialization. The installed base service and
+its class remain unchanged. Restore the original login configuration/database and
+remove the fixture script after the experiment. This is a research profile, not
+an adopted appliance configuration.
+Create a temporary disabled-login daemon user with the same fixture class and
+remove it on cleanup. Unbound's user-context setup can replace the limits inherited
+from `rc.d`; matching the service and daemon-user classes tests both contexts
+without changing the base `_unbound` account. Record the actual daemon-user class
+and check effective UID during resource observations.
+
+A separately launched Go standard-library recorder continuously queries the fixed
+synthetic A record through IPv4/IPv6 UDP/TCP. It retains every response, error,
+sequence, phase, timestamp and elapsed query duration. Fixed loopback endpoints,
+two-second operation deadlines, five-minute runtime and per-stream sample bounds
+keep this development tool narrow. It is not the 500 QPS acceptance workload.
+A separate publication worker validates private candidates, replaces the fixture
+file and requests ordinary native reload. Kill it at explicit preparation,
+published-but-not-reloaded and reloaded-but-unacknowledged barriers. Observe disk
+and served answers separately, then run a new worker to reload/restore. Record
+the unchanged resolver PID and sampled FD/RSS observations for every phase.
+Full product transaction recovery, all native reload paths, cache continuity,
+resource pressure, crash-at-every-cut and peak resources remain later gates.
+
+The update/cache extension retains this same continuous local-record stream and
+service profile while comparing ordinary reload, `reload_keep_cache` and runtime
+`local_data`/`local_data_remove`. An independent native NSD serves the signed fixture
+corpus. Prime authenticated positive, NXDOMAIN and NODATA responses, then stop the
+authority before runtime updates and cache-preserving reload. Query observations
+must prove the expected answer/RCODE and AD flag; ordinary reload must lose the
+primed positive answer while the authority remains unavailable. Restore the authority
+and recheck valid/bogus DNSSEC behavior. Disable prefetch and serve-expired so those
+features cannot mask cache loss. Cache sizes and thread count stay fixed.
+
+Use a separate synthetic runtime name: prove addition is additive, exact-RR removal
+preserves the other address family, name removal removes all RR types, runtime edits
+do not modify the published file, reload reconciles back to that file, and explicit
+validated publication makes the record survive reload. Neither this experiment nor
+bulk command success establishes atomic RRset replacement or multi-record publication.
+Retain scoped local-data listings and raw signed-cache query results for independent
+host verification. Keep experimental `fast_reload` outside the stability baseline.
+
+The held-query extension runs separately using the same disposable service/user
+profile. A Go standard-library peer listens only on guest IPv4 loopback port 15554
+and withholds unsigned synthetic A replies for unique names under `flight.test`.
+Only this private forwarding island is marked insecure; it supplies no DNSSEC
+evidence. The signed validation suite remains required and separate.
+The native controller arms one IPv4/IPv6 TCP query at a time, waits for its matching
+upstream receipt and verifies no completion marker before the control operation.
+Release the held reply only after the native operation returns; reloads additionally
+require a new service-start log receipt and healthy control status, since acknowledgement
+can precede reinitialization. Compare baseline
+status, ordinary reload, cache-preserving reload and an actual record addition,
+eight trials per transport/method (64 total), without client retries. Require an
+unchanged resolver PID/effective UID and a healthy independent local answer after
+every operation. Retain original client and upstream request bytes, response/error,
+timestamps and ordered pending/control/recovery barriers. Characterization completion
+is distinct from continuity acceptance; any query error keeps the latter failed.
+The peer and client are development fixtures with bounded runtime/request counts;
+they do not establish product forwarding, DNSSEC, pressure or load support.
+
+The private-authority comparison adds an unsigned `home.arpa` zone to the same
+owned NSD fixture, with IPv4/IPv6 loopback query listeners and a private Unix control
+socket. Unbound uses a fixed non-fallback stub and a namespace-specific insecure
+setting; its configuration remains unchanged throughout zone publication. A native
+validator checks candidates before atomic file replacement. NSD reload acceptance
+is queued, so poll the authoritative SOA serial and independently query A before
+reporting observation. Primary-zone `zonestatus` reports `state: primary` without
+a served serial in NSD 4.15.2; retain that metadata and the raw authoritative SOA
+reply separately. Restore old contents using a higher serial rather
+than decreasing the serial. Retain published file hashes, served serials, direct
+answers and resolver answers separately.
+
+Kill the fixture publisher at prepared, published-before-reload and reloaded-before-
+acknowledgement barriers. Exercise malformed candidate rejection, intentionally
+bypassed validation/native zone unloading, repair and eight further replacements. Query
+continuously through direct NSD and Unbound over IPv4/IPv6 UDP/TCP; the sampled A
+record has zero TTL so cache hits cannot mask a serving interruption. Separate
+120-second positive, NXDOMAIN and NODATA fixtures characterize stale resolver state
+after publication and targeted namespace flushing. Check AAAA and alias postconditions.
+Require unchanged resolver PID/configuration and no resolver reinitialization.
+Retain the deliberately injected SERVFAIL replies separately from validated
+publication errors; any error still keeps the all-phase continuity result failed.
+Keep the fault phase active through repair and scoped cache reconciliation, then
+start the repaired phase after NSD again serves the validated SOA generation.
+This is single-zone functional research; it does not establish atomic multi-zone
+publication, signed local-zone updates, held NSD connections, durable journal recovery,
+privilege isolation, resource capacity or a production backend decision.
 
 ## Fixture boundary
+
+The SERVFAIL diagnosis compares two fresh native process/state directories in one
+patched disposable guest. Both use the same synthetic corpus, warm positive/negative
+cache, serial history, short retry profile and eight further validated replacements.
+One arm omits the malformed reload; the other unloads the zone, repairs it and flushes
+the namespace. Keep every query error while collecting all phase observations rather
+than aborting on a resolver-answer mismatch. Enable query verbosity and SERVFAIL
+diagnostics from startup, retaining configuration hashes and one service-start receipt.
+Bounded IPv4 loopback UDP capture observes the fixed resolver/NSD stub and direct
+clients; preserve raw PCAP, native capture-loss receipts and cache/infrastructure/stats
+before/after later namespace/infrastructure flushes. A host parser checks the declared
+loopback/UDP/public-corpus scope and rejects truncated, dropped or capped capture.
+These diagnostic flushes are interventions, not an adopted repair policy. Logging
+changes timing; this comparison neither explains the earlier failure by itself nor
+establishes representative continuity, load or backend acceptance.
+
+The private-authority timing comparison repeats the same 17 phases in four fresh
+states: short/bounded profiles, each without and with malformed reload/repair.
+Short retains one retry, 500 ms maximum RTT and the native 1900 ms discard deadline;
+bounded uses five retries, 2000 ms maximum RTT and a 5000 ms discard deadline.
+Record actual native values and the 376 ms initial timeout; keep verbosity 3 and
+the existing two-second client deadline matched. Before priming or query traffic,
+flush all infrastructure in the disposable resolver and require an empty native
+snapshot. Preserve infrastructure/cache history through publication/repair. The
+final infrastructure intervention also flushes all entries, recording before/after
+snapshots; concurrent queries may repopulate entries, so that snapshot is an
+observation rather than a cold-state assertion. Drain capture for two seconds,
+retain every failed query and collect all native arms before host analysis.
+This compares combined profiles, not individual timer causation or production policy.
+
+The logging comparison repeats the fresh 17-phase authority sequence in four
+independent daemon states, ordered verbosity 3, 4, 4, 3. This reverses the pair order
+once while keeping one retry, 50/500 ms minimum/maximum RTT, 1900 ms discard and
+376 ms initial timeout, two-second client deadlines, corpus and cache interventions
+matched. Verify actual verbosity, stderr logging (`logfile` empty, syslog disabled),
+configuration/PID stability and empty initial infrastructure before priming. The
+owned service appends to a normal guest file in every arm. Preserve every query,
+phase snapshot, timeout reason, cache/statistics and IPv4 UDP capture; keep the
+16 MiB resolver log bound during collection and at completion. Collect all four
+native arms before host analysis. Compare client exchange distributions, log bytes
+and packet response times as fixture observations. This varies diagnostic work and
+file writes together; it does not isolate write blocking, socket consumption or
+kernel scheduling, and a passing repeat does not resolve the retained failures.
+
+The syscall diagnostic runs the fresh verbosity-4 authority sequence with base
+`ktrace -t ci -p` attached only to the owned resolver PID, without descendants,
+environment or other processes. Attach after priming, detach after the first
+replacement or a guard of 100 polls at 0.1-second intervals. A size guard detaches
+at 8 MiB; exceeding the acceptance bound fails the fixture. Clear tracing on
+all exits before service shutdown, explicitly naming the same owned trace file. Keep the binary trace and native `kdump`
+decode (absolute microsecond timestamps, thread IDs, decimal returns, hex I/O,
+128 displayed bytes per I/O). Limit accepted binary/text traces to 8/16 MiB and
+retain tool hashes, PID, guard reason and artifact hashes. The host transport
+bound is 64 MiB for this additional evidence; the existing 16 MiB resolver-log
+bound is unchanged. Decode all recorded PIDs rather than filtering away mistakes.
+
+The host checks CALL/RET pairs and descriptor/I/O/return agreement, allowing only
+attachment/detachment boundary calls. Correlate complete DNS reply bytes with
+capture only when both observed read and packet are unique. Retain ambiguity and
+signed capture-to-read offsets; do not assume microsecond ordering precision.
+Correlated completed reads establish observed delivery to the resolver process,
+not timer-callback ordering, user-space completion or a blocked-write cause.
+The synthetic-only trace includes no host/SSH process or real query history.
+This is an instrumentation capability slice, not failure reproduction or acceptance.
+
+A separate retrospective host analysis may join unique complete outgoing query
+and incoming reply bytes with the retained capture within an observed, closed
+IPv4 UDP socket lifetime. Keep descriptor generations across reuse; omit missing
+opens/closes, multiple sends/reads, duplicate wires and mismatched capture identity.
+This narrow model requires one observed syscall thread and rejects unsupported
+descriptor operations. Retain send/read return times and signed capture offsets.
+Preserve the original native report and identify the later analysis source
+separately. Do not assign a timer to a socket from nearby log lines or derive
+timer deadlines/callback completion from these exchanges.
+
+The controlled retry extension holds query verbosity at 3 and independently varies
+`outbound-msg-retry` (1/5) and `infra-cache-max-rtt` (500/2000 ms), keeping the 50 ms
+minimum and other fixture options unchanged. Each profile starts fresh native daemon
+state. A Go standard-library peer bound only to guest IPv4 loopback UDP port 15554
+serves the scoped unsigned `retry.test.` island. It records exact request/reply bytes,
+receive/write timestamps, deliberate drops and delayed writes even after client
+failure. Two rounds exercise every client UDP/TCP IPv4/IPv6 transport with immediate,
+250/750 ms delayed, first-request loss and silent-peer cases. Requery the silent
+name with the now-responsive peer before and after scoped namespace/infrastructure
+flushing. Names are unique across ordinary trials, with the same name reused only
+for this recovery sequence. Cold infrastructure resets isolate individual trials;
+the unflushed recovery retains both message and infrastructure state, not just one.
+For cold trials, clear all infrastructure entries only in the disposable resolver
+and require an empty native dump afterward. Retain before/after dumps for each trial;
+an acknowledged IP-only flush cannot prove a high-port fixture entry was reset.
+Retain raw capture and independently correlate every peer write to captured packets.
+Client deadlines are 12 seconds and peer trials 14 seconds; the complete probe has a
+six-minute bound. This fixed 56-trial profile is neither a rate nor a production
+timeout recommendation, and it does not identify the earlier timeout cause by itself.
+
+The UDP discard comparison reuses the 56-trial probe in two fresh arms with five
+outbound retries and a 2000 ms maximum RTT. Record actual `discard-timeout` and
+`unknown-server-time-limit` values: the first arm requires the native 1900/376 ms
+defaults, the second changes only the discard deadline to 5000 ms. The protection
+remains bounded in both arms. Independently capture guest client UDP port 15353
+over IPv4/IPv6 as well as the upstream peer. Bound and reap both owned tcpdump
+processes, retaining zero-loss receipts and raw PCAP. TCP client results retain
+raw probe replies; this extension does not capture/reassemble TCP. Keep failures
+even if a captured UDP reply disagrees with a failed client read. No production
+timeout or earlier private-authority root-cause decision follows from this intervention.
 
 Use a disposable OpenBSD guest with separate synthetic DNS client and controlled
 authoritative peers. Restrict fixture networking so DHCP/RA/listeners cannot reach
@@ -62,3 +273,37 @@ network resources were removed. An interrupted or unverified cleanup is unqualif
 The lab transport, supported resolver build/modules, authoritative backend,
 native operation set, privilege transport, persistence and outage budgets require
 recorded evidence/review. M1 does not define speculative HTTP routes or daemon names.
+
+The NSD connection extension uses six operations with eight IPv4 and eight IPv6
+TCP trials each (96 total). A successful warm query proves the exact connection
+was accepted. Send its next length header and only 16 DNS bytes, hold the remaining
+question until status, validated reload, publisher death at preparation/file
+replacement/lost acknowledgement, or rejected-candidate checks finish. Reconcile
+from the validated file and fresh authoritative SOA/A observation before releasing
+the remaining bytes. A second fresh connection independently checks recovery.
+Keep file, newly served and held-connection answers separate: a surviving old
+worker may answer from its previous generation. Record every error without retry.
+The owned NSD has a 15-second TCP timeout; client/marker/runtime bounds constrain
+the fixture. Retain exact native configs, raw SOA/direct/resolver queries, corpus,
+cut exit status and ordered barriers. This single-zone experiment tests accepted
+connection survival with a partial next request, not a complete admitted query,
+zone transfers, concurrent publications, durable journal recovery or backend adoption.
+
+The record-collision extension classifies twelve deterministic candidate files
+with native `nsd-checkzone`: CNAME/data, multiple-target, apex, case and wildcard
+conflicts, malformed data, duplicate records, mixed TTLs, a CNAME cycle and foreign
+owner data. Retain every exit/diagnostic and leave the published zone unchanged
+regardless of validator acceptance. Native acceptance is not a semantic safety
+policy. Six separate validated generations replace address RRsets with a CNAME
+and back, remove a wildcard and restore it as a CNAME, then restore the address
+baseline using a higher serial. Kill the owned publisher after preparation, after
+file replacement and after observed reload without acknowledgement. Retain disk
+and served generations separately, then reconcile via reload and an explicit
+disposable namespace flush. Use a fixed Unbound stub with no resolver reload.
+Across 21 phases, the existing eight-stream Go recorder retains every sentinel
+response/error. Nine serving-state observations additionally query six record
+cases on every direct/resolver IPv4/IPv6 UDP/TCP path (432 dig observations). Test
+RRset replacement, CNAME target/family, wildcard synthesis, existing-owner NODATA
+and closest-encloser NXDOMAIN. This is unsigned single-zone research; no import
+policy, arbitrary names, concurrent writers, signed updates or durable product
+transaction design is implemented.

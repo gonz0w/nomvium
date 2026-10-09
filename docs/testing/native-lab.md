@@ -1,0 +1,1109 @@
+# Isolated native resolver lab
+
+Status: M1 research spike authorized by the maintainer on 2026-10-08.
+Related: [M1 scope](../milestones/M1/README.md),
+[Test Design](../milestones/M1/TDD.md), [compatibility](../compatibility/matrix.md).
+
+## Historical evidence after PR rebase
+
+PR #2 was rebased onto merged GitHub setup on 2026-10-09. Original executed
+commit IDs referenced below remain reachable through
+`codex/archive-pr2-pre-rebase-f1ae840`, ending at
+`f1ae84001b102d2cd8ff1d4cd7401b9e1174907c`. Rebased commits are newly signed
+review candidates; they must not replace source IDs in the retained native reports.
+Original artifacts, failed reports and evidence indexes stay unchanged. Research
+tooling is identical to the archived head, while the merged setup supplies the
+canonical `github.com/gonz0w/dns` module and review policies. Fresh portable checks
+of the new candidate do not establish new native qualification. No native run or
+personal-use acceptance follows from the rebase; all prior failures remain open.
+
+## Boundary and prerequisites
+
+Development tooling only. The harness starts a disposable OpenBSD 7.9 AMD64
+snapshot, 2 vCPU/2 GiB, using QEMU TCG. Install QEMU, zstd and OpenSSH development
+tools through the host's normal package process. TCG results establish functional
+behavior only; performance acceptance requires the representative native profile.
+Python and these host tools are not appliance runtime dependencies.
+
+QEMU uses `restrict=on` user networking and a dynamically allocated loopback SSH
+forward. No bridge, host mount, LAN DHCP, public listener or external guest route
+is created. The base image remains read-only. The runner never accepts a remote
+SSH target. Guest root operations are confined to the disposable snapshot.
+
+Image provenance and SHA-256 pins are in
+[openbsd-image.json](../../tools/openbsd-image.json), inherited from the reviewed
+FWS lab fixture. The upstream is the anyvm OpenBSD builder, not an official
+OpenBSD installation image. The public builder credential is fixture material;
+the runner must replace it with a fresh private key and verify the old key is
+rejected before DNS tests. Credentials and raw logs remain ignored under `.tools/`.
+The fixture server is changed to public-key-only authentication and forwarding is
+disabled; replacing `authorized_keys` alone did not revoke access in the inherited
+image. The runner requires an explicit authentication rejection and verifies that
+the new private key still connects, so a network failure cannot masquerade as revocation.
+
+Prepare `.tools/openbsd/` with the two pinned assets from the URLs in the manifest
+and decompress the pinned archive to `openbsd-7.9.qcow2` using zstd. Set the directory
+to mode 700, private key to mode 600 and base disk to mode 400. An independent copy
+of an existing sibling cache is acceptable only when all three digests match.
+`make native-lab` checks every digest and rejects symlinked image/assets before boot.
+Do not reuse a sibling's active checkpoint or process.
+
+## Experiments and receipts
+
+Run `make lab-patches` after `make tools go-toolchain`. This downloads the reviewed
+patch manifest, official public key and archives into ignored `.tools/openbsd-patches/`.
+[Patch pins](../../tools/openbsd-patches.json) fix the exact 2026-10-08 set through
+034; downloads that differ fail until the pins are deliberately reviewed/refreshed.
+Host SHA-256 verification is preparatory, not a substitute for native authentication.
+
+Run `make native-lab`. Each invocation creates a unique private run directory,
+captures tool/image/source identity and rotates SSH access. It transfers a local
+patch mirror over SSH, checks the guest's syspatch public key against the official
+pinned key, verifies the embedded manifest with native `signify`, and checks every
+archive before invoking native `syspatch` using a `file://` mirror. Guest egress
+remains disabled. Native boot kernel relinking has a bounded wait; installation
+and patched reboot each have deadlines. A changed kernel boot time, exact installed
+patch list, no missing patches and expected Unbound build gate DNS experiments.
+The updated disk exists only in the disposable snapshot; the base stays unchanged.
+
+The runner then streams the fixed [protocol fixture](../../tools/native/unbound-smoke.sh)
+and [security experiments](../../tools/native/dns-security.sh) into the guest,
+followed by the [continuity experiment](../../tools/native/dns-continuity.sh).
+The latter temporarily registers a fixture service inside the disposable guest.
+It restores the original login configuration/database and removes the script on
+cleanup. No product service is installed and the host service configuration is unchanged.
+
+Base Unbound listens on guest loopback port 15353 and uses its own configuration,
+PID, log and private Unix control socket. The script uses synthetic `home.arpa`
+records and documentation address ranges. It checks A/AAAA/CNAME/PTR/NXDOMAIN,
+UDP/TCP over IPv4/IPv6 loopback, rejection of an invalid candidate, validated file
+replacement/reload and restoration of the prior answer. Query postconditions,
+not successful control exits alone, determine those results. Base service port
+53 and `/var/unbound/etc/unbound.conf` are untouched.
+
+The Go [fixture writer](../../tools/dns-fixture/main.go) uses standard-library
+Ed25519 signing for fixed synthetic zones under `secure.test`. Fresh private keys
+remain in host memory; only public DNS records/anchors and corpus hashes are written
+to the ignored run directory. This is a narrow test fixture, not a product DNS
+signer or authoritative management engine. Native NSD parses/serves the zones;
+Unbound independently validates them using the explicit private trust anchor.
+
+The security suite checks authentic A answers over UDP/TCP and IPv6, altered A data,
+expired and not-yet-valid signatures, unsigned child delegation with signed denial
+of DS, signed NXDOMAIN/NODATA, and a large signed TXT response forcing TCP fallback.
+A guest loopback capture records upstream TCP while `dig` reports client fallback.
+Replacing the trust anchor must fail closed; restoring it must restore AD answers.
+A fixture-only validator clock override tests time rejection, then is removed.
+The guest's system clock is not altered and production clock policy remains untested.
+
+The authority process is stopped: a primed positive cache answer must remain valid,
+while an uncached existing record must return SERVFAIL within the fixture's declared
+12-second bound. The fixture uses one retry and 50-500 ms upstream RTT bounds;
+this measures functional failure behavior, not a production timeout promise.
+Restarting the authority and flushing fixture infrastructure/zone caches must restore
+the original authenticated answer. No plaintext/encrypted mode fallback is inferred.
+Unbound and NSD use private state directories and loopback ports 15353/15454;
+they do not change the base service configurations.
+
+The preliminary patched run passed 11 protocol and 16 security/failure cases with
+Unbound 1.26.1 and NSD 4.15.2. Its uncached authority-loss response was under one
+second at whole-second measurement resolution; this is not a latency percentile.
+The runner records soft/hard FD limits. SSH-launched Unbound reloads reported a
+512-FD limit and reduced available UDP ports. Resource behavior and the actual
+OpenBSD service login class/limits need separate qualification; a passing functional
+case does not waive these diagnostics or establish production capacity.
+
+The continuity experiment uses the guest's actual `rc.d` framework with a dedicated
+fixture login class, soft/hard launch FD limits 6144, one resolver thread and
+outgoing-range 4096. The exec wrapper records the limits immediately before
+executing Unbound. These are inherited launch limits, not a readout of the daemon's
+effective post-initialization limits. The installed Unbound service/class are
+unchanged; this research profile does not select the product's service settings.
+The daemon uses a temporary disabled-login user with the same fixture class;
+cleanup removes that account. The base `_unbound` account is unchanged. Each
+resource observation checks the daemon's effective UID against the fixture user.
+The first exploratory request for 8192 yielded actual launch limits 7030 and was
+rejected. The revised fixed profile requests 6144 and records `kern.maxfiles`;
+an unexpectedly lower limit fails rather than being silently accepted.
+A second exploratory run applied the 6144 launch limit and passed 278 continuous
+queries, but ordinary reload still reported a 512-FD limit and was rejected.
+Unbound's [user-context setup](https://raw.githubusercontent.com/openbsd/src/master/usr.sbin/unbound/daemon/unbound.c)
+applies the configured user's login resources after root startup. The revised
+fixture aligns both service and daemon-user classes; native tests require absence
+of the warning. Increasing only the launch limit is insufficient.
+The aligned-class exploratory experiment passed all nine service/continuity checks
+without FD-reduction diagnostics. It retained the same resolver PID and zero query
+errors, with sampled RSS about 11 MiB. Reload-crossing queries reached about 217 ms
+under TCG; this does not establish the proposed latency budget. The exploratory
+run's source-integrity guard rejected its overall report because a cleanup edit was
+made during the run. A clean signed-commit repeat is required for qualified evidence.
+An unchanged resolver PID, phase-specific `fstat` numeric-descriptor counts, `ps`
+RSS and absence of FD-reduction diagnostics are required. Sampled maxima are not
+peak measurements, pressure testing or capacity acceptance.
+
+The independent [Go recorder](../../tools/dns-probe/main.go) is cross-built and
+executed natively. Four concurrent loops query `router.home.arpa` over UDP/TCP and
+IPv4/IPv6, with a 100 ms pause after each completed query, two-second operation
+deadlines and a five-minute runtime bound. This is a low-rate functional trace,
+not an open-loop arrival schedule or a latency/load qualification. Every query
+retains its sequence, phase, timestamp, elapsed microseconds, raw synthetic DNS
+response, address and error. Missing/duplicate sequences, errors, missing transports
+or fewer than eight completed queries per transport in any phase fail the report.
+Queries allow the old/new fixture address during transition phases; separate
+`dig` postconditions check the exact answer after each operation.
+Phase labels are read before a query; an in-flight query may cross the next phase
+boundary. The trace does not claim an atomic switch or a measured generation cutover.
+
+A real, separately launched fixture publication worker validates and replaces
+candidate files and requests ordinary native reload. SIGKILL at preparation must
+leave the old file/answer. SIGKILL after file replacement must expose the new file
+while DNS still serves the old answer. A new worker reloads the new answer and
+restores the baseline. SIGKILL after reload but before acknowledgement must still
+serve the new answer, then a new worker restores it. This illustrates why published
+and observed state must be reconciled. It does not implement appliance persistence
+or prove a future management/helper process boundary.
+
+The update/cache extension reuses that service profile and independent query
+recorder. A separately owned native NSD serves the signed fixture corpus. Prime
+authenticated positive, NXDOMAIN and NODATA answers, stop NSD, then exercise
+record-only updates and `reload_keep_cache` with unchanged cache sizes/thread
+count. Record-only changes must keep the primed authenticated answer usable.
+Cache-preserving reload must keep all three response kinds, including AD, with
+the authority still absent. Ordinary reload must instead return SERVFAIL without
+AD or answer data for the previously primed positive name. Restart NSD, clear
+fixture caches/infrastructure and verify valid answers plus bogus-data rejection.
+Prefetch and serve-expired are disabled throughout. This does not test cache
+expiry, every cache category, changed trust anchors, or changed cache/thread sizing.
+
+Runtime changes use a separate `runtime.home.arpa` name so the continuous router
+query stream measures availability throughout. Check addition, a second A plus
+AAAA, exact-RR deletion preserving other data, name deletion across types, and
+re-addition. Configuration hashes and scoped native `list_local_data` observations
+distinguish runtime edits from published state. Cache-preserving reload must remove
+the runtime-only name; publishing a validated candidate with that name and reloading
+must restore it. These are individual command postconditions, not atomic multi-record
+replacement or a durable product apply implementation. Raw cache replies and local
+record observations are retained and independently verified by the host.
+
+The continuous trace labels ordinary reload, cache-preserving reload and runtime
+updates separately. Compare sampled per-transport maxima/p95 under the declared
+TCG fixture only; the closed-loop low-rate stream can miss short pauses and does
+not satisfy the representative latency/load gate. Experimental `fast_reload`
+remains outside the stability baseline.
+
+The first update/cache experiment passed the expanded 49-case functional subset.
+Native `local_data` was additive; exact-RR deletion preserved the other A and AAAA,
+while name deletion removed both types. Runtime edits left the published file
+unchanged and disappeared on cache-preserving reload; validated file publication
+restored the record. Cache-preserving reload retained authenticated positive,
+NXDOMAIN and NODATA with NSD stopped. Ordinary reload lost the positive answer,
+and authority restoration recovered validation without accepting bogus data.
+The exploratory receipt records a modified working tree; final acceptance requires
+a clean signed-commit repeat with the same integrity/teardown gates.
+
+The clean repeat at signed source commit
+`ccd7b95048113df03c54ed2002de669a169dfdd0` failed its independent continuity gate.
+All 49 native command/query postconditions passed, but the recorder retained one
+IPv6 TCP EOF among 706 queries. The failed sample was sequence 31 in the ordinary
+`reload` phase, started at `2026-10-08T20:44:10.009397842Z`, with no DNS response.
+The resolver log recorded service stop/restart in the same second while its PID
+remained unchanged; the next TCP sample returned the new answer. This establishes
+an observed interruption, not an IPv6-specific defect or a failure-rate estimate.
+The run retained clean source identity, authenticated patches, verified snapshot
+teardown and unchanged baseline. Its overall result remains failed.
+
+Cache/runtime observations from that failed run independently matched their
+postconditions, including authenticated positive/NXDOMAIN/NODATA retention during
+authority loss. Cache preservation and connection continuity are separate claims.
+A low-rate phase without recorded errors does not qualify the corresponding update
+path as uninterrupted. Ordinary reload is unsuitable as an assumed uninterrupted
+publication mechanism. The next experiment must repeatedly exercise in-flight TCP
+queries across ordinary and cache-preserving reloads, retaining failures without
+client retries, before selecting a product apply mechanism. Passing reruns cannot
+erase this failure or waive CONTINUITY-01.
+
+The [held-query analyzer](../../tools/flight-report.py) and probe extension now
+run a separate fixture before the continuous publication trace. The shared native
+script's fixed `flight` mode selects the same service/daemon-user profile and cleanup.
+A Go development peer binds only `127.0.0.1:15554` inside the guest, withholds replies
+for unique `qN.tcp4.flight.test` / `qN.tcp6.flight.test` names, then sends a synthetic
+unsigned A answer with zero TTL after release. A private forwarding zone with
+`forward-first: no` and a namespace-specific insecure setting confines this corpus;
+this slice makes no DNSSEC claim. The preceding signed security suite stays separate.
+
+There are eight trials per IPv4/IPv6 TCP transport for each of four operations:
+baseline status, ordinary reload, cache-preserving reload, and addition of a unique
+local record outside the held name. The controller waits for a matching upstream
+receipt, checks the client has not completed, runs the native command, then releases
+the reply. Reload acknowledgement can precede reinitialization: for both reload
+methods, keep the peer blocked until a new native service-start log entry and a
+successful status query are observed. Retain that additional ordered barrier and
+verify all 32 trial reload starts. Each client uses a fresh connection, a four-second operation deadline
+and no retry. The peer caps matching upstream requests at 64 per trial, uses bounded
+barrier waits and stops within the five-minute run bound. Resolver upstream retries
+are retained separately in the raw upstream receipts; they are not client retries.
+After every trial, check the same resolver PID/effective UID and an independent
+healthy local answer. Cleanup verifies service/user removal and guest teardown.
+
+Raw requests, held upstream receipts, response bytes, completion/release timestamps
+and ordered controller barriers are retained in `flight.log`. The host rejects
+missing coverage, mismatched names/IDs, forged success or incomplete barriers. It
+reports characterization completion separately from continuity acceptance and
+keeps every client error in `report.json`; any error prevents overall qualification.
+Passing characterization can demonstrate an interruption. It does not convert
+that interruption into a passed continuity gate. These fixtures measure controlled
+loopback behavior under TCG, not real-network loss rates, production deadlines,
+load or an adopted publication mechanism. Experimental `fast_reload` stays excluded.
+
+The clean signed-source run at
+`44e9246182e06841ea2db28f35cadec093230e29` completed all 64 held-query trials with
+Unbound 1.26.1 on patched OpenBSD 7.9 AMD64 under TCG:
+
+| Operation | IPv4 TCP trials / errors | IPv6 TCP trials / errors |
+|---|---|---|
+| Baseline status | 8 / 0 | 8 / 0 |
+| Ordinary reload | 8 / 8 | 8 / 8 |
+| Cache-preserving reload | 8 / 8 | 8 / 8 |
+| Record-only addition | 8 / 0 | 8 / 0 |
+
+Every interrupted query failed with `read-length: EOF`, before a DNS response frame
+arrived. The native controller observed reinitialization before releasing the peer
+reply, checked the unchanged resolver PID/effective UID, and verified a healthy local
+answer after each trial. Baseline and record-only trials independently verified the
+returned A record. These counts characterize deliberately held queries, not a normal
+traffic failure rate. They establish that both reload paths can interrupt an in-flight
+TCP query in this build/profile; the earlier single EOF was not specific to IPv6.
+
+The separate continuous publication trace in the same run passed 676 queries with
+zero errors and all 49 native protocol/security/update postconditions passed. This
+does not supersede the controlled failures: the overall native subset remains failed.
+Authenticated patch/reboot, clean source identity, unchanged baseline and verified
+owned-guest teardown all passed. Source-bound raw receipts preserve all 32 errors.
+
+Record-only additions remain a candidate for further research, not an adopted
+publication mechanism. Replacement/deletion, CNAME/wildcard collisions, multi-record
+transitions and durable recovery need their own continuity evidence. Compare private
+authoritative zone publication without resolver reload before selecting the M2
+backend/apply model. Ordinary and cache-preserving reload cannot be assumed to meet
+the uninterrupted-update requirement; cache retention alone cannot resolve that gap.
+
+The next [authority fixture](../../tools/native/dns-authority.sh) runs in the shared
+service script's fixed `authority` mode. It adds a synthetic unsigned `home.arpa`
+primary zone and private Unix control socket to native NSD. Direct query listeners
+remain guest loopback-only on port 15454. Unbound starts with a non-fallback stub to
+that zone; only this namespace is marked insecure. It is not reloaded or reconfigured
+during the comparison. The preceding signed security suite remains separate evidence.
+
+Four direct NSD and four resolver client loops retain UDP/TCP IPv4/IPv6 queries
+through 19 phases. `router.home.arpa` has zero TTL to keep the sampled path uncached.
+The fixture rejects an invalid candidate before replacement, kills a separately
+launched publisher before/after replacement and after reload/before acknowledgement,
+restores old contents with a higher serial, deliberately bypasses validation to test
+native rejection, repairs the file and repeats publication eight times. Native
+`nsd-control reload` acknowledges queued work; observation requires the served serial
+from an authoritative SOA reply plus independent A answers. Primary-zone `zonestatus`
+in NSD 4.15.2 reports `state: primary` without a served serial. Retain its raw output
+and the authoritative SOA replies; the host checks serial/data/AA provenance. The host verifies exact zone corpus,
+published hashes, served serials, direct/resolver answers and every retained wire reply.
+The resolver PID/configuration and one initial service-start receipt must remain
+unchanged throughout. The retained partial results below failed; full characterization
+remains pending.
+
+The first clean authority attempt at signed commit
+`ae996aa43b40fc4e078b53fe2f714c667852e9d5` stopped before the baseline publication
+postcondition: its checker incorrectly expected a `served-serial` field for a primary
+zone. The retained trace contains 1,357 queries with zero errors across all eight
+streams, but no complete phase coverage, so it cannot qualify the authority slice.
+Patch/reboot, source integrity, baseline integrity and owned guest teardown passed.
+The corrected checker polls authoritative SOA instead and retains raw metadata/DNS
+outputs, including the final polling outputs on failure. This is a fixture correction;
+the failed attempt supplies no evidence of an NSD serving defect.
+
+The corrected clean attempt at signed source commit
+`4b6f2e63f648227cd02cbe00af58fe20d7e82990` reached the deliberate validation bypass.
+Its first nine phases retained 1,140 queries with zero errors, including candidate
+rejection, publisher death, reload, scoped cache reconciliation and restoration.
+Reloading the malformed file then unloaded the primary zone: authoritative SOA
+returned SERVFAIL with EDE 14, "Zone is configured but not loaded". The following
+2,514 queries retained 2,498 SERVFAIL errors across all eight streams. This disproves
+the fixture's old assumption that native rejection preserves the previous zone.
+The run failed before repair; source/baseline integrity and owned teardown passed.
+Do not treat successful reload acknowledgement as validation or assume NSD rolls
+back malformed published state. Pre-publication native validation remains necessary.
+The next repeat retains this fault explicitly, checks repair and further replacements,
+and reports its errors separately from validated publication. Its all-phase continuity
+result must remain failed, including the earlier held-query reload failures.
+
+The clean outage/repair repeat at signed source commit
+`153134303fb95626946ffafddada79ff55971655` retained 1,471 queries. The deliberate
+malformed-zone/repair phase retained 97 SERVFAIL errors; the host must keep these
+separate from subsequent valid-update errors. Validated repair and a scoped resolver
+cache flush restored the SOA serial `2026100806` and both direct/resolver A answers.
+Three subsequent replacements passed their file/serial/answer postconditions.
+
+During the fourth subsequent replacement, Unbound returned 25 SERVFAIL replies:
+six each over IPv4 UDP, IPv4 TCP and IPv6 UDP, and seven over IPv6 TCP. Direct NSD
+queries in that phase retained zero errors, and the final authoritative SOA served
+the expected new serial `2026100810`. The first failed resolver sample started at
+`2026-10-08T22:58:48.12107684Z`; retained raw bytes prove RCODE 2 without answer data.
+The resolver remained at its original PID/configuration, with one initial service
+start. Teardown stopped it afterward. No FD-reduction, rate-limit rejection or
+request-list exhaustion was reported. These observations do not identify the cause;
+residual effects of the preceding fault and a fresh update without that fault still
+need comparison and iterator/upstream diagnostics.
+
+The run failed the resolver-answer postcondition before completing the remaining
+five phase observations. It is incomplete characterization and failed continuity,
+not a successful authority qualification. Protocol/security checks, authenticated
+patch/reboot, clean source identity, unchanged baseline and owned guest teardown
+passed. The earlier held-query failures remain independent retained evidence; those
+experiments were not rerun after this authority failure. Next diagnose the direct/
+resolver disagreement after repair before adopting a backend or apply mechanism.
+
+Separate 120-second records prime positive, NXDOMAIN and NODATA resolver entries.
+After NSD serves the new zone, retain both new direct-authority answers and stale
+resolver answers, then use `flush_zone home.arpa` and verify reconciled replies.
+Prefetch and serve-expired stay disabled. The three observations are publication,
+authority service and resolver visibility; none implies an atomic switch across them.
+AAAA and CNAME postconditions cover both paths and address families. Native logs,
+zone inputs and cache replies are synthetic and remain ignored in the run directory.
+
+The [authority analyzer](../../tools/authority-report.py) preserves query failures
+separately from characterization completion and distinguishes the deliberate fault
+phase from validated-publication errors. The full runner retains this result
+before the earlier held-query reload experiment, whose errors still prevent overall
+M1 qualification. This slice does not prove signed zone updating, negative-cache
+expiry, wildcard/CNAME collision policy, multi-zone atomicity, durable product recovery,
+held NSD TCP connection continuity, resource pressure, representative load or soak.
+NSD's SSH launch FD limits are receipts only; they do not select a product service class.
+
+Reports preserve exact OS/patch, binary digests, native version/build/modules,
+raw-result digest and source identity. Every expected case must appear exactly
+once and pass. A failed run retains its failure; a later pass uses a new directory.
+Unverified source/image integrity or teardown prevents a passing report.
+
+A separate supervisor owns the QEMU process group. Controller termination/EOF
+initiates bounded TERM then KILL teardown and reaping. Run reports require proof
+that the process group is gone. Force-killing the supervisor itself cannot provide
+cleanup evidence; such an interrupted run must remain unqualified and its owned
+process group must be inspected and removed before continuing.
+
+## Limits and next evidence
+
+Run the bounded paired SERVFAIL diagnosis separately with:
+
+```sh
+.tools/venv/bin/python tools/dns-lab.py --authority-diagnostic
+```
+
+This selector retains patch/reboot and protocol/security checks, then starts two
+fresh NSD/Unbound state directories sequentially in the disposable guest. Both arms
+warm the same cache names, publish serials 2 through 5, restore serial 6 with a
+namespace flush and repeat eight valid updates. The second arm additionally reloads
+the malformed zone before repair. Both start with verbosity 3 and `log-servfail`,
+leaving the original short retry profile intact. Seventeen phases per arm retain
+direct/resolver IPv4/IPv6 UDP/TCP samples and actual SOA/A observations; resolver
+answer failure does not abort collection. Separate namespace and infrastructure
+flushes follow the update sequence, with cache/statistics snapshots around them.
+
+Raw PCAP captures IPv4 loopback UDP port 15454, including the fixed resolver stub
+and direct UDP clients. Capture is capped at 15,000 packets; hitting the cap, truncation,
+nonfixture traffic or native dropped packets invalidates the narrow comparison.
+It does not capture direct IPv6/TCP traffic or qualify general packet analysis.
+The host retains native logs, decoded PCAP, profile/hashes and every query error.
+The deliberate outage still fails all-phase continuity. Complete characterization
+and continuity acceptance are separate results. Earlier failed runs remain retained.
+The historical publisher-death/held-query suite does not run under this diagnostic
+selector. No production settings or repair policy follow from the comparison,
+and logging overhead changes timing.
+
+The first clean diagnostic attempt at signed commit
+`c6c96f14c432814772487c60a6812f212b3e5eb4` used algorithm verbosity 4. Its fresh arm
+completed all 17 phase observations and retained 8,994 queries, including 460 resolver
+SERVFAIL replies. There was no malformed reload in this arm, so such a fault is not
+required to produce the disagreement in this profile. Three native iterator errors
+reported upstream timeouts, followed by storing an error response in message cache.
+Capture contained 3,454 matched request/reply pairs, with no unmatched request/reply,
+zero native kernel drops and maximum packet exchange of 43,458 microseconds. Every
+captured router response had RCODE 0; this includes direct clients and the upstream
+stub, and does not prove when Unbound consumed a socket reply. All direct query streams
+retained zero errors. Resolver timers, response processing and instrumentation timing
+still require comparison; do not infer that NSD failed to answer or identify a daemon
+defect from the timeout log alone.
+
+The native fixture rejected its 20,897,385-byte resolver log against the 16 MiB bound,
+so the paired run remained failed and the second arm did not execute. Source/baseline
+integrity, authenticated patch/reboot and owned teardown passed. The repeat lowers
+diagnostic verbosity to 3 while retaining explicit SERVFAIL reasons and that volume
+bound; this is an instrumentation change, not a relaxed stability gate. OpenBSD's
+native capture uses DLT_LOOP value 12 with a network-order address-family header,
+unlike portable value 108. The host parser now explicitly checks both formats and
+matches requests/replies; the original raw PCAP is unchanged. See the
+[OpenBSD BPF definitions](https://raw.githubusercontent.com/openbsd/src/master/sys/net/bpf.h).
+
+The clean repeat at signed commit `08df4248d3016ca0e6524ace96ed490414a903b6`
+completed both 17-phase arms on the same patched build. Its raw receipts are in
+ignored run `c44d98bb-8a67-4f82-abc5-f74fc493948d`; the combined, hashed evidence
+index is `.tools/m1-diagnostic-evidence.json`.
+
+| Verbosity-3 arm | Continuous queries | Errors | Errors outside deliberate outage | Matched IPv4 UDP packet pairs |
+|---|---:|---:|---:|---:|
+| Fresh | 1,943 | 0 | 0 | 819 |
+| Fault/repair | 1,923 | 126 | 0 | 706 |
+
+The 126 fault/repair errors were SERVFAIL replies during the intentionally malformed
+zone and repair interval: 59 direct NSD and 67 resolver replies, across all eight
+streams. Repair and the subsequent eight valid replacements returned answers on all
+transports; both validated-update continuity subgates passed for this short repeat.
+The repaired arm logged an upstream SERVFAIL during the fault, rather than the
+earlier timeout diagnosis. All-phase continuity and the overall run remain failed
+because the deliberate outage is retained. The fresh arm's continuity passed only
+within its recorded interval.
+
+Both captures had zero kernel drops, no unmatched requests/replies and remained
+below the capture cap. Maximum packet exchanges were 57,589 and 36,577 microseconds
+respectively. The fresh capture contained 818 NOERROR and one priming NXDOMAIN reply;
+the repaired capture contained 686 NOERROR, 19 SERVFAIL and one priming NXDOMAIN reply.
+Resolver logs were 990,622 and 817,577 bytes, below the unchanged 16 MiB bound. Both
+arms retained one resolver service start, unchanged PID/configuration and the matched
+6144-FD service/user class. All 27 protocol/security checks, authenticated patch/reboot,
+clean source/baseline integrity and owned process-group teardown passed.
+
+The earlier verbosity-4 fresh failures form three clusters of 162, 147 and 151
+queries, spanning approximately 5.25, 4.59 and 5.00 seconds. During each cluster's
+interior, direct UDP queries continued, but the capture contained no further
+RD-clear router queries from the controlled Unbound stub. Together with the native
+error-cache messages and cache-hit counters, this is evidence that error caching
+amplified three initial timeout decisions. It does not explain those decisions.
+Unbound's [1.26.1 iterator source](https://raw.githubusercontent.com/NLnetLabs/unbound/release-1.26.1/iterator/iterator.c)
+also contains error-response caching on this failure path.
+
+The lower-verbosity repeat does not establish that logging caused the failures or
+that they are fixed. Arms run sequentially with fresh daemon state in one TCG guest;
+ordering, emulation scheduling and diagnostic overhead are not controlled performance
+variables. The retained short retry profile sets `outbound-msg-retry: 1` and a 500 ms
+maximum infrastructure retransmit timeout, whereas the [native configuration manual](https://man.openbsd.org/unbound.conf)
+documents defaults of 5 and 120,000 ms. Next isolate retry/timer and
+response-processing behavior with bounded, matched profiles and controlled upstream
+delay/failure. Preserve the failed profiles and limits; changing timeouts is an
+experiment until successful answers, bounded genuine failures and continuity are
+verified. Earlier 25 SERVFAIL and held-TCP EOF findings remain unresolved acceptance
+failures. No native backend or production retry profile is adopted.
+
+Run the controlled retry matrix separately with:
+
+```sh
+.tools/venv/bin/python tools/dns-lab.py --retry-diagnostic
+```
+
+This selector retains the same authenticated patch/reboot and protocol/security
+receipts. Four fresh daemon-state profiles independently compare outbound retry
+counts 1/5 and maximum retransmit timeouts 500/2000 ms, with verbosity 3 and the
+50 ms minimum unchanged. Each has 56 trials: two rounds of all four client transports
+through immediate replies, 250/750 ms delays, a first-request drop, a silent peer,
+unflushed recovery and flushed recovery. A fixed guest IPv4 UDP loopback peer records
+receipt and actual reply writes independently of client results; delayed writes remain
+recorded after an early SERVFAIL. Unique fixture names and cold namespace/infrastructure
+resets isolate ordinary trials. Only the silent/recovery sequence reuses a name;
+unflushed recovery retains both message and infrastructure state. Client/peer deadlines
+are 12/14 seconds. Capture scope is port 15554 and `t01` through `t56` under the unsigned
+`retry.test.` island; no upstream fallback or global DNSSEC bypass is introduced.
+
+The [retry analyzer](../../tools/retry-report.py) checks exact trial/control/profile
+coverage and raw wires, measured peer delays/drops, bounded resources and matched
+peer-write/capture evidence. Complete characterization is distinct from query success;
+the overall diagnostic run keeps deliberate errors and remains unqualified. This
+selector does not rerun authority publication or held
+TCP reload trials, measure error rates or resolve the earlier timing disagreement.
+
+The first clean matrix attempt at `ef4cc3eb8b4b8b126c58e282af420a765e34aeb2`
+completed 56 native trials in its first profile, but host analysis rejected the
+comparison: only the first two queries reached the peer, while the remaining 54
+returned SERVFAIL without upstream traffic. Only two request/reply pairs were captured.
+The repeat must retain this failure; later profiles did not execute. All native
+protocol/security, patch/reboot, source/baseline and owned teardown receipts passed.
+
+The fixture's `flush_infra 127.0.0.1` acknowledged a command without establishing a
+cold high-port peer. The [1.26.1 control source](https://raw.githubusercontent.com/NLnetLabs/unbound/release-1.26.1/daemon/remote.c)
+parses IP-only flushes using port 53 and compares the complete socket address against
+the infrastructure key; this fixture uses port 15554. The corrected fixture flushes
+all infrastructure entries in its disposable resolver and requires an empty native
+`dump_infra` after each reset. Before/after snapshots remain raw evidence. This also
+limits interpretation of the earlier authority diagnostic's IP-only flush at port
+15454: its acknowledged flush is not proof that the relevant entry was cleared.
+No live or product-wide cache-reset policy follows from this fixture correction.
+
+The corrected-reset attempt at `4ccd215fa560f1175964052cd9b0ebfc962e5570`
+observed all 48 empty infrastructure resets and completed its first 56-trial profile:
+24 answers succeeded, and 32 SERVFAIL replies covered delayed-750, first-drop,
+silent-peer and unflushed-recovery trials. All immediate, 250 ms delay and flushed
+recovery trials succeeded. Host analysis still rejected characterization because
+the capture omitted the final flushed-recovery request/reply pair: 47 of 48 peer
+requests and 31 of 32 writes were captured, despite zero kernel drops. Later profiles
+did not execute; the source/baseline, patch/reboot and owned teardown receipts passed.
+The fixture now allows a bounded two-second quiet interval for native BPF buffering
+before stopping tcpdump, while retaining exact peer/capture matching. This attempt
+remains failed evidence, not an accepted profile comparison.
+
+The drain repeat at `5cf5628eda884c83ac9191371d5ab2bdc314c4b8` captured all
+48 peer requests and all 32 writes, with all 48 cold resets observed. It still failed
+the host analyzer's unqualified assumption that capture must occur within 1 ms of a
+completed send syscall: one capture timestamp followed the peer-write timestamp by
+1,106 microseconds. Packet delay and exact bytes matched. Kernel capture/delivery
+and syscall completion are distinct observations; no wall-clock synchronization or
+cross-clock skew budget was established. The analyzer now retains these offsets as
+data while continuing to require exact packet bytes and the requested delay within
+the capture's own timestamps. The original report remains failed. Native profiles
+will all be collected before host analysis, so a later rejection retains every raw
+arm while still failing characterization and acceptance. Neither this instrumentation
+correction nor a post-hoc analysis clears a
+failed native receipt or establishes the earlier resolver timeout cause.
+
+The clean native matrix at `61a18ae014bf4a405fda8699f2afc409f3c46e46`
+collected all four profiles: 224 client trials and 192 observed empty infrastructure
+resets. All 11 protocol and 16 security cases, authenticated patch/reboot, native
+helper cleanup, unchanged source/baseline and owned guest teardown receipts passed.
+Each profile retained one initial resolver start, unchanged configuration/PID and
+the matched 6144-descriptor service class. Every peer write matched captured bytes;
+all four captures reported zero kernel drops. These are bounded fixture receipts,
+not load or continuity acceptance.
+
+The original host pipeline failed while analyzing the fourth profile: Go encoded
+zero bytes from a timed-out UDP read as an empty base64 string, which the analyzer
+rejected as an invalid DNS wire. A host-only correction accepts that representation
+as a transport error when the UDP query already reports an error and no answer.
+A regression requires that it remain a failure and fail the bounded-SERVFAIL gate.
+Separate post-hoc analysis completes all four characterizations without rewriting
+the original failed report or rerunning native code.
+
+Each table cell covers eight trials (two per client transport). All profiles answered
+every immediate, 250 ms delay and flushed-recovery trial. All unflushed recoveries
+returned SERVFAIL without a new peer request; both message and infrastructure state
+were retained, so this does not isolate a single cache's responsibility.
+
+| Outbound retries | Maximum RTT (ms) | 750 ms delay | First request dropped | Silent peer |
+|---|---|---|---|---|
+| 1 | 500 | 8 SERVFAIL | 8 SERVFAIL | 8 SERVFAIL, about 0.39 seconds |
+| 5 | 500 | 8 SERVFAIL | 8 SERVFAIL | 8 SERVFAIL, about 0.39 seconds |
+| 1 | 2000 | 8 SERVFAIL | 8 SERVFAIL | 8 SERVFAIL, about 0.39 seconds |
+| 5 | 2000 | 4 TCP answers; 4 UDP timeouts | 8 answers | 4 TCP SERVFAIL, about 2.68 seconds; 4 UDP timeouts |
+
+The combined 5/2000 profile recovered first-request loss in roughly 0.39 seconds.
+Its delayed TCP answers arrived in 1.91-2.68 seconds; all eight UDP timeouts across
+the delayed/silent scenarios exhausted the 12-second client deadline. Overall,
+108 queries answered successfully and 116 failed: 108 SERVFAIL replies and eight
+UDP transport timeouts. Deliberate silent-peer failures remain in these totals.
+The combined profile fails the requirement that every silent-peer trial receive a
+bounded SERVFAIL. Increasing either setting alone did not recover first-request
+loss or the 750 ms delay in this small matrix; this is observed behavior, not a
+recommendation or a measured failure rate.
+
+The [native configuration manual](https://man.openbsd.org/unbound.conf#discard-timeout:)
+documents a default 1900 ms `discard-timeout`: expired UDP replies are dropped while
+recursion continues, whereas an open stream can still receive its reply. This is a
+candidate explanation for the transport split, inferred from the documented default
+and observed durations. This run did not record the actual native option or capture
+client-facing port 15353, so it does not prove that mechanism. Those missing receipts
+motivate the following matched comparison before revisiting the private NSD update
+disagreement with the established controls.
+No production retry profile, backend adoption or resolution of earlier SERVFAIL/TCP
+EOF findings follows from this matrix. The ignored evidence bundle keeps native
+source hashes separate from later host-analysis source hashes and retains all three
+earlier failed attempts.
+
+The next bounded comparison is available separately:
+
+```sh
+.tools/venv/bin/python tools/dns-lab.py --udp-discard-diagnostic
+```
+
+Two fresh 56-trial arms retain five outbound retries, a 2000 ms maximum RTT and
+the same peer, delays, loss and cache/reset controls. The first requires actual
+native defaults of 1900 ms `discard-timeout` and 376 ms `unknown-server-time-limit`;
+the second changes only the discard deadline to 5000 ms. Protection is never
+disabled. A second owned tcpdump records client UDP port 15353 on both loopback
+address families. The [bounded client parser](../../tools/client-udp-capture.py)
+accepts only unfragmented loopback IPv4 UDP and OpenBSD IPv6 UDP without extension
+headers, and the analyzer matches all requests/replies to exact synthetic probe
+bytes and ports. Both captures require zero native drops and the same bounded drain.
+TCP raw client results remain in the probe; TCP packet reassembly is outside this
+capture's scope. A captured reply cannot erase a transport error.
+
+The clean native run at `cb367966c17c40d8fbcb63d90d3b2930c0bc646b`
+completed both arms on patched OpenBSD 7.9 AMD64 / Unbound 1.26.1, retaining 112
+queries and 96 independently observed empty infrastructure resets. Both verified
+the actual 376 ms initial timeout and their declared discard deadlines. Each had
+one initial resolver start and unchanged configuration/PID/service-class receipts;
+all 27 protocol/security cases, authenticated patch/reboot, source/baseline and
+owned cleanup/guest teardown checks passed. Every upstream request and peer write
+matched its capture, with 99 requests and 67 replies per arm. Both upstream and
+client captures reported zero native kernel drops.
+
+| Native discard deadline | 750 ms delay, eight trials | Silent peer, eight trials | IPv4/IPv6 client UDP capture |
+|---|---|---|---|
+| Default 1900 ms | Four TCP answers, four UDP timeouts | Four TCP SERVFAIL, four UDP timeouts | 28 requests; 20 replies; eight unanswered |
+| Bounded 5000 ms | Eight answers, 1.91-2.69 seconds | Eight SERVFAIL, 2.68-2.69 seconds | 28 requests; 28 replies; none unanswered |
+
+Both arms answered all immediate, 250 ms delay, first-request loss and flushed
+recovery queries. Both retained eight unflushed-recovery SERVFAIL replies without
+a new peer request; message and infrastructure state were retained together.
+The default arm's eight UDP timeouts exhausted the 12-second client deadline,
+and no reply for any of those queries appeared in client capture. The longer
+deadline arm had no transport errors and passed the all-transport bounded silent-peer
+SERVFAIL check. Its only 16 errors were deliberately retained silent-peer and
+unflushed-recovery SERVFAIL replies. Across both arms, 76 queries succeeded and
+36 failed (28 SERVFAIL, eight UDP timeouts); the original overall report remains
+failed, with every error preserved.
+
+Changing only the discard deadline removed the UDP split while matching the peer
+request/reply counts. The actual option receipts and missing default-arm client
+replies strongly support the documented reply-discard behavior in this fixture.
+The [1.26.1 reply-processing source](https://raw.githubusercontent.com/NLnetLabs/unbound/release-1.26.1/services/mesh.c)
+also checks the age of UDP replies against this deadline while allowing open stream
+replies. The [logging levels](https://raw.githubusercontent.com/NLnetLabs/unbound/release-1.26.1/util/log.h)
+place the branch's algorithm-level discard log at verbosity 4, above this run's 3;
+these receipts do not prove execution of that specific code branch. Two sequential
+fresh arms under TCG/diagnostic overhead do not establish failure rates or production
+timing, and the 5000 ms deadline is an experiment, not an adopted default. The ignored
+evidence bundle binds both raw captures and analyses to the clean native source and
+retains the earlier reports unchanged.
+
+Next revisit the original private NSD/update disagreement with matched controls,
+explicit native timeout receipts and the established cold-infrastructure/capture
+checks. Confirm behavior beyond this small sequential comparison before adopting
+any timeout policy. Earlier resolver SERVFAIL and held-TCP EOF findings, full M1
+qualification and personal-use acceptance remain unresolved.
+
+Return to private-zone publication with a separate matched comparison:
+
+```sh
+.tools/venv/bin/python tools/dns-lab.py --authority-timing-diagnostic
+```
+
+Four fresh daemon states compare the short 1-retry/500 ms maximum-RTT/1900 ms
+discard profile and bounded 5-retry/2000 ms maximum-RTT/5000 ms discard profile,
+each with and without malformed NSD reload/repair. Each records the actual 376 ms
+initial timeout and holds verbosity 3 and the two-second client deadline unchanged.
+The same 17 phases retain serial history, eight valid later replacements and all
+eight direct/resolver UDP/TCP IPv4/IPv6 streams. Infrastructure is cleared and
+observed empty before cache priming; publication history is then retained. The
+final all-entry flush replaces the ineffective high-port IP-only intervention,
+with before/after snapshots. Queries may repopulate this final snapshot, so the
+analyzer reports its state rather than claiming every active query started cold.
+The existing IPv4 UDP NSD capture retains a two-second drain and zero-loss receipts;
+this comparison does not capture client-facing UDP or reassemble TCP. All native
+arms are collected before analysis.
+
+The clean native comparison at `a636d2f1bc3a14923cdc00d20d6946a956068a82`
+completed all four arms: 68 phase observations and 5,638 continuous queries. All
+eight streams had at least eight samples in every phase. Native option receipts
+matched both declared profiles, with a 376 ms initial timeout throughout. Each arm
+retained an unchanged resolver configuration/PID and NSD master PID, one initial
+resolver start and the matched 6144-descriptor service class. All 27 baseline
+protocol/security cases, authenticated patch/reboot, unchanged source/baseline and
+owned fixture cleanup/guest teardown receipts passed.
+
+| Timing profile / state | Queries | Errors | Errors outside injected fault | Capture pairs / longest exchange |
+|---|---|---|---|---|
+| Short / fresh | 1,459 | 0 | 0 | 602 / 47.581 ms |
+| Short / repaired | 1,405 | 88 SERVFAIL | 0 | 550 / 17.329 ms |
+| Bounded / fresh | 1,405 | 0 | 0 | 537 / 31.412 ms |
+| Bounded / repaired | 1,369 | 96 SERVFAIL | 0 | 547 / 23.436 ms |
+
+Both repaired arms retained malformed-zone unloading and repair; every error was
+confined to the deliberately retained fault/repair interval. All later validated
+replacements had zero errors in both profiles. The combined 184 SERVFAIL replies
+remain failures in the original overall report; no transport errors were observed.
+All 2,236 captured request/reply pairs matched, with no unanswered requests, unmatched
+replies or native kernel capture drops. Captured exchange durations describe these
+packets under TCG, not accepted resolver latency or representative performance.
+
+Every initial infrastructure reset had an empty native snapshot before cache priming.
+During the final all-entry flush, both fresh arms had already repopulated the snapshot,
+while both repaired arms happened to remain empty. Those are concurrent observations;
+only the initial barrier proves cold state. Resolver logs stayed below 0.71 MB per
+arm and the 16 MiB bound. The ignored evidence bundle separately hashes the complete
+raw reports, captures, native source and earlier failure evidence.
+
+This repeat does not demonstrate an advantage for the longer profile: the short
+profile also had no valid-update errors. The earlier 25 unexpected SERVFAIL replies
+and the separate 460-error diagnostic run remain unexplained. Combined settings,
+sequential arms, limited duration and verbosity 3 cannot establish timer causation
+or erase results obtained with other histories/diagnostic overhead. Next obtain a
+bounded reproduction with correlated native timeout decisions and controlled
+instrumentation/timer effects and extend the subsequent partial-frame NSD connection
+results to admitted queries and publication collision/recovery evidence before
+selecting the M2 backend. No production settings,
+full M1, load/soak, uninterrupted publication or personal-use acceptance follows.
+
+This slice does not qualify public recursion/root trust, rollover/DS mismatch,
+separate VM/client network ACLs, slow/black-holed upstreams, cache expiry or negative
+cache expiry, encrypted forwarding, product management continuity, full publication recovery,
+durable acknowledged state across reboot, resource pressure or soak. The patched
+reboot is an OS/build receipt, not the later appliance's REBOOT-01 acceptance.
+Load and soak budgets remain proposed. No filtering, DHCP, UI, complete M1
+qualification or personal-use approval follows from this functional subset.
+
+The first inspected image reports patches 001 through 014 and Unbound 1.24.2.
+On 2026-10-08, [OpenBSD 7.9 errata](https://www.openbsd.org/errata79.html)
+listed patches through 034, including 023 updating Unbound to 1.26.1. This image
+is an obsolete bootstrap image. Every current run authenticates/applies the pinned
+patch set and reboots before qualification experiments. Patch currency is dated;
+new errata require reviewed pins and affected native tests. The official mirror's
+signed manifest and the native installed list are retained in each run's evidence.
+
+Primary references: [QEMU networking](https://www.qemu.org/docs/master/system/qemu-manpage.html),
+[Unbound configuration](https://man.openbsd.org/unbound.conf),
+[native control](https://man.openbsd.org/unbound-control),
+[service framework](https://man.openbsd.org/rc.subr),
+[login classes](https://man.openbsd.org/login.conf), [open files](https://man.openbsd.org/fstat),
+[dig](https://man.openbsd.org/dig), [syspatch](https://man.openbsd.org/syspatch),
+[NSD configuration](https://man.openbsd.org/nsd.conf),
+[DNSSEC RR formats](https://www.rfc-editor.org/rfc/rfc4034),
+[Ed25519 DNSSEC](https://www.rfc-editor.org/rfc/rfc8080).
+
+## Held NSD connections and publication recovery
+
+Run `.tools/venv/bin/python3 tools/dns-lab.py --nsd-held` for the bounded,
+source-bound 96-trial extension. Each IPv4/IPv6 TCP connection first completes a
+query, then holds a partial next frame while the owned publisher runs status,
+validated reload, preparation death, published-before-reload death, lost-acknowledgement
+death or candidate rejection. Recovery observes disk contents and a fresh SOA/A
+generation before releasing the frame; another connection checks the new generation.
+No query retry can mask a held connection error. Old connection answers remain
+separate from fresh serving state. This tests partial-request connection survival;
+a complete query is not admitted until after the control/recovery barrier. This
+does not clear earlier resolver failures, select NSD or establish production
+publication, load or stability acceptance. The configured
+TCP timeout is a bounded research setting; see the
+[upstream option documentation](https://nsd.docs.nlnetlabs.nl/en/latest/manpages/nsd.conf.html).
+
+The clean native run at `8f776dd2fde5154a0dcb4cc9eeccd03f28b246d3` completed
+96 trials, 192 disk/served/recovery observations, 48 killed-and-reaped publishers
+and 16 rejected candidates. It used patched OpenBSD 7.9 AMD64, NSD 4.15.2 and
+Unbound 1.26.1 in run `fabbc894-b0c3-4074-befb-596106ed3cfd`. The native
+15-second TCP timeout receipt, configuration hashes, unchanged NSD master/resolver
+PIDs and one resolver initialization were retained. All 27 baseline protocol/security
+cases, authenticated 34-patch installation/reboot, unchanged source/image, guest
+cleanup and owned QEMU teardown passed; the process group was independently absent.
+
+| Operation through recovery | Held trials | Held EOF | Fresh connection errors |
+|---|---|---|---|
+| Status baseline | 16 | 0 | 0 |
+| Validated publication/reload | 16 | 16 | 0 |
+| Prepared publisher killed, then publication/reload | 16 | 16 | 0 |
+| File published, publisher killed, then reload | 16 | 16 | 0 |
+| Reload observed, publisher killed before acknowledgement, then reconciliation reload | 16 | 16 | 0 |
+| Candidate rejected before publication | 16 | 0 | 0 |
+
+Each operation has eight trials per IPv4/IPv6 TCP transport. Every trial involving
+reload returned `read-length: EOF` on the previously accepted connection: 64 errors
+in all. The 32 baseline/rejection trials succeeded. Every warm response and every
+fresh recovery response matched the expected authoritative A value. There were no
+successful held replies carrying the previous A value after publication in this run.
+All cut trials include a reload during publication or recovery; they cannot isolate
+the effect of killing the publisher without a subsequent reload. Closure is discovered
+after release and is not a timestamp of the native FIN. This fixture has no TCP packet
+capture and does not test a complete request already admitted by NSD, XFR, concurrent
+publication, signed-zone mutation, durable journal recovery or load/soak.
+
+The original host pipeline stopped after collection on `missing bounded NSD TCP
+timeout`: OpenBSD's append emitted `tcp-timeout: 15` and `username` on one line,
+which native NSD accepted and independently reported as 15. The host checker had
+assumed one option per line. The host-only correction at
+`d9a0af3004e21fa7e675d885660f6b816d501026` checks the exact option/value and file
+hash while accepting this native layout. A regression retains timeout/duplicate/hash
+rejection. Separate `nsd-held-host-analysis.json` completes characterization with
+64 EOF failures; it does not overwrite or turn the original failed report into a pass.
+No native source was edited during execution and no native rerun is claimed.
+
+The ignored `.tools/m1-nsd-held-evidence.json` independently hashes the original
+report, raw 0.486 MB trace, separate host analysis, native source/configuration
+receipts, local verification and earlier failure bundles. Verification includes
+70 Python tests, Go/race checks, a five-second authoritative-answer fuzz run
+(237,383 executions) and 100,000 bounded host response mutations. These results
+keep partial-request connection continuity failed. The earlier Unbound reload EOF
+and unexplained private-stub SERVFAIL findings remain open. Next characterize
+record collisions/replacement, admitted full-query behavior and correlated timeout
+decisions before adopting the M2 backend/apply design. No personal-use acceptance
+or production configuration follows.
+
+## Record collisions and replacement recovery
+
+Run `.tools/venv/bin/python3 tools/dns-lab.py --record-collisions` for the bounded
+21-phase extension. Twelve candidate validation results leave the working file
+unchanged, including candidates that the native tool accepts. Six validated
+generations and three publisher crash cuts exercise address/CNAME replacement,
+wildcard removal/restoration and file/served drift. A fixed resolver stub and
+explicit namespace flushes isolate serving postconditions. Eight continuous
+sentinel streams retain all failures; 432 typed dig observations independently
+check record semantics, including wildcard suppression and closest-encloser misses.
+The question, answer/provenance/counts and negative SOA serial are checked rather
+than accepting a command exit or empty output. This does not adopt an
+import/validation policy or qualify concurrent/durable product
+recovery, signed updates, load or personal use. Semantic references:
+[RFC 1034](https://www.rfc-editor.org/rfc/rfc1034),
+[RFC 4592](https://www.rfc-editor.org/rfc/rfc4592), and
+[native zone checking](https://nsd.docs.nlnetlabs.nl/en/latest/manpages/nsd-checkzone.html).
+
+The clean signed-source run at `7bc704ee2dd05d38cde6dbddf33c0f853de38e1f`
+completed all 21 phases with 3,851 continuous queries and zero errors. All eight
+direct/resolver IPv4/IPv6 UDP/TCP streams retained at least eight samples per phase.
+All 432 typed observations passed: address RRsets changed to a CNAME and back,
+wildcard removal produced NXDOMAIN, restoration as CNAME resolved to the declared
+target, an existing AAAA-only owner suppressed A wildcard synthesis, and a name
+below an existing empty branch remained NXDOMAIN. All six generations matched
+their file hashes and fresh served SOA observations. The three killed-and-reaped
+publishers retained preparation state, published-file/old-served drift and observed
+reload without acknowledgement; reconciliation restored the expected record types.
+These are deterministic process cuts, not durable transaction recovery.
+
+| Candidate class | Native checker outcome | Published? |
+|---|---|---|
+| CNAME with A, AAAA or TXT | Rejected all three | No |
+| Multiple CNAME targets, apex CNAME, mixed-case collision, wildcard collision | Rejected all four | No |
+| Invalid A address, foreign owner | Rejected both | No |
+| Duplicate identical A records | Accepted | No |
+| Mixed TTLs in an A RRset | Accepted with TTL mismatch warning | No |
+| CNAME cycle within the zone | Accepted without a warning | No |
+
+The working file and served generation stayed unchanged during all twelve
+classifications. Native validation correctly rejected the tested record conflicts,
+but acceptance does not prove loop-free alias resolution or define a consistent
+TTL/duplicate policy. Those are subsequent semantic policy decisions. The accepted
+cycle and TTL candidates were never served; this run does not establish their
+resolver or normalization behavior. No production validator/apply design is adopted.
+
+Run `590d8d87-fdfb-4dda-b926-67b7e13ba9be` used patched OpenBSD 7.9 AMD64,
+NSD 4.15.2 and Unbound 1.26.1, with an unchanged fixed stub and one resolver
+initialization. Native daemon PIDs/configuration hashes stayed unchanged. All
+27 baseline protocol/security checks and authenticated installation of the dated
+34-patch mirror/reboot passed. Source/image integrity, guest cleanup and owned
+QEMU teardown passed; its process group was independently absent. The raw trace
+was 1,215,622 bytes. Peak phase samples were 13 resolver FDs and 11,144 KiB RSS;
+these observations do not establish transient peaks or load capacity.
+
+The ignored `.tools/m1-record-collision-evidence.json` hashes the original passing
+subset report, raw trace, transferred public corpus, all 27 source inputs, verification
+and earlier failure bundles. Local verification passed 76 Python tests, Go checks,
+repository/lint/security checks and the OpenBSD cross-build. The typed-output parser
+completed 100,000 bounded mutations. Go probe sources are unchanged from the prior
+race/fuzz-tested snapshot; their current checks pass. This successful short repeat
+does not explain the earlier private-stub SERVFAIL findings or erase either daemon's
+held TCP EOF results. Admitted-query behavior, correlated timeout diagnosis,
+concurrent/durable publication, signed updates and load/soak remain outstanding
+before backend adoption and personal-use acceptance.
+
+## Matched logging comparison
+
+Run the bounded logging diagnostic separately:
+
+```sh
+.tools/venv/bin/python3 tools/dns-lab.py --logging-diagnostic
+```
+
+Four fresh authority arms repeat the existing 17-phase valid-update sequence at
+verbosity 3, 4, 4, 3. Each starts with verified empty infrastructure; retries,
+timers, two-second clients, cache priming, corpus, namespace flushes and normal
+file logging remain matched. No malformed reload is injected. Record actual
+options, stable configuration/PIDs, all query failures, phase snapshots, native
+timeout reasons, cache/statistics and zero-drop IPv4 UDP PCAP. Retain the 16 MiB
+resolver-log bound during each phase and at completion. All native arms are
+collected before host analysis. Report client exchange percentiles including
+failed requests, log volume and capture timings as fixture measurements.
+
+Reversing the pair order once reduces a simple first/second-arm confound. It does
+not isolate file-write overhead from other algorithm-level diagnostic work,
+control guest scheduling or prove when the resolver consumes a socket reply.
+Earlier 25/460 unexpected SERVFAIL replies remain acceptance failures regardless
+of this short comparison; no logging or retry policy is adopted.
+
+The clean native run at signed source `3b95a9bf4ca36ca204dc97fa43f2bfc8e904c6a8`
+completed all four arms in ignored run `5f293463-560b-46ee-a868-1fac696a61c4`.
+The hashed evidence index is `.tools/m1-logging-evidence.json`; the original native
+report passed this subset. All 68 phase observations, eight streams per phase,
+four empty initial infrastructure snapshots and 27 baseline protocol/security
+checks completed. Each arm retained a stable resolver configuration/PID, one
+service start and actual matched timer/logging options. All 34 pinned patches,
+signature verification, reboot, unchanged source/baseline and owned guest cleanup
+passed; QEMU process group 95352 was independently absent after teardown.
+
+| Ordered fresh arm | Continuous queries | Query / snapshot errors | Resolver log bytes | Matched IPv4 UDP pairs | Query observation span |
+|---|---:|---:|---:|---:|---:|
+| Verbosity 3, first | 1,764 | 0 / 0 | 934,526 | 771 | 27.50 s |
+| Verbosity 4, first | 4,448 | 0 / 0 | 10,826,991 | 1,777 | 70.21 s |
+| Verbosity 4, second | 4,378 | 0 / 0 | 10,622,698 | 1,776 | 66.90 s |
+| Verbosity 3, second | 1,772 | 0 / 0 | 966,900 | 783 | 26.82 s |
+
+The 12,362 queries retained zero transport/RCODE errors; all 272 direct/resolver
+SOA/A snapshots returned NOERROR and no upstream timeout reason was logged.
+All 5,107 captured pairs matched, with zero kernel drops or unmatched requests/
+replies. Maximum observed packet exchange ranged from 26.82 to 49.49 ms. Every
+captured router reply returned NOERROR; one priming NXDOMAIN appeared per arm.
+Final active all-entry flush snapshots repopulated in three arms and were empty
+in the second verbosity-4 arm; only the initial idle barriers prove cold state.
+Sampled FD peaks were 14/14/13/12; peak resolver RSS was 11 MiB. These
+measurements do not qualify load or resource capacity.
+
+Verbosity 4 coincided with higher resolver median exchange times in both pair
+orders: UDP medians 15.18-15.67 ms versus 8.53-10.07 ms, and TCP medians
+20.24-21.33 ms versus 11.56-13.57 ms. Direct NSD TCP medians moved in the other
+direction. The query observation windows and query counts also differed: the
+observer waits for minimum phase coverage while the recorder continues querying.
+Thus total log volume cannot be compared as equal offered work. Normalizing the
+retained log by continuous query count gives roughly 2,426-2,434 bytes/query at
+verbosity 4 and 530-546 at verbosity 3; priming, snapshots and controls also
+contribute to those logs. The [1.26.1 logging source](https://raw.githubusercontent.com/NLnetLabs/unbound/release-1.26.1/util/log.c)
+formats messages and writes them to the selected stream within the logging call.
+This supports treating logging as part of the instrumented workload, without
+identifying blocked file writes or a timer/scheduler cause.
+
+A separate bounded review of the retained original failed trace found last logged
+UDP timers of 134/50/50 ms preceding its three upstream timeout reasons.
+These are observed per-request timers, not the configured 500 ms ceiling. The
+ignored `.tools/m1-logging-historical-timers.json` retains line numbers and the
+original trace hash. Second-resolution log times and absent unique pending/socket
+correlation do not prove callback delay or socket consumption. The comparison did
+not reproduce the earlier failure and does not resolve it. The next diagnostic
+needs bounded correlation of owned resolver socket reads, timer callbacks and
+file writes; base process tracing is a research candidate, not yet exercised.
+
+`make verify` passed 80 Python tests plus repository, ShellCheck, secret, Go and
+cross-build checks; 2,000 deterministic bounded trace mutations completed without
+unexpected parser exceptions. Earlier successful/failing raw diagnostic analyses
+were rechecked unchanged. Go probe sources still match the previously raced and
+fuzzed native slice. Full M1 qualification, admitted-query behavior, backend
+adoption and personal-use acceptance remain pending.
+
+
+## Bounded resolver syscall tracing
+
+```sh
+.tools/venv/bin/python3 tools/dns-lab.py --syscall-diagnostic
+```
+
+This synthetic-only slice uses OpenBSD base [ktrace](https://man.openbsd.org/OpenBSD-7.9/ktrace.1)
+and [kdump](https://man.openbsd.org/OpenBSD-7.9/kdump.1), attaching syscall/I/O
+trace points only to the owned resolver PID. It starts after cache priming and
+ends after the first replacement, or at the 100-poll/8 MiB guard. Polls sleep
+0.1 seconds; scheduling can extend that interval, and an oversized trace fails.
+All exits detach before daemon shutdown. The 17-phase fresh verbosity-4 sequence,
+timer settings, clients and 16 MiB resolver-log gate remain in effect.
+
+Retain private guest trace files, binary/base64, native decode and tool/PID/hash/
+guard receipts. Accepted binary/decode bounds are 8/16 MiB. This selector permits
+a 64 MiB host transport trace for the extra artifacts. Decode retains every PID;
+128 bytes of each I/O are displayed, so incomplete payloads never prove exact DNS
+read matches. Check syscall pairs and descriptor/return/byte agreement. Only
+complete, successful reads with unique exact reply bytes on both sides correlate
+with capture. Preserve ambiguous matches, incomplete edge calls and signed time
+offsets. Observed socket reads and traced log writes do not reveal user-space
+timer callback order or establish write blocking. Tracing changes the workload.
+Prior failures and all stability/adoption gates remain.
+
+The first clean attempt at signed source `708bd05afb2dea345aae4e0847fb7e33c7e979e0`
+stopped after baseline/history-2: 246 queries had zero errors, but clearing tracing
+by PID tried the absent default `ktrace.out` while recording used a private custom
+file. This prevented completion and decoding. The failed original report, native
+trace and 4,856,198-byte partial binary remain in ignored run
+`5fb717c8-d72b-4a05-9b23-85f2f8d602a1`, indexed by
+`.tools/m1-syscall-failed-attempt.json`. The partial binary was copied during
+cleanup before daemon shutdown; it is not an accepted complete trace. Guest
+teardown completed and process group 3248 was independently absent. The
+[base command implementation](https://raw.githubusercontent.com/openbsd/src/master/usr.bin/ktrace/ktrace.c)
+passes the selected/default file on clear operations. The signed correction
+explicitly names the owned trace file on each PID-scoped clear, including cleanup;
+it does not use a system-wide clear.
+
+The clean repeat at signed source `9b6a4c9e2fa7095b5c6e0bc00a09d2865b1f026f`
+completed all 17 phases in ignored run `60613d56-365f-4559-b328-1abd0113e5c2`.
+The original report passed this subset; `.tools/m1-syscall-evidence.json` indexes
+independently rechecked raw binary, native decode, packet capture, query observations
+and source/teardown receipts. All 3,081 continuous queries and 68 SOA/A snapshots
+had zero errors, with no logged upstream timeout. All 1,116 captured IPv4 UDP pairs
+matched, with zero kernel drops and no unmatched request/reply; the maximum packet
+exchange across the whole fixture was 99,182 microseconds. This includes direct
+clients and untraced later traffic, not just the correlated read set.
+
+The owned resolver PID 80365 was the only recorded process. Controller clearing
+succeeded after the first replacement. The opening trace spans 2.972 seconds,
+contains 29,552 records and 12,734 completed syscalls, and retains one initial
+return and one terminal incomplete call at attachment/detachment boundaries.
+The 2,738,317-byte binary and 2,897,516-byte native decode passed their bounds and
+hashes; native decoding and guard logs were empty. The resolver log remained
+6,415,548 bytes, below its unchanged 16 MiB bound. Configuration/PID, single service
+start, matching launch/user FD class and initial empty infrastructure stayed valid.
+Final active infrastructure repopulation was retained rather than called cold.
+
+Thirty-three uniquely captured reply datagrams matched completed resolver reads,
+with no ambiguous match. Capture-to-read I/O offsets ranged from 205 to 22,970
+microseconds: median 468, p95 7,324, p99 22,970; no negative offset was observed.
+The [kernel socket source](https://raw.githubusercontent.com/openbsd/src/master/sys/kern/uipc_syscalls.c)
+records read I/O after receiving bytes; the checked successful syscall returns
+provide further evidence of delivery. The native decode displays microsecond
+truncations of trace timestamps; these offsets are instrumented observations,
+not an untraced latency promise or a bound on later callback processing.
+
+The trace also retained 33 logged UDP timer values between 50 and 164 ms and
+3,780 completed stderr writes. Write-call durations were median 37 microseconds,
+p95 103, p99 362 and maximum 2,018. These durations include kernel tracing and
+emulation; they do not isolate disk latency or identify blocked writes. Sampled
+resolver FD peak was 13 and RSS about 11 MiB. No resource/load qualification follows.
+No upstream timeout was reproduced, so the earlier 25/460 SERVFAIL decisions
+remain unexplained. This proves the bounded tracing/correlation capability on the
+fixture; it does not prove timer-callback ordering, a native defect or a logging
+cause. A later reproduction needs these observations at an actual failed request.
+
+Both native attempts retained the 27 protocol/security checks, authenticated 34
+pinned patches, reboot, unchanged source/image and owned teardown receipts. The
+repeat's QEMU process group 8507 was independently absent. `make verify` passed
+85 tests before each signed native source snapshot; 20,000 bounded decode mutations
+completed without unexpected exceptions. Earlier logging and 460-error raw results
+reanalyzed unchanged. Go probe sources still match the previously raced/fuzzed
+slice. Three signed DCO commits retain implementation, control correction and
+findings; full M1, backend adoption and personal-use acceptance remain pending.
+
+### Retrospective socket exchange analysis
+
+The later host-only analyzer at signed source
+`f47aba7eb263b88a093a8b2cc0a06002a686345d` extends interpretation of the same
+successful native run `60613d56-365f-4559-b328-1abd0113e5c2`; it does not rerun
+OpenBSD or change the original native source/report. The ignored
+`.tools/m1-exchange-evidence.json` independently rechecks the original report,
+evidence bundle, capture, binary and decode hashes and confirms the earlier
+analysis remains identical. Original native execution inputs still match their
+signed snapshot. Its separate analysis-source hashes identify the later tool.
+
+All 33 uniquely captured queries and replies matched single completed sends and
+reads within observed, closed IPv4 UDP socket lifetimes. Descriptors 11 and 13
+were reused; generation numbers distinguish allocations, including intervening
+accepted connections. No UDP lifetime was omitted in this retained window.
+The 236 non-log I/O records outside observed UDP lifetimes are excluded from
+exchange claims; their absence from this analysis is not a packet-loss finding.
+The model requires one observed trace thread, including boundary records, and
+rejects unsupported descriptor operations. Missing opens/closes, multiple
+sends/reads, repeated exact wires or mismatched capture identities cannot supply
+an exchange. It does not assign a logged timer to an adjacent socket.
+
+| Instrumented interval, microseconds | Minimum | Median | p95 | Maximum |
+|---|---:|---:|---:|---:|
+| Send syscall entry to completed read return | 695 | 1,097 | 17,219 | 24,169 |
+| Captured request to captured reply | 307 | 419 | 1,138 | 16,443 |
+| Send I/O trace to request capture | 33 | 53 | 111 | 166 |
+| Reply capture to completed read return | 217 | 481 | 7,338 | 22,983 |
+
+The table uses nearest-rank percentiles over the 33 exchanges; p99 equals the
+maximum in this sample. Signed capture offsets remain in every row; none was
+negative here. These measurements extend the previous I/O-record offsets with
+successful syscall-return endpoints. They include tracing and emulation and
+do not measure callback completion, timer expiration or untraced latency. All
+observations come from the earlier successful opening window, so the original
+25/460 SERVFAIL failures and reload EOFs remain unresolved. An actual failing
+exchange and timer/callback evidence are still needed before attributing cause.
+
+`make verify` passed 91 Python tests and the repository, ShellCheck, secret, Go
+and cross-build checks. Six new behavioral regressions cover descriptor reuse,
+boundary loss, duplicates, identity disagreement, signed offsets and unsupported
+descriptor/thread changes. Twenty thousand bounded decode/exchange mutations
+completed without unexpected exceptions. Existing native reports and evidence
+were preserved; this analysis adds no native, load/soak or acceptance gate.

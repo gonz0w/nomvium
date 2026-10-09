@@ -1,6 +1,6 @@
 # Native resolver qualification milestone
 
-Status: Draft for review. No native implementation or qualification has run.
+Status: Implementing an authorized isolated research spike; full qualification pending.
 Related: [PRD](PRD.md), [EDD](EDD.md), [Test Design](TDD.md).
 
 The first implementation milestone answers whether the selected OpenBSD resolver
@@ -19,6 +19,92 @@ dashboard or live-network deployment.
    against private zone/update needs before adopting native mechanisms.
 6. Record findings, limits and accepted ADRs; draft M2 around observed behavior.
 
-The native harness, privilege transport and exact durable publication model are
-not yet selected. The packet defines required evidence rather than invented
-product commands, sockets, public routes or service configuration schemas.
+On 2026-10-08, the maintainer's "ok lets continue" authorized proceeding with the
+isolated M1 qualification work described in this packet. The first slice selects
+a restricted QEMU snapshot and base Unbound functional experiments. See the
+[lab guide](../../testing/native-lab.md). This authorization does not approve
+proposed performance budgets, product privilege transport or a live deployment.
+
+The full PRD/EDD/TDD remain review baselines. The publication model and production
+privilege boundary require further evidence and adoption before M2 implementation.
+
+The expanded clean native repeat passed 49 postconditions but failed continuity:
+one TCP query received EOF during ordinary reload. See the
+[retained finding](../../testing/native-lab.md). The subsequent clean held-query
+experiment completed 64 trials: both ordinary and cache-preserving reload interrupted
+all 16 held TCP queries per method; baseline and record-only additions had zero
+errors. The overall continuity gate remains failed. The private authority comparison
+then demonstrated malformed-zone unloading and validated repair, but its clean repeat
+retained 25 unexpected resolver SERVFAIL replies during a subsequent valid update
+while direct NSD queries remained healthy. Characterization stopped before all phases
+completed. A subsequent bounded diagnostic comparison completed both 17-phase arms:
+1,943 fresh queries had zero errors, and 1,923 fault/repair queries retained 126
+SERVFAIL replies confined to the deliberate outage. Valid updates after repair had
+zero errors in this repeat. The earlier, more verbose fresh diagnostic run retained
+460 resolver SERVFAIL replies despite matched NSD packet exchanges; a malformed
+reload is not required for that disagreement. Error caching amplified three native
+timeout decisions, whose cause remains unresolved. A passing short repeat does not
+erase these failures. The subsequent four-profile delay/loss matrix collected all
+224 trials and 192 cold resets. Separate host analysis retains 108 SERVFAIL replies
+and eight UDP timeouts; the original report's empty-UDP-wire rejection remains.
+Combining five retries with a 2000 ms maximum RTT recovered first-request loss on
+every transport, but delayed/silent UDP queries exhausted their 12-second deadlines
+while TCP completed. The next matched 112-trial comparison recorded the actual
+1900 ms discard/376 ms initial timeout and captured all eight default-arm UDP
+requests without replies. Changing only the discard deadline to a bounded 5000 ms
+removed transport errors, answered all delay/loss trials and returned bounded
+SERVFAIL for every silent-peer trial. This supports reply-deadline behavior in the
+controlled fixture; expected silent/cache errors remain in the overall failed report.
+The subsequent four-arm private-authority comparison completed 68 phases and 5,638
+queries with explicit timer receipts and verified initial cold infrastructure.
+Short and bounded profiles both had zero valid-update/post-repair errors; 184
+SERVFAIL replies stayed within injected outage intervals. All 2,236 captured pairs
+matched without native drops. This short repeat demonstrates no longer-profile
+advantage and does not explain or clear the earlier 25/460 unexpected SERVFAIL
+findings. Next obtain bounded correlated failure/timer evidence with controlled
+instrumentation effects and extend the subsequent held NSD connection results to
+admitted queries and publication collisions/recovery before choosing the backend.
+No production retry profile is adopted. See the
+[diagnostic evidence and limits](../../testing/native-lab.md#limits-and-next-evidence).
+The subsequent 96-trial NSD partial-frame connection experiment retained 64 EOFs
+in every reload-bearing trial and zero errors in 32 status/rejection trials. All
+96 fresh recovery connections and 192 state observations passed; 48 publisher
+cuts and 16 rejections were retained. The original host configuration-layout failure
+remains alongside separate analysis after a host-only parser correction. This keeps
+connection continuity failed and does not test complete queries already admitted
+by NSD. The subsequent record-collision/replacement slice completed all 21 phases
+with 3,851 continuous queries/zero errors, 432 typed observations and three publisher
+cut recoveries. Address/CNAME and wildcard transitions matched native expectations.
+The checker rejected nine candidates, but accepted duplicates, mixed TTLs with a
+warning and a CNAME cycle without a warning; classifications never changed the live
+zone. Native acceptance alone does not define semantic validation policy. Admitted-query
+behavior, earlier timeout decisions, semantic policy and durable/concurrent recovery
+remain unqualified before selecting the M2 backend/apply model. Cache retention
+alone cannot select an uninterrupted publication mechanism.
+
+
+The matched logging comparison completed fresh verbosity 3/4/4/3 arms: all 68
+phases, 12,362 queries, 272 snapshots and 5,107 matched capture pairs had zero
+query/snapshot errors or logged upstream timeouts. Higher verbosity coincided
+with more log output per query and higher resolver median exchange times in both
+pair orders; direct NSD timing and observation windows also changed. This does
+not isolate file-write overhead and did not reproduce or resolve the earlier
+25/460 SERVFAIL failures. See the [logging results and limits](../../testing/native-lab.md#matched-logging-comparison).
+
+
+The bounded syscall capability repeat completed all 17 fresh phases, 3,081 queries
+and 68 snapshots with zero errors or logged upstream timeouts. Thirty-three exact
+unique captured replies matched completed owned-resolver reads during the opening
+2.972-second trace, alongside 33 timer logs and 3,780 stderr writes. A first failed
+custom-file clear remains with partial binary evidence; explicit owned-file clearing
+passed on repeat. This establishes a tracing/correlation capability and does not
+explain the original failures or qualify load, callback ordering or logging cause.
+See the [trace findings](../../testing/native-lab.md#bounded-resolver-syscall-tracing).
+
+Subsequent host-only analysis matched all 33 unique outgoing queries and incoming
+replies within observed closed UDP socket lifetimes, distinguishing descriptor
+reuse. Send entry to completed read ranged from 695 to 24,169 microseconds in
+this successful traced window. Original native artifacts and analysis remain
+unchanged. Timer identity, callback completion and earlier failure causes remain
+unresolved; no native run or qualification gate was added. See the
+[retrospective findings](../../testing/native-lab.md#retrospective-socket-exchange-analysis).

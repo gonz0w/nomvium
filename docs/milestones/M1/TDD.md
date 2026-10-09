@@ -1,9 +1,176 @@
 # Native resolver Test Design
 
 Status: Draft. Related: [PRD](PRD.md), [EDD](EDD.md).
+Isolated research spike authorized on 2026-10-08; see [scope](README.md).
 TDD means Test Design Document.
 
+The initial [native harness](../../testing/native-lab.md) exercises a subset of
+NATIVE-01, PROTOCOL-01 and APPLY-01: local A/AAAA/CNAME/PTR/NXDOMAIN, UDP/TCP over
+IPv4/IPv6 loopback, invalid configuration rejection and observed reload/rollback.
+It does not pass those full IDs: separate client networks, hostile candidates,
+publication cuts and continuous-query measurements remain required.
+The expanded slice adds offline signature/checksum/installed-patch verification,
+native reboot receipts, valid/bogus/expired/future/unsigned/negative DNSSEC cases,
+wrong-anchor rejection/restoration, a validator clock override, TCP fallback,
+positive-cache retention during authority loss, bounded uncached failure and recovery.
+These extend VALIDATE-01 and UPSTREAM-01 evidence without passing their entire scope.
+System-clock changes, delegation rollover, slow peers, cache expiry, transport policy,
+resource tests and appliance acknowledged-state reboot remain outstanding.
+Host regressions exercise patch/image verification, strict result parsing and supervisor
+EOF/forced termination. Guest teardown and baseline integrity gate every result.
+
+The service/continuity slice extends CONTINUITY-01, CRASH-01 and RESOURCE-01:
+verify native `rc.d` selects the fixture login class, retain inherited launch FD
+limits, align the temporary daemon user's login class, check effective UID and
+daemon diagnostics, and query continuously across publication-worker
+SIGKILL barriers, reload and restoration. Require at least eight completed samples
+per phase and each IPv4/IPv6 UDP/TCP transport, contiguous client sequences, no
+query errors, explicit disk-versus-answer postconditions and an unchanged resolver
+PID. Sampling FD/RSS once per phase establishes observations, not transient peaks
+or sustained capacity. Restore the original login configuration and remove the
+fixture service/user; guest teardown remains mandatory. The eventual product controller
+must repeat its own failure/recovery tests. Other reload paths, cache effects,
+missed durable acknowledgement, rollback failure, separate client networks and
+load/soak remain outstanding.
+
+The update/cache slice extends CONTINUITY-01 and UPSTREAM-01 with runtime-additive
+RRset checks, exact-RR/name removal, disk/runtime drift and validated publication.
+Require an unchanged resolver PID and all four continuous client transports through
+each update phase. With the authority stopped, record-only changes must retain the
+primed authenticated answer; `reload_keep_cache` must retain positive, NXDOMAIN and
+NODATA responses with AD. Ordinary reload must cause the primed positive query to
+fail without AD or answer data. After authority recovery, valid responses must
+validate and bogus data must fail closed. The host independently checks all retained
+cache RCODE/AD/data and scoped runtime RRsets; missing/duplicate observations fail.
+Thread/cache-size changes, key-cache guarantees, changed anchor semantics, cache
+expiry, wildcard/CNAME collisions and atomic multi-record replacement remain untested.
+
+The held-query slice targets the observed ordinary-reload TCP EOF. Require 64
+ordered trials: baseline/status, ordinary reload, cache-preserving reload and
+record-only addition, each with eight IPv4 TCP and eight IPv6 TCP queries. A unique
+unsigned `flight.test` name and zero-TTL peer reply prevent a cache hit from passing
+the pending barrier. The peer must receive that exact name/type before the native
+operation; client completion before the barrier invalidates the fixture. Release
+the reply only after successful control return; reloads also require an observed
+new native service-start and healthy status before release. Retain all errors with no client
+retry, and independently verify every successful raw reply. Missing, duplicate or
+reordered trials/barriers, wrong upstream names, early successful replies and missing
+cleanup/profile receipts invalidate characterization. Any retained client error
+fails continuity even when characterization and recovery postconditions complete.
+This is a deterministic interruption experiment, not a failure-rate or load estimate.
+
+The private-authority slice extends APPLY-01, CRASH-01 and CONTINUITY-01 through
+native NSD primary-zone publication with a fixed Unbound stub. Require every one
+of 19 phases to retain at least eight samples for each of eight streams: direct NSD
+and resolver paths, each using IPv4/IPv6 UDP/TCP. Verify raw response ID/question/data
+and authority/recursion provenance independently. Any retained query error fails
+this continuity slice; missing coverage or malformed evidence invalidates it.
+Verify deterministic fixture contents/hashes and phase-specific published/served
+serials and answers, including disk-versus-serving drift during controller death.
+Candidate rejection must preserve the valid file. Native reload after deliberate
+validator bypass unloads this malformed primary zone in the measured build: require
+SERVFAIL without data on every direct/resolver transport, retain the native diagnostic
+and missing SOA, and prove validated repair plus cache reconciliation restores service.
+Retain every error and report validated-publication continuity separately from the
+intentional outage/repair phase; the all-phase continuity result remains failed. All
+post-publication observations need served serial and authoritative SOA postconditions,
+not merely successful reload acknowledgement. Require no Unbound reload, unchanged
+resolver PID/configuration, recovery and owned cleanup.
+
+Separately retain primed positive/NXDOMAIN/NODATA, stale resolver and new authoritative
+answers, then prove scoped cache flush reconciles all three. These are ordinary
+unsigned cache semantics, not DNSSEC evidence. Missing cache/provenance data, forged
+publication observations, altered corpus, missing native rejection or unexpected
+resolver reinitialization fail host analysis. Low-rate loopback samples under TCG
+cannot pass load/soak or guarantee in-flight NSD connection continuity. Wildcard/CNAME
+collisions, multi-zone generations, failed rollback and appliance persistence remain
+subsequent gates.
+
 ## Requirement traceability
+
+The diagnostic extension compares matched fresh and fault/repair native arms through
+17 phases each, with eight streams and at least eight queries per stream/phase.
+Require complete observations even when a resolver reply is SERVFAIL; preserve every
+failure and keep intentional fault/repair errors separate from later errors. Verify
+the unchanged configuration/PID, retry/verbosity profile, published corpus hashes,
+direct SOA/A generation and separately observed resolver answers. Missing phase data
+or malformed raw evidence invalidates characterization. Retain bounded algorithm
+logs, cache/infrastructure/statistics before/after flush interventions and raw IPv4
+UDP PCAP with zero native capture drops. Host regressions must reject capture truncation,
+non-loopback/nonfixture packets, wrong profiles, forged direct generations, missing
+streams and discarded errors. Instrumentation overhead prevents performance acceptance;
+failure diagnosis requires actual correlated logs/packets, not a passing rerun alone.
+
+The logging matrix requires fresh verbosity 3/4/4/3 arms with all 17 phases and
+eight streams, at least eight samples per phase/stream and an empty initial
+infrastructure snapshot. Reject wrong verbosity, retry/timer/log-destination
+receipts, missing/corrupt captures or restarted daemons. The 16 MiB native log gate
+also applies during phase collection. Keep failed samples in latency distributions
+and require query, snapshot and logged timeout checks for continuity. Host
+regressions cover mismatched settings, failed transport retention and log bounds.
+These are short sequential TCG observations, not a causal or performance gate.
+
+Retrospective exchange regressions must distinguish descriptor generations, exclude
+boundary lifetimes and repeated sends/wires, reject unsupported descriptor changes
+and additional threads, and preserve signed capture offsets. Exact request/reply
+bytes, capture identity and a single send/read in an observed closed UDP lifetime
+are required. Retain source/artifact hashes separately from the original native
+report; this host analysis does not rerun or expand the native qualification gate.
+
+The bounded syscall diagnostic preserves all 17 fresh phases while tracing only
+the opening query/first-replacement interval of the owned resolver PID. Require
+base tracing/decoding hashes, accepted byte bounds, successful decode and guard
+receipts, exact PID, matched native options and the independent source/teardown
+gates. Host regressions reject another PID, malformed or missing I/O, inconsistent
+CALL/RET/FD/byte counts and midstream gaps. Boundary incomplete calls cannot prove
+reads. Duplicate wire bytes on either side remain ambiguous, and negative clock
+offsets remain observations. Require at least one uniquely captured completed
+reply read, stderr write and logged UDP timer; retain all query/snapshot/timeouts
+as continuity failures. Parser fuzzing stays bounded. Trace overhead and the
+limited window prevent a causal or earlier-failure resolution claim.
+
+The private-authority timing matrix requires all four short/bounded fresh/repaired
+arms, all 17 phases and eight streams with at least eight samples per phase/stream.
+Verify exact native retry/maximum-RTT/discard/initial-timeout profiles and a genuinely
+empty infrastructure snapshot before priming. Preserve update/cache history; report
+the final all-entry flush snapshot honestly if active queries repopulate it. Missing,
+duplicate or forged reset/profile observations invalidate characterization. A zero-byte
+UDP read with an error remains a transport failure. Later errors must prevent validated
+update continuity, including failures after repair; intentional outage errors remain
+in the overall failed result. Capture remains IPv4 UDP to NSD, with bounded drain,
+zero native drops and the existing scope/byte checks. Combined timer changes and
+sequential TCG arms cannot isolate an individual timer or erase earlier failures.
+
+The retry matrix requires all 56 ordered trials per profile across the four fixed
+retry/timeout combinations. Verify native options, unchanged configuration/PID,
+matched service class, every control reset and per-trial resources. Independently
+verify empty native infrastructure snapshots after every cold reset, rejecting
+retained high-port entries even if the reset command acknowledged success. Independently
+check raw client transaction/question/provenance, peer request/response preservation,
+actual delayed writes and deliberate first/silent drops. Retain SERVFAIL and transport
+errors without aborting complete characterization. An empty byte string from a
+failed UDP read remains a transport failure, with no answer; it must not become a
+successful DNS reply or satisfy the bounded-SERVFAIL gate. Match peer writes exactly to bounded
+zero-drop loopback PCAP; retain unanswered and late requests. A responsive recovery
+before flushing is an observation, while the following flushed recovery must be
+reported separately. Meaningful Go socket tests cover late writes after resolver
+failure and first-request loss; host regressions reject changed profiles, missing
+trials, forged reset/delay/drop/wire evidence, capture disagreement and discarded errors.
+Retain syscall/capture offsets without imposing an unestablished cross-clock skew
+budget; check requested delays independently within peer and capture timestamps.
+No timing/rate/continuity acceptance follows from a passing characterization receipt.
+
+The UDP discard comparison requires both fresh 56-trial arms at five retries and
+a 2000 ms maximum RTT, with exact native 1900/5000 ms discard and 376 ms initial
+unknown-server timeout receipts. Check every UDP request against its raw probe
+bytes and IPv4/IPv6 transport, and every captured reply against question, transaction,
+client port and expected resolver provenance. Every reported raw UDP answer or
+SERVFAIL requires an identical captured reply. Retain unanswered requests and any
+captured reply accompanying a client transport failure without clearing that error.
+Reject truncated/capped/dropped captures, non-loopback packets, IP fragments/IPv6
+extension headers, unrelated DNS, duplicate/missing requests and wrong responses.
+Use capture timestamps for capture exchange durations; no new cross-clock skew
+acceptance is assumed. TCP raw probe results remain separate from UDP capture.
 
 | Requirement | Test ID | Fixture and expected behavior | Gate |
 |---|---|---|---|
@@ -37,3 +204,36 @@ management absence cannot prove the later product helper survives its own crash.
 Every implemented product boundary must repeat affected native cases. Public DNS,
 feeds, DHCP reconciliation and UI acceptance remain later gates. M1 success does
 not grant personal-use readiness or network cutover.
+
+The NSD connection extension requires all 96 ordered trials and 192 control/recovery
+observations. Independently check the warm response, partial TCP frame, request
+IDs/questions, authoritative provenance, loopback endpoints and barrier chronology.
+Native event receipts have second precision; use their time intervals without
+inventing a cross-clock skew budget. Require the exact deterministic file/served
+generations at each crash cut, 48 killed-and-reaped publisher receipts, 16 candidate
+rejections, unchanged daemon config hashes/PIDs and one Unbound initialization.
+Native configuration options may share a line: check the option/value and exact
+file hash, rather than a layout convention. Every fresh connection must observe
+recovery. Preserve held EOF/errors and old
+generation answers separately; old answers must not be reported as current merely
+because the connection survived. Host regressions reject altered corpus/provenance,
+missing/reordered barriers, false cut receipts and invented recovery. Meaningful
+stream tests prove the second request is incomplete until release, handle fragmented
+replies and retain closure; fuzz the authoritative answer parser. This does not
+qualify admitted full-query continuity, multi-zone atomicity or load/soak.
+
+The record-collision extension requires exact hashes/content of eighteen public
+candidates/generations, twelve native validation results, all 21 state/resource
+observations and three killed-and-reaped publisher receipts. Require at least eight
+sentinel samples in every phase and all eight streams; retain every error and
+verify raw successful replies independently. The sentinel permits either known
+address through a transition; it is a health check rather than an atomic-generation
+assertion. All 432 typed observations must match question, RCODE, authority/recursion
+flags, answer counts, exact RRset/type/target and current negative SOA generation.
+An existing wildcard child with only AAAA must return A NODATA, while an unknown
+name below an existing empty branch must return NXDOMAIN. Accepted conflicts fail
+the native conflict-rejection gate; acceptance of the other diagnostic candidates
+is recorded without authorizing publication. Reject missing coverage, discarded
+errors, changed corpus, incorrect disk-versus-serving cuts, false exit receipts and
+resolver reinitialization/configuration drift. Scope excludes DNSSEC mutation,
+multi-zone atomicity, durable rollback, TTL normalization policy and load/soak.
