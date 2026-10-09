@@ -17,6 +17,7 @@ tests and actual native evidence distinct.
 | Encrypted forwarding / diagnostics | Target build capabilities | Native build/options and failure behavior pending. |
 | Private stub SERVFAIL diagnosis | Matched native fresh and fault/repair arms, query/algorithm logs and bounded IPv4 UDP capture | Clean verbosity-3 comparison completed both 17-phase arms: fresh 1,943 queries/zero errors; repaired 1,923 queries/126 deliberate-outage SERVFAIL replies and zero later errors. Earlier verbosity-4 fresh run retained 460 resolver SERVFAIL replies despite matched NSD packet exchanges and failed its log-volume bound. Error caching amplified three timeout decisions; timing/retry cause remains unresolved. Overall continuity failed, earlier failures retained and backend unadopted. |
 | Private forward/reverse authority | NSD / reviewed alternative | Backend and M2 record/update contract pending. |
+| Controlled retry / upstream timing | Four fresh native retry/timeout profiles with fixed delay/loss peer | Bounded matrix harness added; native results pending. Independent raw peer/client/capture evidence required; no production timeout or prior-failure resolution claim. |
 | Filtering / RPZ / scoped policy | Unbound target build | M3 design and native evidence pending. |
 | EdgeWall DHCP synchronization | Versioned source/consumer contract | M4 contract and provider evidence pending. |
 | OpenBSD dhcpd export | Adapter candidate | Not implemented or qualified. |

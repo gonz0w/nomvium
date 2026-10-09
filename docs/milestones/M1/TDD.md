@@ -101,6 +101,19 @@ non-loopback/nonfixture packets, wrong profiles, forged direct generations, miss
 streams and discarded errors. Instrumentation overhead prevents performance acceptance;
 failure diagnosis requires actual correlated logs/packets, not a passing rerun alone.
 
+The retry matrix requires all 56 ordered trials per profile across the four fixed
+retry/timeout combinations. Verify native options, unchanged configuration/PID,
+matched service class, every control reset and per-trial resources. Independently
+check raw client transaction/question/provenance, peer request/response preservation,
+actual delayed writes and deliberate first/silent drops. Retain SERVFAIL and transport
+errors without aborting complete characterization. Match peer writes exactly to bounded
+zero-drop loopback PCAP; retain unanswered and late requests. A responsive recovery
+before flushing is an observation, while the following flushed recovery must be
+reported separately. Meaningful Go socket tests cover late writes after resolver
+failure and first-request loss; host regressions reject changed profiles, missing
+trials, forged reset/delay/drop/wire evidence, capture disagreement and discarded errors.
+No timing/rate/continuity acceptance follows from a passing characterization receipt.
+
 | Requirement | Test ID | Fixture and expected behavior | Gate |
 |---|---|---|---|
 | M1-01 | NATIVE-01 | Fresh guest receipts match actual OS/patch/architecture and binary digests; unsupported modules remain explicit. | Native |

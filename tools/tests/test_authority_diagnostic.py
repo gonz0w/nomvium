@@ -14,13 +14,13 @@ D = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(D)
 
 
-def capture(wire=None, link=108, endian='<', response=False, time_us=100):
+def capture(wire=None, link=108, endian='<', response=False, time_us=100, port=15454, seconds=1791500000):
     if wire is None:wire = struct.pack('!6H', 42, 0x100, 1, 0, 0, 0)+D.A.CONTINUITY.QUESTION
-    udp = struct.pack('!4H', 15454 if response else 42000, 42000 if response else 15454, 8+len(wire), 0)+wire
+    udp = struct.pack('!4H', port if response else 42000, 42000 if response else port, 8+len(wire), 0)+wire
     ip = b'\x45\x00'+struct.pack('!H', 20+len(udp))+b'\x00\x00\x00\x00\x40\x11\x00\x00'+b'\x7f\x00\x00\x01'*2+udp
     frame = struct.pack('>I' if link in (12, 108) else endian+'I', 2)+ip
     magic = b'\xd4\xc3\xb2\xa1' if endian == '<' else b'\xa1\xb2\xc3\xd4'
-    return magic+struct.pack(endian+'HHiIII', 2, 4, 0, 0, 4096, link)+struct.pack(endian+'4I', 1791500000, time_us, len(frame), len(frame))+frame
+    return magic+struct.pack(endian+'HHiIII', 2, 4, 0, 0, 4096, link)+struct.pack(endian+'4I', seconds, time_us, len(frame), len(frame))+frame
 
 
 def samples(arm):

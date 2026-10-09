@@ -21,8 +21,10 @@ BLOCKS = tuple(b for b in A.BLOCKS if b != 'authority-serial.log') + (
 CASES = ('service-login-class', 'diagnostic-complete', 'diagnostic-cleanup')
 
 
-def packets(data):
+def packets(data, fixture='authority'):
     """Only microsecond PCAP, OpenBSD IPv4 loopback UDP and this public DNS corpus."""
+    if fixture not in ('authority', 'retry'):raise ValueError('unknown capture fixture')
+    port = 15454 if fixture == 'authority' else 15554
     if not 24 <= len(data) <= 8*1024*1024 or data[:4] not in (b'\xd4\xc3\xb2\xa1', b'\xa1\xb2\xc3\xd4'):
         raise ValueError('invalid capture size/magic')
     endian = '<' if data[0] == 0xd4 else '>'
@@ -47,10 +49,10 @@ def packets(data):
             raise ValueError('unexpected loopback/IP packet')
         source, target, length, _ = struct.unpack('!4H', ip[ihl:ihl+8])
         wire = ip[ihl+8:]
-        if length != len(wire)+8 or len(wire) < 12 or (source == 15454) == (target == 15454):
+        if length != len(wire)+8 or len(wire) < 12 or (source == port) == (target == port):
             raise ValueError('unexpected UDP fixture packet')
         ident, flags, questions, answers, authority, additional = struct.unpack('!6H', wire[:12])
-        if questions != 1 or bool(flags & 0x8000) != (source == 15454):
+        if questions != 1 or bool(flags & 0x8000) != (source == port):
             raise ValueError('unexpected DNS direction/question')
         labels = [];position = 12
         while True:
@@ -63,8 +65,9 @@ def packets(data):
         name = '.'.join(labels)+'.'
         if position+4 > len(wire):raise ValueError('missing capture question type')
         kind, qclass = struct.unpack('!2H', wire[position:position+4])
-        if qclass != 1 or kind not in (1, 5, 6, 28) or name not in (
-                'home.arpa.', 'router.home.arpa.', 'cache.home.arpa.', 'added.home.arpa.', 'host.home.arpa.', 'alias.home.arpa.'):
+        allowed = (kind == 1 and re.fullmatch(r't(?:0[1-9]|[1-4][0-9]|5[0-6])\.retry\.test\.', name)) if fixture == 'retry' else (kind in (1, 5, 6, 28) and name in (
+                'home.arpa.', 'router.home.arpa.', 'cache.home.arpa.', 'added.home.arpa.', 'host.home.arpa.', 'alias.home.arpa.'))
+        if qclass != 1 or not allowed:
             raise ValueError('nonfixture capture question')
         result.append({'time_us': sec*1_000_000+usec, 'source': source, 'target': target,
                        'id': ident, 'name': name, 'type': kind, 'response': bool(flags & 0x8000),

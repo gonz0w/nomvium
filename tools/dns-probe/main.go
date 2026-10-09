@@ -273,6 +273,8 @@ func main() {
 			err = recordFlights(os.Args[1])
 		case "authority":
 			err = recordEndpoints(os.Args[1], endpoints(true))
+		case "retry":
+			err = recordRetries(os.Args[1])
 		default:
 			fmt.Fprintln(os.Stderr, "unknown fixture mode")
 			os.Exit(1)
