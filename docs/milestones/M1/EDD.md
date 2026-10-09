@@ -166,7 +166,14 @@ bound is 64 MiB for this additional evidence; the existing 16 MiB resolver-log
 bound is unchanged. Decode all recorded PIDs rather than filtering away mistakes.
 
 The host checks CALL/RET pairs and descriptor/I/O/return agreement, allowing only
-attachment/detachment boundary calls. Correlate complete DNS reply bytes with
+attachment/detachment boundary calls. For a successful numeric return, emitted
+I/O byte counts must agree. Preserve I/O emitted before an error return or
+RESTART/JUSTRETURN as unsuccessful, with the paired return and displayed-payload
+hash; it cannot count as a completed read, log write, timer or socket exchange.
+Failed I/O cannot borrow a successful wire match from another socket lifetime.
+Successful analyses without such I/O keep their existing output; the native
+coverage, integrity and continuity gates remain unchanged.
+Correlate complete DNS reply bytes with
 capture only when both observed read and packet are unique. Retain ambiguity and
 signed capture-to-read offsets; do not assume microsecond ordering precision.
 Correlated completed reads establish observed delivery to the resolver process,

@@ -123,7 +123,13 @@ base tracing/decoding hashes, accepted byte bounds, successful decode and guard
 receipts, exact PID, matched native options and the independent source/teardown
 gates. Host regressions reject another PID, malformed or missing I/O, inconsistent
 CALL/RET/FD/byte counts and midstream gaps. Boundary incomplete calls cannot prove
-reads. Duplicate wire bytes on either side remain ambiguous, and negative clock
+reads. Host regressions also retain GIO followed by error/RESTART/JUSTRETURN
+without treating it as completed I/O, distinguish it from boundary calls, reject
+malformed error returns and successful byte-count mismatches, and prevent failed
+I/O from borrowing another lifetime's completed match. Failed writes/timer text
+cannot satisfy completed-write or timer coverage. Reanalyze retained successful
+native evidence unchanged; this host parser correction adds no new native gate.
+Duplicate wire bytes on either side remain ambiguous, and negative clock
 offsets remain observations. Require at least one uniquely captured completed
 reply read, stderr write and logged UDP timer; retain all query/snapshot/timeouts
 as continuity failures. Parser fuzzing stays bounded. Trace overhead and the

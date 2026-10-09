@@ -10,7 +10,8 @@ as `54a24a58a349ce20a3f3a6df4899502ad9514078` on 2026-10-09.
 commits onto that main revision. The original research history remains on
 `codex/archive-pr2-pre-rebase-f1ae840`; historical executed source identities and
 native artifacts are unchanged. Rebased commit IDs identify new review candidates,
-not the original native executions. Research has not been merged into main.
+not the original native executions. The maintainer subsequently merged research
+PR #2 as `33016f7a1d72b5f618c020bdc76688106a0ceccf` on 2026-10-09.
 
 The matching inspected siblings are `gonz0w/horvium`, `gonz0w/bsdcloud-core`
 and `gonz0w/arxwall-core`. DNS selects NAS's foreground local evidence model;
@@ -34,4 +35,6 @@ contain no fixture credentials in the shared record. Actions being disabled does
 not constitute CI success. No hosted code scanning, subscription-dependent
 security capability or independent attestation is claimed. See the
 [review procedure](review.md); full native stability and personal-use acceptance
-remain separate gates. Research PR #2 remains open for maintainer review.
+remain separate gates. The two bootstrap PRs are merged; subsequent work uses
+focused topic PRs. Acceptance of research tooling does not complete M1 stability
+or authorize a personal deployment.

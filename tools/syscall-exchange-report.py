@@ -60,6 +60,8 @@ def exchanges(trace,packets):
         if life['closed_us'] is None or len(life['sends'])!=1 or len(life['reads'])!=1:
             omitted+=1;continue
         send=life['sends'][0];read=life['reads'][0]
+        if not send['completed'] or not read['completed']:
+            omitted+=1;continue
         candidates=[packet_wires.get(i['wire'],[]) if i['bytes']<=128 and io_wires.get(i['wire'])==1 else [] for i in (send,read)]
         if any(len(p)!=1 for p in candidates):omitted+=1;continue
         request=candidates[0][0];reply=candidates[1][0]

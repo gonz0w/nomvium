@@ -1107,3 +1107,36 @@ boundary loss, duplicates, identity disagreement, signed offsets and unsupported
 descriptor/thread changes. Twenty thousand bounded decode/exchange mutations
 completed without unexpected exceptions. Existing native reports and evidence
 were preserved; this analysis adds no native, load/soak or acceptance gate.
+
+### I/O bytes before an unsuccessful syscall return
+
+The host decoder now preserves GIO followed by `-1 errno N` (positive errno),
+`RESTART` or `JUSTRETURN`. Those bytes remain uncompleted I/O, with the paired
+return retained. The prior decoder rejected the entire trace. The reviewed
+[OpenBSD socket source](https://raw.githubusercontent.com/openbsd/src/f2b65ce05bc267cd9c039c0e3cfa2cc70718938d/sys/kern/uipc_syscalls.c)
+(revision 1.229) emits read tracing in `recvit` before later address/control
+copyout, and `recvmsg` performs another copyout afterward. This motivates the
+synthetic error regression; it does not establish that this path occurred in
+the retained native fixture or caused an earlier DNS failure.
+
+Only successful numeric returns with agreeing byte counts promote I/O to
+completed. Failed read/write bytes cannot supply a reply-read match, completed
+log write, logged timer or socket exchange, including when another lifetime has
+matching successful bytes. Separate failure receipts retain syscall/thread/times,
+return text, descriptor/direction, declared/displayed byte counts and displayed
+payload hash. Boundary I/O and ordinary errors without GIO remain distinct.
+Existing PID, trace-size, payload, integrity and native coverage gates are unchanged.
+
+This correction is host-only. Reanalysis of the original successful native trace
+and retrospective exchange bundle is identical: 33 completed reply reads and
+33 socket exchanges. The original artifacts and reports remain unchanged;
+synthetic failed returns are not native reproduction. Full native stability,
+the original 25/460 SERVFAILs, admitted-query continuity and acceptance remain open.
+
+`make verify` passed 97 Python tests plus the repository, ShellCheck, secret, Go
+and cross-build checks. Six additional behavioral regressions cover unsuccessful
+returns, misleading log/timer coverage, boundary/no-GIO distinctions, malformed
+returns and reuse of another lifetime's wire match. Twenty thousand bounded
+successful/failed decode and exchange mutations completed without unexpected
+exceptions. No Go probe or native execution source changed; native gates were
+not rerun for this host-only correction.
