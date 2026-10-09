@@ -228,3 +228,18 @@ network resources were removed. An interrupted or unverified cleanup is unqualif
 The lab transport, supported resolver build/modules, authoritative backend,
 native operation set, privilege transport, persistence and outage budgets require
 recorded evidence/review. M1 does not define speculative HTTP routes or daemon names.
+
+The NSD connection extension uses six operations with eight IPv4 and eight IPv6
+TCP trials each (96 total). A successful warm query proves the exact connection
+was accepted. Send its next length header and only 16 DNS bytes, hold the remaining
+question until status, validated reload, publisher death at preparation/file
+replacement/lost acknowledgement, or rejected-candidate checks finish. Reconcile
+from the validated file and fresh authoritative SOA/A observation before releasing
+the remaining bytes. A second fresh connection independently checks recovery.
+Keep file, newly served and held-connection answers separate: a surviving old
+worker may answer from its previous generation. Record every error without retry.
+The owned NSD has a 15-second TCP timeout; client/marker/runtime bounds constrain
+the fixture. Retain exact native configs, raw SOA/direct/resolver queries, corpus,
+cut exit status and ordered barriers. This single-zone experiment tests accepted
+connection survival with a partial next request, not a complete admitted query,
+zone transfers, concurrent publications, durable journal recovery or backend adoption.

@@ -36,6 +36,9 @@ DIAGNOSTIC_SPEC.loader.exec_module(DIAGNOSTIC)
 RETRY_SPEC = importlib.util.spec_from_file_location('retry_report', ROOT / 'tools/retry-report.py')
 RETRY = importlib.util.module_from_spec(RETRY_SPEC)
 RETRY_SPEC.loader.exec_module(RETRY)
+NSD_HELD_SPEC = importlib.util.spec_from_file_location('nsd_held_report', ROOT / 'tools/nsd-held-report.py')
+NSD_HELD = importlib.util.module_from_spec(NSD_HELD_SPEC)
+NSD_HELD_SPEC.loader.exec_module(NSD_HELD)
 CASES = ('udp4', 'tcp4', 'udp6', 'tcp6', 'aaaa', 'alias', 'negative', 'reverse',
          'invalid-preserves', 'reload', 'rollback')
 SECURITY_CASES = ('dnssec-valid', 'dnssec-tcp', 'dnssec-ipv6', 'dnssec-bogus',
@@ -313,6 +316,26 @@ def flight_guest(config, work, probe):
             'flight_log_sha256': digest(log), 'probe_sha256': digest(probe), **FLIGHT.analyze(text)}
 
 
+def nsd_held_guest(config, work, probe):
+    for name, destination in (('dns-authority.sh', '/var/dns-lab-authority'),
+                              ('dns-nsd-held.sh', '/var/dns-lab-nsd-held')):
+        transferred = connection(config, 'set -eu; umask 077; cat > '+destination+'; chmod 600 '+destination,
+                                 data=(ROOT / 'tools/native' / name).read_bytes(), timeout=60)
+        if transferred.returncode:
+            raise RuntimeError('NSD held fixture transfer failed')
+    print('Native held NSD connections and publication recovery started.', flush=True)
+    log = work / 'nsd-held.log'
+    with log.open('wb') as output:
+        tested = subprocess.run(['ssh', '-F', str(config), 'fixture', 'ksh -s -- nsd-held'],
+                                input=(ROOT / 'tools/native/dns-continuity.sh').read_bytes(),
+                                stdout=output, stderr=subprocess.STDOUT, timeout=600)
+    if tested.returncode:
+        raise RuntimeError(f'native NSD held fixture failed ({tested.returncode}); see nsd-held.log')
+    text = log.read_text()
+    return {'cases': parse_results(text, NSD_HELD.CASES), 'log_sha256': digest(log),
+            'probe_sha256': digest(probe), **NSD_HELD.analyze(text)}
+
+
 def authority_guest(config, work, probe):
     transferred = connection(config, 'set -eu; umask 077; cat > /var/dns-lab-authority; '
                              'chmod 600 /var/dns-lab-authority',
@@ -393,8 +416,9 @@ def retry_guest(config, work, probe, profile):
 
 
 def run():
-    if sys.argv[1:] not in ([], ['--authority-diagnostic'], ['--retry-diagnostic'], ['--udp-discard-diagnostic'], ['--authority-timing-diagnostic']):
-        raise SystemExit('usage: dns-lab.py [--authority-diagnostic | --retry-diagnostic | --udp-discard-diagnostic | --authority-timing-diagnostic]')
+    if sys.argv[1:] not in ([], ['--authority-diagnostic'], ['--retry-diagnostic'], ['--udp-discard-diagnostic'], ['--authority-timing-diagnostic'], ['--nsd-held']):
+        raise SystemExit('usage: dns-lab.py [--authority-diagnostic | --retry-diagnostic | --udp-discard-diagnostic | --authority-timing-diagnostic | --nsd-held]')
+    nsd_held = sys.argv[1:] == ['--nsd-held']
     timing = sys.argv[1:] == ['--authority-timing-diagnostic']
     diagnostic = sys.argv[1:] == ['--authority-diagnostic'] or timing
     discard = sys.argv[1:] == ['--udp-discard-diagnostic']
@@ -411,13 +435,14 @@ def run():
                'openbsd-patches.py', 'openbsd-patches.json', 'native/patch-openbsd.sh',
                'native/unbound-smoke.sh', 'native/dns-security.sh',
                'dns-fixture/main.go', 'native/dns-continuity.sh',
-               'dns-probe/main.go', 'dns-probe/flight.go', 'continuity-report.py', 'flight-report.py',
+               'dns-probe/main.go', 'dns-probe/flight.go', 'dns-probe/nsd_held.go',
+               'native/dns-nsd-held.sh', 'nsd-held-report.py', 'continuity-report.py', 'flight-report.py',
                'native/dns-authority.sh', 'authority-report.py',
                'native/dns-authority-diagnostic.sh', 'authority-diagnostic-report.py',
                'dns-probe/retry.go', 'native/dns-retry.sh', 'retry-report.py', 'client-udp-capture.py')]
     source = {str(path.relative_to(ROOT)): digest(path) for path in inputs}
     report = {'schema': 1, 'started': datetime.now(timezone.utc).isoformat(),
-              'run_mode': 'authority-timing-diagnostic' if timing else 'udp-discard-diagnostic' if discard else 'retry-diagnostic' if retry else 'authority-diagnostic' if diagnostic else 'functional-subset',
+              'run_mode': 'nsd-held' if nsd_held else 'authority-timing-diagnostic' if timing else 'udp-discard-diagnostic' if discard else 'retry-diagnostic' if retry else 'authority-diagnostic' if diagnostic else 'functional-subset',
               'scope': 'isolated native functional subset; M1 incomplete',
               'source': source, 'image_sha256': PINS['qcow2_sha256'],
               'profile': {'cpu': 2, 'ram_mib': 2048, 'acceleration': 'TCG',
@@ -495,7 +520,10 @@ def run():
             raise ValueError('patched resolver receipts do not match reviewed baseline')
         report['security'] = security_guest(config, work)
         probe = build_probe(config, work)
-        if retry:
+        if nsd_held:
+            report['nsd_held'] = nsd_held_guest(config, work, probe)
+            report['native_subset_passed'] = report['nsd_held']['connection_continuity_passed']
+        elif retry:
             report['retry_diagnostic'] = {}
             for profile in retry_profiles:
                 report['retry_diagnostic'][profile] = retry_guest(config,work,probe,profile)
@@ -537,7 +565,7 @@ def run():
             report['native_subset_passed'] = report['held_tcp']['continuity_passed'] and report['authority']['continuity_passed']
         if not report['native_subset_passed']:
             report['error'] = ('diagnostic queries include retained errors; not stability qualification' if diagnostic or retry else
-                               'native continuity gates failed; inspect retained authority and held-query failures')
+                               'native continuity gates failed; inspect retained raw connection/query failures')
     except (Exception, KeyboardInterrupt) as error:
         report['error'] = str(error)
     finally:

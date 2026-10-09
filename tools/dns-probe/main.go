@@ -269,6 +269,8 @@ func main() {
 	var err error
 	if len(os.Args) == 3 {
 		switch os.Args[2] {
+		case "nsd-held":
+			err = recordNSDHeld(os.Args[1])
 		case "flight":
 			err = recordFlights(os.Args[1])
 		case "authority":
