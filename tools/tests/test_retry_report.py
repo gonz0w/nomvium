@@ -47,6 +47,7 @@ def fixture(profile='retry-5-500'):
     blocks={k:[] for k in R.BLOCKS}
     blocks.update({'launch-limits':['6144 6144'],'resolver.log':['info: start of service (unbound 1.26.1).'],
         'retries.jsonl':[json.dumps(row) for row in rows],'resources.tsv':resources,'retry-events.tsv':events,
+        'retry-infra.log':[line for t in R.trials() for line in ('OBSERVATION\t'+str(t['sequence']),'CONTROL\tbefore','CONTROL\tafter')],
         'retry-profile.tsv':[f'arm\t{profile}','config-sha256\t'+'a'*64,'verbosity\t3','log-servfail\tyes',
             'outbound-msg-retry\t'+retry,'infra-cache-min-rtt\t50','infra-cache-max-rtt\t'+max_rtt,'val-max-restart\t1'],
         'diagnostic.pcap.b64':[B64(pcap)],'diagnostic-capture.log':['0 packets dropped by kernel']})
@@ -78,6 +79,7 @@ class RetryTests(unittest.TestCase):
         broken=copy.deepcopy(b);broken['retry-profile.tsv'][4]='outbound-msg-retry\t1';changes.append(broken)
         broken=copy.deepcopy(b);broken['diagnostic-capture.log']=['1 packets dropped by kernel'];changes.append(broken)
         broken=copy.deepcopy(b);broken['retry-events.tsv'][5]=broken['retry-events.tsv'][5].replace('\tno\t','\tyes\t');changes.append(broken)
+        broken=copy.deepcopy(b);broken['retry-infra.log'][2:3]=['CONTROL\tafter','127.0.0.1@15554 retry.test. retained'];changes.append(broken)
         for index,mutation in ((0,{'name':'evil.test.'}),(0,{'sequence':True}),(1,{'stream':'udp6'}),(4,{'duration_us':13000001})):
             broken=copy.deepcopy(b);s=json.loads(broken['retries.jsonl'][index]);s.update(mutation);broken['retries.jsonl'][index]=json.dumps(s);changes.append(broken)
         broken=copy.deepcopy(b);s=json.loads(broken['retries.jsonl'][1]);s['upstream'][0]['sent']='2026-10-08T23:00:00.100000Z';broken['retries.jsonl'][1]=json.dumps(s);changes.append(broken)

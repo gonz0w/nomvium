@@ -68,7 +68,7 @@ cleanup() {
         if id "$fixture_user" >/dev/null 2>&1; then code=1; fi
     fi
     rm -f "$service"
-    for file in launch-limits queries.jsonl resources.tsv events.tsv resolver.log update-observations.log cache-observations.log flights.jsonl flight-events.tsv flight-probe.log authority-observations.tsv authority-cache.log authority-fixtures.log authority-profile.tsv authority-probe.log authority-types.log authority-serial.log zone-status soa-observed nsd/nsd.log diagnostic-observations.log diagnostic-cache.log diagnostic-profile.tsv diagnostic.pcap.b64 diagnostic-capture.log retries.jsonl retry-events.tsv retry-profile.tsv retry-probe.log; do
+    for file in launch-limits queries.jsonl resources.tsv events.tsv resolver.log update-observations.log cache-observations.log flights.jsonl flight-events.tsv flight-probe.log authority-observations.tsv authority-cache.log authority-fixtures.log authority-profile.tsv authority-probe.log authority-types.log authority-serial.log zone-status soa-observed nsd/nsd.log diagnostic-observations.log diagnostic-cache.log diagnostic-profile.tsv diagnostic.pcap.b64 diagnostic-capture.log retries.jsonl retry-events.tsv retry-profile.tsv retry-probe.log retry-infra.log; do
         if [[ $file = nsd/nsd.log && $authority_mode != yes ]]; then continue; fi
         if [[ -f $lab/$file ]]; then
             printf 'BEGIN\t%s\n' "$file"

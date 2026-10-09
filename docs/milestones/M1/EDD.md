@@ -137,6 +137,9 @@ name with the now-responsive peer before and after scoped namespace/infrastructu
 flushing. Names are unique across ordinary trials, with the same name reused only
 for this recovery sequence. Cold infrastructure resets isolate individual trials;
 the unflushed recovery retains both message and infrastructure state, not just one.
+For cold trials, clear all infrastructure entries only in the disposable resolver
+and require an empty native dump afterward. Retain before/after dumps for each trial;
+an acknowledged IP-only flush cannot prove a high-port fixture entry was reset.
 Retain raw capture and independently correlate every peer write to captured packets.
 Client deadlines are 12 seconds and peer trials 14 seconds; the complete probe has a
 six-minute bound. This fixed 56-trial profile is neither a rate nor a production
