@@ -1,4 +1,4 @@
-title = "DNS secret scanning"
+title = "Nomvium secret scanning"
 
 [extend]
 useDefault = true

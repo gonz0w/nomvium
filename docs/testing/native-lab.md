@@ -12,8 +12,9 @@ commit IDs referenced below remain reachable through
 `f1ae84001b102d2cd8ff1d4cd7401b9e1174907c`. Rebased commits are newly signed
 review candidates; they must not replace source IDs in the retained native reports.
 Original artifacts, failed reports and evidence indexes stay unchanged. Research
-tooling is identical to the archived head, while the merged setup supplies the
-canonical `github.com/gonz0w/dns` module and review policies. Fresh portable checks
+tooling at the rebase was identical to the archived head; the merged setup supplied
+the module and review policies. The project now uses the canonical
+`github.com/gonz0w/nomvium` module. Fresh portable checks
 of the new candidate do not establish new native qualification. No native run or
 personal-use acceptance follows from the rebase; all prior failures remain open.
 

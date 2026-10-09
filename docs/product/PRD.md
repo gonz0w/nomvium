@@ -1,4 +1,4 @@
-# Private DNS product requirements
+# Nomvium product requirements
 
 Status: Draft. Owner: Cam. Scope confirmed 2026-10-08; detailed acceptance and
 implementation remain subject to milestone review.

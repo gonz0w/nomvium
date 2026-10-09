@@ -15,6 +15,6 @@ to change; record their exact adopted source at future updates.
 | `/Users/cam/DEV/EdgeWall/edgewall-core/tools/` | BSD-licensed foundation tools, artifact pins and regression fixtures. |
 
 Use one repository initially. Do not import FWS's cloud databases/brokers, NAS's
-FreeBSD-specific helpers or EdgeWall's runner policy as DNS runtime requirements.
-DNS chooses local foreground verification for now. The future DHCP exchange needs
+FreeBSD-specific helpers or EdgeWall's runner policy as Nomvium runtime requirements.
+Nomvium chooses local foreground verification for now. The future DHCP exchange needs
 a reviewed shared contract; repository proximity does not imply API availability.

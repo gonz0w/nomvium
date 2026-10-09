@@ -1,4 +1,4 @@
-module github.com/gonz0w/dns
+module github.com/gonz0w/nomvium
 
 go 1.27.0
 

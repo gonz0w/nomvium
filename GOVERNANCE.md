@@ -1,7 +1,7 @@
 # Governance
 
-Cam (@gonz0w) is the maintainer. The working project identity is DNS, hosted in
-private [gonz0w/dns](https://github.com/gonz0w/dns). Keep it private until deliberate
+Cam (@gonz0w) is the maintainer. The project identity is nomvium, hosted in
+private [gonz0w/nomvium](https://github.com/gonz0w/nomvium). Keep it private until deliberate
 publication. One repository is sufficient for the initial scope.
 
 The maintainer reviews and merges changes deliberately. Agents leave PRs open.
