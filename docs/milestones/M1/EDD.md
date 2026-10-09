@@ -125,6 +125,20 @@ These diagnostic flushes are interventions, not an adopted repair policy. Loggin
 changes timing; this comparison neither explains the earlier failure by itself nor
 establishes representative continuity, load or backend acceptance.
 
+The private-authority timing comparison repeats the same 17 phases in four fresh
+states: short/bounded profiles, each without and with malformed reload/repair.
+Short retains one retry, 500 ms maximum RTT and the native 1900 ms discard deadline;
+bounded uses five retries, 2000 ms maximum RTT and a 5000 ms discard deadline.
+Record actual native values and the 376 ms initial timeout; keep verbosity 3 and
+the existing two-second client deadline matched. Before priming or query traffic,
+flush all infrastructure in the disposable resolver and require an empty native
+snapshot. Preserve infrastructure/cache history through publication/repair. The
+final infrastructure intervention also flushes all entries, recording before/after
+snapshots; concurrent queries may repopulate entries, so that snapshot is an
+observation rather than a cold-state assertion. Drain capture for two seconds,
+retain every failed query and collect all native arms before host analysis.
+This compares combined profiles, not individual timer causation or production policy.
+
 The controlled retry extension holds query verbosity at 3 and independently varies
 `outbound-msg-retry` (1/5) and `infra-cache-max-rtt` (500/2000 ms), keeping the 50 ms
 minimum and other fixture options unchanged. Each profile starts fresh native daemon

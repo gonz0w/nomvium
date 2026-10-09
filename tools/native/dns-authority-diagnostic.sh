@@ -2,11 +2,40 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # Paired disposable research arms; not a production publisher or repair policy.
 : "${mode:?}" "${lab:?}"
-[[ $mode = diagnostic-fresh || $mode = diagnostic-repaired ]]
+diagnostic_profile=legacy
+case $mode in
+    diagnostic-fresh) diagnostic_arm=fresh ;;
+    diagnostic-repaired) diagnostic_arm=repaired ;;
+    diagnostic-short-fresh) diagnostic_profile=short; diagnostic_arm=fresh ;;
+    diagnostic-short-repaired) diagnostic_profile=short; diagnostic_arm=repaired ;;
+    diagnostic-bounded-fresh) diagnostic_profile=bounded; diagnostic_arm=fresh ;;
+    diagnostic-bounded-repaired) diagnostic_profile=bounded; diagnostic_arm=repaired ;;
+    *) exit 1 ;;
+esac
 configure_diagnostic() {
     sed -e 's/verbosity: 1/verbosity: 3/' -e '/verbosity: 3/a\
     log-servfail: yes' "$lab/baseline.conf" > "$lab/diagnostic.next"
     mv "$lab/diagnostic.next" "$lab/baseline.conf"
+    if [[ $diagnostic_profile = bounded ]]; then
+        sed -e 's/outbound-msg-retry: 1/outbound-msg-retry: 5/' \
+            -e 's/infra-cache-max-rtt: 500/infra-cache-max-rtt: 2000/' \
+            -e '/verbosity: 3/a\
+    discard-timeout: 5000' "$lab/baseline.conf" > "$lab/diagnostic.next"
+        mv "$lab/diagnostic.next" "$lab/baseline.conf"
+    fi
+}
+diagnostic_reset() {
+    printf 'RESET\t%s\nCONTROL\tbefore\n' "$1" >> "$lab/diagnostic-reset.log"
+    resolver_control dump_infra > "$lab/diagnostic-infra.before"
+    [[ $(wc -l < "$lab/diagnostic-infra.before") -lt 2000 ]]
+    cat "$lab/diagnostic-infra.before" >> "$lab/diagnostic-reset.log"
+    resolver_control flush_infra all
+    printf 'CONTROL\tafter\n' >> "$lab/diagnostic-reset.log"
+    resolver_control dump_infra > "$lab/diagnostic-infra.after"
+    [[ $(wc -l < "$lab/diagnostic-infra.after") -lt 2000 ]]
+    # Only the initial reset is idle. Concurrent traffic can repopulate later.
+    if [[ $1 = initial ]]; then [[ ! -s $lab/diagnostic-infra.after ]]; fi
+    cat "$lab/diagnostic-infra.after" >> "$lab/diagnostic-reset.log"
 }
 diagnostic_cache() {
     printf 'CACHE\t%s\n' "$1" >> "$lab/diagnostic-cache.log"
@@ -45,6 +74,12 @@ run_diagnostic() {
     for option in verbosity log-servfail outbound-msg-retry infra-cache-min-rtt infra-cache-max-rtt val-max-restart; do
         printf '%s\t%s\n' "$option" "$(unbound-checkconf -o "$option" "$lab/unbound.conf")" >> "$lab/diagnostic-profile.tsv"
     done
+    if [[ $diagnostic_profile != legacy ]]; then
+        for option in discard-timeout unknown-server-time-limit; do
+            printf '%s\t%s\n' "$option" "$(unbound-checkconf -o "$option" "$lab/unbound.conf")" >> "$lab/diagnostic-profile.tsv"
+        done
+        diagnostic_reset initial
+    fi
     # IPv4 UDP captures the fixed resolver-to-NSD stub, plus identifiable direct clients.
     tcpdump -n -i lo0 -s 4096 -c 15000 -w "$lab/diagnostic.pcap" 'ip and udp port 15454' > "$lab/diagnostic-capture.log" 2>&1 &
     diagnostic_capture_pid=$!
@@ -65,7 +100,7 @@ run_diagnostic() {
         diagnostic_snapshot "history-$index"
     done
     authority_phase fault
-    if [[ $mode = diagnostic-repaired ]]; then
+    if [[ $diagnostic_arm = repaired ]]; then
         cp "$lab/bad.zone" "$lab/authority-candidate"
         chmod 644 "$lab/authority-candidate"
         mv "$lab/authority-candidate" "$lab/data/home.zone"
@@ -96,11 +131,13 @@ run_diagnostic() {
     diagnostic_snapshot flush-zone
     diagnostic_cache flush-zone
     authority_phase flush-infra
-    resolver_control flush_infra 127.0.0.1
+    if [[ $diagnostic_profile = legacy ]]; then resolver_control flush_infra 127.0.0.1;
+    else diagnostic_reset flush-infra; fi
     diagnostic_snapshot flush-infra
     diagnostic_cache flush-infra
     touch "$lab/stop"; wait "$probe_pid"; probe_pid=
     # Capture truncation or diagnostic loss invalidates this narrow comparison.
+    sleep 2
     kill -0 "$diagnostic_capture_pid"
     kill -INT "$diagnostic_capture_pid"; wait "$diagnostic_capture_pid"; diagnostic_capture_pid=
     grep -Eq '^0 packets dropped by kernel$' "$lab/diagnostic-capture.log"

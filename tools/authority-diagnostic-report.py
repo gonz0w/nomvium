@@ -19,6 +19,7 @@ BLOCKS = tuple(b for b in A.BLOCKS if b != 'authority-serial.log') + (
     'diagnostic-observations.log', 'diagnostic-cache.log', 'diagnostic-profile.tsv',
     'diagnostic.pcap.b64', 'diagnostic-capture.log')
 CASES = ('service-login-class', 'diagnostic-complete', 'diagnostic-cleanup')
+TIMING_ARMS = ('short-fresh', 'short-repaired', 'bounded-fresh', 'bounded-repaired')
 
 
 def packets(data, fixture='authority'):
@@ -120,16 +121,22 @@ def packet_pairs(parsed):
             'unmatched_replies': unmatched, 'max_exchange_us': max(elapsed, default=None)}
 
 
-def analyze(text, arm, verbosity=3):
-    if arm not in ('fresh', 'repaired') or verbosity not in (3, 4) or len(text.encode()) > 32*1024*1024:raise ValueError('invalid diagnostic arm/size')
-    raw = A.CONTINUITY.blocks(text, BLOCKS);receipts = A.CONTINUITY.verify_receipts(text)
+def analyze(text, arm, verbosity=3, timing_profile=None):
+    if arm not in ('fresh', 'repaired') or verbosity not in (3, 4) or timing_profile not in (None,'short','bounded') or len(text.encode()) > 32*1024*1024:raise ValueError('invalid diagnostic arm/size')
+    raw = A.CONTINUITY.blocks(text, BLOCKS+('diagnostic-reset.log',) if timing_profile else BLOCKS);receipts = A.CONTINUITY.verify_receipts(text)
     if raw['launch-limits'] != ['6144 6144'] or raw['authority-probe.log']:raise ValueError('diagnostic launch/probe failure')
     profile = dict(line.split('\t') for line in raw['diagnostic-profile.tsv'])
-    if len(raw['diagnostic-profile.tsv']) != 7 or profile != {
+    expected_profile = {
             'arm': 'diagnostic-'+arm, 'verbosity': str(verbosity), 'log-servfail': 'yes', 'outbound-msg-retry': '1',
-            'infra-cache-min-rtt': '50', 'infra-cache-max-rtt': '500', 'val-max-restart': '1'}:
+            'infra-cache-min-rtt': '50', 'infra-cache-max-rtt': '500', 'val-max-restart': '1'}
+    if timing_profile:
+        if verbosity != 3:raise ValueError('timing comparison requires matched verbosity')
+        expected_profile.update({'arm':'diagnostic-'+timing_profile+'-'+arm,'discard-timeout':'1900', 'unknown-server-time-limit':'376'})
+        if timing_profile == 'bounded':expected_profile.update({'outbound-msg-retry':'5','infra-cache-max-rtt':'2000','discard-timeout':'5000'})
+    if len(raw['diagnostic-profile.tsv']) != len(expected_profile) or profile != expected_profile:
         raise ValueError('diagnostic profile mismatch')
     log = '\n'.join(raw['resolver.log'])
+    if timing_profile and len(log.encode()) >= 16777216:raise ValueError('oversized timing diagnostic log')
     if sum('info: start of service (unbound ' in line for line in raw['resolver.log']) != 1 or re.search(
             r'cannot increase|max open fds|too many open files|reducing.*(ports|fds)|Restart of unbound', log, re.IGNORECASE):
         raise ValueError('resolver restarted or reduced FDs')
@@ -187,7 +194,7 @@ def analyze(text, arm, verbosity=3):
         ident = q['sequence']*8+A.STREAMS.index(stream)
         if q['error']:
             if q['answer']:raise ValueError('failed diagnostic query claims answer')
-            if q['wire'] is not None:
+            if q['wire'] is not None and not (timing_profile and q['wire']=='' and 'udp' in stream):
                 wire = base64.b64decode(q['wire'], validate=True)
                 flags = 0x8102 if stream.startswith('nsd-') else 0x8182
                 if wire != struct.pack('!6H', ident, flags, 1, 0, 0, 0)+A.CONTINUITY.QUESTION or q['error'] != f'invalid DNS response flags: {flags:04x}':raise ValueError('unexpected diagnostic error response')
@@ -205,7 +212,7 @@ def analyze(text, arm, verbosity=3):
     capture = base64.b64decode(''.join(raw['diagnostic.pcap.b64']), validate=True);parsed = packets(capture)
     if re.findall(r'^([0-9]+) packets dropped by kernel$', '\n'.join(raw['diagnostic-capture.log']), re.MULTILINE) != ['0']:raise ValueError('capture loss/unverified capture')
     unexpected = [q for q in failures if not (arm == 'repaired' and q['phase'] == 'fault')]
-    return {'characterization_complete': True, 'arm': arm, 'queries': sum(sequences.values()), 'errors': len(failures),
+    result = {'characterization_complete': True, 'arm': arm, 'queries': sum(sequences.values()), 'errors': len(failures),
             'unexpected_errors': len(unexpected), 'continuity_passed': not failures, 'validated_update_continuity_passed': not unexpected,
             'failure_samples': failures, 'postconditions': postconditions, 'receipts': receipts, 'profile': profile, 'authority_profile': authority_profile,
             'phases': {p: {s: {'queries': len(v), 'errors': sum(bool(q['error']) for q in v)} for s, v in streams.items()} for p, streams in groups.items()},
@@ -213,3 +220,12 @@ def analyze(text, arm, verbosity=3):
             'capture_pairs': packet_pairs(parsed),
             'captured_response_rcodes': {str(code): sum(q['response'] and q['rcode'] == code for q in parsed) for code in range(16)},
             'scope': 'paired low-rate unsigned private-zone diagnostics with verbosity overhead; IPv4 UDP capture includes direct clients and upstream; not load, failure rate or backend acceptance'}
+    if timing_profile:
+        resets = A.CONTINUITY.observations(raw['diagnostic-reset.log'],'RESET',('initial','flush-infra'))
+        resets = {k:A.CONTINUITY.observations(v,'CONTROL',('before','after')) for k,v in resets.items()}
+        if resets['initial']['after']:raise ValueError('initial cold infrastructure reset not observed')
+        result.update(timing_profile=timing_profile, initial_cold_infrastructure_reset_observed=True,
+                      final_flush_scope='all infrastructure in disposable resolver',
+                      final_post_flush_infrastructure_empty=not resets['flush-infra']['after'],
+                      resolver_log_bytes=len(log.encode()))
+    return result
