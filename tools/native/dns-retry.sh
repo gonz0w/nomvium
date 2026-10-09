@@ -2,11 +2,14 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # Controlled unsigned peer and bounded profile matrix, only in the snapshot guest.
 : "${lab:?}" "${mode:?}"
+discard_timeout=
 case $mode in
     retry-1-500) retries=1; max_rtt=500 ;;
     retry-5-500) retries=5; max_rtt=500 ;;
     retry-1-2000) retries=1; max_rtt=2000 ;;
     retry-5-2000) retries=5; max_rtt=2000 ;;
+    retry-discard-1900) retries=5; max_rtt=2000; discard_timeout=1900 ;;
+    retry-discard-5000) retries=5; max_rtt=2000; discard_timeout=5000 ;;
     *) exit 1 ;;
 esac
 configure_retry() {
@@ -22,6 +25,13 @@ stub-zone:
     stub-first: no
 EOF
     mv "$lab/retry.next" "$lab/baseline.conf"
+    # Preserve the baseline's native default in the first arm; retain protection
+    # with a longer bounded deadline only in the second disposable arm.
+    if [[ $discard_timeout = 5000 ]]; then
+        sed '/verbosity: 3/a\
+    discard-timeout: 5000' "$lab/baseline.conf" > "$lab/retry.next"
+        mv "$lab/retry.next" "$lab/baseline.conf"
+    fi
 }
 run_retry() {
     : "${resolver_pid:?}" "${fixture_user:?}"
@@ -30,6 +40,20 @@ run_retry() {
     for option in verbosity log-servfail outbound-msg-retry infra-cache-min-rtt infra-cache-max-rtt val-max-restart; do
         printf '%s\t%s\n' "$option" "$(unbound-checkconf -o "$option" "$lab/unbound.conf")" >> "$lab/retry-profile.tsv"
     done
+    if [[ -n $discard_timeout ]]; then
+        for option in discard-timeout unknown-server-time-limit; do
+            printf '%s\t%s\n' "$option" "$(unbound-checkconf -o "$option" "$lab/unbound.conf")" >> "$lab/retry-profile.tsv"
+        done
+        [[ $(unbound-checkconf -o discard-timeout "$lab/unbound.conf") = "$discard_timeout" ]]
+        [[ $(unbound-checkconf -o unknown-server-time-limit "$lab/unbound.conf") = 376 ]]
+        tcpdump -n -i lo0 -s 4096 -c 15000 -w "$lab/client-udp.pcap" 'udp port 15353' > "$lab/client-udp-capture.log" 2>&1 &
+        client_capture_pid=$!
+        attempts=0
+        while ! grep -q 'listening on lo0' "$lab/client-udp-capture.log"; do
+            kill -0 "$client_capture_pid"
+            attempts=$((attempts + 1)); [[ $attempts -lt 100 ]]; sleep 0.1
+        done
+    fi
     tcpdump -n -i lo0 -s 4096 -c 15000 -w "$lab/diagnostic.pcap" 'ip and udp port 15554' > "$lab/diagnostic-capture.log" 2>&1 &
     diagnostic_capture_pid=$!
     attempts=0
@@ -95,6 +119,11 @@ run_retry() {
     kill -0 "$diagnostic_capture_pid"
     kill -INT "$diagnostic_capture_pid"; wait "$diagnostic_capture_pid"; diagnostic_capture_pid=
     grep -Eq '^0 packets dropped by kernel$' "$lab/diagnostic-capture.log"
+    if [[ -n $client_capture_pid ]]; then
+        kill -0 "$client_capture_pid"
+        kill -INT "$client_capture_pid"; wait "$client_capture_pid"; client_capture_pid=
+        grep -Eq '^0 packets dropped by kernel$' "$lab/client-udp-capture.log"
+    fi
     [[ $(wc -c < "$lab/resolver.log") -lt 16777216 ]]
     printf 'RESULT\tretry-complete\tPASS\n'
 }

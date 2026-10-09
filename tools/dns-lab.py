@@ -374,7 +374,7 @@ def diagnostic_guest(config, work, probe, arm):
 
 
 def retry_guest(config, work, probe, profile):
-    if profile not in RETRY.PROFILES:raise ValueError('unknown retry profile')
+    if profile not in RETRY.PROFILES+RETRY.DISCARD_PROFILES:raise ValueError('unknown retry profile')
     transferred = connection(config, 'set -eu; umask 077; cat > /var/dns-lab-retry; chmod 600 /var/dns-lab-retry',
                              data=(ROOT / 'tools/native/dns-retry.sh').read_bytes(), timeout=60)
     if transferred.returncode:raise RuntimeError('retry fixture transfer failed')
@@ -390,10 +390,12 @@ def retry_guest(config, work, probe, profile):
 
 
 def run():
-    if sys.argv[1:] not in ([], ['--authority-diagnostic'], ['--retry-diagnostic']):
-        raise SystemExit('usage: dns-lab.py [--authority-diagnostic | --retry-diagnostic]')
+    if sys.argv[1:] not in ([], ['--authority-diagnostic'], ['--retry-diagnostic'], ['--udp-discard-diagnostic']):
+        raise SystemExit('usage: dns-lab.py [--authority-diagnostic | --retry-diagnostic | --udp-discard-diagnostic]')
     diagnostic = sys.argv[1:] == ['--authority-diagnostic']
-    retry = sys.argv[1:] == ['--retry-diagnostic']
+    discard = sys.argv[1:] == ['--udp-discard-diagnostic']
+    retry = sys.argv[1:] == ['--retry-diagnostic'] or discard
+    retry_profiles = RETRY.DISCARD_PROFILES if discard else RETRY.PROFILES
     os.umask(0o077)
     cache = ROOT / '.tools/openbsd'
     image = verify_image(cache)
@@ -408,10 +410,10 @@ def run():
                'dns-probe/main.go', 'dns-probe/flight.go', 'continuity-report.py', 'flight-report.py',
                'native/dns-authority.sh', 'authority-report.py',
                'native/dns-authority-diagnostic.sh', 'authority-diagnostic-report.py',
-               'dns-probe/retry.go', 'native/dns-retry.sh', 'retry-report.py')]
+               'dns-probe/retry.go', 'native/dns-retry.sh', 'retry-report.py', 'client-udp-capture.py')]
     source = {str(path.relative_to(ROOT)): digest(path) for path in inputs}
     report = {'schema': 1, 'started': datetime.now(timezone.utc).isoformat(),
-              'run_mode': 'retry-diagnostic' if retry else 'authority-diagnostic' if diagnostic else 'functional-subset',
+              'run_mode': 'udp-discard-diagnostic' if discard else 'retry-diagnostic' if retry else 'authority-diagnostic' if diagnostic else 'functional-subset',
               'scope': 'isolated native functional subset; M1 incomplete',
               'source': source, 'image_sha256': PINS['qcow2_sha256'],
               'profile': {'cpu': 2, 'ram_mib': 2048, 'acceleration': 'TCG',
@@ -491,17 +493,21 @@ def run():
         probe = build_probe(config, work)
         if retry:
             report['retry_diagnostic'] = {}
-            for profile in RETRY.PROFILES:
+            for profile in retry_profiles:
                 report['retry_diagnostic'][profile] = retry_guest(config,work,probe,profile)
             # Collect independently owned native profiles before host analysis;
             # an analyzer rejection still fails the report and retains all raw arms.
-            for profile in RETRY.PROFILES:
+            for profile in retry_profiles:
                 text = (work/(profile+'.log')).read_text()
                 analyzed = RETRY.analyze(text,profile)
-                raw = CONTINUITY.blocks(text,RETRY.BLOCKS)
+                raw = CONTINUITY.blocks(text,RETRY.BLOCKS+RETRY.CLIENT_BLOCKS if discard else RETRY.BLOCKS)
                 capture = work/(profile+'.pcap')
                 capture.write_bytes(base64.b64decode(''.join(raw['diagnostic.pcap.b64']),validate=True))
                 report['retry_diagnostic'][profile].update(pcap_sha256=digest(capture),**analyzed)
+                if discard:
+                    capture = work/(profile+'-client-udp.pcap')
+                    capture.write_bytes(base64.b64decode(''.join(raw['client-udp.pcap.b64']),validate=True))
+                    report['retry_diagnostic'][profile]['client_pcap_sha256'] = digest(capture)
             report['native_subset_passed'] = all(a['all_queries_succeeded'] for a in report['retry_diagnostic'].values())
         elif diagnostic:
             report['authority_diagnostic'] = {}
