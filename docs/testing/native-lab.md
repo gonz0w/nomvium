@@ -477,6 +477,32 @@ experiment until successful answers, bounded genuine failures and continuity are
 verified. Earlier 25 SERVFAIL and held-TCP EOF findings remain unresolved acceptance
 failures. No native backend or production retry profile is adopted.
 
+Run the controlled retry matrix separately with:
+
+```sh
+.tools/venv/bin/python tools/dns-lab.py --retry-diagnostic
+```
+
+This selector retains the same authenticated patch/reboot and protocol/security
+receipts. Four fresh daemon-state profiles independently compare outbound retry
+counts 1/5 and maximum retransmit timeouts 500/2000 ms, with verbosity 3 and the
+50 ms minimum unchanged. Each has 56 trials: two rounds of all four client transports
+through immediate replies, 250/750 ms delays, a first-request drop, a silent peer,
+unflushed recovery and flushed recovery. A fixed guest IPv4 UDP loopback peer records
+receipt and actual reply writes independently of client results; delayed writes remain
+recorded after an early SERVFAIL. Unique fixture names and cold namespace/infrastructure
+resets isolate ordinary trials. Only the silent/recovery sequence reuses a name;
+unflushed recovery retains both message and infrastructure state. Client/peer deadlines
+are 12/14 seconds. Capture scope is port 15554 and `t01` through `t56` under the unsigned
+`retry.test.` island; no upstream fallback or global DNSSEC bypass is introduced.
+
+The [retry analyzer](../../tools/retry-report.py) checks exact trial/control/profile
+coverage and raw wires, measured peer delays/drops, bounded resources and matched
+peer-write/capture evidence. Complete characterization is distinct from query success;
+the overall diagnostic run keeps deliberate errors and remains unqualified. Native
+matrix results are pending. This selector does not rerun authority publication or held
+TCP reload trials, measure error rates or resolve the earlier timing disagreement.
+
 This slice does not qualify public recursion/root trust, rollover/DS mismatch,
 separate VM/client network ACLs, slow/black-holed upstreams, cache expiry or negative
 cache expiry, encrypted forwarding, product management continuity, full publication recovery,

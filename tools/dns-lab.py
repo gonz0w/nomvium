@@ -33,6 +33,9 @@ AUTHORITY_SPEC.loader.exec_module(AUTHORITY)
 DIAGNOSTIC_SPEC = importlib.util.spec_from_file_location('authority_diagnostic_report', ROOT / 'tools/authority-diagnostic-report.py')
 DIAGNOSTIC = importlib.util.module_from_spec(DIAGNOSTIC_SPEC)
 DIAGNOSTIC_SPEC.loader.exec_module(DIAGNOSTIC)
+RETRY_SPEC = importlib.util.spec_from_file_location('retry_report', ROOT / 'tools/retry-report.py')
+RETRY = importlib.util.module_from_spec(RETRY_SPEC)
+RETRY_SPEC.loader.exec_module(RETRY)
 CASES = ('udp4', 'tcp4', 'udp6', 'tcp6', 'aaaa', 'alias', 'negative', 'reverse',
          'invalid-preserves', 'reload', 'rollback')
 SECURITY_CASES = ('dnssec-valid', 'dnssec-tcp', 'dnssec-ipv6', 'dnssec-bogus',
@@ -370,10 +373,32 @@ def diagnostic_guest(config, work, probe, arm):
             'pcap_sha256': digest(capture), 'probe_sha256': digest(probe), **analyzed}
 
 
+def retry_guest(config, work, probe, profile):
+    if profile not in RETRY.PROFILES:raise ValueError('unknown retry profile')
+    transferred = connection(config, 'set -eu; umask 077; cat > /var/dns-lab-retry; chmod 600 /var/dns-lab-retry',
+                             data=(ROOT / 'tools/native/dns-retry.sh').read_bytes(), timeout=60)
+    if transferred.returncode:raise RuntimeError('retry fixture transfer failed')
+    print('Native controlled retry profile: '+profile, flush=True)
+    log = work / (profile+'.log')
+    with log.open('wb') as output:
+        tested = subprocess.run(['ssh','-F',str(config),'fixture','ksh -s -- '+profile],
+                                input=(ROOT/'tools/native/dns-continuity.sh').read_bytes(),
+                                stdout=output,stderr=subprocess.STDOUT,timeout=600)
+    if tested.returncode:raise RuntimeError(f'native retry profile {profile} failed ({tested.returncode}); see {log.name}')
+    text = log.read_text()
+    analyzed = RETRY.analyze(text,profile)
+    raw = CONTINUITY.blocks(text,RETRY.BLOCKS)
+    capture = work / (profile+'.pcap')
+    capture.write_bytes(base64.b64decode(''.join(raw['diagnostic.pcap.b64']),validate=True))
+    return {'cases':parse_results(text,RETRY.CASES),'retry_log_sha256':digest(log),'pcap_sha256':digest(capture),
+            'probe_sha256':digest(probe),**analyzed}
+
+
 def run():
-    if sys.argv[1:] not in ([], ['--authority-diagnostic']):
-        raise SystemExit('usage: dns-lab.py [--authority-diagnostic]')
-    diagnostic = bool(sys.argv[1:])
+    if sys.argv[1:] not in ([], ['--authority-diagnostic'], ['--retry-diagnostic']):
+        raise SystemExit('usage: dns-lab.py [--authority-diagnostic | --retry-diagnostic]')
+    diagnostic = sys.argv[1:] == ['--authority-diagnostic']
+    retry = sys.argv[1:] == ['--retry-diagnostic']
     os.umask(0o077)
     cache = ROOT / '.tools/openbsd'
     image = verify_image(cache)
@@ -387,10 +412,11 @@ def run():
                'dns-fixture/main.go', 'native/dns-continuity.sh',
                'dns-probe/main.go', 'dns-probe/flight.go', 'continuity-report.py', 'flight-report.py',
                'native/dns-authority.sh', 'authority-report.py',
-               'native/dns-authority-diagnostic.sh', 'authority-diagnostic-report.py')]
+               'native/dns-authority-diagnostic.sh', 'authority-diagnostic-report.py',
+               'dns-probe/retry.go', 'native/dns-retry.sh', 'retry-report.py')]
     source = {str(path.relative_to(ROOT)): digest(path) for path in inputs}
     report = {'schema': 1, 'started': datetime.now(timezone.utc).isoformat(),
-              'run_mode': 'authority-diagnostic' if diagnostic else 'functional-subset',
+              'run_mode': 'retry-diagnostic' if retry else 'authority-diagnostic' if diagnostic else 'functional-subset',
               'scope': 'isolated native functional subset; M1 incomplete',
               'source': source, 'image_sha256': PINS['qcow2_sha256'],
               'profile': {'cpu': 2, 'ram_mib': 2048, 'acceleration': 'TCG',
@@ -468,7 +494,12 @@ def run():
             raise ValueError('patched resolver receipts do not match reviewed baseline')
         report['security'] = security_guest(config, work)
         probe = build_probe(config, work)
-        if diagnostic:
+        if retry:
+            report['retry_diagnostic'] = {}
+            for profile in RETRY.PROFILES:
+                report['retry_diagnostic'][profile] = retry_guest(config,work,probe,profile)
+            report['native_subset_passed'] = all(a['all_queries_succeeded'] for a in report['retry_diagnostic'].values())
+        elif diagnostic:
             report['authority_diagnostic'] = {}
             for arm in ('fresh', 'repaired'):
                 report['authority_diagnostic'][arm] = diagnostic_guest(config, work, probe, arm)
@@ -479,7 +510,7 @@ def run():
             report['continuity'] = continuity_guest(config, work, probe)
             report['native_subset_passed'] = report['held_tcp']['continuity_passed'] and report['authority']['continuity_passed']
         if not report['native_subset_passed']:
-            report['error'] = ('diagnostic queries include retained errors; not stability qualification' if diagnostic else
+            report['error'] = ('diagnostic queries include retained errors; not stability qualification' if diagnostic or retry else
                                'native continuity gates failed; inspect retained authority and held-query failures')
     except (Exception, KeyboardInterrupt) as error:
         report['error'] = str(error)

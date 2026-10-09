@@ -125,6 +125,23 @@ These diagnostic flushes are interventions, not an adopted repair policy. Loggin
 changes timing; this comparison neither explains the earlier failure by itself nor
 establishes representative continuity, load or backend acceptance.
 
+The controlled retry extension holds query verbosity at 3 and independently varies
+`outbound-msg-retry` (1/5) and `infra-cache-max-rtt` (500/2000 ms), keeping the 50 ms
+minimum and other fixture options unchanged. Each profile starts fresh native daemon
+state. A Go standard-library peer bound only to guest IPv4 loopback UDP port 15554
+serves the scoped unsigned `retry.test.` island. It records exact request/reply bytes,
+receive/write timestamps, deliberate drops and delayed writes even after client
+failure. Two rounds exercise every client UDP/TCP IPv4/IPv6 transport with immediate,
+250/750 ms delayed, first-request loss and silent-peer cases. Requery the silent
+name with the now-responsive peer before and after scoped namespace/infrastructure
+flushing. Names are unique across ordinary trials, with the same name reused only
+for this recovery sequence. Cold infrastructure resets isolate individual trials;
+the unflushed recovery retains both message and infrastructure state, not just one.
+Retain raw capture and independently correlate every peer write to captured packets.
+Client deadlines are 12 seconds and peer trials 14 seconds; the complete probe has a
+six-minute bound. This fixed 56-trial profile is neither a rate nor a production
+timeout recommendation, and it does not identify the earlier timeout cause by itself.
+
 Use a disposable OpenBSD guest with separate synthetic DNS client and controlled
 authoritative peers. Restrict fixture networking so DHCP/RA/listeners cannot reach
 the operator's LAN. Resolver root access and native configuration changes are

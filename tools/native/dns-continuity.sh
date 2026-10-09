@@ -5,7 +5,7 @@ set -eu
 [[ $(uname -srm) = 'OpenBSD 7.9 amd64' && $(id -u) = 0 ]]
 [[ -x /var/dns-lab-probe ]]
 mode=continuity
-if [[ $# = 1 && ( $1 = flight || $1 = authority || $1 = diagnostic-fresh || $1 = diagnostic-repaired ) ]]; then mode=$1; elif [[ $# != 0 ]]; then exit 1; fi
+if [[ $# = 1 && ( $1 = flight || $1 = authority || $1 = diagnostic-fresh || $1 = diagnostic-repaired || $1 = retry-1-500 || $1 = retry-5-500 || $1 = retry-1-2000 || $1 = retry-5-2000 ) ]]; then mode=$1; elif [[ $# != 0 ]]; then exit 1; fi
 authority_mode=no
 if [[ $mode = authority || $mode = diagnostic-* ]]; then authority_mode=yes; fi
 service=/etc/rc.d/dns_lab_continuity
@@ -68,7 +68,7 @@ cleanup() {
         if id "$fixture_user" >/dev/null 2>&1; then code=1; fi
     fi
     rm -f "$service"
-    for file in launch-limits queries.jsonl resources.tsv events.tsv resolver.log update-observations.log cache-observations.log flights.jsonl flight-events.tsv flight-probe.log authority-observations.tsv authority-cache.log authority-fixtures.log authority-profile.tsv authority-probe.log authority-types.log authority-serial.log zone-status soa-observed nsd/nsd.log diagnostic-observations.log diagnostic-cache.log diagnostic-profile.tsv diagnostic.pcap.b64 diagnostic-capture.log; do
+    for file in launch-limits queries.jsonl resources.tsv events.tsv resolver.log update-observations.log cache-observations.log flights.jsonl flight-events.tsv flight-probe.log authority-observations.tsv authority-cache.log authority-fixtures.log authority-profile.tsv authority-probe.log authority-types.log authority-serial.log zone-status soa-observed nsd/nsd.log diagnostic-observations.log diagnostic-cache.log diagnostic-profile.tsv diagnostic.pcap.b64 diagnostic-capture.log retries.jsonl retry-events.tsv retry-profile.tsv retry-probe.log; do
         if [[ $file = nsd/nsd.log && $authority_mode != yes ]]; then continue; fi
         if [[ -f $lab/$file ]]; then
             printf 'BEGIN\t%s\n' "$file"
@@ -80,6 +80,7 @@ cleanup() {
         if [[ $mode = flight ]]; then printf 'RESULT\tflight-cleanup\tPASS\n';
         elif [[ $mode = authority ]]; then printf 'RESULT\tauthority-cleanup\tPASS\n';
         elif [[ $mode = diagnostic-* ]]; then printf 'RESULT\tdiagnostic-cleanup\tPASS\n';
+        elif [[ $mode = retry-* ]]; then printf 'RESULT\tretry-cleanup\tPASS\n';
         else printf 'RESULT\tcontinuity-cleanup\tPASS\n'; fi
     fi
     rm -rf "$lab"
@@ -191,6 +192,11 @@ stub-zone:
 EOF
 if [[ $authority_mode = yes ]]; then configure_authority_resolver; fi
 if [[ $mode = diagnostic-* ]]; then configure_diagnostic; fi
+if [[ $mode = retry-* ]]; then
+    # shellcheck source=tools/native/dns-retry.sh
+    . /var/dns-lab-retry
+    configure_retry
+fi
 sed 's/192.0.2.10/192.0.2.20/' "$lab/baseline.conf" > "$lab/new.conf"
 cp "$lab/baseline.conf" "$lab/unbound.conf"
 chmod 644 "$lab/"*.conf
@@ -249,6 +255,7 @@ printf 'RESEARCH\toutgoing-range\t%s\n' "$(unbound-checkconf -o outgoing-range "
 printf 'RESEARCH\tnsd-sha256\t%s\n' "$(sha256 -q /usr/sbin/nsd)"
 if [[ $mode = authority ]]; then run_authority; exit 0; fi
 if [[ $mode = diagnostic-* ]]; then run_diagnostic; exit 0; fi
+if [[ $mode = retry-* ]]; then run_retry; exit 0; fi
 if [[ $mode = flight ]]; then
     service_starts() {
         awk '/info: start of service \(unbound / {n++} END {print n+0}' "$lab/resolver.log"
