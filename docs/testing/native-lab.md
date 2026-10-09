@@ -401,8 +401,8 @@ The host retains native logs, decoded PCAP, profile/hashes and every query error
 The deliberate outage still fails all-phase continuity. Complete characterization
 and continuity acceptance are separate results. Earlier failed runs remain retained.
 The historical publisher-death/held-query suite does not run under this diagnostic
-selector. Source-bound paired results are pending. No production settings or repair
-policy follow from the comparison, and logging overhead changes timing.
+selector. No production settings or repair policy follow from the comparison,
+and logging overhead changes timing.
 
 The first clean diagnostic attempt at signed commit
 `c6c96f14c432814772487c60a6812f212b3e5eb4` used algorithm verbosity 4. Its fresh arm
@@ -427,6 +427,55 @@ native capture uses DLT_LOOP value 12 with a network-order address-family header
 unlike portable value 108. The host parser now explicitly checks both formats and
 matches requests/replies; the original raw PCAP is unchanged. See the
 [OpenBSD BPF definitions](https://raw.githubusercontent.com/openbsd/src/master/sys/net/bpf.h).
+
+The clean repeat at signed commit `08df4248d3016ca0e6524ace96ed490414a903b6`
+completed both 17-phase arms on the same patched build. Its raw receipts are in
+ignored run `c44d98bb-8a67-4f82-abc5-f74fc493948d`; the combined, hashed evidence
+index is `.tools/m1-diagnostic-evidence.json`.
+
+| Verbosity-3 arm | Continuous queries | Errors | Errors outside deliberate outage | Matched IPv4 UDP packet pairs |
+|---|---:|---:|---:|---:|
+| Fresh | 1,943 | 0 | 0 | 819 |
+| Fault/repair | 1,923 | 126 | 0 | 706 |
+
+The 126 fault/repair errors were SERVFAIL replies during the intentionally malformed
+zone and repair interval: 59 direct NSD and 67 resolver replies, across all eight
+streams. Repair and the subsequent eight valid replacements returned answers on all
+transports; both validated-update continuity subgates passed for this short repeat.
+The repaired arm logged an upstream SERVFAIL during the fault, rather than the
+earlier timeout diagnosis. All-phase continuity and the overall run remain failed
+because the deliberate outage is retained. The fresh arm's continuity passed only
+within its recorded interval.
+
+Both captures had zero kernel drops, no unmatched requests/replies and remained
+below the capture cap. Maximum packet exchanges were 57,589 and 36,577 microseconds
+respectively. The fresh capture contained 818 NOERROR and one priming NXDOMAIN reply;
+the repaired capture contained 686 NOERROR, 19 SERVFAIL and one priming NXDOMAIN reply.
+Resolver logs were 990,622 and 817,577 bytes, below the unchanged 16 MiB bound. Both
+arms retained one resolver service start, unchanged PID/configuration and the matched
+6144-FD service/user class. All 27 protocol/security checks, authenticated patch/reboot,
+clean source/baseline integrity and owned process-group teardown passed.
+
+The earlier verbosity-4 fresh failures form three clusters of 162, 147 and 151
+queries, spanning approximately 5.25, 4.59 and 5.00 seconds. During each cluster's
+interior, direct UDP queries continued, but the capture contained no further
+RD-clear router queries from the controlled Unbound stub. Together with the native
+error-cache messages and cache-hit counters, this is evidence that error caching
+amplified three initial timeout decisions. It does not explain those decisions.
+Unbound's [1.26.1 iterator source](https://raw.githubusercontent.com/NLnetLabs/unbound/release-1.26.1/iterator/iterator.c)
+also contains error-response caching on this failure path.
+
+The lower-verbosity repeat does not establish that logging caused the failures or
+that they are fixed. Arms run sequentially with fresh daemon state in one TCG guest;
+ordering, emulation scheduling and diagnostic overhead are not controlled performance
+variables. The retained short retry profile sets `outbound-msg-retry: 1` and a 500 ms
+maximum infrastructure retransmit timeout, whereas the [native configuration manual](https://man.openbsd.org/unbound.conf)
+documents defaults of 5 and 120,000 ms. Next isolate retry/timer and
+response-processing behavior with bounded, matched profiles and controlled upstream
+delay/failure. Preserve the failed profiles and limits; changing timeouts is an
+experiment until successful answers, bounded genuine failures and continuity are
+verified. Earlier 25 SERVFAIL and held-TCP EOF findings remain unresolved acceptance
+failures. No native backend or production retry profile is adopted.
 
 This slice does not qualify public recursion/root trust, rollover/DS mismatch,
 separate VM/client network ACLs, slow/black-holed upstreams, cache expiry or negative
