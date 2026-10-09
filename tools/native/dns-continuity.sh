@@ -5,7 +5,7 @@ set -eu
 [[ $(uname -srm) = 'OpenBSD 7.9 amd64' && $(id -u) = 0 ]]
 [[ -x /var/dns-lab-probe ]]
 mode=continuity
-if [[ $# = 1 && ( $1 = record-collisions || $1 = nsd-held || $1 = flight || $1 = authority || $1 = diagnostic-fresh || $1 = diagnostic-repaired || $1 = diagnostic-short-fresh || $1 = diagnostic-short-repaired || $1 = diagnostic-bounded-fresh || $1 = diagnostic-bounded-repaired || $1 = retry-1-500 || $1 = retry-5-500 || $1 = retry-1-2000 || $1 = retry-5-2000 || $1 = retry-discard-1900 || $1 = retry-discard-5000 ) ]]; then mode=$1; elif [[ $# != 0 ]]; then exit 1; fi
+if [[ $# = 1 && ( $1 = record-collisions || $1 = nsd-held || $1 = flight || $1 = authority || $1 = diagnostic-fresh || $1 = diagnostic-repaired || $1 = diagnostic-short-fresh || $1 = diagnostic-short-repaired || $1 = diagnostic-bounded-fresh || $1 = diagnostic-bounded-repaired || $1 = diagnostic-log3-first || $1 = diagnostic-log4-first || $1 = diagnostic-log4-second || $1 = diagnostic-log3-second || $1 = retry-1-500 || $1 = retry-5-500 || $1 = retry-1-2000 || $1 = retry-5-2000 || $1 = retry-discard-1900 || $1 = retry-discard-5000 ) ]]; then mode=$1; elif [[ $# != 0 ]]; then exit 1; fi
 authority_mode=no
 if [[ $mode = authority || $mode = record-collisions || $mode = nsd-held || $mode = diagnostic-* ]]; then authority_mode=yes; fi
 service=/etc/rc.d/dns_lab_continuity

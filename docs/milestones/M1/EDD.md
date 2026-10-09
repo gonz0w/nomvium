@@ -139,6 +139,20 @@ observation rather than a cold-state assertion. Drain capture for two seconds,
 retain every failed query and collect all native arms before host analysis.
 This compares combined profiles, not individual timer causation or production policy.
 
+The logging comparison repeats the fresh 17-phase authority sequence in four
+independent daemon states, ordered verbosity 3, 4, 4, 3. This reverses the pair order
+once while keeping one retry, 50/500 ms minimum/maximum RTT, 1900 ms discard and
+376 ms initial timeout, two-second client deadlines, corpus and cache interventions
+matched. Verify actual verbosity, stderr logging (`logfile` empty, syslog disabled),
+configuration/PID stability and empty initial infrastructure before priming. The
+owned service appends to a normal guest file in every arm. Preserve every query,
+phase snapshot, timeout reason, cache/statistics and IPv4 UDP capture; keep the
+16 MiB resolver log bound during collection and at completion. Collect all four
+native arms before host analysis. Compare client exchange distributions, log bytes
+and packet response times as fixture observations. This varies diagnostic work and
+file writes together; it does not isolate write blocking, socket consumption or
+kernel scheduling, and a passing repeat does not resolve the retained failures.
+
 The controlled retry extension holds query verbosity at 3 and independently varies
 `outbound-msg-retry` (1/5) and `infra-cache-max-rtt` (500/2000 ms), keeping the 50 ms
 minimum and other fixture options unchanged. Each profile starts fresh native daemon
