@@ -228,6 +228,13 @@ stream tests prove the second request is incomplete until release, handle fragme
 replies and retain closure; fuzz the authoritative answer parser. This does not
 qualify admitted full-query continuity, multi-zone atomicity or load/soak.
 
+The next [proposed NSD TCP experiment](../../research/nsd-tcp-drain.md) requires
+observed accepted socket lifetimes and complete server reads/response progress,
+with subsecond acknowledged control barriers. Missing ownership, ambiguous ordering,
+already-completed responses or failed I/O cannot satisfy unfinished-answer coverage.
+Require that coverage for each prompt-release publication transport before evaluating
+continuity. The source review adds no executed native test or passing gate.
+
 The record-collision extension requires exact hashes/content of eighteen public
 candidates/generations, twelve native validation results, all 21 state/resource
 observations and three killed-and-reaped publisher receipts. Require at least eight

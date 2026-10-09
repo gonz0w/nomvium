@@ -828,6 +828,14 @@ record collisions/replacement, admitted full-query behavior and correlated timeo
 decisions before adopting the M2 backend/apply design. No personal-use acceptance
 or production configuration follows.
 
+The [2026-10-09 release-pinned source review](../research/nsd-tcp-drain.md)
+identifies a worker retirement path consistent with the partial-next-request EOFs:
+it stops further queries on a used connection while allowing current response writes
+to drain with shorter timers. This is an inference, not a traced native cause. The
+review proposes bounded worker/socket evidence for complete queries with unfinished
+answers; there is no new executable selector or native run yet. All original
+connection failures, recovery observations and unresolved resolver failures remain.
+
 ## Record collisions and replacement recovery
 
 Run `.tools/venv/bin/python3 tools/dns-lab.py --record-collisions` for the bounded

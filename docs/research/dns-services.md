@@ -40,6 +40,10 @@ the backend comparison.
 [NSD manual](https://man.openbsd.org/nsd),
 [NLnet Labs dynamic-update clarification](https://community.nlnetlabs.nl/t/rfc-2136-in-nsd/2242).
 
+The [release-pinned TCP retirement review](nsd-tcp-drain.md) distinguishes queued
+requests, processed queries and unfinished answers during publication. It scopes
+the next native experiment without qualifying admitted-query continuity or adopting NSD.
+
 BIND offers automated DNSSEC key/signing policies with dynamic or inline-signed
 zones. Evaluate only if the approved private requirements justify its extra
 operational surface.
