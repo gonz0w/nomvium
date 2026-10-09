@@ -90,3 +90,13 @@ with more log output per query and higher resolver median exchange times in both
 pair orders; direct NSD timing and observation windows also changed. This does
 not isolate file-write overhead and did not reproduce or resolve the earlier
 25/460 SERVFAIL failures. See the [logging results and limits](../../testing/native-lab.md#matched-logging-comparison).
+
+
+The bounded syscall capability repeat completed all 17 fresh phases, 3,081 queries
+and 68 snapshots with zero errors or logged upstream timeouts. Thirty-three exact
+unique captured replies matched completed owned-resolver reads during the opening
+2.972-second trace, alongside 33 timer logs and 3,780 stderr writes. A first failed
+custom-file clear remains with partial binary evidence; explicit owned-file clearing
+passed on repeat. This establishes a tracing/correlation capability and does not
+explain the original failures or qualify load, callback ordering or logging cause.
+See the [trace findings](../../testing/native-lab.md#bounded-resolver-syscall-tracing).

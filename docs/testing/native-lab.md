@@ -986,4 +986,66 @@ complete, successful reads with unique exact reply bytes on both sides correlate
 with capture. Preserve ambiguous matches, incomplete edge calls and signed time
 offsets. Observed socket reads and traced log writes do not reveal user-space
 timer callback order or establish write blocking. Tracing changes the workload.
-Native results are pending; prior failures and all stability/adoption gates remain.
+Prior failures and all stability/adoption gates remain.
+
+The first clean attempt at signed source `708bd05afb2dea345aae4e0847fb7e33c7e979e0`
+stopped after baseline/history-2: 246 queries had zero errors, but clearing tracing
+by PID tried the absent default `ktrace.out` while recording used a private custom
+file. This prevented completion and decoding. The failed original report, native
+trace and 4,856,198-byte partial binary remain in ignored run
+`5fb717c8-d72b-4a05-9b23-85f2f8d602a1`, indexed by
+`.tools/m1-syscall-failed-attempt.json`. The partial binary was copied during
+cleanup before daemon shutdown; it is not an accepted complete trace. Guest
+teardown completed and process group 3248 was independently absent. The
+[base command implementation](https://raw.githubusercontent.com/openbsd/src/master/usr.bin/ktrace/ktrace.c)
+passes the selected/default file on clear operations. The signed correction
+explicitly names the owned trace file on each PID-scoped clear, including cleanup;
+it does not use a system-wide clear.
+
+The clean repeat at signed source `9b6a4c9e2fa7095b5c6e0bc00a09d2865b1f026f`
+completed all 17 phases in ignored run `60613d56-365f-4559-b328-1abd0113e5c2`.
+The original report passed this subset; `.tools/m1-syscall-evidence.json` indexes
+independently rechecked raw binary, native decode, packet capture, query observations
+and source/teardown receipts. All 3,081 continuous queries and 68 SOA/A snapshots
+had zero errors, with no logged upstream timeout. All 1,116 captured IPv4 UDP pairs
+matched, with zero kernel drops and no unmatched request/reply; the maximum packet
+exchange across the whole fixture was 99,182 microseconds. This includes direct
+clients and untraced later traffic, not just the correlated read set.
+
+The owned resolver PID 80365 was the only recorded process. Controller clearing
+succeeded after the first replacement. The opening trace spans 2.972 seconds,
+contains 29,552 records and 12,734 completed syscalls, and retains one initial
+return and one terminal incomplete call at attachment/detachment boundaries.
+The 2,738,317-byte binary and 2,897,516-byte native decode passed their bounds and
+hashes; native decoding and guard logs were empty. The resolver log remained
+6,415,548 bytes, below its unchanged 16 MiB bound. Configuration/PID, single service
+start, matching launch/user FD class and initial empty infrastructure stayed valid.
+Final active infrastructure repopulation was retained rather than called cold.
+
+Thirty-three uniquely captured reply datagrams matched completed resolver reads,
+with no ambiguous match. Capture-to-read I/O offsets ranged from 205 to 22,970
+microseconds: median 468, p95 7,324, p99 22,970; no negative offset was observed.
+The [kernel socket source](https://raw.githubusercontent.com/openbsd/src/master/sys/kern/uipc_syscalls.c)
+records read I/O after receiving bytes; the checked successful syscall returns
+provide further evidence of delivery. The native decode displays microsecond
+truncations of trace timestamps; these offsets are instrumented observations,
+not an untraced latency promise or a bound on later callback processing.
+
+The trace also retained 33 logged UDP timer values between 50 and 164 ms and
+3,780 completed stderr writes. Write-call durations were median 37 microseconds,
+p95 103, p99 362 and maximum 2,018. These durations include kernel tracing and
+emulation; they do not isolate disk latency or identify blocked writes. Sampled
+resolver FD peak was 13 and RSS about 11 MiB. No resource/load qualification follows.
+No upstream timeout was reproduced, so the earlier 25/460 SERVFAIL decisions
+remain unexplained. This proves the bounded tracing/correlation capability on the
+fixture; it does not prove timer-callback ordering, a native defect or a logging
+cause. A later reproduction needs these observations at an actual failed request.
+
+Both native attempts retained the 27 protocol/security checks, authenticated 34
+pinned patches, reboot, unchanged source/image and owned teardown receipts. The
+repeat's QEMU process group 8507 was independently absent. `make verify` passed
+85 tests before each signed native source snapshot; 20,000 bounded decode mutations
+completed without unexpected exceptions. Earlier logging and 460-error raw results
+reanalyzed unchanged. Go probe sources still match the previously raced/fuzzed
+slice. Three signed DCO commits retain implementation, control correction and
+findings; full M1, backend adoption and personal-use acceptance remain pending.
