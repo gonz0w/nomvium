@@ -4,9 +4,9 @@ Private DNS management, resolving, ad blocking, and DNS security on OpenBSD.
 Go supplies management and operator tools; server-rendered HTML5, project-owned
 CSS, and HTMX supply the console. Independent native DNS daemons serve queries.
 
-Working identity: DNS. One repository initially. The local Go module name `dns`
-is provisional until a canonical repository identity is selected. No remote
-repository or public release is configured. License: BSD-3-Clause.
+Working identity: DNS. One private repository:
+[gonz0w/dns](https://github.com/gonz0w/dns). Go module:
+`github.com/gonz0w/dns`. No public release is configured. License: BSD-3-Clause.
 
 The maintainer confirmed private LAN/VPN scope on 2026-10-08. Public authoritative
 hosting is deferred. Private authoritative forward/reverse zones remain in scope.

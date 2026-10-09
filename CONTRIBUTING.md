@@ -1,7 +1,9 @@
 # Contributing
 
 Read [agent instructions](AGENTS.md), the active milestone and its PRD/EDD/Test
-Design. Use short-lived branches and focused PRs with Conventional Commit titles.
+Design. Use short-lived `codex/` topic branches from current `origin/main` and
+focused PRs with Conventional Commit titles. Link nontrivial work to its design
+or research question. Preserve the existing M1 branch for its initial backlog PR.
 Sign canonical commits and annotated tags; include author DCO sign-off with
 `git commit -S -s`. Signatures and DCO trailers serve different purposes.
 
@@ -11,9 +13,10 @@ fuzz, security and native OpenBSD evidence. Every behavior change updates its
 documentation and compatibility status. Fixtures must be disposable and teardown
 must be verified. Do not use live DNS, DHCP, gateway or NAS systems as fixtures.
 
-Leave PRs open for Cam to review and merge. The local foundation has no remote;
-PRs, protections and private reporting must be configured before publication.
-The [review policy](docs/engineering/review.md) defines the current local checks.
+Open PRs against `main` in private [gonz0w/dns](https://github.com/gonz0w/dns).
+Leave them open for Cam to review and squash-merge. Actions are disabled;
+source-bound local evidence and relevant native evidence must accompany review.
+The [review policy](docs/engineering/review.md) defines the checks and remote rules.
 Never silently downgrade signing or claim unrun native gates passed.
 
 Document dependencies, licenses, provenance and removal paths. Never include real

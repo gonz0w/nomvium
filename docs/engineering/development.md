@@ -22,7 +22,6 @@ disposable Git fixtures. `secrets` runs Gitleaks. `go-check` checks formatting,
 vetting and Go tests, runs a toolchain smoke executable, and cross-builds that
 executable for OpenBSD AMD64. No product behavior is exercised by that executable.
 
-The provisional module path `dns` prevents inventing a remote project identity.
-Select a canonical module before product packages or external import consumers.
+The canonical module path is `github.com/gonz0w/dns`, matching the private remote.
 Read the [review policy](review.md), [M1 packet](../milestones/M1/README.md), and
 [foundation status](../milestones/M0/status.md) before reporting readiness.
