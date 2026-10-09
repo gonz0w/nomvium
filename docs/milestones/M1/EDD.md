@@ -296,6 +296,13 @@ cut exit status and ordered barriers. This single-zone experiment tests accepted
 connection survival with a partial next request, not a complete admitted query,
 zone transfers, concurrent publications, durable journal recovery or backend adoption.
 
+The subsequent [release-pinned NSD TCP review](../../research/nsd-tcp-drain.md)
+scopes a separate proposed admitted-query experiment. Establish owned-worker TCP
+trace capability first; a full client write or paused reader cannot prove a processed
+query with an unfinished server answer. Keep prompt/delayed-reader profiles,
+admission coverage, held-answer continuity and fresh recovery separate. This is a
+research plan, with no new native result or production operation adopted.
+
 The record-collision extension classifies twelve deterministic candidate files
 with native `nsd-checkzone`: CNAME/data, multiple-target, apex, case and wildcard
 conflicts, malformed data, duplicate records, mixed TTLs, a CNAME cycle and foreign
