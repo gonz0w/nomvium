@@ -837,6 +837,14 @@ review proposes bounded worker/socket evidence for complete queries with unfinis
 answers; there is no new executable selector or native run yet. All original
 connection failures, recovery observations and unresolved resolver failures remain.
 
+Run `.tools/venv/bin/python3 tools/dns-lab.py --nsd-cap` for the first owned-worker
+TCP instrumentation capability. This runs two status-only exchanges against a
+synthetic 2,000-address AAAA RRset while client reads pause. The report distinguishes
+processed queries with unfinished responses from server responses already completed
+or writes with ambiguous barrier timing. This selector does not execute the proposed
+48-trial publication matrix or clear previous EOF/SERVFAIL findings. Native evidence
+for this new capability has not yet been collected.
+
 ## Record collisions and replacement recovery
 
 Run `.tools/venv/bin/python3 tools/dns-lab.py --record-collisions` for the bounded

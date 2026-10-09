@@ -303,6 +303,22 @@ query with an unfinished server answer. Keep prompt/delayed-reader profiles,
 admission coverage, held-answer continuity and fresh recovery separate. This is a
 research plan, with no new native result or production operation adopted.
 
+Its first capability implementation uses `--nsd-cap`: two status-only TCP trials,
+IPv4 then IPv6, in one observed `_nsd` serving worker directly descended from the
+owned master. Trace only that PID with base `ktrace -t ci`, before accept through
+connection close, with a 150-poll/0.1-second and 8/16 MiB binary/text guard. No
+descendant inheritance or publication occurs. A 2,000-address synthetic AAAA answer
+and pre-connect 1,024-byte requested client receive buffer exercise backpressure;
+retain the effective buffer, 128-byte prefix, complete frame and every partial
+failure. Pause reading for at least one second before an acknowledged guest barrier
+and timestamp status start/end separately. Observe native TCP buffer settings without
+changing them. Require exact request reads and response byte progress in accepted,
+closed socket lifetimes, separating descriptor reuse and ambiguous writes. Clear the
+owned trace on every exit and verify worker disappearance during guest cleanup.
+This capability precedes the proposed 48-trial publication matrix; it cannot pass
+publication/drain continuity. Existing Unbound analysis remains process-strict by
+default; NSD decoding is an explicit separate caller choice.
+
 The record-collision extension classifies twelve deterministic candidate files
 with native `nsd-checkzone`: CNAME/data, multiple-target, apex, case and wildcard
 conflicts, malformed data, duplicate records, mixed TTLs, a CNAME cycle and foreign
