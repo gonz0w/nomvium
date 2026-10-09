@@ -661,6 +661,28 @@ checks. Confirm behavior beyond this small sequential comparison before adopting
 any timeout policy. Earlier resolver SERVFAIL and held-TCP EOF findings, full M1
 qualification and personal-use acceptance remain unresolved.
 
+Return to private-zone publication with a separate matched comparison:
+
+```sh
+.tools/venv/bin/python tools/dns-lab.py --authority-timing-diagnostic
+```
+
+Four fresh daemon states compare the short 1-retry/500 ms maximum-RTT/1900 ms
+discard profile and bounded 5-retry/2000 ms maximum-RTT/5000 ms discard profile,
+each with and without malformed NSD reload/repair. Each records the actual 376 ms
+initial timeout and holds verbosity 3 and the two-second client deadline unchanged.
+The same 17 phases retain serial history, eight valid later replacements and all
+eight direct/resolver UDP/TCP IPv4/IPv6 streams. Infrastructure is cleared and
+observed empty before cache priming; publication history is then retained. The
+final all-entry flush replaces the ineffective high-port IP-only intervention,
+with before/after snapshots. Queries may repopulate this final snapshot, so the
+analyzer reports its state rather than claiming every active query started cold.
+The existing IPv4 UDP NSD capture retains a two-second drain and zero-loss receipts;
+this comparison does not capture client-facing UDP or reassemble TCP. All native
+arms are collected before analysis. Native results are pending. Comparing these
+combined profiles cannot isolate an individual timer, establish production settings
+or clear the earlier SERVFAIL, held-TCP, load/soak and backend-acceptance failures.
+
 This slice does not qualify public recursion/root trust, rollover/DS mismatch,
 separate VM/client network ACLs, slow/black-holed upstreams, cache expiry or negative
 cache expiry, encrypted forwarding, product management continuity, full publication recovery,

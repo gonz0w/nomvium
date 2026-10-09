@@ -101,6 +101,18 @@ non-loopback/nonfixture packets, wrong profiles, forged direct generations, miss
 streams and discarded errors. Instrumentation overhead prevents performance acceptance;
 failure diagnosis requires actual correlated logs/packets, not a passing rerun alone.
 
+The private-authority timing matrix requires all four short/bounded fresh/repaired
+arms, all 17 phases and eight streams with at least eight samples per phase/stream.
+Verify exact native retry/maximum-RTT/discard/initial-timeout profiles and a genuinely
+empty infrastructure snapshot before priming. Preserve update/cache history; report
+the final all-entry flush snapshot honestly if active queries repopulate it. Missing,
+duplicate or forged reset/profile observations invalidate characterization. A zero-byte
+UDP read with an error remains a transport failure. Later errors must prevent validated
+update continuity, including failures after repair; intentional outage errors remain
+in the overall failed result. Capture remains IPv4 UDP to NSD, with bounded drain,
+zero native drops and the existing scope/byte checks. Combined timer changes and
+sequential TCG arms cannot isolate an individual timer or erase earlier failures.
+
 The retry matrix requires all 56 ordered trials per profile across the four fixed
 retry/timeout combinations. Verify native options, unchanged configuration/PID,
 matched service class, every control reset and per-trial resources. Independently

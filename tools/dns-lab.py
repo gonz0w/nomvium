@@ -347,8 +347,8 @@ def continuity_guest(config, work, probe):
             **CONTINUITY.analyze(text)}
 
 
-def diagnostic_guest(config, work, probe, arm):
-    if arm not in ('fresh', 'repaired'):
+def diagnostic_guest(config, work, probe, arm, collect_only=False):
+    if arm not in ('fresh', 'repaired')+DIAGNOSTIC.TIMING_ARMS:
         raise ValueError('unknown diagnostic arm')
     for name in ('dns-authority.sh', 'dns-authority-diagnostic.sh'):
         destination = '/var/dns-lab-authority' if name == 'dns-authority.sh' else '/var/dns-lab-authority-diagnostic'
@@ -364,7 +364,10 @@ def diagnostic_guest(config, work, probe, arm):
                                 stdout=output, stderr=subprocess.STDOUT, timeout=600)
     if tested.returncode:
         raise RuntimeError(f'native diagnostic arm {arm} failed ({tested.returncode}); see {log.name}')
+    if log.stat().st_size>32*1024*1024:raise ValueError('oversized native diagnostic trace')
     text = log.read_text()
+    if collect_only:
+        return {'cases':parse_results(text,DIAGNOSTIC.CASES),'diagnostic_log_sha256':digest(log),'probe_sha256':digest(probe)}
     analyzed = DIAGNOSTIC.analyze(text, arm)
     raw = DIAGNOSTIC.A.CONTINUITY.blocks(text, DIAGNOSTIC.BLOCKS)
     capture = work / ('diagnostic-'+arm+'.pcap')
@@ -390,9 +393,10 @@ def retry_guest(config, work, probe, profile):
 
 
 def run():
-    if sys.argv[1:] not in ([], ['--authority-diagnostic'], ['--retry-diagnostic'], ['--udp-discard-diagnostic']):
-        raise SystemExit('usage: dns-lab.py [--authority-diagnostic | --retry-diagnostic | --udp-discard-diagnostic]')
-    diagnostic = sys.argv[1:] == ['--authority-diagnostic']
+    if sys.argv[1:] not in ([], ['--authority-diagnostic'], ['--retry-diagnostic'], ['--udp-discard-diagnostic'], ['--authority-timing-diagnostic']):
+        raise SystemExit('usage: dns-lab.py [--authority-diagnostic | --retry-diagnostic | --udp-discard-diagnostic | --authority-timing-diagnostic]')
+    timing = sys.argv[1:] == ['--authority-timing-diagnostic']
+    diagnostic = sys.argv[1:] == ['--authority-diagnostic'] or timing
     discard = sys.argv[1:] == ['--udp-discard-diagnostic']
     retry = sys.argv[1:] == ['--retry-diagnostic'] or discard
     retry_profiles = RETRY.DISCARD_PROFILES if discard else RETRY.PROFILES
@@ -413,7 +417,7 @@ def run():
                'dns-probe/retry.go', 'native/dns-retry.sh', 'retry-report.py', 'client-udp-capture.py')]
     source = {str(path.relative_to(ROOT)): digest(path) for path in inputs}
     report = {'schema': 1, 'started': datetime.now(timezone.utc).isoformat(),
-              'run_mode': 'udp-discard-diagnostic' if discard else 'retry-diagnostic' if retry else 'authority-diagnostic' if diagnostic else 'functional-subset',
+              'run_mode': 'authority-timing-diagnostic' if timing else 'udp-discard-diagnostic' if discard else 'retry-diagnostic' if retry else 'authority-diagnostic' if diagnostic else 'functional-subset',
               'scope': 'isolated native functional subset; M1 incomplete',
               'source': source, 'image_sha256': PINS['qcow2_sha256'],
               'profile': {'cpu': 2, 'ram_mib': 2048, 'acceleration': 'TCG',
@@ -511,8 +515,20 @@ def run():
             report['native_subset_passed'] = all(a['all_queries_succeeded'] for a in report['retry_diagnostic'].values())
         elif diagnostic:
             report['authority_diagnostic'] = {}
-            for arm in ('fresh', 'repaired'):
-                report['authority_diagnostic'][arm] = diagnostic_guest(config, work, probe, arm)
+            if timing:
+                for arm in DIAGNOSTIC.TIMING_ARMS:
+                    report['authority_diagnostic'][arm] = diagnostic_guest(config,work,probe,arm,collect_only=True)
+                for arm in DIAGNOSTIC.TIMING_ARMS:
+                    profile, state = arm.split('-')
+                    text = (work/('diagnostic-'+arm+'.log')).read_text()
+                    analyzed = DIAGNOSTIC.analyze(text,state,timing_profile=profile)
+                    raw = CONTINUITY.blocks(text,DIAGNOSTIC.BLOCKS+('diagnostic-reset.log',))
+                    capture = work/('diagnostic-'+arm+'.pcap')
+                    capture.write_bytes(base64.b64decode(''.join(raw['diagnostic.pcap.b64']),validate=True))
+                    report['authority_diagnostic'][arm].update(pcap_sha256=digest(capture),**analyzed)
+            else:
+                for arm in ('fresh', 'repaired'):
+                    report['authority_diagnostic'][arm] = diagnostic_guest(config, work, probe, arm)
             report['native_subset_passed'] = all(a['continuity_passed'] for a in report['authority_diagnostic'].values())
         else:
             report['authority'] = authority_guest(config, work, probe)
