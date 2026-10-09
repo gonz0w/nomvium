@@ -90,6 +90,23 @@ class NSDHeldTests(unittest.TestCase):
         self.assertTrue(result['connection_continuity_passed'])
         self.assertEqual((result['trials'], result['old_generation_answers'], result['publisher_cuts']), (96, 64, 48))
 
+    def test_native_inline_options_retain_exact_timeout_and_hash_check(self):
+        blocks, _ = fixture()
+        blocks['nsd-held-nsd.conf'] = ['server:', '    tcp-timeout: 15    username: "_nsd"']
+        old_hash = blocks['nsd-held-profile.tsv'][3].split('\t')[1]
+        new_hash = R.digest('\n'.join(blocks['nsd-held-nsd.conf'])+'\n')
+        blocks['nsd-held-profile.tsv'][3] = 'nsd-config\t'+new_hash
+        blocks['nsd-held-observations.tsv'] = [line.replace(old_hash, new_hash) for line in blocks['nsd-held-observations.tsv']]
+        self.assertTrue(R.analyze(trace(blocks))['characterization_complete'])
+        for replacement in ('tcp-timeout: 120', 'tcp-timeout: 15 tcp-timeout: 120'):
+            broken = copy.deepcopy(blocks)
+            broken['nsd-held-nsd.conf'][1] = '    '+replacement
+            changed_hash = R.digest('\n'.join(broken['nsd-held-nsd.conf'])+'\n')
+            broken['nsd-held-profile.tsv'][3] = 'nsd-config\t'+changed_hash
+            broken['nsd-held-observations.tsv'] = [line.replace(new_hash, changed_hash) for line in broken['nsd-held-observations.tsv']]
+            with self.assertRaises(ValueError):
+                R.analyze(trace(broken))
+
     def test_eof_remains_failure_and_recovery_is_separate(self):
         blocks, samples = fixture()
         samples[16].update(wire=None, answer='', error='read-length: EOF')
