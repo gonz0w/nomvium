@@ -387,7 +387,7 @@ This selector retains patch/reboot and protocol/security checks, then starts two
 fresh NSD/Unbound state directories sequentially in the disposable guest. Both arms
 warm the same cache names, publish serials 2 through 5, restore serial 6 with a
 namespace flush and repeat eight valid updates. The second arm additionally reloads
-the malformed zone before repair. Both start with verbosity 4 and `log-servfail`,
+the malformed zone before repair. Both start with verbosity 3 and `log-servfail`,
 leaving the original short retry profile intact. Seventeen phases per arm retain
 direct/resolver IPv4/IPv6 UDP/TCP samples and actual SOA/A observations; resolver
 answer failure does not abort collection. Separate namespace and infrastructure
@@ -403,6 +403,30 @@ and continuity acceptance are separate results. Earlier failed runs remain retai
 The historical publisher-death/held-query suite does not run under this diagnostic
 selector. Source-bound paired results are pending. No production settings or repair
 policy follow from the comparison, and logging overhead changes timing.
+
+The first clean diagnostic attempt at signed commit
+`c6c96f14c432814772487c60a6812f212b3e5eb4` used algorithm verbosity 4. Its fresh arm
+completed all 17 phase observations and retained 8,994 queries, including 460 resolver
+SERVFAIL replies. There was no malformed reload in this arm, so such a fault is not
+required to produce the disagreement in this profile. Three native iterator errors
+reported upstream timeouts, followed by storing an error response in message cache.
+Capture contained 3,454 matched request/reply pairs, with no unmatched request/reply,
+zero native kernel drops and maximum packet exchange of 43,458 microseconds. Every
+captured router response had RCODE 0; this includes direct clients and the upstream
+stub, and does not prove when Unbound consumed a socket reply. All direct query streams
+retained zero errors. Resolver timers, response processing and instrumentation timing
+still require comparison; do not infer that NSD failed to answer or identify a daemon
+defect from the timeout log alone.
+
+The native fixture rejected its 20,897,385-byte resolver log against the 16 MiB bound,
+so the paired run remained failed and the second arm did not execute. Source/baseline
+integrity, authenticated patch/reboot and owned teardown passed. The repeat lowers
+diagnostic verbosity to 3 while retaining explicit SERVFAIL reasons and that volume
+bound; this is an instrumentation change, not a relaxed stability gate. OpenBSD's
+native capture uses DLT_LOOP value 12 with a network-order address-family header,
+unlike portable value 108. The host parser now explicitly checks both formats and
+matches requests/replies; the original raw PCAP is unchanged. See the
+[OpenBSD BPF definitions](https://raw.githubusercontent.com/openbsd/src/master/sys/net/bpf.h).
 
 This slice does not qualify public recursion/root trust, rollover/DS mismatch,
 separate VM/client network ACLs, slow/black-holed upstreams, cache expiry or negative

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Bounded comparison of fresh and repaired authority fixtures, not qualification."""
 import base64
+from collections import deque
 import hashlib
 import importlib.util
 import json
@@ -26,7 +27,8 @@ def packets(data):
         raise ValueError('invalid capture size/magic')
     endian = '<' if data[0] == 0xd4 else '>'
     major, minor, zone, accuracy, snap, link = struct.unpack(endian+'HHiIII', data[4:24])
-    if (major, minor, zone, accuracy, snap) != (2, 4, 0, 0, 4096) or link not in (0, 108):
+    # OpenBSD's native DLT_LOOP is 12; portable savefiles also use 108.
+    if (major, minor, zone, accuracy, snap) != (2, 4, 0, 0, 4096) or link not in (0, 12, 108):
         raise ValueError('unsupported capture profile')
     result = [];offset = 24
     while offset < len(data):
@@ -36,7 +38,7 @@ def packets(data):
         if usec >= 1_000_000 or size != original or not 44 <= size <= 4096 or offset+size > len(data):
             raise ValueError('truncated or invalid capture packet')
         frame = data[offset:offset+size];offset += size
-        family = struct.unpack(('>' if link == 108 else endian)+'I', frame[:4])[0]
+        family = struct.unpack(('>' if link in (12, 108) else endian)+'I', frame[:4])[0]
         ip = frame[4:];ihl = (ip[0] & 15)*4
         if (family != 2 or ip[0] >> 4 != 4 or not 20 <= ihl <= 60 or len(ip) < ihl+8
                 or struct.unpack('!H', ip[2:4])[0] != len(ip) or ip[9] != 17
@@ -100,13 +102,28 @@ def query_output(lines, kind, expected_serial=None, expected_answer=None, author
     return {'status': 'NOERROR', 'answer': answer}
 
 
-def analyze(text, arm):
-    if arm not in ('fresh', 'repaired') or len(text.encode()) > 32*1024*1024:raise ValueError('invalid diagnostic arm/size')
+def packet_pairs(parsed):
+    pending = {};elapsed = [];unmatched = 0
+    for packet in parsed:
+        key = (packet['target'] if packet['response'] else packet['source'], packet['id'], packet['name'], packet['type'])
+        if not packet['response']:
+            pending.setdefault(key, deque()).append(packet['time_us'])
+        elif key in pending and pending[key]:
+            duration = packet['time_us']-pending[key].popleft()
+            if duration < 0:raise ValueError('capture reply precedes request')
+            elapsed.append(duration)
+        else:unmatched += 1
+    return {'matched_pairs': len(elapsed), 'pending_requests': sum(len(v) for v in pending.values()),
+            'unmatched_replies': unmatched, 'max_exchange_us': max(elapsed, default=None)}
+
+
+def analyze(text, arm, verbosity=3):
+    if arm not in ('fresh', 'repaired') or verbosity not in (3, 4) or len(text.encode()) > 32*1024*1024:raise ValueError('invalid diagnostic arm/size')
     raw = A.CONTINUITY.blocks(text, BLOCKS);receipts = A.CONTINUITY.verify_receipts(text)
     if raw['launch-limits'] != ['6144 6144'] or raw['authority-probe.log']:raise ValueError('diagnostic launch/probe failure')
     profile = dict(line.split('\t') for line in raw['diagnostic-profile.tsv'])
     if len(raw['diagnostic-profile.tsv']) != 7 or profile != {
-            'arm': 'diagnostic-'+arm, 'verbosity': '4', 'log-servfail': 'yes', 'outbound-msg-retry': '1',
+            'arm': 'diagnostic-'+arm, 'verbosity': str(verbosity), 'log-servfail': 'yes', 'outbound-msg-retry': '1',
             'infra-cache-min-rtt': '50', 'infra-cache-max-rtt': '500', 'val-max-restart': '1'}:
         raise ValueError('diagnostic profile mismatch')
     log = '\n'.join(raw['resolver.log'])
@@ -190,5 +207,6 @@ def analyze(text, arm):
             'failure_samples': failures, 'postconditions': postconditions, 'receipts': receipts, 'profile': profile, 'authority_profile': authority_profile,
             'phases': {p: {s: {'queries': len(v), 'errors': sum(bool(q['error']) for q in v)} for s, v in streams.items()} for p, streams in groups.items()},
             'capture_sha256': hashlib.sha256(capture).hexdigest(), 'capture_packets': len(parsed),
+            'capture_pairs': packet_pairs(parsed),
             'captured_response_rcodes': {str(code): sum(q['response'] and q['rcode'] == code for q in parsed) for code in range(16)},
             'scope': 'paired low-rate unsigned private-zone diagnostics with verbosity overhead; IPv4 UDP capture includes direct clients and upstream; not load, failure rate or backend acceptance'}

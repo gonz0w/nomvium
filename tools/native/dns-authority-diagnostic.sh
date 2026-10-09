@@ -4,7 +4,7 @@
 : "${mode:?}" "${lab:?}"
 [[ $mode = diagnostic-fresh || $mode = diagnostic-repaired ]]
 configure_diagnostic() {
-    sed -e 's/verbosity: 1/verbosity: 4/' -e '/verbosity: 4/a\
+    sed -e 's/verbosity: 1/verbosity: 3/' -e '/verbosity: 3/a\
     log-servfail: yes' "$lab/baseline.conf" > "$lab/diagnostic.next"
     mv "$lab/diagnostic.next" "$lab/baseline.conf"
 }
