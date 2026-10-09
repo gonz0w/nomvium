@@ -174,6 +174,16 @@ not timer-callback ordering, user-space completion or a blocked-write cause.
 The synthetic-only trace includes no host/SSH process or real query history.
 This is an instrumentation capability slice, not failure reproduction or acceptance.
 
+A separate retrospective host analysis may join unique complete outgoing query
+and incoming reply bytes with the retained capture within an observed, closed
+IPv4 UDP socket lifetime. Keep descriptor generations across reuse; omit missing
+opens/closes, multiple sends/reads, duplicate wires and mismatched capture identity.
+This narrow model requires one observed syscall thread and rejects unsupported
+descriptor operations. Retain send/read return times and signed capture offsets.
+Preserve the original native report and identify the later analysis source
+separately. Do not assign a timer to a socket from nearby log lines or derive
+timer deadlines/callback completion from these exchanges.
+
 The controlled retry extension holds query verbosity at 3 and independently varies
 `outbound-msg-retry` (1/5) and `infra-cache-max-rtt` (500/2000 ms), keeping the 50 ms
 minimum and other fixture options unchanged. Each profile starts fresh native daemon
