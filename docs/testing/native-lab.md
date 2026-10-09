@@ -520,6 +520,18 @@ limits interpretation of the earlier authority diagnostic's IP-only flush at por
 15454: its acknowledged flush is not proof that the relevant entry was cleared.
 No live or product-wide cache-reset policy follows from this fixture correction.
 
+The corrected-reset attempt at `4ccd215fa560f1175964052cd9b0ebfc962e5570`
+observed all 48 empty infrastructure resets and completed its first 56-trial profile:
+24 answers succeeded, and 32 SERVFAIL replies covered delayed-750, first-drop,
+silent-peer and unflushed-recovery trials. All immediate, 250 ms delay and flushed
+recovery trials succeeded. Host analysis still rejected characterization because
+the capture omitted the final flushed-recovery request/reply pair: 47 of 48 peer
+requests and 31 of 32 writes were captured, despite zero kernel drops. Later profiles
+did not execute; the source/baseline, patch/reboot and owned teardown receipts passed.
+The fixture now allows a bounded two-second quiet interval for native BPF buffering
+before stopping tcpdump, while retaining exact peer/capture matching. This attempt
+remains failed evidence, not an accepted profile comparison.
+
 This slice does not qualify public recursion/root trust, rollover/DS mismatch,
 separate VM/client network ACLs, slow/black-holed upstreams, cache expiry or negative
 cache expiry, encrypted forwarding, product management continuity, full publication recovery,
