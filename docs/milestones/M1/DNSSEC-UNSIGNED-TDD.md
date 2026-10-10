@@ -64,3 +64,11 @@ export limits of 64 KiB per query/infrastructure snapshot, 1 MiB per resolver
 log and 4 MiB total. No packet capture or syscall trace is added in this slice. It cannot
 establish wire correlation, scheduler/timeout cause or a statistical failure rate.
 A proposed correction requires a separately scoped reviewed issue/design.
+
+Serial repeated names may be cache hits, not independent DS fetches. Infrastructure
+sampling and DS priming alter timing/cache state and can mask timing-sensitive
+failures. The original-sequence arm preserves resolver query order rather than
+historical execution timing. Launched daemon PIDs and owned paths are measured;
+individual NSD worker PIDs are not sampled. Functional emulation does not qualify
+hardware or performance. Preserve these limits alongside the
+[native receipts](../../testing/native-lab.md#unsigned-child-dnssec-characterization).

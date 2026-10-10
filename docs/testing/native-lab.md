@@ -4,6 +4,77 @@ Status: M1 research spike authorized by the maintainer on 2026-10-08.
 Related: [M1 scope](../milestones/M1/README.md),
 [Test Design](../milestones/M1/TDD.md), [compatibility](../compatibility/matrix.md).
 
+## Unsigned-child DNSSEC characterization
+
+Run `.tools/venv/bin/python3 tools/dns-lab.py --unsigned-diagnostic` from a clean
+signed worktree. The [bounded Test Design](../milestones/M1/DNSSEC-UNSIGNED-TDD.md)
+and [host analyzer](../../tools/unsigned-diagnostic-report.py) address
+[issue #52](https://github.com/gonz0w/nomvium/issues/52), Refs the broader
+[M1 gate #22](https://github.com/gonz0w/nomvium/issues/22).
+
+Two fresh disposable native guests executed signed source
+`ecd45a29801b2ae08e419e76b29bb5061e496046`, tree
+`05a4c47d3e33baf1f11eda541acf5890535c6a3d`, on 2026-10-10.
+Each held its own fresh public synthetic corpus constant across three fresh
+Unbound processes: cold, original resolver query sequence and DS primed. Four
+serial targets per state gave 24 retained observations across six fresh states.
+Every target returned NOERROR, no AD and the expected unsigned A record. Direct
+authoritative parent DS denial/DNSKEY and child SOA/A matched each corpus;
+subsequent validating resolver DS observations had AD. Signed-valid and deliberate
+bogus controls passed. Each guest also passed the separate unchanged 11 protocol
+and 16 security/failure cases, for 54 baseline cases across the two guests.
+
+Both guests used OpenBSD 7.9 AMD64, GENERIC.MP#16, authenticated official patches
+001-034, stock Unbound 1.26.1 with validator/iterator and NSD 4.15.2; two CPUs,
+2048 MiB RAM, TCG and restricted user networking with loopback SSH only.
+Unbound SHA-256: `aa6b6f8b15dbbeda0cbe51c4b2d40d35bd194a49ea6d78c6ad510148c8f7cd68`;
+NSD: `256d820ca816308a41024824c6cbd2fc1f28541c1bd216429708ca0c88cb58bb`.
+No custom or community daemon patch, validator-policy override or product
+configuration correction was introduced. Private fixture signing keys were not
+persisted. Native launched daemon PIDs were reaped and owned paths removed;
+base binaries and public corpus remained unchanged. Individual NSD worker PIDs
+were not sampled. Supervisor VM teardown returned 0 without escalation, with each
+owned QEMU PID and process group independently absent. Source inputs and pinned
+base image remained unchanged. Relinked kernel hashes differ between fresh guests
+and are retained individually rather than asserted identical.
+
+Artifacts remain under ignored `.tools/dns-lab-runs/<run>/`; these public synthetic
+receipts identify the executed candidate and are not rebound to documentation-only
+descendants. The first preflight rejected a symlinked patch cache before launching
+a VM; its traceback remains retained. A physical verified cache copy fixed setup
+without weakening authentication. That preflight established no native evidence.
+
+| Run | Finished UTC | QEMU PID/group | Relinked kernel SHA-256 |
+|---|---|---|---|
+| `b0aac3b3-a8eb-4e74-a44c-5f874b656dc6` | 2026-10-10T22:05:54.263252+00:00 | 38403 | `0e83cf4f64bbd15b0af95e4f5b2b2d59d10b892e1254d9364608fbad0af2ae85` |
+| `4c87dd97-5071-413c-9d8f-4dc575f88fb5` | 2026-10-10T22:12:24.659261+00:00 | 41328 | `d96741e8d008e6dc6001f28ed37dbd04006208c9466ebd3791c0ae56a743172b` |
+
+| Run | Artifact | SHA-256 |
+|---|---|---|
+| `b0aac3b3-a8eb-4e74-a44c-5f874b656dc6` | `report.json` | `b2320633836641768e2641929be1bc2ef2e5f8eabb56715eb8c1003e5cfdee96` |
+| `b0aac3b3-a8eb-4e74-a44c-5f874b656dc6` | `unsigned-diagnostic.log` | `2e39f1c0e9a91314aad91485c46d963af60ed392c8a1522fa8426f711f33436e` |
+| `b0aac3b3-a8eb-4e74-a44c-5f874b656dc6` | `security.log` | `56e5afd20524ae14be6fa1bececf5d7a233cda9c775f1c587be4866b61bf29c8` |
+| `b0aac3b3-a8eb-4e74-a44c-5f874b656dc6` | `native.log` | `3978dd26b4b965426455ae3c3cb042bc24e0431becaf3d957821f929c60af9bf` |
+| `b0aac3b3-a8eb-4e74-a44c-5f874b656dc6` | `teardown.json` | `b62aec54b1ed430922c34e105f58b670b3ea9e78482b98095da589d771babf55` |
+| `4c87dd97-5071-413c-9d8f-4dc575f88fb5` | `report.json` | `670ab22b75b6bd8cbc5dc62ea2fd686ef2b5ac096a23337bb386bd75238f4311` |
+| `4c87dd97-5071-413c-9d8f-4dc575f88fb5` | `unsigned-diagnostic.log` | `eb0e5f4d31b8df40d3faabbbc1515cb681f5e054fe0893c514da4cd17c02e594` |
+| `4c87dd97-5071-413c-9d8f-4dc575f88fb5` | `security.log` | `e2281ab13b3ab5b0681023bc1d25579ef37243ace174a80f30d6f29ad2f2a78d` |
+| `4c87dd97-5071-413c-9d8f-4dc575f88fb5` | `native.log` | `21c1bc68e18267c61da02495c6d0d9c4ccb0f8fffc4a9217a99c2501a55d78c5` |
+| `4c87dd97-5071-413c-9d8f-4dc575f88fb5` | `teardown.json` | `5c524e17351f3aa07655955185718ac14b2f14f2c634ab165b609f07e2bde1a9` |
+
+The original failed run `a52a5db2-a92d-4bd0-afbe-00a938ec6483` is unchanged:
+report SHA-256 `6f89c8aabab0853838c6486f9accd54ff7e6a9321234bc4dde461b766970a53e`,
+security log `002f3920dfb6e3a58aefe83555dcbcbdfb8cf21fca2e080e7a864e96675a8dc6`.
+Its unsigned-child SERVFAIL reported no DS while building the chain of trust and
+unusable parent stub servers. The new diagnostic did not reproduce that failure;
+the cause remains unresolved. Serial repeats can hit cache, so these are not 24
+independent DS fetches. Infrastructure sampling and DS priming change timing/cache
+state; the original arm reproduces query order, not exact historical timing. No
+packet/timeout correlation, causal diagnosis, failure-rate or stability claim is
+made. Fixture chroot/pledge, root/public DNSSEC, integration, performance, load/soak
+and full M1 acceptance remain unqualified. Later passes do not close #52 or #22;
+any proposed correction requires separate scoped review.
+
 ## Private stock/rebuilt serving comparison
 
 Run `.tools/venv/bin/python3 tools/dns-lab.py --unbound-serving-cap` from a clean

@@ -407,3 +407,12 @@ and false AD borrowed from EDNS. A host-only correction may separately verify co
 immutable native evidence with execution/analysis identities and unchanged native
 inputs; retain the original failed report and artifacts without promotion. Such
 reanalysis adds no new native run or production/stability acceptance.
+
+## Unsigned-child characterization slice
+
+The [scoped Test Design](DNSSEC-UNSIGNED-TDD.md) extends M1-03, M1-07,
+M1-09 and VALIDATE-01 evidence for [#52](https://github.com/gonz0w/nomvium/issues/52).
+It requires independent authority/control observations, three fresh resolver states
+per guest, bounded raw collection and explicit non-reproduction/unknown cause when
+appropriate. The [native receipts](../../testing/native-lab.md#unsigned-child-dnssec-characterization)
+preserve the original failure and separate characterization from broader acceptance.
