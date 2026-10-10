@@ -34,6 +34,7 @@ go-check:
 	GOOS=openbsd GOARCH=amd64 CGO_ENABLED=0 sh tools/go.sh build -trimpath -o .tools/build/unbound-build-openbsd-amd64 ./tools/unbound-build
 	GOOS=openbsd GOARCH=amd64 CGO_ENABLED=0 sh tools/go.sh build ./tools/udp-probe-record
 	GOOS=openbsd GOARCH=amd64 CGO_ENABLED=0 sh tools/go.sh build ./tools/research-patch
+	GOOS=openbsd GOARCH=amd64 CGO_ENABLED=0 sh tools/go.sh test -c -o .tools/build/research-patch-tests-openbsd-amd64 ./tools/research-patch
 
 verify: check lint test secrets go-check
 

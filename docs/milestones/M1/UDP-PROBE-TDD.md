@@ -4,7 +4,7 @@ Status: Draft scoped research Test Design. Owner: Cam. Date: 2026-10-10.
 Related: [probe EDD](UDP-PROBE-EDD.md), [parent Test Design](TDD.md),
 [M1 requirements](PRD.md). The portable record/lifetime and scoped kdump-envelope
 checkers, an in-memory research patch checker and an isolated C emitter core are
-implemented; native probe integration
+implemented; the owned-copy adapter has portable filesystem regressions. Native probe integration
 and results remain pending.
 
 ## Required observations
@@ -210,6 +210,45 @@ rejection or exactly the complete expected output and immutable inputs.
 
 Run `make verify`, the new package's race gate and a bounded `FuzzPatch` session.
 The standard verification gate includes its tests/vet and OpenBSD AMD64 library
-cross-build. These are portable checks. No filesystem adapter exists: symlink and
-hardlink/owned-root rejection, native writes/cleanup and actual source-tree
-authentication/application tests remain pending, alongside all native probe gates.
+cross-build. These are portable checks. The filesystem adapter below adds synthetic
+rejection/write/postcondition checks; native filesystem execution and actual
+source-tree authentication/application remain pending alongside all native probe gates.
+
+## Owned-copy adapter checks
+
+[Filesystem regressions](../../../tools/research-patch/copy_test.go) compare independent
+full-tree receipts and actual copied bytes/modes for all six changed targets and
+untargeted build/read-only inputs. Accept direct and nested source paths, preserve
+empty directories and prove separate inodes by mutating output after acceptance.
+Distinct concurrent candidate copies preserve the shared original and independent
+complete results. Run the package race gate.
+
+Before creation, reject root/ancestor/member symlinks, dangling destination links,
+hardlinks, FIFOs, ownership/mode disagreement, unsafe paths, source/destination
+overlap, existing destinations, missing/unapproved tree identities, target or
+non-target drift, changed empty directories and invalid patches. Verify that
+pre-existing files/links remain untouched. UID/GID/link-count regressions use
+substituted stat observations to avoid requiring host chown privileges; real
+hardlinks and link/type/mode fixtures exercise the filesystem paths.
+
+Exercise exact inclusive entry/file/aggregate budgets and immediate overflow,
+including patch growth that exceeds the full candidate tree budget before creation.
+The expected identities come from fixture-declared bytes/modes, independently of
+the adapter's enumeration and digest implementation. Bounds failures must reach
+the intended resource gate. No full unbounded directory listing is read first.
+
+Injected interruptions before creation and after four complete writes must preserve
+honest progress, error and original postcondition observations. Exclusive-create
+collisions retain partial files. Loss of mode-0700 fixture protection clears
+completion. Candidate content/hardlink/namespace drift fails
+full postconditions. A candidate parent redirected toward the original cannot write
+outside its `os.Root`; original bytes/modes remain intact. Original content,
+modification-time, byte-identical inode replacement and byte-identical namespace
+replacement must clear the accepted candidate identity and report an unproven
+original postcondition. Retained failed output never passes as complete.
+
+Run `make verify`, fresh package race checks and the existing bounded `FuzzPatch`
+gate. Verification also cross-compiles the Go filesystem test executable for
+OpenBSD AMD64; compilation is not native execution. All fixtures use disposable
+host directories with automatic teardown. No VM, native copying, authenticated
+official-tree application, compiler execution or new PROBE pass is claimed.
