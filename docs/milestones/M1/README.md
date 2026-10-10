@@ -116,5 +116,18 @@ then complete answers after release. Original native reports remain failed, incl
 the checker rejection of unsupported TCP sysctl receipts; the correction leaves those
 settings unavailable. All four attempts and verified teardown remain recorded. This
 establishes narrow status-only admission/instrumentation coverage; the proposed
-48-trial publication experiment, backend adoption and personal-use stability gates
-remain pending. See the [capability findings](../../testing/native-lab.md#owned-nsd-tcp-capability-findings).
+48-trial publication experiment was subsequently completed as described below;
+backend adoption and personal-use stability gates remain pending. See the
+[capability findings](../../testing/native-lab.md#owned-nsd-tcp-capability-findings).
+
+The subsequent processed-query publication matrix collected all 48 fresh-instance
+status/publication/rejection trials across TCP IPv4/IPv6 and prompt/five-second
+delayed reads. Separate host analysis verifies unfinished response progress at
+every control barrier, zero held/fresh query errors, complete old-generation
+answers and correct publication generations. The original overall report remains
+failed for rejected-candidate diagnostic wording; a signed host-only correction
+and separate source-bound analysis preserve it. All eight delayed publications
+finish server writes before read release, so this does not establish sustained
+blocked-write survival or a drain deadline. Earlier EOF/SERVFAIL findings,
+concurrency, load/soak and backend adoption remain unresolved. See the
+[results and limits](../../testing/native-lab.md#nsd-publication-and-drain-research).
