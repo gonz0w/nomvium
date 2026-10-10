@@ -235,6 +235,25 @@ already-completed responses or failed I/O cannot satisfy unfinished-answer cover
 Require that coverage for each prompt-release publication transport before evaluating
 continuity. The source review adds no executed native test or passing gate.
 
+The `--nsd-cap` capability requires both complete status-only exchanges, fixed
+2,000-record authoritative AAAA RRsets and fresh SOA/A recovery, owned worker ancestry
+before/after, unchanged config/zone hashes, trace guards/integrity and zero tracing
+flags before attachment/after clearing. The host must match each complete query to
+one observed accepted/closed socket lifetime. Legacy TCP sysctls may be unavailable
+only with the exact unsupported-name diagnostic and either exit 1 with the explicit
+unavailable value, or the observed OpenBSD exit 0 with an empty value. An empty value
+alone, missing diagnostics and other failures reject the report. Actual client
+receive buffers remain required; server socket buffer sizes remain unobserved.
+The host must validate all returned records and each
+displayed write fragment, and count successful write bytes across FD reuse. A write
+spanning the barrier or unsuccessful emitted write makes progress ambiguous; a fully
+queued response cannot qualify unfinished-answer coverage. Only explicit unfinished
+coverage on both transports satisfies this narrow capability gate. Host regressions
+exercise these distinctions and reject wrong PIDs/threads, missing lifetimes, forged
+barriers, ownership, hashes, endpoints and bulk wire semantics. Stream tests send the
+full query before the barrier, pause reads, handle fragmented frames and retain exact
+partial bytes on failure; fuzz the bounded bulk parser and run race checks.
+
 The record-collision extension requires exact hashes/content of eighteen public
 candidates/generations, twelve native validation results, all 21 state/resource
 observations and three killed-and-reaped publisher receipts. Require at least eight

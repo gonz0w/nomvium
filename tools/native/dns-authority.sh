@@ -5,7 +5,7 @@
 authority_pid=${authority_pid-}
 resolver_pid=${resolver_pid-}
 fixture_user=${fixture_user-}
-[[ $(uname -srm) = 'OpenBSD 7.9 amd64' && $(id -u) = 0 && ( $mode = authority || $mode = record-collisions || $mode = nsd-held || $mode = diagnostic-* ) ]]
+[[ $(uname -srm) = 'OpenBSD 7.9 amd64' && $(id -u) = 0 && ( $mode = nsd-cap || $mode = authority || $mode = record-collisions || $mode = nsd-held || $mode = diagnostic-* ) ]]
 [[ $lab = /var/dns-lab-continuity.* && -d $lab/state && -d $lab/nsd ]]
 
 write_authority_zone() {

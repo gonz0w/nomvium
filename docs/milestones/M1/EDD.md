@@ -301,7 +301,30 @@ scopes a separate proposed admitted-query experiment. Establish owned-worker TCP
 trace capability first; a full client write or paused reader cannot prove a processed
 query with an unfinished server answer. Keep prompt/delayed-reader profiles,
 admission coverage, held-answer continuity and fresh recovery separate. This is a
-research plan, with no new native result or production operation adopted.
+research plan; the source review itself added no native result or production operation.
+
+Its first capability implementation uses `--nsd-cap`: two status-only TCP trials,
+IPv4 then IPv6, in one observed `_nsd` serving worker directly descended from the
+owned master, itself a child of the launched xfrd process. Trace only the worker PID with base `ktrace -t ci`, before accept through
+connection close, with a 150-poll/0.1-second and 8/16 MiB binary/text guard. No
+descendant inheritance or publication occurs. A 2,000-address synthetic AAAA answer
+and pre-connect 1,024-byte requested client receive buffer exercise backpressure;
+retain the effective buffer, 128-byte prefix, complete frame and every partial
+failure. Pause reading for at least one second before an acknowledged guest barrier
+and timestamp status start/end separately. Probe the two legacy TCP buffer sysctls
+without changing them; retain values, exit codes and diagnostics. An explicit
+unsupported-name receipt leaves that setting unavailable. Never infer server socket
+buffers from these sysctls or the client's measured receive buffer. Require exact
+request reads and response byte progress in accepted,
+closed socket lifetimes, separating descriptor reuse and ambiguous writes. Clear the
+owned trace on every exit and verify worker disappearance during guest cleanup.
+This capability precedes the proposed 48-trial publication matrix; it cannot pass
+publication/drain continuity. Existing Unbound analysis remains process-strict by
+default; NSD decoding is an explicit separate caller choice.
+The [initial native findings](../../testing/native-lab.md#owned-nsd-tcp-capability-findings)
+and later host-only checker correction establish narrow status-only coverage while
+preserving every original failed report. No publication experiment or production
+operation is adopted by this evidence.
 
 The record-collision extension classifies twelve deterministic candidate files
 with native `nsd-checkzone`: CNAME/data, multiple-target, apex, case and wildcard

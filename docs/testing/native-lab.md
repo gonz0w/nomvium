@@ -833,9 +833,83 @@ The [2026-10-09 release-pinned source review](../research/nsd-tcp-drain.md)
 identifies a worker retirement path consistent with the partial-next-request EOFs:
 it stops further queries on a used connection while allowing current response writes
 to drain with shorter timers. This is an inference, not a traced native cause. The
-review proposes bounded worker/socket evidence for complete queries with unfinished
-answers; there is no new executable selector or native run yet. All original
+review proposed bounded worker/socket evidence for complete queries with unfinished
+answers. That source review added no native run. All original
 connection failures, recovery observations and unresolved resolver failures remain.
+
+Run `.tools/venv/bin/python3 tools/dns-lab.py --nsd-cap` for the first owned-worker
+TCP instrumentation capability. This runs two status-only exchanges against a
+synthetic 2,000-address AAAA RRset while client reads pause. The report distinguishes
+processed queries with unfinished responses from server responses already completed
+or writes with ambiguous barrier timing. This selector does not execute the proposed
+48-trial publication matrix or clear previous EOF/SERVFAIL findings.
+
+## Owned NSD TCP capability findings
+
+The 2026-10-09 run `bd375219-d91a-4ec3-add7-d35db9923cd9` used clean, signed
+execution commit `cc635a08e0de1c4c9e7482dd826734d0161c6bb3`, tree
+`9b56ec31267c045e6898cda4619513a2765d63c1`. Patched OpenBSD 7.9 AMD64,
+NSD 4.15.2 and Unbound 1.26.1 completed all 11 protocol and 16 security cases.
+Native status trials, fresh SOA/A checks, trace clearing and fixture cleanup completed.
+The overall original report remains **failed**: both legacy TCP sysctl lookups emitted
+invalid-name diagnostics with empty values and exit 0, which the original host checker
+rejected. Do not replace that report or treat missing settings as observed values.
+
+Separate host-only analysis at signed commit
+`4525e5324f23c980d9fe95b334d333d2d408d7b9` recognizes this exact diagnostic/exit/value
+combination as unavailable. Empty values without those diagnostics still fail.
+It validates the original ownership, hashes, barriers, complete RRsets and trace,
+with no native execution source changes or new guest run. Both server socket buffer
+sizes remain unobserved; measured client receive buffers were 1,024 bytes.
+
+| Observation | TCP IPv4 | TCP IPv6 |
+| --- | --- | --- |
+| Complete request consumed before barrier | Yes | Yes |
+| Response frame bytes | 56,034 | 56,034 |
+| Successful server write bytes before barrier | 32,744 | 32,744 |
+| Bytes remaining at barrier | 23,290 | 23,290 |
+| Complete 2,000-record answer after release | Generation 1 | Generation 1 |
+| Accepted/closed descriptor lifetime | FD 18, generation 1 | FD 18, generation 2 |
+
+The trace contains 352 decoded syscall/I/O records from one owned worker PID 3177
+and one observed thread. Its launched xfrd PID 12707 owns main PID 50800, which
+owns the worker; before/after ancestry matches. Each displayed write fragment matches
+its client frame. No write spans a barrier. The binary is 142,552 bytes, SHA-256
+`e4c954c181fb200b909ec4128bc3b2991fec96a0956b1e07572c889ac9b5cd73`;
+decoded text SHA-256 is
+`82c0a2ea9e6fddadd498b286b845e6c5f399ae0efdd06504756444a22280953b`.
+Owned tracing flags were zero before/after, the worker disappeared during cleanup,
+and guest process group 90693 was independently verified absent. The baseline image
+and execution inputs were unchanged.
+
+All four attempts and original reports remain in ignored local evidence:
+
+| Run | Execution commit | Original outcome |
+| --- | --- | --- |
+| `ed3b0d18-8077-4529-b8d6-7f377d5b10ef` | `488eeb1425bcec7153753e63303ac1d00bcc10bc` | Failed before tracing: launched process is xfrd, not the worker's direct parent. |
+| `03785713-668d-4522-afb4-2a2abe16828f` | `7f41b89a03f0050bd7706bbc27611165dcc5bb9c` | Failed before tracing: padded native line count compared as a string. |
+| `0275893c-5e3b-44ba-9e32-0522553c5791` | `907b5339ff792711030963c28e05ac7b76018b3d` | Native collection completed; host rejected empty legacy sysctl values without structured diagnostics. |
+| `bd375219-d91a-4ec3-add7-d35db9923cd9` | `cc635a08e0de1c4c9e7482dd826734d0161c6bb3` | Native collection completed; host rejected empty sysctl values despite retained exit/diagnostic receipts. Separate host-only analysis described above. |
+
+Every attempt has verified supervisor teardown and independently absent guest process
+groups. Failure bundles are `.tools/nsd-cap-failed-attempt.json`,
+`.tools/nsd-cap-second-failed-attempt.json`, `.tools/nsd-cap-third-failed-attempt.json`
+and `.tools/nsd-cap-fourth-failed-attempt.json`; their SHA-256 digests are respectively
+`e43a0ae4691e9747d8b397d9d703f25c757cd792bb101dec7cc0202a6e1521cd`,
+`9d4e55eb04a916b1038766dd5361848c4c96cf1a3819759e67f809488f51cd23`,
+`47a7406204d3fca482288436f53df5abeb1a8effd6850feb07fae54170f416c0` and
+`46165bc5a0f3b38f9d2798a6cd12480836adaf42abb5d102dc83ab44958ebb9f`.
+The source-bound separate analysis is `.tools/nsd-cap-host-analysis-4525e532.json`.
+Raw reports, traces and generated credentials stay ignored; only synthetic findings
+and sanitized source identities belong in review.
+
+These observations establish the status-only instrumentation and admission coverage
+in separate host analysis. They do not turn the original runner reports into passing
+runs. The 48-trial publication matrix remains unimplemented; response draining during
+reload, rejection and publisher interruption is still unqualified. Tracing overhead,
+the 15-second fixture timeout, two sequential trials and loopback transport prevent
+performance, load, soak, production-default or personal-use acceptance. All previous
+64 partial-next-request EOFs and unresolved Unbound EOF/SERVFAIL findings remain.
 
 ## Record collisions and replacement recovery
 

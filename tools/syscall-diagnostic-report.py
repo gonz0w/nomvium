@@ -11,15 +11,18 @@ D=importlib.util.module_from_spec(SPEC);SPEC.loader.exec_module(D)
 HEADER=re.compile(r'^\s*([1-9][0-9]*)/([1-9][0-9]*)\s+unbound\s+([0-9]+)\.([0-9]{6})\s+(CALL|RET|GIO)\s+(.*)$')
 IO_READ=('read','readv','recvfrom','recvmsg')
 IO_WRITE=('write','writev','sendto','sendmsg')
+NSD_HEADER=re.compile(HEADER.pattern.replace('unbound','nsd'))
 
 
-def decode(lines,pid):
+def decode(lines,pid,*,process_name='unbound'):
+    if process_name not in ('unbound','nsd'):raise ValueError('unsupported trace process')
+    header=HEADER if process_name=='unbound' else NSD_HEADER
     if type(pid) is not int or pid<1 or not lines or len('\n'.join(lines).encode())>=16777216:
         raise ValueError('invalid trace identity/size')
     records=[];current=None
     for line in lines:
         if len(line)>4096:raise ValueError('oversized trace line')
-        m=HEADER.fullmatch(line)
+        m=header.fullmatch(line)
         if m:
             if int(m[1])!=pid:raise ValueError('trace includes another PID')
             current={'tid':int(m[2]),'time_us':int(m[3])*1000000+int(m[4]),'kind':m[5],'body':m[6],'payload':bytearray()}
@@ -72,8 +75,12 @@ def decode(lines,pid):
             elif tid in seen:raise ValueError('orphan I/O')
             io.append(item)
     if not calls or not io:raise ValueError('trace has no completed I/O')
-    return {'calls':calls,'io':io,'records':len(records),'initial_returns':initial_returns,'terminal_calls':len(pending),
+    result={'calls':calls,'io':io,'records':len(records),'initial_returns':initial_returns,'terminal_calls':len(pending),
             'first_record_us':min(r['time_us'] for r in records),'last_record_us':max(r['time_us'] for r in records)}
+    if process_name=='nsd':
+        result['terminal_call_details']=[dict(c,tid=tid) for tid,c in pending.items()]
+        result['observed_threads']=sorted({r['tid'] for r in records})
+    return result
 
 
 def correlate(trace,packets):

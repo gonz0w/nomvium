@@ -108,3 +108,13 @@ this successful traced window. Original native artifacts and analysis remain
 unchanged. Timer identity, callback completion and earlier failure causes remain
 unresolved; no native run or qualification gate was added. See the
 [retrospective findings](../../testing/native-lab.md#retrospective-socket-exchange-analysis).
+
+The first owned-NSD-worker TCP capability collected two complete 2,000-record
+answers over IPv4/IPv6. Separate host-only analysis verifies complete request reads
+with 32,744 of 56,034 response bytes written before each acknowledged pause barrier,
+then complete answers after release. Original native reports remain failed, including
+the checker rejection of unsupported TCP sysctl receipts; the correction leaves those
+settings unavailable. All four attempts and verified teardown remain recorded. This
+establishes narrow status-only admission/instrumentation coverage; the proposed
+48-trial publication experiment, backend adoption and personal-use stability gates
+remain pending. See the [capability findings](../../testing/native-lab.md#owned-nsd-tcp-capability-findings).

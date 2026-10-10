@@ -5,9 +5,9 @@ set -eu
 [[ $(uname -srm) = 'OpenBSD 7.9 amd64' && $(id -u) = 0 ]]
 [[ -x /var/dns-lab-probe ]]
 mode=continuity
-if [[ $# = 1 && ( $1 = record-collisions || $1 = nsd-held || $1 = flight || $1 = authority || $1 = diagnostic-fresh || $1 = diagnostic-repaired || $1 = diagnostic-short-fresh || $1 = diagnostic-short-repaired || $1 = diagnostic-bounded-fresh || $1 = diagnostic-bounded-repaired || $1 = diagnostic-trace4 || $1 = diagnostic-log3-first || $1 = diagnostic-log4-first || $1 = diagnostic-log4-second || $1 = diagnostic-log3-second || $1 = retry-1-500 || $1 = retry-5-500 || $1 = retry-1-2000 || $1 = retry-5-2000 || $1 = retry-discard-1900 || $1 = retry-discard-5000 ) ]]; then mode=$1; elif [[ $# != 0 ]]; then exit 1; fi
+if [[ $# = 1 && ( $1 = nsd-cap || $1 = record-collisions || $1 = nsd-held || $1 = flight || $1 = authority || $1 = diagnostic-fresh || $1 = diagnostic-repaired || $1 = diagnostic-short-fresh || $1 = diagnostic-short-repaired || $1 = diagnostic-bounded-fresh || $1 = diagnostic-bounded-repaired || $1 = diagnostic-trace4 || $1 = diagnostic-log3-first || $1 = diagnostic-log4-first || $1 = diagnostic-log4-second || $1 = diagnostic-log3-second || $1 = retry-1-500 || $1 = retry-5-500 || $1 = retry-1-2000 || $1 = retry-5-2000 || $1 = retry-discard-1900 || $1 = retry-discard-5000 ) ]]; then mode=$1; elif [[ $# != 0 ]]; then exit 1; fi
 authority_mode=no
-if [[ $mode = authority || $mode = record-collisions || $mode = nsd-held || $mode = diagnostic-* ]]; then authority_mode=yes; fi
+if [[ $mode = nsd-cap || $mode = authority || $mode = record-collisions || $mode = nsd-held || $mode = diagnostic-* ]]; then authority_mode=yes; fi
 service=/etc/rc.d/dns_lab_continuity
 fixture_user=_dns_lab_cont
 [[ ! -e $service ]]
@@ -21,6 +21,10 @@ resolver_pid=
 authority_pid=
 diagnostic_capture_pid=
 client_capture_pid=
+nsd_cap_pid=
+nsd_cap_main=
+nsd_cap_active=no
+nsd_cap_watch=
 trace_active=no
 trace_watch_pid=
 class_changed=no
@@ -29,6 +33,12 @@ cp -p /etc/login.conf "$lab/login.conf.before"
 cleanup() {
     code=$?
     trap - EXIT HUP INT TERM
+    if [[ $mode = nsd-cap ]]; then
+        if [[ $nsd_cap_active = yes || -n $nsd_cap_watch ]]; then cap_trace_stop || code=1; fi
+        if [[ -f $lab/nsd-cap.ktrace && ! -f $lab/nsd-cap.ktrace.b64 ]]; then
+            openssl base64 -in "$lab/nsd-cap.ktrace" > "$lab/nsd-cap.ktrace.b64" || code=1
+        fi
+    fi
     if [[ -n $trace_watch_pid ]]; then
         touch "$lab/trace/stop"
         wait "$trace_watch_pid" 2>/dev/null || code=1
@@ -74,6 +84,13 @@ cleanup() {
         kill "$authority_pid" 2>/dev/null || true
         wait "$authority_pid" 2>/dev/null || true
     fi
+    if [[ -n $nsd_cap_pid ]]; then
+        attempts=0
+        while kill -0 "$nsd_cap_pid" 2>/dev/null && [[ $attempts -lt 100 ]]; do
+            attempts=$((attempts + 1)); sleep 0.1
+        done
+        if kill -0 "$nsd_cap_pid" 2>/dev/null; then kill "$nsd_cap_pid" 2>/dev/null || true; code=1; fi
+    fi
     if [[ $class_changed = yes ]]; then
         cp -p "$lab/login.conf.before" /etc/login.conf
         cap_mkdb /etc/login.conf || code=1
@@ -89,7 +106,10 @@ cleanup() {
         if id "$fixture_user" >/dev/null 2>&1; then code=1; fi
     fi
     rm -f "$service"
-    for file in trace/profile.tsv trace/native.ktrace.b64 trace/kdump.log trace/decode.log trace/watch.log record-corpus.log record-validation.log record-observations.tsv record-types.log record-serial.log record-profile.tsv record-probe.log record-nsd.conf record-unbound.conf nsd-held-direct.log nsd-held-nsd.conf nsd-held-unbound.conf nsd-held.jsonl nsd-held-events.tsv nsd-held-observations.tsv nsd-held-corpus.log nsd-held-profile.tsv nsd-held-probe.log nsd-held-validation.log launch-limits queries.jsonl resources.tsv events.tsv resolver.log update-observations.log cache-observations.log flights.jsonl flight-events.tsv flight-probe.log authority-observations.tsv authority-cache.log authority-fixtures.log authority-profile.tsv authority-probe.log authority-types.log authority-serial.log zone-status soa-observed nsd/nsd.log diagnostic-observations.log diagnostic-cache.log diagnostic-profile.tsv diagnostic.pcap.b64 diagnostic-capture.log diagnostic-reset.log retries.jsonl retry-events.tsv retry-profile.tsv retry-probe.log retry-infra.log client-udp.pcap.b64 client-udp-capture.log; do
+    for file in nsd-cap-sysctl.log nsd-cap-selection.log nsd-cap.jsonl nsd-cap.ktrace.b64 nsd-cap-profile.tsv nsd-cap-owner.log nsd-cap-events.tsv nsd-cap-kdump.log nsd-cap-decode.log nsd-cap-watch.log nsd-cap-probe.log nsd-cap-zone nsd-cap-nsd.conf nsd-cap-unbound.conf nsd-cap-control.log nsd-cap-validation.log nsd-cap-soa.log nsd-cap-direct.log trace/profile.tsv trace/native.ktrace.b64 trace/kdump.log trace/decode.log trace/watch.log record-corpus.log record-validation.log record-observations.tsv record-types.log record-serial.log record-profile.tsv record-probe.log record-nsd.conf record-unbound.conf nsd-held-direct.log nsd-held-nsd.conf nsd-held-unbound.conf nsd-held.jsonl nsd-held-events.tsv nsd-held-observations.tsv nsd-held-corpus.log nsd-held-profile.tsv nsd-held-probe.log nsd-held-validation.log launch-limits queries.jsonl resources.tsv events.tsv resolver.log update-observations.log cache-observations.log flights.jsonl flight-events.tsv flight-probe.log authority-observations.tsv authority-cache.log authority-fixtures.log authority-profile.tsv authority-probe.log authority-types.log authority-serial.log zone-status soa-observed nsd/nsd.log diagnostic-observations.log diagnostic-cache.log diagnostic-profile.tsv diagnostic.pcap.b64 diagnostic-capture.log diagnostic-reset.log retries.jsonl retry-events.tsv retry-profile.tsv retry-probe.log retry-infra.log client-udp.pcap.b64 client-udp-capture.log; do
+        if [[ $mode = nsd-cap ]]; then
+            case $file in nsd-cap*|launch-limits|resolver.log|nsd/nsd.log) ;; *) continue ;; esac
+        fi
         if [[ $mode = record-collisions ]]; then
             case $file in record-*|launch-limits|resolver.log|nsd/nsd.log|queries.jsonl|resources.tsv|events.tsv) ;; *) continue ;; esac
         fi
@@ -105,6 +125,7 @@ cleanup() {
     done
     if [[ $code = 0 ]]; then
         if [[ $mode = record-collisions ]]; then printf 'RESULT\trecord-collision-cleanup\tPASS\n';
+        elif [[ $mode = nsd-cap ]]; then printf 'RESULT\tnsd-cap-cleanup\tPASS\n';
         elif [[ $mode = nsd-held ]]; then printf 'RESULT\tnsd-held-cleanup\tPASS\n';
         elif [[ $mode = flight ]]; then printf 'RESULT\tflight-cleanup\tPASS\n';
         elif [[ $mode = authority ]]; then printf 'RESULT\tauthority-cleanup\tPASS\n';
@@ -134,6 +155,11 @@ if [[ $authority_mode = yes ]]; then
         # shellcheck source=tools/native/dns-record-collisions.sh
         . /var/dns-lab-record-collisions
         prepare_records
+    fi
+    if [[ $mode = nsd-cap ]]; then
+        # shellcheck source=tools/native/dns-nsd-cap.sh
+        . /var/dns-lab-nsd-cap
+        prepare_nsd_cap
     fi
     if [[ $mode = nsd-held ]]; then
         # shellcheck source=tools/native/dns-nsd-held.sh
@@ -167,7 +193,7 @@ zone:
 EOF
 chmod 644 "$lab/nsd.conf"
 if [[ $authority_mode = yes ]]; then configure_authority_nsd; fi
-if [[ $mode = nsd-held ]]; then
+if [[ $mode = nsd-held || $mode = nsd-cap ]]; then
     sed '/minimal-responses: yes/a\
     tcp-timeout: 15' "$lab/nsd.conf" > "$lab/nsd.next"
     mv "$lab/nsd.next" "$lab/nsd.conf"
@@ -298,6 +324,7 @@ printf 'RESEARCH\toutgoing-range\t%s\n' "$(unbound-checkconf -o outgoing-range "
 printf 'RESEARCH\tnsd-sha256\t%s\n' "$(sha256 -q /usr/sbin/nsd)"
 if [[ $mode = record-collisions ]]; then run_records; exit 0; fi
 if [[ $mode = nsd-held ]]; then run_nsd_held; exit 0; fi
+if [[ $mode = nsd-cap ]]; then run_nsd_cap; exit 0; fi
 if [[ $mode = authority ]]; then run_authority; exit 0; fi
 if [[ $mode = diagnostic-* ]]; then run_diagnostic; exit 0; fi
 if [[ $mode = retry-* ]]; then run_retry; exit 0; fi
