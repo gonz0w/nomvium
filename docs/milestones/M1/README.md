@@ -197,3 +197,11 @@ tracing interventions; 108 independent protocol/security cases remain separate.
 This is draft research design only. Implementation/native evidence and subsequent
 iterator/error-cache/publication diagnosis remain pending; no historical failure,
 production patch, M1 acceptance or stability gate is cleared.
+
+The first probe implementation slice adds the [portable Go record decoder](../../../tools/udp-probe-record/record.go)
+and bounded lifetime checker, with behavioral rejection/concurrency regressions and
+parser fuzz targets. It distinguishes response expiry from worker conversion in
+synthetic records, keeps retired ancestry and saved callback returns explicit, and
+rejects stale arms, missing emissions and FD/identity reuse. No native source patch,
+emitter, trace/packet authentication adapter or forty-trial matrix is implemented
+by this slice; full probe coverage and the existing failed findings remain pending.

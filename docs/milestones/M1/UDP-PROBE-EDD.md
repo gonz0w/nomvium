@@ -4,8 +4,9 @@ Status: Draft scoped research design. Owner: Cam. Date: 2026-10-10.
 Related: [M1 authorization](README.md), [requirements](PRD.md),
 [parent EDD](EDD.md), [Test Design](UDP-PROBE-TDD.md),
 [timeout source review](../../research/unbound-udp-timeouts.md).
-This document defines the next disposable capability experiment. Implementation,
-resolver probes and a native result are pending; it adopts no production patch.
+This document defines the next disposable capability experiment. The portable
+record/lifetime checker is implemented; native emitter, authenticated trace adapter
+and native capability results remain pending. No production patch is adopted.
 
 ## Question and entry gate
 
@@ -251,3 +252,55 @@ output and the ownership information omitted by label-only decoding. The
 [pinned source review](../../research/unbound-udp-timeouts.md#what-each-stage-establishes)
 links the reviewed implementation boundaries. These references inform design;
 only fresh source-bound native evidence can qualify the implementation.
+
+## Portable record-checker implementation slice
+
+[Development-only Go package](../../../tools/udp-probe-record/record.go) decodes the
+fixed payload and checks complete metadata lifetimes with standard-library code.
+It runs no commands, opens no network or trace, and supplies no native capability
+result. Inputs are a bounded record slice and typed shutdown summary with explicit absent/disabled/enabled
+mode (a zero-value summary is rejected); the future
+adapter must authenticate PID/thread, CALL/USER/successful RET, label, complete
+payload and summary provenance before relying on these values. Canonical shapes
+and a consistent ledger cannot prove the recorded native events actually occurred.
+
+The per-event field contract is now explicit. Sequence, monotonic sample and case
+are required on every record. `Parent` names the active enclosing callback for
+ordinary records and the saved parent for callback entry/return. `Callback` is
+absent outside invocation/worker-outcome records. Unlisted identity, wire, attempt
+and duration fields are zero; absent FD is -1. DNS ID 0 remains valid when a wire
+length is present. Native error constants are pinned to `NETEVENT_NOERROR=0`,
+`CLOSED=-1`, `TIMEOUT=-2`, `CAPSFAIL=-3`, `DONE=-4`, `PKT_WRITTEN=-5`; known event
+bits are `TIMEOUT/READ/WRITE/SIGNAL/PERSIST = 1/2/4/8/16` from the reviewed headers.
+
+| Events | Required or conditional fields beyond the common fields |
+|---|---|
+| Service create/end, service action | Service only; action carries its declared reason and status 0 through 7. |
+| Pending create/end | Service, pending and positive attempt; only creation can carry queued reason. |
+| Socket bind/unbind | Socket generation and nonnegative FD only; it does not imply a service match. |
+| Send entry/return | Service, pending, attempt, socket, FD, DNS ID and wire length at least 12; Boolean return only. |
+| Reply lookup | Receive ID, socket and FD. Error has no wire and a known negative network error; short packet has length below 12 and no decoded DNS ID. Unmatched lookup has wire length at least 12 and no pending ancestry. Accepted/wrong-point lookup additionally has service/pending/attempt and a header-sized wire. |
+| Timer operations/dispatch | Service, timer, role; response/delay roles also require pending/attempt. Create has arm 0; arm operations require the next nonzero generation, requested duration (initial 0, response/delay 1 through 60,000 ms). Other operations retain the current generation, including 0 for never-armed cleanup. Only dispatch includes callback ID and event bits. |
+| Initial-send query callback | Service and callback ID; no pending or timer fields. The dispatch parent supplies the initial timer identity. |
+| Response-expiry/delay query callback | Service, pending, attempt, timer, arm, role and callback ID matching the dispatch parent. Entry error is respectively -2/0. |
+| Serviced-UDP callback | Service, pending, attempt and callback ID; accepted cancellation or its explicit expiry parent is required. |
+| Worker callback/outcome | Service/callback ID and matching parent; pending/attempt are either both present or both absent for an initial-send failure. Outcome belongs to exactly one worker invocation and preserves its input error, or explicitly records bad-header conversion from 0 to -2. |
+
+The ledger bounds records to 32,768 and callbacks to depth 16, uses one increasing
+ID namespace across object/receive/invocation creation, and retains tombstones
+across reuse. Analysis is linear in record count with bounded maps; service
+retirement uses an initial-timer counter rather than rescanning all timers.
+Pending attempt and arm generations must increase without wrap. Operation entry/
+return snapshots must agree; failed event-library returns, canceled/stale dispatch,
+missing completion, ambiguous FD reuse, changed ancestry or summary faults reject
+the entire analysis and return no partial passing counts. Equal monotonic samples
+are allowed; decreasing samples and mixed case IDs are rejected.
+
+A dispatch or query callback return uses its entry snapshot, even after nested
+retirement/re-arm. A delay-close pending can retain copied ancestry after service
+retirement; a late matching reply can cancel that delay arm without reviving the
+service or generating a worker reply. This is cleanup, not a successful resolution.
+The checker does not infer positive/timer/error capability from counts, reconstruct
+missing packet bytes or parse native stderr. C memory access, errno preservation,
+probe emission faults, native event effects and full matrix coverage remain later
+implementation and evidence.
