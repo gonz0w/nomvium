@@ -2,8 +2,8 @@
 
 Status: Draft scoped research Test Design. Owner: Cam. Date: 2026-10-10.
 Related: [probe EDD](UDP-PROBE-EDD.md), [parent Test Design](TDD.md),
-[M1 requirements](PRD.md). The portable record/lifetime checker is implemented; native probe implementation
-and results remain pending.
+[M1 requirements](PRD.md). The portable record/lifetime and scoped kdump-envelope
+checkers are implemented; native probe implementation and results remain pending.
 
 ## Required observations
 
@@ -122,3 +122,34 @@ CALL/USER/RET/packet/summary authentication adapter, C emitter or source patch i
 implemented by this slice. Native fault/teardown cases and all PROBE-01 through
 PROBE-08 capability gates remain pending; a zero-error synthetic stream cannot pass
 any of them or resolve the historical failures.
+
+## Kdump-envelope slice evidence
+
+[Synthetic envelope tests](../../../tools/udp-probe-record/trace_test.go) put all
+four complete record cases inside owned CALL/USER/RET streams. They reject changed
+PID/thread/name/case/digest, label-only input, wrong labels/lengths/arguments, omitted
+or duplicate USER, failed/restarted/signal returns, nested/orphan/mismatched calls,
+payload corruption/truncation, backward/overflowed clocks and invalid numeric
+returns. Complete emissions followed by missing shutdown, unfinished I/O, failed
+exit or post-exit records return no partial evidence. Ledger errors and missing,
+faulted or disagreeing summary counters also reject the joined result.
+
+Keep completed 129-byte reads with their exact 128-byte display prefix separate
+from failed copyout GIO, restart/signal returns and zero-byte completed reads.
+Test FD/direction/length disagreements, every incomplete line-aligned prefix,
+exclusive 16 MiB input bounds, oversized lines and the exact 200,000-header boundary.
+Disabled/empty-probe consistency, optional poll/kevent attachment edges and terminal
+exit remain parser observations, not native arm coverage. Concurrent analyses must
+leave input unchanged and own their returned display buffers.
+
+`FuzzTrace` seeds the four complete enabled cases plus a disabled stream. It bounds
+mutations to 64 KiB, checks deterministic immutable results, requires empty evidence
+on rejection and rejects changed final emission counts after any accepted input.
+Run it for thirty seconds with the package race check and `make verify`. Full-size
+header/input boundary regressions remain separate from the small fuzz budget.
+
+These tests qualify portable envelope interpretation only. Expected PID/thread/
+digest and typed summary are caller inputs. Authenticating raw trace, kdump/decoder,
+ownership, source/build, summary stderr, captures and teardown remains subsequent
+collector work. No native run, emitter, fault-injection capability or PROBE-01 through
+PROBE-08 gate is passed by this slice.

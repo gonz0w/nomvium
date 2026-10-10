@@ -49,8 +49,9 @@ confinement. Separate corrected host analysis verifies the evidence; both origin
 failed reports remain retained. The next [scoped UDP probe design](docs/milestones/M1/UDP-PROBE-EDD.md)
 separates timer expiry, reply rejection and worker error conversion. Native emitter
 implementation and native probe evidence remain pending. A development-only Go
-record decoder/lifetime checker now rejects malformed or incomplete synthetic probe
-evidence; it does not authenticate a native trace. Production confinement and stability
+record decoder/lifetime checker and scoped full-kdump envelope checker reject malformed
+or incomplete synthetic probe evidence. Collector/raw-trace/summary authentication
+and packet correlation remain pending. Production confinement and stability
 remain pending.
 An OpenBSD cross-build establishes
 build wiring, not working DNS or native support. See the

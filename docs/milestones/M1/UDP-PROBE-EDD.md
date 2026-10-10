@@ -5,8 +5,9 @@ Related: [M1 authorization](README.md), [requirements](PRD.md),
 [parent EDD](EDD.md), [Test Design](UDP-PROBE-TDD.md),
 [timeout source review](../../research/unbound-udp-timeouts.md).
 This document defines the next disposable capability experiment. The portable
-record/lifetime checker is implemented; native emitter, authenticated trace adapter
-and native capability results remain pending. No production patch is adopted.
+record/lifetime and scoped kdump-envelope checkers are implemented; native emitter,
+collector/raw-trace/summary authentication, packet correlation and native capability
+results remain pending. No production patch is adopted.
 
 ## Question and entry gate
 
@@ -304,3 +305,46 @@ The checker does not infer positive/timer/error capability from counts, reconstr
 missing packet bytes or parse native stderr. C memory access, errno preservation,
 probe emission faults, native event effects and full matrix coverage remain later
 implementation and evidence.
+
+## Portable full-kdump envelope slice
+
+The [Go envelope checker](../../../tools/udp-probe-record/trace.go) joins the
+record ledger to full `kdump -H -T -n -d -x -m 128 -t cui` text. Caller-supplied
+scope requires a positive expected PID/thread, fixed case ID and a nonzero expected
+SHA-256 of the exact decoded bytes. These must ultimately come from authenticated
+collector receipts; a hash computed from supplied text alone cannot establish
+native provenance. The package does not run kdump, read files or accept a raw trace.
+
+Every header must name `unbound` and that one PID/thread. USER requires the exact
+`nv_udp: 128 bytes` label, complete hexadecimal display and an enclosing three-
+argument decimal `utrace(...,...,128)` CALL followed by numeric success RET. Unknown
+labels, missing/duplicate USER, nested calls, failed/restarted emissions, another
+thread, backward wall time, timestamp overflow and malformed lines reject the
+entire result. Payload case must equal the independently declared case. All decoded
+records then pass the existing complete ledger and typed summary checks; no
+shorter contiguous prefix can stand in for missing final emissions.
+
+Ordinary syscall headers remain part of analysis. At most one initial orphan
+`poll`/`kevent` RET is retained as an attachment boundary, without claiming a complete
+call. The trace must end at `exit(0)` CALL with no return or later records. Another
+unfinished call or a trace stopped before normal exit is rejected, even if every
+visible USER paired successfully. This deliberately narrow parser contract still
+needs native qualification; an unexpected valid native boundary remains failed
+coverage until separately reviewed. Exit CALL is not proof of reaping or trace
+clearing. Disabled mode can pass envelope consistency with no USER and zero summary
+counts; that alone does not pass the disabled arm's independent I/O/DNS gates.
+
+GIO must belong to a matching read/write-family CALL and FD. Its displayed payload
+must contain exactly the first `min(actual bytes, 128)` bytes. Successful numeric
+RET must equal the summed actual GIO lengths; failed/restarted/signal returns
+retain the displayed bytes with `Completed=false`. No packet correlation uses them
+as completed reads. A longer successful read retains its actual length and displayed
+prefix without synthesizing a tail. Calls, I/O and probe CALL/USER/RET wall times
+remain separate observations from payload monotonic time and event-library deadlines.
+
+Analysis bounds decoded input below 16 MiB, headers to 200,000, lines to 4096 bytes,
+payload display to 128 bytes and probe records to the existing 32,768 cap. It parses
+incrementally within the supplied bounded byte slice, owns returned payload buffers
+and returns no partial evidence on error. The outer raw-trace/decoder/ownership/
+stderr-summary/PCAP/teardown authentication adapter, native emitter and all native
+capability gates remain pending. No summary text format or product API is introduced.
