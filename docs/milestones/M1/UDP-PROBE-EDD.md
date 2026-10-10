@@ -1,0 +1,253 @@
+# Bounded Unbound UDP probe capability design
+
+Status: Draft scoped research design. Owner: Cam. Date: 2026-10-10.
+Related: [M1 authorization](README.md), [requirements](PRD.md),
+[parent EDD](EDD.md), [Test Design](UDP-PROBE-TDD.md),
+[timeout source review](../../research/unbound-udp-timeouts.md).
+This document defines the next disposable capability experiment. Implementation,
+resolver probes and a native result are pending; it adopts no production patch.
+
+## Question and entry gate
+
+Can explicit native records distinguish accepted UDP replies, pending-response
+expiry and worker bad-header conversion, while preserving complete object and
+callback lifetimes? Historical 25/460 SERVFAIL findings remain unresolved. This
+capability must pass before a separately scoped publication-failure experiment.
+Iterator parsing/scrubbing/allocation and error-cache probes belong to that later
+scope; a worker callback return does not establish iterator or client completion.
+
+The standalone confined USER capability, native source authentication/private
+compilation and [stock/rebuilt functional control](../../testing/native-lab.md#private-stockrebuilt-serving-comparison)
+now have retained evidence. The latter uses corrected host analysis of the complete
+native collection; both original failed reports remain unchanged. Repeat source/
+build identity and matched controls in the new guest rather than borrowing those
+results for a different executable or probe configuration.
+
+## Research source boundary
+
+Use the exact [OpenBSD source inputs](../../../tools/openbsd-unbound-source.json):
+release 7.9 plus authenticated official patch 023. After installed-key verification
+and unchanged private compilation, create a separate instrumented tree/object root.
+Keep the complete original patched tree immutable. A repository-owned research
+patch has an explicit target list, pre/post file hashes and zero fuzz/offsets;
+reject missing/extra targets and retain patch/compiler failures. Never patch or
+replace `/usr/sbin/unbound`, install the research executable or rebuild libevent.
+The official errata and the diagnostic patch have separate receipts and purposes.
+
+The pinned source reviewed for placement is recorded below. These are file
+identities, not proof of compiled paths; native configure/library evidence must
+again establish the libevent branch. `util/netevent.h` is additionally inspected
+for timer metadata and does not inherit the earlier upstream-equivalence claim.
+
+| File under `usr.sbin/unbound` | SHA-256 |
+|---|---|
+| `services/outside_network.c` | `2beea5f6b6d951d27db4a3e39e77e37923677ee89be3ffd0f3e62fa5cb3e86b2` |
+| `services/outside_network.h` | `998398413aac7ba7c73d004b911243ce431da479d7f069e5810f327ee9ace0a0` |
+| `util/netevent.c` | `5740792d1f019b678584641228e8c2b37e6ba4b7611d4ba6aa0436941ec3f486` |
+| `util/netevent.h` | `bfa8d9f19c6959bb2dcebbf2be6dfa0d16b5c023131d1ee0a2df07ac9c277875` |
+| `util/ub_event.c` (read only) | `b114b68b6062e21c86903bffbfb1a68205df2ad97c544e0443e0ad2d18b81141` |
+| `daemon/worker.c` | `dfae24317133d5c4544cf24842fd634135596ddfbcb9d32eabf2939235ca3a30` |
+| `daemon/unbound.c` | `25024f8fdd8d01dc2337542cb233621fca14fc429df99069f9be44abc71ef65e` |
+
+The diagnostic target list is the six table entries other than read-only
+`util/ub_event.c`. Implement the emitter in the already compiled `util/netevent.c`
+with declarations in `util/netevent.h`; add no build inputs or make-rule edits.
+The wrapper and shipped configure stay unchanged. Do not add external dependencies,
+function-pointer callbacks to Unbound's whitelist, resolver options or a management
+API. Latch only a fixed research off/on environment value at startup, before
+privilege drop; unset means off, and other values are rejected. The patched executable is identical in enabled and disabled modes.
+Disabled mode skips identity allocation, clock sampling and emission. Initialize
+its added fields to zero without consulting uninitialized service/timer storage.
+Keep the same compiled structure changes in both modes to expose patch effects separately.
+
+## Probe placement and lifetime safety
+
+| Boundary | Required record and caveat |
+|---|---|
+| `serviced_create` / `serviced_delete` | Assign a service lifetime after the copied query is validated against the fixed corpus; initialize research fields explicitly because this object uses `malloc`. Capture initial zero-delay timer setup before its arm; `sq->outnet` is not yet initialized there, so use the explicit caller context. End identity before releasing the region/object. |
+| `pending_udp_query` / `pending_delete` | Assign a fresh pending lifetime per creation and an increasing attempt within its service. Record timer creation, queued/no-FD state and every early free path, including queued-packet allocation failure. A retry/fallback creates a distinct pending identity. |
+| `select_ifport` / `portcomm_loweruse` | Tag each active port/communication-point binding with a fresh socket generation and its actual FD. Reuse of the communication object or integer FD is distinct from reuse of a live socket. Close only ends the tag when the last outstanding use releases the binding. |
+| `randomize_and_send_udp` | Bracket `comm_point_send_udp_msg`, recording chosen DNS ID, socket generation and its Boolean return. Keep selection/send failure distinct from a sent request. This return does not replace a successful native send syscall. |
+| `outnet_udp_cb` | Allocate a receive-event identity on entry. Record short/error, absent ID/address match, wrong communication point or accepted match at the actual branch. Only accepted match joins a pending lifetime. Cancellation and pending callback are separate records. |
+| `comm_timer_set` / `comm_timer_disable` | For tagged timers only, bracket add/delete calls and retain their actual integer library returns, requested duration and arm generation. Re-arming invalidates the previous arm; implicit disable inside set/delete is recorded too. |
+| `comm_timer_callback` | Record dispatch entry and return for tagged timers; preserve event-bit rejection separately. Copy all metadata before invoking the existing callback, which may delete the timer. Never read `tm` afterward for a probe. |
+| `pending_udp_timer_cb` / `pending_udp_timer_delay_cb` | Distinguish response-expiry callback from delay-close callback. Changing the callback keeps the timer lifetime but changes role and arm generation; it does not extend the failed query's response deadline. |
+| `serviced_udp_callback` / `serviced_callbacks` | Record entry/return, original error and retry/EDNS/TCP-fallback action. Snapshot identities before nested callbacks or deletion. Track each invocation of an interested worker callback separately. |
+| `worker_handle_service_reply` | Record original error and the exact bad-header branch before mesh dispatch. Its conversion to `NETEVENT_TIMEOUT` is distinct from timer dispatch. Snapshot before calling mesh, then record callback return without dereferencing possibly retired query state. |
+
+The reviewed `comm_timer_set` logs a nonzero `ub_timer_add` result but still sets
+its internal enabled flag. A Boolean enabled observation or function return cannot
+prove event-library success. Record the actual add/delete result without changing
+existing control flow. Nonzero results invalidate this capability's timer coverage;
+they are retained diagnostic outcomes, not permission for a runtime fix.
+
+Never infer identity from adjacent log lines, DNS ID alone or raw pointer values.
+Use process-local nonzero monotonically allocated 64-bit IDs; do not export
+addresses. Service, pending, timer, socket, receive and callback identities use one
+allocation counter, while arm and attempt generations are local to their owner.
+A delay-close pending can outlive its service: copy service/attempt identity into
+pending/timer metadata, retaining the ended service as ancestry without dereferencing
+it. A nested callback may create a new service and retire its parent. Use a bounded
+16-frame context stack with saved values, and reject overflow as lost coverage.
+Never change existing query, callback, timer or allocation outcomes to keep probes
+working. No dynamic allocation, file open or per-record formatted log is allowed
+inside the emitter. Preserve `errno` around all probe-only work.
+
+## Fixture record format
+
+This format is private research evidence for this slice, not a product protocol.
+Use OpenBSD `utrace` label `nv_udp` with exactly 128 bytes per record. Encode fields
+explicitly into a zeroed byte array; do not emit C structs, padding or native
+endianness. Multi-byte integers are little endian; signed values use two's-complement
+encoding. Native PID/thread and wall-clock timestamps come from full `kdump`
+headers, separately from the payload's monotonic clock.
+
+| Byte offset | Size | Field |
+|---|---|---|
+| 0 | 4 | ASCII magic `NVUP` |
+| 4 | 1 | Version, exactly 1 |
+| 5 | 1 | Event code from the table below |
+| 6 | 1 | Timer role: 0 none, 1 initial-send, 2 response, 3 delay-close |
+| 7 | 1 | Reason code from the table below |
+| 8 | 8 | Global emission sequence, starting at 1 |
+| 16 | 8 | Fresh `CLOCK_MONOTONIC` nanoseconds sampled before emission |
+| 24 | 8 | Service lifetime ID |
+| 32 | 8 | Pending lifetime ID |
+| 40 | 8 | Timer lifetime ID |
+| 48 | 8 | Timer arm generation |
+| 56 | 8 | Callback invocation ID |
+| 64 | 8 | Parent callback invocation ID, 0 outside a callback |
+| 72 | 8 | Receive-event ID, 0 outside reply processing |
+| 80 | 8 | Socket binding generation |
+| 88 | 4 | Signed actual FD, -1 when absent |
+| 92 | 2 | DNS ID as an integer, 0 when absent |
+| 94 | 2 | UDP wire length, 0 when absent |
+| 96 | 4 | Signed operation/error result |
+| 100 | 4 | Requested timer duration in milliseconds |
+| 104 | 4 | Pending attempt number within service |
+| 108 | 4 | Fixed corpus case ID, 1 through 4 |
+| 112 | 16 | Reserved, all zero |
+
+Zero means absent for object IDs, not a guessed value. DNS ID 0 is valid; its
+presence is determined by the event's wire length, never by nonzero ID. Case ID
+comes from exact bounded canonical wire-name/type/class matching at service
+creation, never from an operator-provided string. A rejected reply can inherit the
+case from its uniquely owned socket binding; it must not borrow a pending ID from
+that binding. Ambiguous binding ancestry invalidates the trial. Replies join the externally retained peer/capture bytes
+only through a unique completed read in the observed socket generation and the
+receive-event interval. Multiple candidate reads/pairs remain ambiguous; the
+128-byte syscall display bound cannot validate a missing tail of a longer packet.
+
+| Code | Event | Result interpretation |
+|---|---|---|
+| 1 / 2 | Service create / end | 0 on an observed lifecycle boundary |
+| 3 / 4 | Pending create / end | 0 on an observed lifecycle boundary |
+| 5 / 6 | Socket bind / unbind | 0; native syscalls separately establish open/close |
+| 7 / 8 | UDP send entry / return | Entry 0; return the existing Boolean |
+| 9 | Reply lookup outcome | Existing network error, or 0 with explicit reason |
+| 10 / 11 | Timer create / end | 0 for a successfully created/retired tagged timer |
+| 12 / 13 | Timer arm entry / return | Entry 0; return actual `ub_timer_add` result |
+| 14 / 15 | Timer cancel entry / return | Entry 0; return actual `ub_timer_del` result |
+| 16 / 17 | Timer dispatch entry / return | Existing event bits, retained in both records |
+| 18 / 19 | Query callback entry / return | Entry native error; return existing result, or 0 for void callbacks |
+| 20 | Worker outcome before mesh | Error passed to mesh; explicit reason |
+| 21 | Service action | Existing service status; explicit retry/fallback reason |
+
+Reasons: 0 ordinary; 1 queued/no FD; 2 receive error; 3 short packet; 4 no pending
+ID/address; 5 wrong communication point; 6 accepted pending match; 7 worker bad
+header; 8 original error propagated; 9 UDP retry; 10 EDNS fallback; 11 TCP fallback;
+12 non-timeout event rejected. The implementation must specify and validate required/
+absent fields per event/reason; unknown combinations invalidate evidence. Callback
+entry reasons also identify stages: 13 initial-send, 14 response-expiry, 15 delay-close,
+16 serviced-UDP, 17 worker delivery. These codes do not replace native error enums;
+retain the pinned enum definitions and numeric values in analysis receipts.
+
+`utrace` success alone does not prove a record was recorded: its effect depends on
+tracing being active. Match each USER payload to its CALL and successful RET in
+one owned PID/thread, with exact label/length and contiguous sequences. Preserve
+clock sampling failure, failed emission, ID/sequence wrap, stack overflow and the
+32,768-record cap as sticky faults. Disable further probes on a fault while leaving
+resolver behavior unchanged. After orderly shutdown cleanup, write one fixed bounded
+stderr summary containing mode, last sequence, successful emissions, clock/emission/
+identity/stack/cap faults and remaining live tagged objects. Off mode requires all
+counts zero. Enabled coverage requires no faults, no live objects, and a last
+sequence/count matching the trace; shutdown failure or a missing summary invalidates
+coverage. Do not emit the summary before cleanup creates its final records.
+
+## Matched interventions and bounds
+
+Keep one worker/thread, `_unbound` real/effective/saved UID/GID, primary group only,
+observed login class/launch limits, active modules, configuration and linked libraries
+matched to the direct-launch control. Retain actual chroot/process/pledge observations
+and exact trace flags. The existing fixture's empty chroot/pledge is an explicit
+observation, not production confinement. A rejected tracing call remains unavailable;
+do not broaden promises, retain root or change accounts to obtain a pass.
+
+Use ten ordered arms: stock; unchanged private build; patched disabled/untraced;
+patched disabled/traced; patched enabled/traced; patched enabled/untraced; then
+reverse the last four modes. The same patched binary is used for all eight patch
+arms. Each of four cases starts a fresh resolver/peer state in every arm (40 trials).
+The untraced enabled arm separates probe work from trace recording; disabled traced
+separates ordinary syscall/I/O tracing from USER probes. These sequential TCG arms
+show intervention-associated observations, not causal overhead or performance acceptance.
+
+Use one TCP IPv4 client query and IPv4 UDP upstream per trial, no client retry,
+with eight-second client and ten-second trace deadlines. The fixed public unsigned
+`probe.test.` island uses resolver port 15353 and peer port 15554 on guest loopback.
+Its four A/IN names, in case-ID order, are `positive.probe.test.` (immediate answer),
+`silent.probe.test.` (no reply), `wrongid.probe.test.` (wrong-ID datagram followed
+50 ms later by the valid response), and `badopcode.probe.test.` (matching reply
+with only the DNS opcode changed to 1 on every request). Only this island is marked
+insecure. Return zero-TTL fixed A data `192.0.2.71` for valid replies. Preserve original
+question bytes including case, response bytes and every drop/write/error. This
+capability does not cover all client/upstream transports or DNSSEC mutation.
+
+Match verbosity 4, stderr to an owned regular file, prefetch/serve-expired disabled,
+one outbound target retry, minimum/maximum RTT 50/500 ms, initial unknown-server
+limit 376 ms, discard 1900 ms and delay-close 200 ms. Verify actual native values;
+record effective EDNS retry behavior rather than assuming the target retry option
+counts pending attempts. Require empty initial cache/infrastructure on each fresh
+state; apply no flush, publication or reload during the measured window.
+
+After readiness/ownership checks, attach `ktrace -t cui -p` to only the owned PID,
+without inheritance, process groups, environment or namei capture. Start the case
+only after successful attachment. Retain the full native decode with PID/thread,
+absolute timestamps, decimal syscall returns and hexadecimal payloads; label-only
+`kdump -u` cannot establish ownership. Use the same traced flags in disabled/enabled
+traced arms. Untraced arms must have zero flags and no trace artifacts.
+
+After client completion, allow at most one second for delay-close draining, request
+normal resolver stop and reap it while tracing still covers cleanup. Preserve the
+shutdown summary and final trace; clear only the owned private trace file on every
+exit, including owned-process retirement, before removing it. Verify owned child,
+peer/capture and VM disappearance independently. Do not signal or clear a reused PID.
+
+Per trial: ten seconds/100 polls at 0.1 seconds for the trace, 8 MiB binary,
+16 MiB decoded, 16 MiB resolver log, 1 MiB peer log and 2 MiB PCAP, zero capture drops.
+The 32,768 records at 128 bytes bound USER payload to 4 MiB; syscall headers/I/O still
+need their independent bounds. Limit aggregate raw traces to 64 MiB, decodes to
+128 MiB and transport to 256 MiB across all trials; fail and retain partial artifacts
+if any bound is exceeded. Bound the trial sequence to twenty minutes, each stop/wait
+to two seconds, and reuse existing independent source/build/member/VM guards. The
+trace's ten-second bound wins over client/drain/stop waits; insufficient shutdown
+coverage is a failed capability, never an extended collection window.
+
+Run the existing 27 protocol/security cases separately on stock, unchanged build,
+patched disabled and patched enabled/untraced binaries (108 cases). No trace or
+corpus capability result can substitute for those expectations. Preserve all
+failures before analysis. Successful capability establishes only these probe paths;
+production retry policy, earlier failure cause, M2 adoption, load/soak and personal
+acceptance remain separate gates.
+
+## Primary references
+
+The [OpenBSD utrace manual](https://man.openbsd.org/utrace.2) documents conditional
+recording, returns and label/payload limits. Record the guest header limits and reject
+an incompatible ABI; do not rely on the current manual to qualify a 7.9 runtime.
+[OpenBSD 7.9 ktrace](https://man.openbsd.org/OpenBSD-7.9/ktrace.1) documents PID-only
+selection, `cui`, inheritance and file-scoped clearing;
+[kdump](https://man.openbsd.org/OpenBSD-7.9/kdump.1) documents thread/timestamp/payload
+output and the ownership information omitted by label-only decoding. The
+[pinned source review](../../research/unbound-udp-timeouts.md#what-each-stage-establishes)
+links the reviewed implementation boundaries. These references inform design;
+only fresh source-bound native evidence can qualify the implementation.

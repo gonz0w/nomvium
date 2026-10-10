@@ -46,7 +46,9 @@ with base tools after that authentication gate. It records build identity; rebui
 DNS serving and stock/rebuilt behavior comparison remain separate research gates.
 The fresh-state comparison collected 27 cases per arm and measured daemon
 confinement. Separate corrected host analysis verifies the evidence; both original
-failed reports remain retained. Production confinement and stability remain pending.
+failed reports remain retained. The next [scoped UDP probe design](docs/milestones/M1/UDP-PROBE-EDD.md)
+separates timer expiry, reply rejection and worker error conversion; implementation
+and native probe evidence are pending. Production confinement and stability remain pending.
 An OpenBSD cross-build establishes
 build wiring, not working DNS or native support. See the
 [development guide](docs/engineering/development.md) and

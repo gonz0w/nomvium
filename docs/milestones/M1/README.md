@@ -188,3 +188,12 @@ fixture; production confinement, byte reproducibility, probes, earlier EOF/SERVF
 load/soak and stability acceptance remain open. This supplies the narrow functional
 control required before separately designed instrumentation; no production patch or
 backend decision is adopted.
+
+The next [UDP probe capability packet](UDP-PROBE-EDD.md), with its
+[Test Design](UDP-PROBE-TDD.md), scopes generation-safe records for timer dispatch,
+reply matching and worker error conversion, including actual library returns and
+callback retirement. Forty fresh synthetic trials separate source-patch, probe and
+tracing interventions; 108 independent protocol/security cases remain separate.
+This is draft research design only. Implementation/native evidence and subsequent
+iterator/error-cache/publication diagnosis remain pending; no historical failure,
+production patch, M1 acceptance or stability gate is cleared.

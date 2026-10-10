@@ -130,8 +130,9 @@ Verify stock/matched-build/probe-disabled/probe-enabled identities and intervent
 order, unchanged native configuration/cache/query profiles and verified teardown.
 Use bounded capability windows before a failure attempt; no reproduced failure means
 the historical cause remains unresolved. No user-space diagnostic implementation or
-native gate is added by this review; its record schema and parser regressions belong
-to that future fixture design.
+native gate is added by this review. The subsequent [scoped probe Test Design](UDP-PROBE-TDD.md)
+and [EDD](UDP-PROBE-EDD.md) define its record format, matched interventions and
+behavioral rejection cases; those tests remain unimplemented/unrun.
 
 The bounded syscall diagnostic preserves all 17 fresh phases while tracing only
 the opening query/first-replacement interval of the owned resolver PID. Require
