@@ -223,3 +223,11 @@ trace failures and callback returns after original storage retirement. Native so
 placement, actual OpenBSD compilation/emission, startup/summary wiring, collector
 authentication and the matched matrix remain pending. No resolver executable or
 OpenBSD source tree is changed by this core slice.
+
+The next [in-memory research patch checker](../../../tools/research-patch/check.go)
+requires the exact six designed targets and independent reviewed patch/pre/post
+hashes, with exact unified hunk positions and complete output agreement. Synthetic
+rejection/budget/immutability tests, concurrency and bounded fuzz checks precede
+native writes. No filesystem adapter or diagnostic patch is supplied: installed-key
+authentication, owned source-copy/symlink/hardlink checks, native placement and
+capability execution remain pending. Historical failed evidence remains unchanged.

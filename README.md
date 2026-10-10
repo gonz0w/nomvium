@@ -53,7 +53,9 @@ record decoder/lifetime checker and scoped full-kdump envelope checker reject ma
 or incomplete synthetic probe evidence. Collector/raw-trace/summary authentication
 and packet correlation remain pending. An isolated C emitter core now has portable
 injected encoding/errno/fault/callback tests; placement in Unbound and actual native
-emission remain pending. Production confinement and stability
+emission remain pending. An in-memory research patch checker requires exactly the
+six designed targets, reviewed patch/pre/post hashes and exact hunk positions;
+owned native source-copy/application checks remain pending. Production confinement and stability
 remain pending.
 An OpenBSD cross-build establishes
 build wiring, not working DNS or native support. See the

@@ -5,8 +5,8 @@ Related: [M1 authorization](README.md), [requirements](PRD.md),
 [parent EDD](EDD.md), [Test Design](UDP-PROBE-TDD.md),
 [timeout source review](../../research/unbound-udp-timeouts.md).
 This document defines the next disposable capability experiment. The portable
-record/lifetime, scoped kdump-envelope checkers and an isolated C emitter core are
-implemented; native emitter placement/qualification,
+record/lifetime, scoped kdump-envelope and in-memory research patch checkers, plus
+an isolated C emitter core, are implemented; native emitter placement/qualification,
 collector/raw-trace/summary authentication, packet correlation and native capability
 results remain pending. No production patch is adopted.
 
@@ -400,3 +400,39 @@ cleanup. The required post-cleanup native summary writer, bounded stderr format 
 authentication remain subsequent integration work. Faulted/incomplete snapshots
 cannot pass the Go summary/ledger contract. Host compilation and injected outcomes
 do not qualify actual `errno`, ABI, confinement or event effects in OpenBSD Unbound.
+
+## In-memory research patch checking slice
+
+The [private Go checker](../../../tools/research-patch/check.go) prepares complete
+candidate bytes for exactly the six target paths above. It performs no filesystem
+operations or command execution. Its typed plan supplies one patch SHA-256 and
+nonzero pre/post SHA-256 values for every target, with a changed postimage required.
+That plan must be reviewed in the signed repository independently of supplied
+patch/source bytes: accepting matching caller-supplied hashes authenticates neither
+the caller's plan nor official source signatures, tree ancestry or compiler inputs.
+No disk manifest or product interface is introduced by this research value.
+
+The accepted patch grammar is LF-terminated UTF-8 text without NUL or CR, consisting
+only of `--- a/<target>`, `+++ b/<same-target>` and unified hunks. Each file appears
+once, with at least one hunk; file order may vary. Headers have no timestamps or
+extra metadata. Hunk headers have exactly `@@ -N[,COUNT] +N[,COUNT] @@`, canonical
+decimal coordinates and no section suffix. Omitted counts mean one. Nonempty
+ranges are one-based; zero-count ranges anchor immediately after line N, including
+N=0 before the first line. Both counts zero is rejected. Context/deletion bytes must
+match at the specified source position, new coordinates must match the candidate
+position, and counts must agree exactly. No scanning, offset or fuzzy matching is
+performed; overlapping old ranges, orphan records and newline annotations fail.
+
+Limits are inclusive: 256 KiB patch, 1 MiB per input/output file, 4 MiB aggregate
+inputs and separately outputs, 32,768 lines per text/file, 4,096 bytes per line
+excluding LF, and 1,024 total hunks. A patch body prefix counts toward its line cap,
+so a changed source line can contain at most 4,095 content bytes. Empty source or
+output files are allowed for synthetic checks, with their exact hashes required.
+Every preimage is checked before parsing or constructing outputs. Any error returns
+no candidate, even after five fully checked targets. Successful output owns its
+bytes; caller inputs and fixed target definitions are never modified.
+
+This is a prerequisite to the later native owned-copy adapter, not its replacement.
+Installed-key authentication, regular-file/ancestor/symlink/hardlink checks, immutable
+original-tree receipts, bounded owned writes and rejection cleanup remain pending.
+There is no actual diagnostic patch, native application receipt or new PROBE pass.
