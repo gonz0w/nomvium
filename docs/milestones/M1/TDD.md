@@ -323,3 +323,22 @@ may be recorded separately; they cannot supply marker or I/O coverage. Behaviora
 host regressions and bounded parser mutations precede the signed clean native run.
 This gate covers standalone instrumentation only; it cannot resolve the historical
 SERVFAILs, prove matched Unbound builds or qualify M1 stability.
+
+The proposed [private Unbound build capability](../../research/unbound-build-lineage.md)
+requires native installed-key matching and manifest/patch signature verification,
+exact pinned input lengths/digests and the reconstructed source inventory. Before
+implementing an extractor/builder, add rejection cases for tampered/truncated inputs,
+missing/duplicate/traversing members, special files, unsafe modes/ownership, unexpected
+patch targets, partial/fuzzy/offset patching and altered post-patch hashes. Define
+finite extraction, compilation, log/artifact and command budgets in that implementation
+design; retain failed diagnostics before host rejection and verify owned-path cleanup.
+
+Separate authenticated-source/build identity from stock/rebuilt functional results.
+Require exact native command/environment and tool/config/library/header receipts,
+built/active feature distinctions and unchanged fixture configuration/confinement.
+Use the existing 27 independent protocol/security expectations on fresh stock and
+rebuilt states; a successful compilation cannot replace them. Missing identities,
+unexpected confinement or feature/library differences remain failed or unresolved
+without weakening controls. Execute only from signed clean frozen sources under
+the disposable supervisor and verify teardown. This source review adds no native
+build, new behavioral test or passing qualification gate.

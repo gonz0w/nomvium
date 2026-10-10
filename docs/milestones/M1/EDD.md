@@ -413,3 +413,24 @@ only the owned private trace and fails the capability. Preserve compiler, guard,
 probe, ownership, raw binary and decoded text even if collection/analysis fails.
 The existing patched native protocol/security baseline and VM teardown still apply.
 No resolver instrumentation, service installation or live configuration is added.
+
+The [source/build-lineage review](../../research/unbound-build-lineage.md) pins the
+OpenBSD 7.9 release archive, base key, manifest and source patch 023 separately from
+the authenticated binary syspatch. A future native build capability must match the
+guest's installed base key and use native `signify` before any source execution.
+Validate archive paths, types, modes, duplicate members, patch targets and exact
+unpatched/patched inventories; reject partial application, fuzz, offsets or unexpected
+changes. Preserve a separate release tree and check the pinned patched Unbound digest.
+
+Build an uninstrumented private control with base compiler/make, the BSD wrapper
+and shipped patched `configure`. Keep all source, objects, generated files and logs
+under owned lab directories. Record effective flags/environment, generated config
+files, compiler/linker/make identities, built versus active modules, resolved native
+libraries and static/header inputs. Do not install artifacts, replace base executables,
+rebuild unwind/libevent or change account classes. Stock/rebuilt runs require fresh
+states with the same fixture configuration, class, limits and independent corpus.
+Observe daemon real/effective/saved IDs, groups, chroot/process flags and actual
+pledge promises before/after; helper confinement is not daemon evidence. Preserve
+failed logs and identity differences. Compile success and functional comparison
+are separate gates; neither matching banners nor assumed byte reproducibility
+qualifies behavior. This review implements no native builder or resolver probes.
