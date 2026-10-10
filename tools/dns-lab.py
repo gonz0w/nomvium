@@ -69,6 +69,9 @@ SERVING_REPORT_SPEC.loader.exec_module(SERVING_REPORT)
 COPY_SPEC = importlib.util.spec_from_file_location('research_copy_report', ROOT / 'tools/research-copy-report.py')
 COPY = importlib.util.module_from_spec(COPY_SPEC)
 COPY_SPEC.loader.exec_module(COPY)
+UNSIGNED_SPEC = importlib.util.spec_from_file_location('unsigned_diagnostic_report', ROOT / 'tools/unsigned-diagnostic-report.py')
+UNSIGNED = importlib.util.module_from_spec(UNSIGNED_SPEC)
+UNSIGNED_SPEC.loader.exec_module(UNSIGNED)
 CASES = ('udp4', 'tcp4', 'udp6', 'tcp6', 'aaaa', 'alias', 'negative', 'reverse',
          'invalid-preserves', 'reload', 'rollback')
 SECURITY_CASES = ('dnssec-valid', 'dnssec-tcp', 'dnssec-ipv6', 'dnssec-bogus',
@@ -288,7 +291,7 @@ def security_metadata(text):
             'upstream_failure_seconds': metrics['upstream-failure-seconds']}
 
 
-def security_guest(config, work):
+def prepare_security_guest(config, work):
     fixtures = work / 'dns-fixtures'
     subprocess.run(['sh', str(ROOT / 'tools/go.sh'), 'run', './tools/dns-fixture', str(fixtures)],
                    check=True, cwd=ROOT, capture_output=True, timeout=120)
@@ -303,6 +306,29 @@ def security_guest(config, work):
                                   stdin=stream, capture_output=True, timeout=60)
     if transfer.returncode:
         raise RuntimeError('synthetic DNS fixture transfer failed')
+
+
+def unsigned_guest(config, work):
+    prepare_security_guest(config, work)
+    log = work / 'unsigned-diagnostic.log'
+    print('Native unsigned-child characterization: three fresh resolver states.', flush=True)
+    with log.open('wb') as output:
+        tested = subprocess.run(['ssh', '-F', str(config), 'fixture', 'ksh -s'],
+                                input=(ROOT / 'tools/native/dns-unsigned-diagnostic.sh').read_bytes(),
+                                stdout=output, stderr=subprocess.STDOUT, timeout=420)
+    if tested.returncode:
+        raise RuntimeError(f'unsigned characterization collection failed ({tested.returncode}); see {log.name}')
+    fixture = json.loads((work / 'dns-fixtures/fixture.json').read_text())
+    analyzed = UNSIGNED.analyze(log.read_text(), fixture, (work / 'dns-fixtures/anchor').read_text())
+    return {**analyzed, 'diagnostic_log_sha256': digest(log),
+            'fixture_archive_sha256': digest(work / 'dns-fixtures.tar'), 'fixture': fixture}
+
+
+def security_guest(config, work, prepared=False):
+    if not prepared:
+        prepare_security_guest(config, work)
+    fixtures = work / 'dns-fixtures'
+    archive = work / 'dns-fixtures.tar'
     print('Controlled native DNSSEC and upstream-failure experiments started.', flush=True)
     log = work / 'security.log'
     with log.open('wb') as output:
@@ -652,8 +678,9 @@ def retry_guest(config, work, probe, profile):
 
 
 def run():
-    if sys.argv[1:] not in ([], ['--authority-diagnostic'], ['--retry-diagnostic'], ['--udp-discard-diagnostic'], ['--authority-timing-diagnostic'], ['--logging-diagnostic'], ['--syscall-diagnostic'], ['--nsd-held'], ['--nsd-cap'], ['--nsd-drain'], ['--record-collisions'], ['--usertrace-cap'], ['--research-copy-cap'], ['--unbound-source-cap'], ['--unbound-build-cap'], ['--unbound-serving-cap']):
-        raise SystemExit('usage: dns-lab.py [--authority-diagnostic | --retry-diagnostic | --udp-discard-diagnostic | --authority-timing-diagnostic | --logging-diagnostic | --syscall-diagnostic | --nsd-held | --nsd-cap | --nsd-drain | --record-collisions | --usertrace-cap | --research-copy-cap | --unbound-source-cap | --unbound-build-cap | --unbound-serving-cap]')
+    if sys.argv[1:] not in ([], ['--unsigned-diagnostic'], ['--authority-diagnostic'], ['--retry-diagnostic'], ['--udp-discard-diagnostic'], ['--authority-timing-diagnostic'], ['--logging-diagnostic'], ['--syscall-diagnostic'], ['--nsd-held'], ['--nsd-cap'], ['--nsd-drain'], ['--record-collisions'], ['--usertrace-cap'], ['--research-copy-cap'], ['--unbound-source-cap'], ['--unbound-build-cap'], ['--unbound-serving-cap']):
+        raise SystemExit('usage: dns-lab.py [--unsigned-diagnostic | --authority-diagnostic | --retry-diagnostic | --udp-discard-diagnostic | --authority-timing-diagnostic | --logging-diagnostic | --syscall-diagnostic | --nsd-held | --nsd-cap | --nsd-drain | --record-collisions | --usertrace-cap | --research-copy-cap | --unbound-source-cap | --unbound-build-cap | --unbound-serving-cap]')
+    unsigned = sys.argv[1:] == ['--unsigned-diagnostic']
     serving_cap = sys.argv[1:] == ['--unbound-serving-cap']
     build_cap = sys.argv[1:] == ['--unbound-build-cap']
     source_cap = sys.argv[1:] == ['--unbound-source-cap']
@@ -682,6 +709,7 @@ def run():
               ('dns-lab.py', 'lab-supervisor.py', 'openbsd-image.json',
                'openbsd-patches.py', 'openbsd-patches.json', 'native/patch-openbsd.sh',
                'native/unbound-smoke.sh', 'native/dns-security.sh',
+               'native/dns-unsigned-diagnostic.sh', 'unsigned-diagnostic-report.py',
                'dns-fixture/main.go', 'native/dns-continuity.sh',
                'dns-probe/main.go', 'dns-probe/flight.go', 'dns-probe/nsd_held.go',
                'native/dns-nsd-held.sh', 'nsd-held-report.py',
@@ -702,7 +730,7 @@ def run():
     inputs += [ROOT / name for name in ('go.mod', '.go-version', 'tools/go.sh', 'tools/go-artifacts.json')]
     source = {str(path.relative_to(ROOT)): digest(path) for path in inputs}
     report = {'schema': 1, 'started': datetime.now(timezone.utc).isoformat(),
-              'run_mode': 'research-copy-cap' if copy_cap else 'unbound-serving-cap' if serving_cap else 'unbound-build-cap' if build_cap else 'unbound-source-cap' if source_cap else 'usertrace-cap' if usertrace else 'nsd-drain' if nsd_drain else 'nsd-cap' if nsd_cap else 'record-collisions' if records else 'nsd-held' if nsd_held else 'syscall-diagnostic' if tracing else 'logging-diagnostic' if logging else 'authority-timing-diagnostic' if timing else 'udp-discard-diagnostic' if discard else 'retry-diagnostic' if retry else 'authority-diagnostic' if diagnostic else 'functional-subset',
+              'run_mode': 'unsigned-diagnostic' if unsigned else 'research-copy-cap' if copy_cap else 'unbound-serving-cap' if serving_cap else 'unbound-build-cap' if build_cap else 'unbound-source-cap' if source_cap else 'usertrace-cap' if usertrace else 'nsd-drain' if nsd_drain else 'nsd-cap' if nsd_cap else 'record-collisions' if records else 'nsd-held' if nsd_held else 'syscall-diagnostic' if tracing else 'logging-diagnostic' if logging else 'authority-timing-diagnostic' if timing else 'udp-discard-diagnostic' if discard else 'retry-diagnostic' if retry else 'authority-diagnostic' if diagnostic else 'functional-subset',
               'scope': 'isolated native functional subset; M1 incomplete',
               'source': source, 'image_sha256': PINS['qcow2_sha256'],
               'profile': {'cpu': 2, 'ram_mib': 2048, 'acceleration': 'TCG',
@@ -778,10 +806,15 @@ def run():
                     for name in PATCHES.PINS['assets']]
         if installed != expected or report['receipts']['version'] != '1.26.1':
             raise ValueError('patched resolver receipts do not match reviewed baseline')
-        report['security'] = security_guest(config, work)
-        if not copy_cap and not usertrace and not source_cap and not build_cap and not serving_cap:
+        if unsigned:
+            report['unsigned_diagnostic'] = unsigned_guest(config, work)
+        report['security'] = security_guest(config, work, prepared=unsigned)
+        if not unsigned and not copy_cap and not usertrace and not source_cap and not build_cap and not serving_cap:
             probe = build_probe(config, work)
-        if copy_cap:
+        if unsigned:
+            report['native_subset_passed'] = (report['unsigned_diagnostic']['characterization_complete']
+                                              and report['unsigned_diagnostic']['target_behavior_passed'])
+        elif copy_cap:
             report['research_copy'] = research_copy_guest(config, work,
                 {b: report['receipts']['binaries']['/usr/sbin/'+b] for b in COPY.BINARIES})
             report['native_subset_passed'] = report['research_copy']['synthetic_filesystem_passed']
@@ -863,7 +896,8 @@ def run():
             report['continuity'] = continuity_guest(config, work, probe)
             report['native_subset_passed'] = report['held_tcp']['continuity_passed'] and report['authority']['continuity_passed']
         if not report['native_subset_passed']:
-            report['error'] = ('NSD prompt publication/control admission or continuity is unqualified; retained delayed errors are separate' if nsd_drain else
+            report['error'] = ('unsigned-child target observations include retained failures; characterization is separate' if unsigned else
+                              'NSD prompt publication/control admission or continuity is unqualified; retained delayed errors are separate' if nsd_drain else
                               'diagnostic queries include retained errors; not stability qualification' if diagnostic or retry else
                                'native continuity gates failed; inspect retained raw connection/query failures')
     except (Exception, KeyboardInterrupt) as error:
