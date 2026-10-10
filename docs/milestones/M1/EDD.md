@@ -457,3 +457,37 @@ text to 8 MiB and the native command to 1,500 seconds. Export partial logs befor
 rejection and remove only owned input/tree directories. The Go extractor is host
 cross-built development tooling, not a native compiler qualification. No retrieved
 source, configure, resolver rebuild, resolver probe or unwind rebuild runs here.
+
+The subsequent `--unbound-build-cap` slice extends the authenticated source fixture
+with private uninstrumented compilation only. Run the unchanged BSD wrapper's
+`all` target with base make/compiler and the shipped patched configure. Use an
+empty newly created private `MAKEOBJDIR`, private source/object/temp environment,
+base PATH and C locale; scrub inherited compiler/make overrides and reject
+`/etc/mk.conf`. Do not invoke `obj`, `install`, configure regeneration or unwind/
+libevent builds. Capture effective wrapper flags and object location before building.
+
+The native Go runner starts a dedicated session per command and keeps the shell
+leader alive after command completion with an inherited pipe. Kill its owned group
+before reaping the leader, then independently observe group absence. This prevents
+PID reuse and covers configure/make/compiler descendants. Bound compilation to
+3,600 seconds, each of seven identity/version/ldd commands to 30 seconds, each log
+to 8 MiB, individual generated files to 64 MiB, and aggregate objects to 512 MiB/
+20,000 members. Poll disk bounds every second and apply a 64 MiB process file-size
+limit. Object symlinks must stay within the private object directory. Export partial
+logs/configuration even on failure; original source preparation bounds still apply.
+Latch diagnostic write/size failures and reject them independently of command exit
+status, including failures observed during final output draining.
+The host command is bounded to 7,200 seconds and exported text to 32 MiB; copied
+generated configuration is limited to 4 MiB each. Supervisor teardown remains the
+final fallback if the controller is interrupted.
+
+Retain compiler/linker versions, base tool digests, config.h/config.log/config.status/
+Makefile/libtool, all five built executable sizes/hashes, stock/rebuilt banners and
+resolved dynamic library paths/hashes. Inventory base headers, compiler resource
+files, BSD make rules, relevant static archives and startup objects before/after;
+this conservative superset identifies supplied inputs rather than proving each was
+read. Reassert the complete pinned patched source inventory after compilation and
+all three stock executable hashes before/after. Version requests do not serve DNS.
+Built modules are observed; active rebuilt modules and actual daemon confinement
+require the subsequent fresh-state stock/rebuilt 27-case comparison. Compile success
+does not qualify behavioral equivalence, byte reproducibility, probes or stability.

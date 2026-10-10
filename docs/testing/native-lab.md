@@ -4,6 +4,97 @@ Status: M1 research spike authorized by the maintainer on 2026-10-08.
 Related: [M1 scope](../milestones/M1/README.md),
 [Test Design](../milestones/M1/TDD.md), [compatibility](../compatibility/matrix.md).
 
+## Private Unbound compilation capability
+
+Run `.tools/venv/bin/python3 tools/dns-lab.py --unbound-build-cap` from a clean signed
+isolated research worktree after `make lab-sources`. This runs the unchanged stock
+27-case baseline, repeats the native source-authentication/reconstruction gate and
+compiles a private uninstrumented control with the shipped BSD wrapper. Source,
+objects, temporary files and generated artifacts stay under an owned private guest
+directory and are removed afterward. No install target or base replacement runs.
+
+The [runner](../../tools/unbound-build/main.go),
+[native stage](../../tools/native/unbound-build-cap.sh) and
+[receipt analyzer](../../tools/unbound-build-report.py) keep compilation identity
+separate from rebuilt serving. The [EDD](../milestones/M1/EDD.md) defines finite
+command/process/disk/export budgets. Retain partial compiler/configuration logs
+alongside the original report in ignored `.tools/dns-lab-runs/`; a failed attempt
+must never be relabeled as successful after a checker change.
+
+The first signed clean attempt `4607b513-6d92-4894-9bd8-5a9fe3db4d1a` executed
+`5ccb017ce039d2b39fd187c55b3412c8b8d1fe08` (tree
+`81b82436a20667607786300e4533bc738498a649`). All 27 stock cases passed, native
+authentication/reconstruction completed, all five binaries compiled, and all eight
+owned build groups/private paths/VM were removed. The original report remains
+**failed** for flag-receipt handling: OpenBSD immediate make assignment preserved
+literal placeholders for absent optional `DEBUG`/`COPTS` variables, even though the
+actual configure command used empty values. Reviewing the retained banners also
+found that this build labels features `Linked modules`, rather than the checker's
+assumed label. Original native logs and report are unchanged. The correction defines
+absent optional variables only in the receipt inclusion and separately checks the
+actual configure command; it requires the exact native module line. A fresh signed
+native repeat is required before accepting the corrected gate.
+
+The fresh repeat `ce3875e1-2ae3-443e-a8cf-b165b74ffced` executed signed clean
+`c45373f7a185aa2f9077870a84b9bbf4d7713de1` (tree
+`90376d6a55f25b6793b810ef2ecb66afbf08d4d8`). The agent interrupted its owned
+controller after the stock baseline and source-preparation markers, before receipt
+export, to close a discovered diagnostic failure path: command status 0 could hide
+a writer error when the runner ignored the copy error after group cleanup. The
+original report is failed with an empty KeyboardInterrupt error; a separate ignored
+interruption record explains the reason. Partial original logs remain unchanged;
+there is no complete compiler/configuration export or build qualification from this
+attempt. QEMU PID/group 23521 was independently absent, supervisor teardown required
+no escalation, and source/image were unchanged. The runner now latches writer/log-
+bound failures, checks them while monitoring and after reaping, and has behavioral
+regressions proving a successful status cannot hide failed diagnostics.
+
+The subsequent clean signed run `f4b1689b-dc5d-4a66-b621-08c61c9c160c` executed
+`a4cb05cc966330ac7704578f495c6c69de37fdc1` (tree
+`2da6666b0b76b862265d1e94fd38f3fefafe9513`) and **passed** the private compilation
+gate on patched OpenBSD 7.9 AMD64. All 11 stock protocol/reload and 16 security/
+failure cases passed. Installed-key matching, native signatures/tamper rejection,
+both release/patched source inventories and all 256 exact patch targets passed
+before building. OpenBSD clang/LLD 19.1.7 and base make compiled all five private
+executables using the reviewed wrapper and shipped configure. Expanded receipt
+flags and the actual configure command agreed: `cc`, `-O2 -pipe`, empty optional/
+linker flags and the reviewed options; all objects/configuration stayed private.
+
+All eight supervised command groups were independently absent. Logs were bounded
+and retained, with no triggered guards. Build output contained no compiler warnings/
+errors; configure probe diagnostics remain in config.log. Generated
+config.h/config.log/config.status/Makefile/libtool and 4,667 supplied header/rule/
+compiler-resource/static/startup input identities were captured; supplied inputs
+were unchanged across compilation. This is a conservative available-input inventory,
+not a claim that every listed file was read. The full pinned patched source/mode
+inventory and three stock executable hashes were unchanged after building.
+
+Stock/rebuilt resolver/checkconf/control resolved the same four library paths and
+hashes (`libssl.so.60.2`, `libevent.so.4.1`, `libcrypto.so.57.2`, `libc.so.103.0`)
+and loader (`/usr/libexec/ld.so`). Banners reported Unbound 1.26.1, libevent
+1.4.15-stable/kqueue, LibreSSL 4.3.0 and linked modules `dns64 respip validator
+iterator`. These are built identities; rebuilt active modules and daemon confinement
+were not observed. Five executable sizes/hashes are retained per attempt; they
+differ between builds. Byte reproducibility is not claimed or a replacement for
+the subsequent independent serving tests.
+
+Owned input/source/object/temp paths were removed. QEMU PID/group 27862 was
+independently absent; supervisor teardown used no escalation. Host source/image
+were unchanged and the executed checkout was clean. The original passing report
+has SHA-256 `2286fd9a3648a1b336f0c33873be685e1bba2fc2d4f8ac2d89591500a7c70a8f`;
+native log `cc7b8195d74489e1c2489db67d1df03ee3700013581692b19bb1e1df56504318`.
+The separate ignored `.tools/build-native-evidence.json` has SHA-256
+`3050bde18650a5a93134eb0035ae57c3a5b809539889405f0a8fc183ac6cbc2d`.
+The failed first-report/interrupted-repeat indexes remain separately retained with
+SHA-256 `455be6202218ad77dc97b24caf69c008b37c63b6afcf1ff2dd04b13cf68b02a5`
+and `5e70d082f3f25578a6b31558ecf5925261eec07a3e72db136ca4a92e49b0577e`.
+
+Private compilation is qualified within this fixture. The following stock/rebuilt
+functional comparison must
+observe actual daemon IDs/groups/chroot/pledge, active modules, account class/limits
+and matching fresh configuration/fixture state. Native compilation and matching
+banners alone cannot resolve historical EOF/SERVFAIL or establish M1 stability.
+
 ## Historical evidence after PR rebase
 
 PR #2 was rebased onto merged GitHub setup on 2026-10-09. Original executed

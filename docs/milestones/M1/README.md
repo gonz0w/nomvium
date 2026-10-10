@@ -166,3 +166,13 @@ unchanged. All 27 stock protocol/security cases and independent VM teardown pass
 An interrupted shared-checkout attempt remains failed alongside the isolated repeat.
 This qualifies source preparation only; private native compilation, stock/rebuilt
 behavior, resolver probes, historical failure cause and stability acceptance remain.
+
+The subsequent [private native compilation capability](../../testing/native-lab.md#private-unbound-compilation-capability)
+passed on a clean signed patched OpenBSD 7.9 AMD64 guest. Base clang/LLD 19.1.7
+and the unchanged wrapper/shipped configure built all five private binaries. Source/
+stock identities and supplied build inputs were unchanged; built features and
+resolved resolver/tool library hashes matched stock. All 27 stock cases and owned
+command/path/VM teardown passed. The earlier failed receipt-check attempt and
+interrupted repeat remain retained. Rebuilt serving, active modules and actual daemon
+confinement require the next independent fresh-state 27-case comparison; byte
+reproducibility, resolver probes, historical failure cause and stability remain open.

@@ -154,3 +154,12 @@ The subsequent [native source-preparation gate](../testing/native-lab.md#native-
 passed installed-key authentication, native signature/tamper checks and exact private
 source/mode reconstruction. Its original receipts remain separate from this host
 review. Native compiler/build identity and stock/rebuilt behavior remain pending.
+
+The later [private native compilation gate](../testing/native-lab.md#private-unbound-compilation-capability)
+passed authenticated private compilation with the unchanged wrapper, shipped
+configure and base clang/LLD 19.1.7. Generated configuration/tool/input identities,
+five executable hashes, matching built features/resolved resolver-tool libraries
+and owned teardown are retained separately from this source review. Both earlier
+failed/interrupted attempts remain unchanged. This establishes the private control's
+compilation identity within the disposable fixture; rebuilt serving, active modules,
+daemon confinement, byte reproducibility and stock/rebuilt behavior remain pending.
