@@ -5,7 +5,8 @@ and [canonical workflow](../../engineering/github-workflow.md). This packet and
 its receipts remain authoritative for design and evidence, not live task status.
 
 Status: Implementing an authorized isolated research spike; full qualification pending.
-Related: [PRD](PRD.md), [EDD](EDD.md), [Test Design](TDD.md).
+Related: [PRD](PRD.md), [EDD](EDD.md), [Test Design](TDD.md),
+[proposed qualification profile](QUALIFICATION-PROFILE.md).
 
 The first implementation milestone answers whether the selected OpenBSD resolver
 can supply predictable private DNS while management is absent and changes fail.

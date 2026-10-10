@@ -24,6 +24,11 @@ implementation decisions, not an operator appliance or personal-use approval.
 
 ## Proposed profile and budgets
 
+The [qualification profile](QUALIFICATION-PROFILE.md) makes these unchanged
+proposals reviewable with explicit topology, workload, measurement and admission
+boundaries. It is not frozen or executed; [#53](https://github.com/gonz0w/nomvium/issues/53)
+tracks the maintainer decision. Historical TCG fixtures do not qualify its performance.
+
 Initial functional profile: disposable patched OpenBSD 7.9 AMD64, 2 vCPU and
 2 GiB RAM, separate synthetic client and authoritative peers, isolated test
 networks and a separate management path. Refresh the release at entry. This is

@@ -19,7 +19,8 @@ lab qualification and personal-use acceptance are distinct.
 | Usability | Keyboard/no-JS/light-dark/reduced-motion, status freshness, diagnostics, recovery and manual accessibility acceptance. |
 | Candidate acceptance | One identified signed source/release candidate, exact target receipts, complete traceability and explicit maintainer decision. |
 
-Proposed release load uses the M1 reference profile plus 100,000 domain rules and
+Proposed release load uses the [M1 qualification profile](../milestones/M1/QUALIFICATION-PROFILE.md)
+plus 100,000 domain rules and
 10,000 private records with declared DHCP churn. Measure actual RAM/CPU limits
 before freezing the M5 budget. No unexplained attributable query failures, record
 takeovers, expired-name retention beyond the accepted bound or unbounded resource
