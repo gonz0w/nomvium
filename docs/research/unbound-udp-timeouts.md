@@ -37,8 +37,10 @@ Do not substitute upstream's mini-event implementation for the observed backend.
 The subsequent [OpenBSD build-lineage review](unbound-build-lineage.md) reconstructs
 the signed release plus patch 023 and finds all ten reviewed files byte-identical
 to those vendor copies. The patch also matches the tested binary archive's embedded
-patch. Native source authentication, conditional build paths, linked-library
-identity and an uninstrumented rebuilt control remain pending.
+patch. Subsequent native source authentication, private compilation and a
+[stock/rebuilt functional control](../testing/native-lab.md#private-stockrebuilt-serving-comparison)
+have retained evidence, including matched active modules and resolved library hashes.
+This does not establish byte reproducibility or production confinement.
 
 ## What each stage establishes
 
@@ -156,7 +158,8 @@ records in a kernel trace; [`ktrace(1)`](https://man.openbsd.org/OpenBSD-7.9/ktr
 can select user, syscall and I/O points together. This is documented capability,
 with a subsequently passed
 [standalone confined native capability](../testing/native-lab.md#standalone-confined-user-trace-capability).
-That separate run does not instrument Unbound or establish matched build lineage.
+That separate run does not instrument Unbound. Later source/build/serving evidence
+provides the narrow matched control; resolver probes remain pending.
 Preserve PID/thread headers in the full
 [`kdump(1)`](https://man.openbsd.org/OpenBSD-7.9/kdump.1) decode; its label-only
 `-u` output omits headers and cannot independently establish process ownership.
@@ -206,3 +209,11 @@ reply, late callback, parser rejection or event-dispatch decision. If no failure
 is reproduced within the bound, retain that outcome and leave the original failures
 unresolved. No production timeout change, error-cache workaround, M1 load/soak
 qualification, M2 backend choice or personal-use acceptance follows from this plan.
+
+The subsequent [scoped probe capability EDD](../milestones/M1/UDP-PROBE-EDD.md) and
+[Test Design](../milestones/M1/UDP-PROBE-TDD.md) now define the private record format,
+source placements, retirement-safe identities, library return receipts and matched
+synthetic matrix. This first capability stops at worker delivery/conversion; iterator
+parse/scrub/allocation and error-cache probes need a later scope before publication
+failure attribution. No diagnostic patch, new native result or runtime fix is added
+by the design packet.

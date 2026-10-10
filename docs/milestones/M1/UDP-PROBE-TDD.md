@@ -1,0 +1,98 @@
+# Bounded Unbound UDP probe Test Design
+
+Status: Draft scoped research Test Design. Owner: Cam. Date: 2026-10-10.
+Related: [probe EDD](UDP-PROBE-EDD.md), [parent Test Design](TDD.md),
+[M1 requirements](PRD.md). No probe implementation or native result is recorded here.
+
+## Required observations
+
+| ID | Parent | Behavioral gate |
+|---|---|---|
+| PROBE-01 | M1-01, M1-09 | Authenticate original source; retain separate research patch target/pre/post identities, native tools/build/config/library identity and unchanged stock/original tree. Enabled/disabled modes use one identical patched executable. |
+| PROBE-02 | M1-02, M1-03, M1-04, M1-07 | All 27 independent protocol/security expectations pass on each of four baseline binary/mode combinations. Forty separately fresh capability trials retain configuration, class, IDs/groups/confinement, cache and corpus evidence in exact intervention order. |
+| PROBE-03 | M1-07, M1-09 | Immediate positive: unique successful native send/read and captured wire pair, accepted pending lookup, successful timer cancellation, complete serviced/worker callback chain and exact independent client A answer. No response-expiry dispatch for its canceled arm. |
+| PROBE-04 | M1-07, M1-09 | Silent peer: observed successful sends with no peer replies, actual response-arm dispatch, complete timeout callback and later delay-close lifecycle, bounded independent SERVFAIL without data. Count pending expiries independently from client errors. |
+| PROBE-05 | M1-07, M1-09 | Wrong ID: two exact peer writes/reads, unmatched lookup before accepted reply, no cancellation/callback attributed to the unmatched datagram, then the complete positive chain and exact A answer. If the wrong ID matches another request, the trial is invalid. |
+| PROBE-06 | M1-07, M1-09 | Bad opcode: matching ID/address/socket, accepted lookup and cancellation, service delivery with no initial network error, explicit worker header conversion to `NETEVENT_TIMEOUT`, complete callback returns and eventual bounded SERVFAIL without data. A canceled arm cannot supply a timer-expiry receipt. |
+| PROBE-07 | M1-09 | Full native trace pairs each exact 128-byte USER record with an owned PID/thread CALL and successful RET; contiguous sequence, monotonic samples and zero reserved bytes. Final shutdown counters equal recorded emissions, with no live tagged objects or sticky faults. |
+| PROBE-08 | M1-09 | Bounds and failures preserve partial logs/trace/capture/summary and original overall failed report. File-scoped clear, command-group/path cleanup and independently observed child/VM disappearance are required even on interruption. |
+
+PROBE-03 through PROBE-07 require both enabled/traced repetitions. Disabled/traced
+arms require completed syscall/I/O and capture coverage without any `nv_udp` USER
+record. Disabled/untraced and enabled/untraced arms cannot pass USER coverage; their
+client/peer/source/confinement and summary observations remain separate controls.
+All ten arms require their declared independent DNS outcomes. Even complete
+capability coverage cannot pass historical-failure diagnosis or full M1 acceptance.
+
+## Portable implementation checks before native execution
+
+Exercise byte encoding with exact known 128-byte vectors, including maximum IDs,
+DNS ID 0, signed -1 FD/error values and every declared event/reason. Reject native
+struct padding, wrong endian, wrong magic/version/length, nonzero reserved bytes,
+unknown codes, inconsistent required/absent fields and incompatible guest header
+limits. Run bounded parser fuzzing; mutated or arbitrary payloads cannot become a
+partial passing chain. Source patch application tests reject changed inputs, added
+or missing targets, symlink ancestors and fuzzy/offset/partial application. Never
+write rejected inputs outside owned directories.
+
+Behavioral lifecycle tests must create a service whose callback starts a retry,
+ends its service/timer and reuses the same synthetic address/FD. The later lifetime
+needs a new ID; post-callback probes may use only snapshots. Exercise delay-close
+outliving service deletion, implicit cancellation during re-arm/delete, queued
+pending objects and all early free paths. A timer firing requires a prior successful
+arm of that generation; failed add, stale arm, wrong timer role and a canceled arm
+cannot supply expiry coverage. Non-timeout dispatch remains a separate rejection.
+Callback entry/return must have unique IDs and a bounded nested parent stack, allowing
+a saved parent return after object retirement without authorizing later object access.
+
+Inject clock/utrace failures, counter wrap, context overflow, missing summary and
+probe cap exhaustion. The original resolver operation/error and `errno` must remain
+unchanged, while the diagnostic records failed coverage. Zero `utrace` return
+without a matching recorded USER cannot count as emission coverage. No per-event
+log, dynamic allocation or secret/query-name string may be introduced by the emitter.
+Host regressions reject final-counter disagreement even when every visible syscall
+returned success; missing emissions cannot be hidden by a contiguous shorter prefix.
+
+Trace/PCAP tests retain completed and unsuccessful reads separately, reject other
+PID/thread ownership, mismatched lengths, dropped/truncated captures, duplicate wire
+candidates, descriptor reuse and unclosed/boundary-only socket lifetimes. Exact
+byte correlation requires every displayed byte plus a retained complete peer/capture
+wire where the trace display is partial; never invent the unseen read tail. Timer
+intervals use fresh monotonic records in one process, while native wall-clock/capture
+offsets stay signed separate observations. Backward monotonic samples fail; equal
+samples are permitted at finite clock resolution. Neither pre-send logging nor
+arm-return time defines an exact event-library deadline or dispatch lateness.
+
+Run `make verify`, relevant Go supervisor race checks and bounded parser fuzzing
+from a clean signed frozen implementation before native execution. For this design
+PR, `make verify` validates repository links/policy and the existing foundation;
+no encoding, lifecycle, fault-injection or native probe test is claimed executed.
+
+## Native failure and teardown cases
+
+Before the full matrix, force one owned collector stop during a trial and one
+small test-only guard bound. Preserve their failed reports and diagnostics; neither
+counts toward the forty complete trials. Establish private-file trace clearing,
+resolver/peer/capture reaping and VM teardown on both paths. Do not inject emission
+failures into a live or shared resolver. Test-only guard overrides must be fixed
+internal fixture modes, retained in receipts, and absent from the complete matrix.
+
+The complete run independently verifies actual loopback-only endpoints, fixed names/
+types/classes/bytes, matching options and fresh cache/infrastructure. Record native
+FD launch limits separately from effective daemon limits; do not label an inherited
+limit as measured effective confinement. Compare source, stock/private binary and
+library hashes after all serving; changed input, ownership, active modules or unexpected
+confinement invalidates coverage without weakening controls. A missing deadline,
+summary, trace clear, child exit, command-group absence or source/image integrity
+receipt keeps the overall result failed even if DNS replies match expectations.
+
+If a slow TCG guest misses an eight/ten-second bound or bad replies trigger a
+previously unanticipated service branch, retain the outcome and narrow the claim.
+Do not change retry/discard settings, extend collection, discard trials or convert
+missing completion into expected timeout to obtain a pass. A revised design and
+fresh signed execution must identify any later change separately.
+
+After this capability passes, design iterator/error-cache identity coverage and a
+bounded publication attempt around the historical failure. No reproduced failure
+means its cause remains unresolved. This Test Design grants no production resolver
+patch, timeout-policy adoption, backend selection, installation or personal use.

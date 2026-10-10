@@ -538,3 +538,14 @@ startup/runtime diagnostics alongside query evidence even on fixture failure.
 Local static-zone negative replies retain authoritative provenance; signed stub
 answers retain recursive provenance. Those distinct AA expectations are not a
 stock/rebuilt difference or a reason to remove provenance checks.
+
+## Next scoped UDP probe capability
+
+The [probe capability EDD](UDP-PROBE-EDD.md) defines the next research slice after
+the retained source/build/serving controls: separate diagnostic source, fixed
+128-byte USER records, generation-safe pending/timer/socket/callback identities,
+actual event-library returns, four synthetic reply/failure cases and ten matched
+intervention arms. Its [Test Design](UDP-PROBE-TDD.md) supplies coverage/rejection
+and teardown gates. The documents are draft research design; no probe is implemented
+or run by this update. Worker conversion and pending expiry are distinct; iterator/
+error-cache instrumentation and publication diagnosis require subsequent scope.
