@@ -1408,3 +1408,53 @@ existing supervisor verifies VM teardown. Host analysis retains exported blocks
 before rejecting native results. Successful source preparation precedes the separate
 private native compilation and stock/rebuilt behavior gates; historical failures
 and stability acceptance remain unresolved.
+
+The clean isolated native repeat `1f7c35ee-e0db-406f-9c2d-70a894a472b8` passed
+on 2026-10-10 from signed commit
+`1641996094b7241852ac4b081f1a74688a43ff74`, tree
+`4b2fb76acc40ec22ef9698e22e28e1c59546a992`. All 11 protocol and 16 security/failure
+checks passed after authenticated patches 001-034 and a verified new boot. The
+installed base key matched the pin; native `signify` authenticated the manifest,
+source checksum and patch, and rejected both appended-payload tamper cases.
+
+Both private release extractions contained 658 regular files/13,853,324 bytes;
+the full release and mode digests matched the pins. The native dry-run and application
+covered all 256 existing files (163 Unbound, 93 unwind-library), with no fuzz, offsets,
+reversal or rejects. The patched selected tree contained 658 files/14,280,707 bytes,
+including the pinned 413-file/9,589,459-byte Unbound subtree. All content/mode digests
+matched; the untouched release tree and stock resolver executable were unchanged.
+The guard log is empty and collection stayed within all bounds. Owned input/source
+directories were removed. QEMU PID/process group 75749 were independently absent;
+teardown required no escalation. The host source and base image remained unchanged.
+
+Original native report SHA-256:
+`4ec41e334410b460ecf056d54f742d34261796fe8596da7fe55237ccf7c02079`.
+The ignored `.tools/unbound-source-native-evidence.json` indexes original reports,
+logs, transferred inputs, native extractor/tool identities and the interrupted attempt;
+its SHA-256 is `7cb216ffaefd82772715e97991e65e204a11df9813a94fa0efdb5da6ec95ee09`.
+The cross-built native Go fixture has SHA-256
+`c78baaee1ac2f078ed6e93c51ac0b04c4d7b9fd8d980b44a3951af1a74adcd26`.
+This is evidence of native extraction behavior, not native compiler qualification.
+
+First attempt `c5b3c613-1843-480c-8cc3-3120479525d8` was interrupted when another
+process changed the shared checkout during execution. Its 27 stock PASS lines,
+original logs and verified teardown remain; source transfer never started. Missing
+source files also prevented the harness's final source digest/report write. A separate
+ignored `.tools/unbound-source-interrupted-attempt.json` records the failed/invalidated
+attempt, SHA-256 `19745f9e5d61dbc244e05a0b84a1a5a9eed31f356f2804bc67be717be555645e`;
+it does not replace an original report. PID/process group 68778 were independently
+absent. The successful repeat used an isolated checkout and independent fixture
+cache copies. First-attempt raw files remain under the original checkout's ignored
+run directory; the repeat and copied evidence indexes remain in the isolated
+checkout. This workflow preserves both outcomes.
+
+Portable verification passed 140 Python checks, including nine new source identity,
+authentication, patch diagnostics, failure retention and cache regressions, plus Go
+behavioral tests/race checks, repository/link/configuration, ShellCheck, Gitleaks and
+cross-build wiring. Thirty-second bounded archive/patch fuzz runs completed 51,049
+and 31,622 executions respectively without unexpected failures. The ignored host
+`.tools/unbound-source-portable-evidence.json` has SHA-256
+`f4759ce49e03aa4d049ffe9983ecdd16f4b9b309dee21f884f582be7f462206f`.
+No reconstructed source program, configure, native compiler/build, resolver probe or
+unwind rebuild ran. Private uninstrumented compilation and independent stock/rebuilt
+behavior comparison remain next; original DNS failures and full stability gates remain.

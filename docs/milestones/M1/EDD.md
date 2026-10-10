@@ -443,7 +443,8 @@ signed checksum. The native Go fixture checks lengths/hashes again, streams at m
 2 GiB decompressed data/150,000 archive entries, and selects only the Unbound and
 unwind-library source roots. Validate all member names; selected members must be
 unique regular files/directories, with reviewed modes and archive UID 0/123, GID 0.
-Map output ownership to the fixture caller; never restore archive ownership.
+Ignore only reviewed pax atime/mtime metadata; reject other extended metadata.
+Map output ownership to the fixture caller; never restore archive ownership or times.
 Limit selected files to 16 MiB each/32 MiB total. Use a newly created mode-700
 destination and safe directory-relative writes; no symlink traversal or overwrites.
 

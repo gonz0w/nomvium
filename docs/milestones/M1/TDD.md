@@ -353,6 +353,7 @@ fuzzing and race checks precede the signed frozen native run. Host receipt regre
 reject missing/duplicate signatures/results, changed pins/tool/hash/lengths, bad patch
 diagnostics, wrong inventories and false cleanup. Native installed-key matching,
 signature/checksum checks, exact release/patched tree receipts, bounded operations,
-unchanged stock binaries and owned-directory/VM teardown must all pass independently.
+unchanged stock resolver executable and owned-directory/VM teardown must all pass
+independently.
 The existing 27 stock protocol/security cases still apply; this slice neither builds
 nor executes a reconstructed resolver and cannot qualify stock/rebuilt equivalence.

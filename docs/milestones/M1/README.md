@@ -157,3 +157,12 @@ three stock binary hashes match prior native receipts. This narrows source linea
 without qualifying a rebuilt resolver. Native installed-key authentication, private
 uninstrumented compilation and separate stock/rebuilt behavior comparison precede
 resolver probes. No new native execution or stability acceptance is added.
+
+The subsequent [native source-preparation capability](../../testing/native-lab.md#native-unbound-source-preparation-capability)
+passed installed-key authentication, both signature/tamper checks, bounded private
+extraction and all 256 native patch targets. Complete release/patched source and mode
+digests matched; the release tree, stock resolver and host source/image remained
+unchanged. All 27 stock protocol/security cases and independent VM teardown passed.
+An interrupted shared-checkout attempt remains failed alongside the isolated repeat.
+This qualifies source preparation only; private native compilation, stock/rebuilt
+behavior, resolver probes, historical failure cause and stability acceptance remain.

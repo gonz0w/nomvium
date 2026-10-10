@@ -149,3 +149,8 @@ checks, release/patched inventories, patch logs, upstream comparisons, stock ELF
 imports and unchanged earlier native/source receipts. The raw inputs and reconstructed
 trees remain in `.tools/unbound-openbsd-lineage/`; no source program, configure or
 OpenBSD executable was run on the host. No new native result or acceptance follows.
+
+The subsequent [native source-preparation gate](../testing/native-lab.md#native-unbound-source-preparation-capability)
+passed installed-key authentication, native signature/tamper checks and exact private
+source/mode reconstruction. Its original receipts remain separate from this host
+review. Native compiler/build identity and stock/rebuilt behavior remain pending.
