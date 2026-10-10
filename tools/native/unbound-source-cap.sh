@@ -1,14 +1,22 @@
 #!/bin/ksh
 # SPDX-License-Identifier: BSD-3-Clause
-# Owned disposable source authentication/preparation only; never configure/build/install.
+# Owned disposable source preparation, with a separately selected private build gate.
 set -eu
 umask 077
 [[ $(uname -srm) = 'OpenBSD 7.9 amd64' && $(id -u) = 0 ]]
 input=/var/dns-lab-source-input
 lab=$(mktemp -d /var/dns-lab-source.XXXXXXXX)
 chmod 700 "$lab"
+build=0
+case ${1:-} in '' ) ;; --build ) build=1 ;; * ) exit 1 ;; esac
+files='profile.tsv authenticate.log tamper-manifest.log tamper-patch.log release.log extract-patched.log targets.log patch-check.log patch-apply.log patched.log release-after.log guard.log'
+export_bound=7340032
+if [[ $build = 1 ]]; then
+    files="$files build-profile.tsv build-inputs.json build-driver.log build-flags.log compiler.log linker.log build.log config.h config.log config.status Makefile libtool stock-version.log rebuilt-version.log stock-ldd.log rebuilt-ldd.log build-artifacts.tsv build-libraries.tsv patched-after.log"
+    export_bound=31457280
+fi
 operation_pid='' watcher_pid=''
-for file in profile.tsv authenticate.log tamper-manifest.log tamper-patch.log release.log extract-patched.log targets.log patch-check.log patch-apply.log patched.log release-after.log guard.log; do
+for file in $files; do
     : > "$lab/$file"
 done
 stop_owned() {
@@ -26,11 +34,11 @@ cleanup() {
     set +e
     stop_owned "$watcher_pid"
     stop_owned "$operation_pid"
-    for file in profile.tsv authenticate.log tamper-manifest.log tamper-patch.log release.log extract-patched.log targets.log patch-check.log patch-apply.log patched.log release-after.log guard.log; do
+    for file in $files; do
         printf 'BEGIN\t%s\n' "$file"
         size=$(wc -c < "$lab/$file")
         bytes=$((bytes + size))
-        if [[ $bytes -ge 7340032 ]]; then
+        if [[ $bytes -ge $export_bound ]]; then
             printf 'artifact export bound exceeded\n'
             code=1
         else
@@ -40,7 +48,11 @@ cleanup() {
     done
     rm -rf "$lab" "$input"
     [[ ! -e $lab && ! -e $input ]] || code=1
-    if [[ $code -eq 0 ]]; then printf 'RESULT\tunbound-source-cleanup\tPASS\n'; fi
+    if [[ $build = 1 && ! -e $lab && ! -e $input ]]; then printf 'BUILDPATHS\tABSENT\n'; fi
+    if [[ $code -eq 0 ]]; then
+        printf 'RESULT\tunbound-source-cleanup\tPASS\n'
+        if [[ $build = 1 ]]; then printf 'RESULT\tunbound-build-cleanup\tPASS\n'; fi
+    fi
     exit "$code"
 }
 trap cleanup EXIT
@@ -111,3 +123,8 @@ bounded patched.log "$input/extractor" verify "$lab/patched" patched "$input/pin
 bounded release-after.log "$input/extractor" verify "$lab/release" release "$input/pins.json"
 printf 'stock-after-sha256\t%s\n' "$(sha256 -q /usr/sbin/unbound)" >> "$lab/profile.tsv"
 printf 'RESULT\tunbound-source-reconstructed\tPASS\n'
+if [[ $build = 1 ]]; then
+    ksh "$input/build-stage.sh" "$lab"
+    bounded patched-after.log "$input/extractor" verify "$lab/patched" patched "$input/pins.json"
+    printf 'RESULT\tunbound-private-build\tPASS\n'
+fi

@@ -357,3 +357,15 @@ unchanged stock resolver executable and owned-directory/VM teardown must all pas
 independently.
 The existing 27 stock protocol/security cases still apply; this slice neither builds
 nor executes a reconstructed resolver and cannot qualify stock/rebuilt equivalence.
+
+For `--unbound-build-cap`, add host behavioral regressions for log/disk/member
+bounds, private object links, retained command failures/deadlines and cleanup of
+compiler descendants. Reject missing/duplicate build results, stale stock/source
+identities, changed wrapper flags/options/object location, missing generated files,
+altered runtime libraries/features and incomplete header/rule/static inventories.
+The native clean signed run must independently pass the existing authenticated
+source gate, private compile/process-group cleanup, generated build/tool/input/
+library identities, unchanged source/stock executables and owned-path/VM teardown.
+Retain failed logs and reports before rejection. The existing 27 cases still test
+stock Unbound only. Rebuilt functional tests, active modules, daemon confinement,
+historical failure causes and personal-use acceptance remain subsequent gates.

@@ -12,6 +12,7 @@ paths, requirement IDs and source identities retain their recorded names.
 |---|---|---|
 | Foundation development | macOS ARM64, Python 3.14.7 / Go 1.27.1 | Verification tracked in M0 status. |
 | Development toolchain smoke | OpenBSD AMD64 cross-build | Build gate only; no DNS runtime behavior. |
+| Private uninstrumented Unbound compilation | Authenticated OpenBSD 7.9 source plus patch 023, base wrapper/compiler | Builder implemented; clean native compilation/input/library qualification pending. Rebuilt serving, active modules, daemon confinement, functional comparison and stability remain unqualified. |
 | Native functional lab | OpenBSD 7.9 AMD64 / Unbound 1.26.1, TCG, patches 001-034 pinned 2026-10-08 | Authenticated offline patching, reboot and local protocol/reload subset exercised; full qualification pending. |
 | Native qualification baseline | Refreshed patched OpenBSD 7.9 AMD64 | 11 protocol and 16 security/failure cases exercised; representative load and full M1 gates pending. |
 | Private validation island / DNSSEC | Unbound 1.26.1 with NSD 4.15.2 synthetic authority | Valid/bogus/time/unsigned/denial/trust/TCP/cache/failure subset exercised; root/public chain and full gates pending. |

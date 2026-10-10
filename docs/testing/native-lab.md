@@ -4,6 +4,28 @@ Status: M1 research spike authorized by the maintainer on 2026-10-08.
 Related: [M1 scope](../milestones/M1/README.md),
 [Test Design](../milestones/M1/TDD.md), [compatibility](../compatibility/matrix.md).
 
+## Private Unbound compilation capability
+
+Run `.tools/venv/bin/python3 tools/dns-lab.py --unbound-build-cap` from a clean signed
+isolated research worktree after `make lab-sources`. This runs the unchanged stock
+27-case baseline, repeats the native source-authentication/reconstruction gate and
+compiles a private uninstrumented control with the shipped BSD wrapper. Source,
+objects, temporary files and generated artifacts stay under an owned private guest
+directory and are removed afterward. No install target or base replacement runs.
+
+The [runner](../../tools/unbound-build/main.go),
+[native stage](../../tools/native/unbound-build-cap.sh) and
+[receipt analyzer](../../tools/unbound-build-report.py) keep compilation identity
+separate from rebuilt serving. The [EDD](../milestones/M1/EDD.md) defines finite
+command/process/disk/export budgets. Retain partial compiler/configuration logs
+alongside the original report in ignored `.tools/dns-lab-runs/`; a failed attempt
+must never be relabeled as successful after a checker change.
+
+Qualification is pending. The following stock/rebuilt functional comparison must
+observe actual daemon IDs/groups/chroot/pledge, active modules, account class/limits
+and matching fresh configuration/fixture state. Native compilation and matching
+banners alone cannot resolve historical EOF/SERVFAIL or establish M1 stability.
+
 ## Historical evidence after PR rebase
 
 PR #2 was rebased onto merged GitHub setup on 2026-10-09. Original executed

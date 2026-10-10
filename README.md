@@ -41,6 +41,9 @@ One native-only C research fixture qualifies OpenBSD user tracing under confinem
 it is compiled with the guest's base compiler and does not install a service.
 A native-only Go research fixture safely reconstructs pinned resolver sources;
 it authenticates inputs with base `signify` and does not compile or run them.
+A separate native-only Go runner compiles an uninstrumented private Unbound control
+with base tools after that authentication gate. It records build identity; rebuilt
+DNS serving and stock/rebuilt behavior comparison remain separate research gates.
 An OpenBSD cross-build establishes
 build wiring, not working DNS or native support. See the
 [development guide](docs/engineering/development.md) and
