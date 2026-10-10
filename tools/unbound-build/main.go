@@ -319,6 +319,10 @@ func run(lab string) error {
 	// the build entrypoint or injecting extra options into recursive make.
 	flagsFile := filepath.Join(lab, "flags.mk")
 	flagsBody := fmt.Sprintf(".include \"%s/Makefile.bsd-wrapper\"\n", source)
+	// Recipe expansion treats undefined optional flags as empty. Immediate
+	// assignment instead preserves their literal placeholders on OpenBSD make.
+	// Define them only in this receipt inclusion, not in the actual build command.
+	flagsBody += ".ifndef DEBUG\nDEBUG=\n.endif\n.ifndef COPTS\nCOPTS=\n.endif\n"
 	for _, v := range []string{"CC", "CFLAGS", "COPTS", "LDFLAGS", "CONFIGURE_OPTS_UNBOUND", ".CURDIR", ".OBJDIR"} {
 		flagsBody += fmt.Sprintf("DNSLAB%s:= ${%s}\n", strings.ReplaceAll(v, ".", "_"), v)
 	}

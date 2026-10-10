@@ -4,6 +4,11 @@
 set -eu
 umask 077
 lab=$1
+[[ $(uname -srm) = 'OpenBSD 7.9 amd64' && $(id -u) = 0 ]]
+[[ $lab = /var/dns-lab-source.* && -d $lab && ! -L $lab ]]
+suffix=${lab#/var/dns-lab-source.}
+[[ ${#suffix} -eq 8 ]]
+case $suffix in *[!a-zA-Z0-9]* ) exit 1 ;; esac
 input=/var/dns-lab-source-input
 objects=$lab/objects
 printf 'builder-sha256\t%s\npath\t/bin:/usr/bin:/sbin:/usr/sbin\nlocale\tC\nmakeobjdir\t%s\nbsdsrcdir\t%s\nbsdobjdir\t%s\ntmpdir\t%s\nmake-overrides\tabsent\n' \

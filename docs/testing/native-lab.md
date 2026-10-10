@@ -21,6 +21,20 @@ command/process/disk/export budgets. Retain partial compiler/configuration logs
 alongside the original report in ignored `.tools/dns-lab-runs/`; a failed attempt
 must never be relabeled as successful after a checker change.
 
+The first signed clean attempt `4607b513-6d92-4894-9bd8-5a9fe3db4d1a` executed
+`5ccb017ce039d2b39fd187c55b3412c8b8d1fe08` (tree
+`81b82436a20667607786300e4533bc738498a649`). All 27 stock cases passed, native
+authentication/reconstruction completed, all five binaries compiled, and all eight
+owned build groups/private paths/VM were removed. The original report remains
+**failed** for flag-receipt handling: OpenBSD immediate make assignment preserved
+literal placeholders for absent optional `DEBUG`/`COPTS` variables, even though the
+actual configure command used empty values. Reviewing the retained banners also
+found that this build labels features `Linked modules`, rather than the checker's
+assumed label. Original native logs and report are unchanged. The correction defines
+absent optional variables only in the receipt inclusion and separately checks the
+actual configure command; it requires the exact native module line. A fresh signed
+native repeat is required before accepting the corrected gate.
+
 Qualification is pending. The following stock/rebuilt functional comparison must
 observe actual daemon IDs/groups/chroot/pledge, active modules, account class/limits
 and matching fresh configuration/fixture state. Native compilation and matching

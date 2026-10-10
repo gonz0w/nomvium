@@ -33,7 +33,8 @@ def pairs(rows):
 def version(rows):
     text = '\n'.join(rows)
     if (not text.startswith('Version 1.26.1\n') or 'libevent 1.4.15-stable' not in text
-            or 'LibreSSL 4.3.0' not in text or not re.search(r'Available modules: dns64 respip validator iterator\b', text)):
+            or 'LibreSSL 4.3.0' not in text
+            or re.findall(r'^Linked modules: (.*)$', text, re.MULTILINE) != ['dns64 respip validator iterator']):
         raise ValueError('native build feature/version difference')
     return {'version': '1.26.1', 'built_modules': ['dns64', 'respip', 'validator', 'iterator'],
             'event': 'libevent 1.4.15-stable', 'ssl': 'LibreSSL 4.3.0'}
@@ -77,6 +78,13 @@ def analyze(text, *, pins, pins_sha256, extractor_sha256, builder_sha256, stock_
               '--with-username=_unbound', '--disable-shared', '--disable-explicit-port-randomisation', '--without-pthreads']
     if opts != wanted:
         raise ValueError('configure options differ')
+    command = shlex.split(raw['build.log'][0]) if raw['build.log'] else []
+    prefix = ['cd', lab+'/objects', '&&', 'PATH=/bin:/usr/bin:/sbin:/usr/sbin', 'CC=cc']
+    if (command[:5] != prefix or len(command) != 9+len(wanted)
+            or not command[5].startswith('CFLAGS=') or command[5][7:].split() != ['-O2', '-pipe']
+            or command[6:9] != ['LDFLAGS=', 'sh', lab+'/patched/usr.sbin/unbound/configure']
+            or command[9:] != wanted):
+        raise ValueError('actual native configure command/flags differ')
     processes = raw['build-driver.log']
     if (len(processes) != 8 or any(not re.fullmatch(r'BUILDPROCESS\t[1-9][0-9]*\tABSENT', r) for r in processes)
             or len({r.split('\t')[1] for r in processes}) != 8):

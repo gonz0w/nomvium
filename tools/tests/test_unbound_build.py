@@ -24,6 +24,7 @@ class BuildTests(unittest.TestCase):
         raw['build-flags.log'] = ['cc', '-O2 -pipe ', '', '', opts, lab+'/patched/usr.sbin/unbound', lab+'/objects']
         raw['build-driver.log'] = [f'BUILDPROCESS\t{100+i}\tABSENT' for i in range(8)]
         for k in ('build.log', 'config.h', 'config.log', 'config.status', 'Makefile', 'libtool'): raw[k] = ['retained generated fixture']
+        raw['build.log'] = ['cd '+lab+'/objects && PATH="/bin:/usr/bin:/sbin:/usr/sbin" CC="cc" CFLAGS="-O2 -pipe  " LDFLAGS="" sh '+lab+'/patched/usr.sbin/unbound/configure '+opts, 'retained compiler diagnostics']
         raw['compiler.log'] = ['OpenBSD clang version 19.1.7']
         raw['linker.log'] = ['LLD 19.1.7']
         names = ['/usr/include/event.h', '/usr/include/openssl/ssl.h', '/usr/share/mk/sys.mk', '/usr/share/mk/bsd.own.mk', '/usr/share/mk/bsd.obj.mk', '/usr/lib/clang/19/include/stddef.h']
@@ -31,7 +32,7 @@ class BuildTests(unittest.TestCase):
         raw['build-inputs.json'] = [json.dumps([{'path': n, 'kind': 'file', 'value': 'e'*64} for n in names])]
         raw['build-artifacts.tsv'] = [b+'\t5000\t'+'a'*64 for b in REPORT.ARTIFACTS]
         for arm in ('stock', 'rebuilt'):
-            raw[arm+'-version.log'] = ['Version 1.26.1', 'Linked libs: libevent 1.4.15-stable (it uses kqueue), LibreSSL 4.3.0', 'Available modules: dns64 respip validator iterator']
+            raw[arm+'-version.log'] = ['Version 1.26.1', 'Linked libs: libevent 1.4.15-stable (it uses kqueue), LibreSSL 4.3.0', 'Linked modules: dns64 respip validator iterator']
             raw[arm+'-ldd.log'] = list(REPORT.LIBRARIES)
             raw['build-libraries.tsv'] += [arm+'\t'+l+'\t'+'d'*64 for l in REPORT.LIBRARIES]
         raw['patched-after.log'] = raw['patched.log'].copy()
@@ -84,6 +85,17 @@ class BuildTests(unittest.TestCase):
             candidate = copy.deepcopy(raw); candidate['build-inputs.json'] = [json.dumps(changed)]
             with self.subTest(changed=changed[0]), self.assertRaises(ValueError): self.analyze(candidate)
         raw = self.raw(); raw['build-artifacts.tsv'][0] = 'unbound\t67108865\t'+'a'*64
+        with self.assertRaises(ValueError): self.analyze(raw)
+
+    def test_actual_configure_command_required_even_if_receipt_flags_match(self):
+        for old, new in (('CFLAGS="-O2 -pipe  "', 'CFLAGS="-O0 -pipe  "'), ('LDFLAGS=""', 'LDFLAGS="-static"'), ('--without-pthreads', '--with-pthreads')):
+            raw = self.raw(); raw['build.log'][0] = raw['build.log'][0].replace(old, new)
+            with self.subTest(new=new), self.assertRaises(ValueError): self.analyze(raw)
+
+    def test_optional_flag_placeholders_and_extra_modules_rejected(self):
+        raw = self.raw(); raw['build-flags.log'][1] = '-O2 -pipe ${DEBUG}'
+        with self.assertRaises(ValueError): self.analyze(raw)
+        raw = self.raw(); raw['rebuilt-version.log'][-1] += ' python'
         with self.assertRaises(ValueError): self.analyze(raw)
 
 if __name__ == '__main__':
