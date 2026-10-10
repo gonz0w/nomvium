@@ -148,7 +148,10 @@ boundaries in an owned disposable process. OpenBSD 7.9
 [`utrace(2)`](https://man.openbsd.org/OpenBSD-7.9/utrace.2) supports labeled user
 records in a kernel trace; [`ktrace(1)`](https://man.openbsd.org/OpenBSD-7.9/ktrace.1)
 can select user, syscall and I/O points together. This is documented capability,
-not an executed native test. Preserve PID/thread headers in the full
+with a subsequently passed
+[standalone confined native capability](../testing/native-lab.md#standalone-confined-user-trace-capability).
+That separate run does not instrument Unbound or establish matched build lineage.
+Preserve PID/thread headers in the full
 [`kdump(1)`](https://man.openbsd.org/OpenBSD-7.9/kdump.1) decode; its label-only
 `-u` output omits headers and cannot independently establish process ownership.
 

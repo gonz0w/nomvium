@@ -140,3 +140,11 @@ cause. The proposed next diagnostic first qualifies native user-space tracing an
 matched build lineage, then tests explicit reply/timeout/error identities within
 bounded fixture windows. This is a design/research step; no new native run, runtime
 fix, production timeout policy or M1 acceptance is added.
+
+The subsequent standalone user-trace capability passed on a clean signed patched
+OpenBSD 7.9 guest. All three confined C fixture markers matched successful syscall
+returns, with complete handshake/output I/O, successful pledge reassertion and
+verified trace clearing/reaping/VM teardown. All 27 protocol/security baseline cases
+passed. This qualifies standalone instrumentation; matched Unbound build lineage,
+resolver callback identities and the historical failures remain subsequent work.
+See the [source-bound findings](../../testing/native-lab.md#standalone-confined-user-trace-capability).
