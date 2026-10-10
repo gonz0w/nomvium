@@ -51,7 +51,9 @@ separates timer expiry, reply rejection and worker error conversion. Native emit
 implementation and native probe evidence remain pending. A development-only Go
 record decoder/lifetime checker and scoped full-kdump envelope checker reject malformed
 or incomplete synthetic probe evidence. Collector/raw-trace/summary authentication
-and packet correlation remain pending. Production confinement and stability
+and packet correlation remain pending. An isolated C emitter core now has portable
+injected encoding/errno/fault/callback tests; placement in Unbound and actual native
+emission remain pending. Production confinement and stability
 remain pending.
 An OpenBSD cross-build establishes
 build wiring, not working DNS or native support. See the

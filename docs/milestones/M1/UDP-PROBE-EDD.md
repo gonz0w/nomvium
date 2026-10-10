@@ -5,7 +5,8 @@ Related: [M1 authorization](README.md), [requirements](PRD.md),
 [parent EDD](EDD.md), [Test Design](UDP-PROBE-TDD.md),
 [timeout source review](../../research/unbound-udp-timeouts.md).
 This document defines the next disposable capability experiment. The portable
-record/lifetime and scoped kdump-envelope checkers are implemented; native emitter,
+record/lifetime, scoped kdump-envelope checkers and an isolated C emitter core are
+implemented; native emitter placement/qualification,
 collector/raw-trace/summary authentication, packet correlation and native capability
 results remain pending. No production patch is adopted.
 
@@ -348,3 +349,54 @@ incrementally within the supplied bounded byte slice, owns returned payload buff
 and returns no partial evidence on error. The outer raw-trace/decoder/ownership/
 stderr-summary/PCAP/teardown authentication adapter, native emitter and all native
 capability gates remain pending. No summary text format or product API is introduced.
+
+## Isolated C emitter core slice
+
+The [private emitter core](../../../tools/native/udp-probe-emitter.h) is currently
+compiled only by an [injected regression executable](../../../tools/native/udp-probe-emitter-test.c).
+It is not an Unbound patch, installed library, additional Unbound build input or
+native capability receipt. The six-target source patch gate above remains unchanged:
+later integration places the reviewed implementation in existing `netevent.c` with
+declarations in `netevent.h`, after authenticated original-tree preparation. Startup,
+all six native placements, exact corpus matching and shutdown writing are still
+absent. No environment variable name or summary text protocol is introduced here.
+
+The process-local core is restricted to the design's one thread. A once-only latch
+accepts absent/`off`/`on` input; malformed input is rejected, and reinitialization
+cannot clear existing counters/faults. Disabled paths do not consult a supplied
+record/generation pointer, allocate IDs, sample time or trace. Added Unbound object
+fields still require explicit initialization at their later placements.
+
+All object/receive/invocation IDs share one increasing 64-bit counter. Object begin/
+end tracks an aggregate count; native placements must clear retired IDs, and the
+Go ledger validates individual lifetimes. This core does not maintain a per-object
+tombstone map or prove that a supplied service ID belongs to native storage. Arm
+and attempt helpers reject 64-bit/32-bit wrap without changing the original value.
+Callbacks/dispatches push complete values into sixteen fixed frames, allocate a
+fresh invocation ID and capture the parent. Return compares canonical fields,
+ignoring C padding, then emits from the saved ticket without accessing original
+storage. Saved frames can unwind after a sticky fault; original callbacks must
+always execute independently of a diagnostic ticket or emission outcome.
+
+Each enabled healthy emission validates basic codes/case/FD, enforces the 32,768
+cap, samples fresh monotonic time and explicitly packs all fixed offsets into a
+zeroed 128-byte array. Signed fields use defined unsigned conversion; native structs,
+pointers, padding and query names are not serialized. Invalid/backward/overflowed
+clock samples and failed tracing stop further diagnostic work. The last sequence
+counts attempted emissions; successful count advances only on zero trace return.
+That return still cannot establish USER recording. Clock/emission/identity/stack/
+cap faults are sticky 0/1 flags, never reset by retry or context unwinding. Core
+operations preserve incoming `errno`; there is no heap allocation, file opening or
+formatted per-event logging. Default native hooks call `clock_gettime` and `utrace`
+directly; fault hooks are compile-time shims confined to the separate test executable.
+Default-hook compilation rejects missing/insufficient guest `KTR_USER_MAXLEN` and
+`KTR_USER_MAXIDLEN`, following the [utrace ABI limits](https://man.openbsd.org/utrace.2).
+Those compile guards still require actual installed-header/native qualification.
+
+A typed summary snapshot retains explicit mode, last sequence/success counts,
+fault flags and aggregate tagged objects plus unfinished frames. After a fault,
+object accounting may remain incomplete and cannot describe actual resolver
+cleanup. The required post-cleanup native summary writer, bounded stderr format and
+authentication remain subsequent integration work. Faulted/incomplete snapshots
+cannot pass the Go summary/ledger contract. Host compilation and injected outcomes
+do not qualify actual `errno`, ABI, confinement or event effects in OpenBSD Unbound.

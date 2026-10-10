@@ -81,6 +81,12 @@ class FoundationTests(unittest.TestCase):
         (self.repo / "LICENSE").unlink()
         self.assertIn("LICENSE: required file", self.check().stderr)
 
+    def test_committed_c_header_whitespace_is_rejected(self):
+        (self.repo / "probe.h").write_text("int value;   \n")
+        self.commit("test: add header whitespace probe")
+        self.assertEqual(self.git("diff", "--cached", "--name-only"), "")
+        self.assertIn("probe.h: line 1: trailing whitespace", self.check().stderr)
+
     def test_go_toolchain_pin_drift_is_rejected(self):
         (self.repo / ".go-version").write_text("0.0.0\n")
         self.assertIn("toolchain, .go-version and archive version must agree", self.check().stderr)

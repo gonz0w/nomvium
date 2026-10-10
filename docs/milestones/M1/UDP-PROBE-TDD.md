@@ -3,7 +3,8 @@
 Status: Draft scoped research Test Design. Owner: Cam. Date: 2026-10-10.
 Related: [probe EDD](UDP-PROBE-EDD.md), [parent Test Design](TDD.md),
 [M1 requirements](PRD.md). The portable record/lifetime and scoped kdump-envelope
-checkers are implemented; native probe implementation and results remain pending.
+checkers and an isolated C emitter core are implemented; native probe integration
+and results remain pending.
 
 ## Required observations
 
@@ -153,3 +154,36 @@ digest and typed summary are caller inputs. Authenticating raw trace, kdump/deco
 ownership, source/build, summary stderr, captures and teardown remains subsequent
 collector work. No native run, emitter, fault-injection capability or PROBE-01 through
 PROBE-08 gate is passed by this slice.
+
+## Isolated emitter core checks
+
+[Python regressions](../../../tools/tests/test_udp_emitter.py) compile the private
+C core through its separate test executable with C99, optimization and warnings
+as errors. Independent little-endian `struct` packing checks the boundary vector,
+maximum sequence/time/IDs/attempt, DNS ID zero, signed FD/error, all reserved bytes
+and a two-record emitted service lifecycle with fresh timestamps. The harness
+injects clocks and trace returns; it cannot call native tracing accidentally.
+Compile-time guards reject probe-only heap/file/format calls while permitting the
+separate executable to print its final outcome and fixed vector bytes.
+
+C behavioral checks cover absent/off/on/invalid/repeated latch, untouched disabled
+record/generation inputs, shared identity allocation, live-count underflow/overflow,
+arm/attempt/identity/sequence wrap, the full 32,768-emission cap and stopped work
+after a sticky fault. Inject syscall failure, malformed/negative/overflowed/backward
+clock samples and equal finite-resolution samples. Failed tracing advances attempted
+sequence but not successful count. Successful tracing deliberately clobbers `errno`
+too; every core path must restore the caller's value.
+
+Nested callbacks create and retire different tagged objects, overwrite original
+storage and return using saved ancestry. Verify original callback invocation/result/
+errno remain intact. Test the sixteen-frame limit, wrong return order, mutated
+tickets, duplicate return, padding-independent equality and context unwinding after
+entry or mid-callback emission failure. Missing retirement or unfinished frames
+remain nonzero summary observations. The shutdown writer is not implemented.
+
+Run `make verify`; the foundation now inspects `.h` as source text and the C tests
+run inside the existing Python gate. A host build with AddressSanitizer and
+UndefinedBehaviorSanitizer additionally checks these injected branches, without
+claiming native sanitizer availability. No new parser is added by this core.
+Native base-compiler/default-hook/ABI tests, authenticated source patch placement,
+actual syscall pairing and all PROBE-01 through PROBE-08 gates remain pending.
