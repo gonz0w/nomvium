@@ -434,3 +434,25 @@ pledge promises before/after; helper confinement is not daemon evidence. Preserv
 failed logs and identity differences. Compile success and functional comparison
 are separate gates; neither matching banners nor assumed byte reproducibility
 qualifies behavior. This review implements no native builder or resolver probes.
+
+The next `--unbound-source-cap` slice qualifies native source preparation separately
+from compilation. Transfer the four pinned public assets, trusted pins and a Go
+standard-library extractor into the restricted guest. Match the installed base key,
+use native `signify` for both embedded signatures and verify the source archive's
+signed checksum. The native Go fixture checks lengths/hashes again, streams at most
+2 GiB decompressed data/150,000 archive entries, and selects only the Unbound and
+unwind-library source roots. Validate all member names; selected members must be
+unique regular files/directories, with reviewed modes and archive UID 0/123, GID 0.
+Map output ownership to the fixture caller; never restore archive ownership.
+Limit selected files to 16 MiB each/32 MiB total. Use a newly created mode-700
+destination and safe directory-relative writes; no symlink traversal or overwrites.
+
+Retain the release tree, reconstruct a separate patched tree, check the exact signed
+patch body and 256 existing targets, then use base `patch -u -f -p0 -F0 -V none`
+for dry-run/application. Reject offsets/fuzz/reversal/reject diagnostics and verify
+both full selected-tree and Unbound-subtree counts/byte digests afterward. Bound
+each extraction/patch operation to 300 seconds, each log to 2 MiB, aggregate exported
+text to 8 MiB and the native command to 1,500 seconds. Export partial logs before
+rejection and remove only owned input/tree directories. The Go extractor is host
+cross-built development tooling, not a native compiler qualification. No retrieved
+source, configure, resolver rebuild, resolver probe or unwind rebuild runs here.

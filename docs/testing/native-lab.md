@@ -1381,3 +1381,30 @@ features and the existing independent protocol/security corpus on fresh states.
 Keep compilation identity and behavior results separate, retain failed logs, and
 verify owned-path/guest teardown. Resolver instrumentation follows that control;
 historical failures, representative load/soak and backend/personal-use gates remain.
+
+## Native Unbound source-preparation capability
+
+Run `make lab-sources` to cache the four pinned public inputs, then
+`.tools/venv/bin/python3 tools/dns-lab.py --unbound-source-cap` from a signed clean
+candidate. Cache lengths/hashes gate startup; native installed-base-key matching,
+both `signify` signatures and signed source checksum verification gate extraction.
+The existing patched reboot and 27 stock protocol/security checks still run.
+
+The host cross-builds the [Go source fixture](../../tools/unbound-source/main.go)
+and transfers only fixed public inputs, trusted pins and that executable. It selects
+two source roots into separate release/patched trees under a mode-700 guest directory,
+validating archive paths/types/modes/owners/duplicates, gzip integrity and finite
+expansion/member/file budgets. Archive ownership is never restored. The authenticated
+patch body must identify exactly 256 existing regular targets. Native base `patch`
+dry-run/application permit no fuzz, offsets, reversal or rejection; complete selected
+tree, modes and Unbound-subtree digests qualify reconstruction. The release tree and
+stock resolver executable must remain unchanged. This never runs `configure`,
+compiler, make, reconstructed resolver code or the unwind rebuild instructions.
+
+Operations have 300-second/2 MiB limits, a 1,500-second native command deadline and
+an 8 MiB transport gate. The [native controller](../../tools/native/unbound-source-cap.sh)
+exports partial logs on failure, removes owned input/source directories, and the
+existing supervisor verifies VM teardown. Host analysis retains exported blocks
+before rejecting native results. Successful source preparation precedes the separate
+private native compilation and stock/rebuilt behavior gates; historical failures
+and stability acceptance remain unresolved.

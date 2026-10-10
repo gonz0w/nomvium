@@ -1,0 +1,113 @@
+#!/bin/ksh
+# SPDX-License-Identifier: BSD-3-Clause
+# Owned disposable source authentication/preparation only; never configure/build/install.
+set -eu
+umask 077
+[[ $(uname -srm) = 'OpenBSD 7.9 amd64' && $(id -u) = 0 ]]
+input=/var/dns-lab-source-input
+lab=$(mktemp -d /var/dns-lab-source.XXXXXXXX)
+chmod 700 "$lab"
+operation_pid='' watcher_pid=''
+for file in profile.tsv authenticate.log tamper-manifest.log tamper-patch.log release.log extract-patched.log targets.log patch-check.log patch-apply.log patched.log release-after.log guard.log; do
+    : > "$lab/$file"
+done
+stop_owned() {
+    typeset pid=$1
+    if [[ -n $pid ]]; then
+        if ps -p "$pid" -o pid=,ppid= | awk -v pid="$pid" -v parent="$$" '$1 == pid && $2 == parent {found++} END {exit found != 1}'; then
+            kill -KILL "$pid" 2>/dev/null || :
+        fi
+        wait "$pid" 2>/dev/null || :
+    fi
+}
+cleanup() {
+    typeset code=$? bytes=0 size
+    trap - EXIT HUP INT TERM
+    set +e
+    stop_owned "$watcher_pid"
+    stop_owned "$operation_pid"
+    for file in profile.tsv authenticate.log tamper-manifest.log tamper-patch.log release.log extract-patched.log targets.log patch-check.log patch-apply.log patched.log release-after.log guard.log; do
+        printf 'BEGIN\t%s\n' "$file"
+        size=$(wc -c < "$lab/$file")
+        bytes=$((bytes + size))
+        if [[ $bytes -ge 7340032 ]]; then
+            printf 'artifact export bound exceeded\n'
+            code=1
+        else
+            cat "$lab/$file" || code=1
+        fi
+        printf 'END\t%s\n' "$file"
+    done
+    rm -rf "$lab" "$input"
+    [[ ! -e $lab && ! -e $input ]] || code=1
+    if [[ $code -eq 0 ]]; then printf 'RESULT\tunbound-source-cleanup\tPASS\n'; fi
+    exit "$code"
+}
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
+# All operations are fixed commands. A native watchdog bounds each direct child;
+# failed or guarded logs are exported by cleanup before host rejection.
+bounded() {
+    typeset log=$1 child watcher result=0
+    shift
+    (ulimit -f 4096; exec "$@") > "$lab/$log" 2>&1 &
+    child=$!
+    operation_pid=$child
+    (
+        attempts=0
+        while kill -0 "$child" 2>/dev/null; do
+            attempts=$((attempts + 1))
+            if [[ $attempts -ge 300 ]]; then
+                printf 'operation deadline\n' >> "$lab/guard.log"
+                # Direct child remains owned until parent reaps it.
+                if ps -p "$child" -o pid=,ppid= | awk -v pid="$child" -v parent="$$" '$1 == pid && $2 == parent {found++} END {exit found != 1}'; then
+                    kill -KILL "$child"
+                fi
+                exit 1
+            fi
+            sleep 1
+        done
+    ) &
+    watcher=$!
+    watcher_pid=$watcher
+    wait "$child" || result=1
+    operation_pid=
+    stop_owned "$watcher"
+    watcher_pid=
+    [[ $(wc -c < "$lab/$log") -lt 2097152 && ! -s $lab/guard.log ]] || result=1
+    return "$result"
+}
+base_digest=$(sha256 -q /etc/signify/openbsd-79-base.pub)
+[[ $base_digest = b7ee8e7981549a1f707a4ed05115a99959a5f9e34b9bed9f9a098be17dd7e4b1 ]]
+[[ $(sha256 -q "$input/openbsd-79-base.pub") = "$base_digest" ]]
+printf 'lab\t%s\nbase-key-sha256\t%s\npins-sha256\t%s\nextractor-sha256\t%s\nsignify-sha256\t%s\npatch-sha256\t%s\nstock-before-sha256\t%s\n' \
+    "$lab" "$base_digest" "$(sha256 -q "$input/pins.json")" "$(sha256 -q "$input/extractor")" \
+    "$(sha256 -q /usr/bin/signify)" "$(sha256 -q /usr/bin/patch)" "$(sha256 -q /usr/sbin/unbound)" > "$lab/profile.tsv"
+for file in SHA256.sig openbsd-79-base.pub src.tar.gz 023_unbound.patch.sig; do
+    printf '%s-sha256\t%s\n%s-bytes\t%s\n' "$file" "$(sha256 -q "$input/$file")" "$file" "$(wc -c < "$input/$file" | tr -d ' ')" >> "$lab/profile.tsv"
+done
+(
+    cd "$input"
+    signify -Veq -x SHA256.sig -m "$lab/SHA256" -p /etc/signify/openbsd-79-base.pub
+    signify -Cq -x SHA256.sig -p /etc/signify/openbsd-79-base.pub src.tar.gz
+    signify -Veq -x 023_unbound.patch.sig -m "$lab/023_unbound.patch" -p /etc/signify/openbsd-79-base.pub
+    printf 'manifest-signature\tVERIFIED\narchive-checksum\tVERIFIED\npatch-signature\tVERIFIED\n'
+) > "$lab/authenticate.log" 2>&1
+cp "$input/SHA256.sig" "$lab/tamper-manifest.sig"
+printf x >> "$lab/tamper-manifest.sig"
+if signify -Veq -x "$lab/tamper-manifest.sig" -m "$lab/tamper-manifest" -p /etc/signify/openbsd-79-base.pub > "$lab/tamper-manifest.log" 2>&1; then exit 1; fi
+cp "$input/023_unbound.patch.sig" "$lab/tamper-patch.sig"
+printf x >> "$lab/tamper-patch.sig"
+if signify -Veq -x "$lab/tamper-patch.sig" -m "$lab/tamper-patch" -p /etc/signify/openbsd-79-base.pub > "$lab/tamper-patch.log" 2>&1; then exit 1; fi
+printf 'RESULT\tunbound-source-authenticated\tPASS\n'
+bounded release.log "$input/extractor" extract "$input/src.tar.gz" "$lab/release" "$input/pins.json"
+bounded extract-patched.log "$input/extractor" extract "$input/src.tar.gz" "$lab/patched" "$input/pins.json"
+bounded targets.log "$input/extractor" patch-check "$lab/023_unbound.patch" "$lab/patched" "$input/pins.json"
+bounded patch-check.log patch -u -f -d "$lab/patched" -p0 -F0 -V none -C -i "$lab/023_unbound.patch"
+if grep -Ei 'offset|fuzz|reject|revers|failed|skip' "$lab/patch-check.log"; then exit 1; fi
+bounded patch-apply.log patch -u -f -d "$lab/patched" -p0 -F0 -V none -i "$lab/023_unbound.patch"
+if grep -Ei 'offset|fuzz|reject|revers|failed|skip' "$lab/patch-apply.log"; then exit 1; fi
+bounded patched.log "$input/extractor" verify "$lab/patched" patched "$input/pins.json"
+bounded release-after.log "$input/extractor" verify "$lab/release" release "$input/pins.json"
+printf 'stock-after-sha256\t%s\n' "$(sha256 -q /usr/sbin/unbound)" >> "$lab/profile.tsv"
+printf 'RESULT\tunbound-source-reconstructed\tPASS\n'
