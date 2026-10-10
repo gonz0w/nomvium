@@ -475,6 +475,8 @@ to 8 MiB, individual generated files to 64 MiB, and aggregate objects to 512 MiB
 20,000 members. Poll disk bounds every second and apply a 64 MiB process file-size
 limit. Object symlinks must stay within the private object directory. Export partial
 logs/configuration even on failure; original source preparation bounds still apply.
+Latch diagnostic write/size failures and reject them independently of command exit
+status, including failures observed during final output draining.
 The host command is bounded to 7,200 seconds and exported text to 32 MiB; copied
 generated configuration is limited to 4 MiB each. Supervisor teardown remains the
 final fallback if the controller is interrupted.

@@ -121,6 +121,35 @@ func TestWriterFailurePropagates(t *testing.T) {
 	}
 }
 
+func TestSuccessfulStatusCannotHideDiagnosticWriterFailure(t *testing.T) {
+	r := t.TempDir()
+	read, write, e := os.Pipe()
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer read.Close()
+	defer write.Close()
+	cmd := exec.Command("/bin/sh", "-c", `printf 'diagnostic\n'; printf '0\n' > "$1"; read -r hold`, "fixture", filepath.Join(r, "command.status"))
+	cmd.Stdin = read
+	if e := supervise(cmd, brokenWriter{}, r, 2*time.Second); !errors.Is(e, io.ErrClosedPipe) {
+		t.Fatalf("successful status hid writer failure: %v", e)
+	}
+}
+
+func TestLogBoundFailureIsLatched(t *testing.T) {
+	var b bytes.Buffer
+	w := &capped{w: &b, limit: 3}
+	if _, e := w.Write([]byte("1234")); e == nil {
+		t.Fatal("overflow accepted")
+	}
+	if w.failure() == nil {
+		t.Fatal("bound not retained")
+	}
+	if _, e := w.Write([]byte("1")); e == nil || b.Len() != 0 {
+		t.Fatal("writes resumed after guard")
+	}
+}
+
 type brokenWriter struct{}
 
 func (brokenWriter) Write([]byte) (int, error) { return 0, io.ErrClosedPipe }

@@ -35,6 +35,20 @@ absent optional variables only in the receipt inclusion and separately checks th
 actual configure command; it requires the exact native module line. A fresh signed
 native repeat is required before accepting the corrected gate.
 
+The fresh repeat `ce3875e1-2ae3-443e-a8cf-b165b74ffced` executed signed clean
+`c45373f7a185aa2f9077870a84b9bbf4d7713de1` (tree
+`90376d6a55f25b6793b810ef2ecb66afbf08d4d8`). The agent interrupted its owned
+controller after the stock baseline and source-preparation markers, before receipt
+export, to close a discovered diagnostic failure path: command status 0 could hide
+a writer error when the runner ignored the copy error after group cleanup. The
+original report is failed with an empty KeyboardInterrupt error; a separate ignored
+interruption record explains the reason. Partial original logs remain unchanged;
+there is no complete compiler/configuration export or build qualification from this
+attempt. QEMU PID/group 23521 was independently absent, supervisor teardown required
+no escalation, and source/image were unchanged. The runner now latches writer/log-
+bound failures, checks them while monitoring and after reaping, and has behavioral
+regressions proving a successful status cannot hide failed diagnostics.
+
 Qualification is pending. The following stock/rebuilt functional comparison must
 observe actual daemon IDs/groups/chroot/pledge, active modules, account class/limits
 and matching fresh configuration/fixture state. Native compilation and matching

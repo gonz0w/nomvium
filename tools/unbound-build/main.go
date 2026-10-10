@@ -30,17 +30,32 @@ type capped struct {
 	w     io.Writer
 	n     int
 	limit int
+	err   error
 }
 
 func (w *capped) Write(p []byte) (int, error) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	if w.err != nil {
+		return 0, w.err
+	}
 	if len(p) > w.limit-w.n {
-		return 0, errors.New("command log bound")
+		w.err = errors.New("command log bound")
+		return 0, w.err
 	}
 	n, err := w.w.Write(p)
 	w.n += n
+	if n != len(p) && err == nil {
+		err = io.ErrShortWrite
+	}
+	w.err = err
 	return n, err
+}
+
+func (w *capped) failure() error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.err
 }
 
 func treeBound(root string, total, single int64) error {
@@ -124,6 +139,10 @@ func supervise(cmd *exec.Cmd, output io.Writer, root string, budget time.Duratio
 		case <-deadline.C:
 			guarded = errors.New("command deadline")
 		case <-tick.C:
+			if e := w.failure(); e != nil {
+				guarded = e
+				break
+			}
 			if e := treeBound(root, maxTree, maxArtifact); e != nil {
 				guarded = e
 				break
@@ -149,6 +168,9 @@ finished:
 		guarded = e
 	}
 	_ = cmd.Wait()
+	if e := w.failure(); e != nil {
+		guarded = e
+	}
 	// Observation after reaping never sends a signal. A lingering group fails.
 	until := time.Now().Add(5 * time.Second)
 	for {
