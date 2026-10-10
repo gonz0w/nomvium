@@ -1285,3 +1285,14 @@ returns and reuse of another lifetime's wire match. Twenty thousand bounded
 successful/failed decode and exchange mutations completed without unexpected
 exceptions. No Go probe or native execution source changed; native gates were
 not rerun for this host-only correction.
+
+## UDP callback and timeout source review
+
+The subsequent [release-pinned UDP source review](../research/unbound-udp-timeouts.md)
+records three bounded historical log windows with `timeout udp`, service/worker
+callbacks, iterator no-reply and error-cache decisions. These log observations have
+no unique timer/socket lifetime join and add no native reproduction or causal
+finding. The review distinguishes bad-reply/missing-response timeout wording from
+actual pending-timer firing and proposes native user-trace capability plus matched
+build controls before a later bounded diagnostic. Original reports, captures and
+successful exchange analysis remain unchanged; no new selector is implemented.

@@ -131,3 +131,12 @@ finish server writes before read release, so this does not establish sustained
 blocked-write survival or a drain deadline. Earlier EOF/SERVFAIL findings,
 concurrency, load/soak and backend adoption remain unresolved. See the
 [results and limits](../../testing/native-lab.md#nsd-publication-and-drain-research).
+
+The subsequent [Unbound UDP source review](../../research/unbound-udp-timeouts.md)
+distinguishes socket delivery, pending-query match, timer firing and iterator error
+paths. Retrospective log observations retain the three historical timeout/callback/
+error-cache sequences without uniquely joining timer/socket lifetimes or explaining
+cause. The proposed next diagnostic first qualifies native user-space tracing and
+matched build lineage, then tests explicit reply/timeout/error identities within
+bounded fixture windows. This is a design/research step; no new native run, runtime
+fix, production timeout policy or M1 acceptance is added.
