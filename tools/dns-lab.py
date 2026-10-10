@@ -48,6 +48,9 @@ SYSCALL_SPEC.loader.exec_module(SYSCALL)
 NSD_CAP_SPEC = importlib.util.spec_from_file_location('nsd_cap_report', ROOT / 'tools/nsd-cap-report.py')
 NSD_CAP = importlib.util.module_from_spec(NSD_CAP_SPEC)
 NSD_CAP_SPEC.loader.exec_module(NSD_CAP)
+NSD_DRAIN_SPEC = importlib.util.spec_from_file_location('nsd_drain_report', ROOT / 'tools/nsd-drain-report.py')
+NSD_DRAIN = importlib.util.module_from_spec(NSD_DRAIN_SPEC)
+NSD_DRAIN_SPEC.loader.exec_module(NSD_DRAIN)
 CASES = ('udp4', 'tcp4', 'udp6', 'tcp6', 'aaaa', 'alias', 'negative', 'reverse',
          'invalid-preserves', 'reload', 'rollback')
 SECURITY_CASES = ('dnssec-valid', 'dnssec-tcp', 'dnssec-ipv6', 'dnssec-bogus',
@@ -373,6 +376,35 @@ def nsd_held_guest(config, work, probe):
             'probe_sha256': digest(probe), **NSD_HELD.analyze(text)}
 
 
+def nsd_drain_guest(config, work, probe):
+    for name, destination in (('dns-authority.sh', '/var/dns-lab-authority'),
+                              ('dns-nsd-drain.sh', '/var/dns-lab-nsd-drain')):
+        transferred = connection(config, 'set -eu; umask 077; cat > '+destination+'; chmod 600 '+destination,
+                                 data=(ROOT / 'tools/native' / name).read_bytes(), timeout=60)
+        if transferred.returncode:
+            raise RuntimeError('NSD drain fixture transfer failed')
+    print('Native 48-trial owned-worker TCP publication experiment started.', flush=True)
+    log = work / 'nsd-drain.log'
+    with log.open('wb') as output:
+        tested = subprocess.run(['ssh', '-F', str(config), 'fixture', 'ksh -s -- nsd-drain'],
+                                input=(ROOT / 'tools/native/dns-continuity.sh').read_bytes(),
+                                stdout=output, stderr=subprocess.STDOUT, timeout=600)
+    if tested.returncode:
+        raise RuntimeError(f'native NSD drain fixture failed ({tested.returncode}); see nsd-drain.log')
+    if log.stat().st_size > 40*1024*1024:
+        raise ValueError('oversized native TCP drain trace')
+    text = log.read_text()
+    raw = CONTINUITY.blocks(text, NSD_DRAIN.BLOCKS)
+    # Retain native binary/text before host analysis; rejection cannot erase collection.
+    for seq in range(1,49):
+        trial = work / 'nsd-drain' / str(seq)
+        trial.mkdir(parents=True, mode=0o700)
+        trial.joinpath('native.ktrace').write_bytes(base64.b64decode(''.join(raw[f'nsd-drain/{seq}/native.ktrace.b64']), validate=True))
+        trial.joinpath('kdump.log').write_text('\n'.join(raw[f'nsd-drain/{seq}/kdump.log'])+'\n')
+    return {'cases': parse_results(text, NSD_DRAIN.CASES), 'log_sha256': digest(log),
+            'probe_sha256': digest(probe), **NSD_DRAIN.analyze(text)}
+
+
 def nsd_cap_guest(config, work, probe):
     for name, destination in (('dns-authority.sh', '/var/dns-lab-authority'),
                               ('dns-nsd-cap.sh', '/var/dns-lab-nsd-cap')):
@@ -478,10 +510,11 @@ def retry_guest(config, work, probe, profile):
 
 
 def run():
-    if sys.argv[1:] not in ([], ['--authority-diagnostic'], ['--retry-diagnostic'], ['--udp-discard-diagnostic'], ['--authority-timing-diagnostic'], ['--logging-diagnostic'], ['--syscall-diagnostic'], ['--nsd-held'], ['--nsd-cap'], ['--record-collisions']):
-        raise SystemExit('usage: dns-lab.py [--authority-diagnostic | --retry-diagnostic | --udp-discard-diagnostic | --authority-timing-diagnostic | --logging-diagnostic | --syscall-diagnostic | --nsd-held | --nsd-cap | --record-collisions]')
+    if sys.argv[1:] not in ([], ['--authority-diagnostic'], ['--retry-diagnostic'], ['--udp-discard-diagnostic'], ['--authority-timing-diagnostic'], ['--logging-diagnostic'], ['--syscall-diagnostic'], ['--nsd-held'], ['--nsd-cap'], ['--nsd-drain'], ['--record-collisions']):
+        raise SystemExit('usage: dns-lab.py [--authority-diagnostic | --retry-diagnostic | --udp-discard-diagnostic | --authority-timing-diagnostic | --logging-diagnostic | --syscall-diagnostic | --nsd-held | --nsd-cap | --nsd-drain | --record-collisions]')
     records = sys.argv[1:] == ['--record-collisions']
     nsd_cap = sys.argv[1:] == ['--nsd-cap']
+    nsd_drain = sys.argv[1:] == ['--nsd-drain']
     nsd_held = sys.argv[1:] == ['--nsd-held']
     timing = sys.argv[1:] == ['--authority-timing-diagnostic']
     logging = sys.argv[1:] == ['--logging-diagnostic']
@@ -504,6 +537,7 @@ def run():
                'dns-probe/main.go', 'dns-probe/flight.go', 'dns-probe/nsd_held.go',
                'native/dns-nsd-held.sh', 'nsd-held-report.py',
                'dns-probe/nsd_cap.go', 'native/dns-nsd-cap.sh', 'nsd-cap-report.py',
+               'dns-probe/nsd_drain.go', 'native/dns-nsd-drain.sh', 'nsd-drain-report.py',
                'native/dns-record-collisions.sh', 'record-collision-report.py', 'continuity-report.py', 'flight-report.py',
                'native/dns-authority.sh', 'authority-report.py',
                'native/dns-authority-diagnostic.sh', 'authority-diagnostic-report.py',
@@ -511,7 +545,7 @@ def run():
                'dns-probe/retry.go', 'native/dns-retry.sh', 'retry-report.py', 'client-udp-capture.py')]
     source = {str(path.relative_to(ROOT)): digest(path) for path in inputs}
     report = {'schema': 1, 'started': datetime.now(timezone.utc).isoformat(),
-              'run_mode': 'nsd-cap' if nsd_cap else 'record-collisions' if records else 'nsd-held' if nsd_held else 'syscall-diagnostic' if tracing else 'logging-diagnostic' if logging else 'authority-timing-diagnostic' if timing else 'udp-discard-diagnostic' if discard else 'retry-diagnostic' if retry else 'authority-diagnostic' if diagnostic else 'functional-subset',
+              'run_mode': 'nsd-drain' if nsd_drain else 'nsd-cap' if nsd_cap else 'record-collisions' if records else 'nsd-held' if nsd_held else 'syscall-diagnostic' if tracing else 'logging-diagnostic' if logging else 'authority-timing-diagnostic' if timing else 'udp-discard-diagnostic' if discard else 'retry-diagnostic' if retry else 'authority-diagnostic' if diagnostic else 'functional-subset',
               'scope': 'isolated native functional subset; M1 incomplete',
               'source': source, 'image_sha256': PINS['qcow2_sha256'],
               'profile': {'cpu': 2, 'ram_mib': 2048, 'acceleration': 'TCG',
@@ -589,7 +623,12 @@ def run():
             raise ValueError('patched resolver receipts do not match reviewed baseline')
         report['security'] = security_guest(config, work)
         probe = build_probe(config, work)
-        if nsd_cap:
+        if nsd_drain:
+            report['nsd_drain'] = nsd_drain_guest(config, work, probe)
+            report['native_subset_passed'] = (report['nsd_drain']['prompt_publication_admission_coverage']
+                                             and report['nsd_drain']['prompt_control_continuity']
+                                             and report['nsd_drain']['prompt_publication_continuity'])
+        elif nsd_cap:
             report['nsd_cap'] = nsd_cap_guest(config, work, probe)
             report['native_subset_passed'] = report['nsd_cap']['unfinished_answer_coverage']
         elif records:
@@ -648,7 +687,8 @@ def run():
             report['continuity'] = continuity_guest(config, work, probe)
             report['native_subset_passed'] = report['held_tcp']['continuity_passed'] and report['authority']['continuity_passed']
         if not report['native_subset_passed']:
-            report['error'] = ('diagnostic queries include retained errors; not stability qualification' if diagnostic or retry else
+            report['error'] = ('NSD prompt publication/control admission or continuity is unqualified; retained delayed errors are separate' if nsd_drain else
+                              'diagnostic queries include retained errors; not stability qualification' if diagnostic or retry else
                                'native continuity gates failed; inspect retained raw connection/query failures')
     except (Exception, KeyboardInterrupt) as error:
         report['error'] = str(error)

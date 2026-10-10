@@ -911,6 +911,68 @@ the 15-second fixture timeout, two sequential trials and loopback transport prev
 performance, load, soak, production-default or personal-use acceptance. All previous
 64 partial-next-request EOFs and unresolved Unbound EOF/SERVFAIL findings remain.
 
+## NSD publication and drain research
+
+The next NSD research selector is `.tools/venv/bin/python3 tools/dns-lab.py --nsd-drain`.
+It implements 48 fresh-instance status/publication/rejection trials, four per TCP
+IPv4/IPv6 transport for prompt and five-second delayed reads. Complete server request
+reads and unfinished successful response progress are required at the acknowledged
+pre-control barrier; completed responses and ambiguous writes do not qualify admission.
+Held old-generation answers, new disk/served state, partial errors and independent
+fresh TCP recovery remain separate. The per-trial trace and aggregate/sequence bounds
+are in the [EDD](../milestones/M1/EDD.md) and [Test Design](../milestones/M1/TDD.md).
+
+The clean signed execution `a373b8d2e8908304a73c58fd5d070286fac2b265`, tree
+`6e3ff75e6c041cc68a2ab115810c66a9123a3bf1`, collected all 48 trials on
+2026-10-10 in run `55ce95bc-d3f4-4db8-900d-14a293f2ec91`. The disposable
+OpenBSD 7.9 AMD64 guest had 34 authenticated patches and a verified reboot,
+NSD 4.15.2 and Unbound 1.26.1; QEMU 11.1.1 used TCG, two CPUs and 2 GiB RAM.
+Native trial, login-class and cleanup postconditions passed, as did 11 protocol
+and 16 security cases. Source and baseline image remained unchanged. The
+supervisor verified teardown without escalation and its process group was
+independently absent. A read-only SSH progress observation near trial 48 adds
+incidental observation load; timing is fixture evidence rather than a benchmark.
+
+The original overall report remains **FAILED**: its host checker expected the
+literal bad address token, but native `nsd-checkzone` reports `Invalid address in A`
+and the candidate's path/line instead. All binary/decoded traces were retained
+before analysis. The ignored failure bundle `.tools/nsd-drain-failed-attempt.json`
+has SHA-256 `a3f951c3d9d73150dc5c97f1cc913550a5be2cc9647cf56e5325274d1235d2dc`.
+Signed host-only correction `96c601a42f1758cc794ee75993e7d49b1f283b31`, tree
+`5919a1bb5d7f540aaa53c0772464a1a837dbd2b6`, validates the exact diagnostic,
+matching synthetic candidate path, line 6, A type, error count and checker identity.
+Regressions reject missing/mismatched diagnostics. Execution inputs are unchanged;
+there was no native rerun and the original report was not rewritten.
+Separate `.tools/nsd-drain-host-analysis.json`, SHA-256
+`94925b474615e3be80679d3d890eadd0403352c28f99da1c060de42befdcd026`, binds
+that analysis to both source identities and the retained native log.
+
+Separate analysis validates every exact request read and accepted socket lifetime.
+All 48 barriers had 32,744 of 56,034 response bytes successfully written, with
+unambiguous unfinished response progress. Every held answer contains the complete
+2,000-record old-generation RRset, with **zero client errors**. All 48 independent
+fresh TCP recoveries and 96 before/after SOA/A pairs match their expected generation;
+all 16 publications serve generation 2 while held answers retain generation 1.
+All 48 lifetimes have explicit successful close returns; the 16 retired publication
+workers were absent after trace collection, and the other 32 had tracing cleared.
+Collected binary plus decoded traces total 4,394,629 bytes, below the aggregate bound.
+Prompt publication admission/continuity and status/rejection controls pass this
+separate analysis; original report failure and earlier findings remain retained.
+
+Five-second delayed reads also had zero errors. Actual observation-to-release
+intervals were 5.051–5.072 seconds, but in all eight delayed publications the last
+successful server write completed **2.387–2.619 seconds before release**. Queued
+response bytes can remain readable after server writes complete; a client read
+pause does not keep server writes unfinished throughout that pause. This slice
+therefore establishes admission at the initial barrier and successful old-generation
+delivery across these publications, not a five-second blocked-write survival bound
+or guaranteed drain deadline. The measured client receive buffer was 1,024 bytes;
+server socket buffers remain unobserved. Trace overhead and sequential fresh NSD
+instances limit inference to this loopback fixture with a 15-second configured timeout.
+Concurrency, sustained pressure, load/soak, production defaults and backend adoption
+remain pending. The earlier 64 partial-frame EOFs and 25/460 unexpected resolver
+SERVFAIL findings remain unresolved; no M1 or personal-use acceptance is implied.
+
 ## Record collisions and replacement recovery
 
 Run `.tools/venv/bin/python3 tools/dns-lab.py --record-collisions` for the bounded

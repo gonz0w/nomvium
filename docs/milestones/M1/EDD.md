@@ -326,6 +326,37 @@ and later host-only checker correction establish narrow status-only coverage whi
 preserving every original failed report. No publication experiment or production
 operation is adopted by this evidence.
 
+The next `--nsd-drain` research selector implements the proposed 48-trial matrix:
+status, validated publication/reload and rejected candidate; prompt/five-second delayed
+reads; four repetitions on TCP IPv4/IPv6. Each trial starts a fresh owned NSD instance
+with generation 1; publication installs generation 2. Resetting between trials occurs
+outside the measured connection window. Keep Unbound unchanged. Trace the original
+serving worker only, from before accept through explicit close or a recorded terminal
+process exit. A private file-scoped trace clear handles worker retirement without
+targeting a possibly reused PID; no inheritance or global clearing is permitted.
+Retain ownership before attachment and live identity/zero tracing flags or worker
+absence afterward. A process-exit boundary must remain distinct from a completed
+close return.
+
+The client records all actual partial bytes and validates every record of successful
+answers. Compare each displayed syscall fragment against retained client bytes where
+available; count unverified post-barrier display bytes in failed partial answers
+without claiming their missing tail was validated. Before-control fragments must
+match retained bytes. Require complete server reads, a response header with the fixed
+question/count, positive successful response progress and unwritten frame bytes at
+the barrier before claiming processed/unfinished coverage. Already completed frames,
+connections ended before the barrier and ambiguous writes remain separate outcomes.
+
+Timestamp control start/end, fresh SOA/A postcondition, release, response completion
+and trace stop separately. Delayed reads wait five seconds after the postcondition;
+retain the actual interval. Stop tracing before the independent fresh TCP A query.
+Generation-1 answers from the held old worker are labeled separately from the fresh
+generation-2 publication state. The fixture keeps a 15-second connection deadline,
+150 trace polls, 8/16 MiB per-trace limits, an additional 16 MiB aggregate raw-plus-text
+trace budget, a 40 MiB transport budget and an eight-minute trial-sequence bound.
+Native collection and host rejection preserve the original failed reports. These
+trials do not resolve earlier partial-request or Unbound failures or adopt M2.
+
 The record-collision extension classifies twelve deterministic candidate files
 with native `nsd-checkzone`: CNAME/data, multiple-target, apex, case and wildcard
 conflicts, malformed data, duplicate records, mixed TTLs, a CNAME cycle and foreign
