@@ -56,7 +56,10 @@ injected encoding/errno/fault/callback tests; placement in Unbound and actual na
 emission remain pending. An in-memory research patch checker requires exactly the
 six designed targets, reviewed patch/pre/post hashes and exact hunk positions.
 An owned-copy adapter now has portable full-tree, link, mode, drift and failure
-checks; authenticated native application and probe integration remain pending.
+checks. A disposable native runner now executes those synthetic filesystem cases
+under `022` and `077` creation masks; all 106 reviewed test nodes passed on
+OpenBSD 7.9 AMD64 with verified cleanup. Both earlier failed runs are retained. Authenticated
+official-source application and probe integration remain pending.
 Production confinement and stability
 remain pending.
 An OpenBSD cross-build establishes

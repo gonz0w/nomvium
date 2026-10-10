@@ -27,6 +27,14 @@ type copyFixture struct {
 	empty []string
 }
 
+// Declare fixture modes independently of the process creation mask.
+func writeFixtureFile(root *os.Root, name string, data []byte, mode fs.FileMode) error {
+	if err := root.WriteFile(name, data, mode); err != nil {
+		return err
+	}
+	return root.Chmod(name, mode)
+}
+
 func copyExample(t *testing.T) copyFixture {
 	t.Helper()
 	dir := t.TempDir()
@@ -251,14 +259,14 @@ func TestPrepareRejectsUnsafeOriginalBeforeCreation(t *testing.T) {
 					if err != nil {
 						break
 					}
-					err = errors.Join(file.Truncate(size), file.Close())
+					err = errors.Join(file.Chmod(0644), file.Truncate(size), file.Close())
 					if err != nil {
 						break
 					}
 				}
 			case "entry bound":
 				for i := 0; i < MaxTreeEntries; i++ {
-					err = f.root.WriteFile(fmt.Sprintf("original/extra%04d", i), nil, 0644)
+					err = writeFixtureFile(f.root, fmt.Sprintf("original/extra%04d", i), nil, 0644)
 					if err != nil {
 						break
 					}
@@ -401,7 +409,7 @@ func TestPrepareRetainsFailuresAndRechecksBothTrees(t *testing.T) {
 					if err := f.root.Rename("original/Makefile", "retired-Makefile"); err != nil {
 						return err
 					}
-					if err := f.root.WriteFile("original/Makefile", f.files["Makefile"], 0644); err != nil {
+					if err := writeFixtureFile(f.root, "original/Makefile", f.files["Makefile"], 0644); err != nil {
 						return err
 					}
 					// Preserve declared bytes/modes and observed modification times;
@@ -490,7 +498,7 @@ func TestPrepareInclusiveTreeBudgets(t *testing.T) {
 				for i := 0; i < count; i++ {
 					name := fmt.Sprintf("extra%04d", i)
 					f.files[name], f.modes[name] = nil, 0644
-					if err := f.root.WriteFile("original/"+name, nil, 0644); err != nil {
+					if err := writeFixtureFile(f.root, "original/"+name, nil, 0644); err != nil {
 						t.Fatal(err)
 					}
 				}
@@ -499,7 +507,7 @@ func TestPrepareInclusiveTreeBudgets(t *testing.T) {
 				for i, size := range []int64{MaxTreeFileBytes, remaining - MaxTreeFileBytes} {
 					name := fmt.Sprintf("large%d", i)
 					f.files[name], f.modes[name] = make([]byte, int(size)), 0644
-					if err := f.root.WriteFile("original/"+name, f.files[name], 0644); err != nil {
+					if err := writeFixtureFile(f.root, "original/"+name, f.files[name], 0644); err != nil {
 						t.Fatal(err)
 					}
 				}

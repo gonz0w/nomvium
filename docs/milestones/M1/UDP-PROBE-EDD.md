@@ -7,8 +7,8 @@ Related: [M1 authorization](README.md), [requirements](PRD.md),
 This document defines the next disposable capability experiment. The portable
 record/lifetime, scoped kdump-envelope and in-memory research patch checkers, plus
 an isolated C emitter core, are implemented. The owned source-copy adapter has
-portable filesystem checks; native emitter placement/qualification,
-collector/raw-trace/summary authentication, packet correlation and native capability
+portable and isolated native synthetic filesystem checks; native emitter placement/qualification,
+collector/raw-trace/summary authentication, packet correlation and native probe capability
 results remain pending. No production patch is adopted.
 
 ## Question and entry gate
@@ -486,9 +486,50 @@ valid at the check, not a future guarantee after the caller releases exclusive
 control. Completion also requires the fixture capability root to remain owned and
 mode 0700. Caller-owned cleanup must retain failure evidence before removing artifacts.
 
-Portable fixtures qualify these code branches only. No native filesystem run or
-authenticated source preparation/unchanged-build/copy chain is added here. The
+Portable fixtures qualify these code branches only. The bounded native synthetic
+capability below adds target-platform execution, separately from the authenticated
+source preparation/unchanged-build/copy chain. The
 existing official source authentication gate remains independent; integration must
 again verify the entire extracted official tree and unchanged stock binaries around
 this selected-source copy. Diagnostic placements/startup/summary, native emitter,
 collector/packet joins and all native PROBE gates remain pending.
+
+
+## Native synthetic copy capability
+
+The isolated `--research-copy-cap` mode cross-compiles only the research package's
+Go test executable with the pinned development toolchain. A fresh patched OpenBSD
+7.9 AMD64 snapshot receives it at a fixed private path. The native runner verifies
+its host-expected SHA-256 before execution and after both arms; the host checks its
+retained binary again. This is synthetic source data, with no authenticated official
+source extraction, diagnostic placement, compiler or resolver execution in this step.
+The lab independently repeats its stock 11 functional and 16 security cases first.
+
+A generated root-owned mode-0700 boundary contains each arm's mode-0700 temporary
+parent. Fixture source modes are explicitly declared independently of the creation
+mask. The exact eight test parents and 45 subtests run once under each of `022` and
+`077`, selected by `^Test(Prepare|Ownership)`. The direct owned child has a 180-second
+Go timeout, a 32-MiB per-file native limit, a 4-MiB log cap and an independent parent
+poll limit of 1000 at 0.2 seconds. Startup records PID/parent/UID/GID and exact
+executable/arguments. Cleanup signals only a matching owned child, waits/reaps it,
+exports capped partial public fixture logs, removes the generated boundary and input
+binary, and emits success only when removal was verified. The outer lab bounds SSH
+execution at 480 seconds and tears down the snapshot even on host/native failure.
+
+The fail-closed report requires all 53 reviewed RUN/PASS nodes per mask, final PASS,
+zero exit, matching native log byte counts, resource bounds, owned/reaped children,
+empty temporary parents, verified runner cleanup and unchanged stock Unbound,
+control and checkconf hashes. Missing/duplicate/unreviewed/skipped/failed/truncated
+cases or profile drift reject the capability. Full logs remain private and ignored
+before host parsing; framed partial logs are retained before native failure or host
+analysis rejection. Only successful outer VM teardown and unchanged pinned inputs
+can make the overall report pass. The 2026-10-10
+[retained native run](../../testing/native-lab.md#native-copy-capability-evidence)
+passed all 106 reviewed nodes and the separate 27 stock DNS cases. Two original
+failed reports remain failed; the unsigned-DNSSEC baseline failure is unresolved.
+
+This qualifies native filesystem behavior of the synthetic adapter tests only.
+Real UID/GID changes are not performed; substituted stat tests qualify those
+branches. Native race instrumentation is not used. Official-source authentication,
+full-source copy/unchanged-build integration, six actual placements, native emitter,
+collector joins and all PROBE/stability/backend-adoption gates remain pending.

@@ -42,8 +42,10 @@ independent full-source content/mode receipts and an absent candidate child. Hos
 filesystem regressions check link/mode/ownership/budget rejection, independent copies,
 retained partial failures and original/candidate postconditions. `make verify` also
 cross-compiles its test executable into ignored `.tools/build/`; that establishes
-test build wiring only. Native filesystem execution and the authenticated official
-source/private unchanged build/copy chain remain separate pending gates. Failed
+test build wiring only. The disposable `--research-copy-cap` lab mode executes
+synthetic filesystem tests under `022` and `077`; [native evidence](../testing/native-lab.md#native-copy-capability-evidence)
+records 106 passing nodes with verified teardown and retained earlier failures. The authenticated official source/private unchanged build/copy chain
+remains a separate pending gate. Failed
 copies retain private artifacts and never return a complete accepted tree identity.
 
 The host-only Go signed-zone fixture writer adds wire/signature/overwrite regressions

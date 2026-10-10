@@ -237,6 +237,15 @@ complete selected-source content/modes, ownership, single links and bounded dire
 enumeration before creating a separate candidate. Portable filesystem regressions
 retain partial failures, reject redirected writes, and detect original content,
 inode, modification-time and namespace drift even with identical replacement bytes.
-Completion requires full candidate and original postconditions. Native filesystem
-execution, official source/unchanged-build integration and actual diagnostic patch
-placements remain pending; no installed resolver or native source tree is changed.
+Completion requires full candidate and original postconditions. Synthetic native
+filesystem execution is recorded below; official source/unchanged-build integration
+and actual diagnostic patch placements remain pending; no installed resolver or native source tree is changed.
+
+
+A bounded native synthetic copy capability now runs the adapter's filesystem suite
+under `022` and `077` in a disposable patched OpenBSD guest. It requires 106 reviewed
+test nodes, executable/stock identity, ownership, resource and teardown receipts.
+The [2026-10-10 native evidence](../../testing/native-lab.md#native-copy-capability-evidence)
+passed that gate and 27 stock DNS cases, with both earlier failed reports retained.
+Official-source copying, diagnostic placement,
+native probe execution and M1/personal-use acceptance remain pending.
