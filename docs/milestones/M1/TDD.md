@@ -215,6 +215,12 @@ acceptance is assumed. TCP raw probe results remain separate from UDP capture.
 
 ## Evidence and exclusions
 
+LOAD-01 and SOAK-01 use the [proposed qualification profile](QUALIFICATION-PROFILE.md)
+for unchanged budgets, independent networks, offered-load accounting, matched
+comparisons and fault-window rules. Its concrete environment and bounded runner
+design require review before admission; neither profile documentation nor shorter
+functional experiments pass these IDs.
+
 Acceptance uses actual native daemons and independent clients. Synthetic parser
 tests supplement native evidence but cannot replace protocol/lifecycle gates.
 Record schema/candidate source/tree, selected OS/patch/build/modules, fixture
