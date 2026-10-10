@@ -1663,6 +1663,55 @@ RUN/PASS nodes, no skipped/unreviewed cases, zero exits, reaped children, empty
 fixture temporary parents, removed runner paths and verified outer VM teardown.
 The ignored run directory retains the exact test binary, full capability log,
 framed partial logs and overall source/tree-bound report even after failure.
-Execution evidence is pending; cross-compilation and synthetic report fixtures
-establish no native pass. Authenticated full-source copying, native probe placement,
+The native execution evidence below is separate from cross-compilation and
+synthetic report fixtures, which establish no native pass. Authenticated full-source copying, native probe placement,
 all PROBE gates and personal-use readiness remain pending.
+
+
+### Native copy capability evidence
+
+On 2026-10-10, fresh disposable run `7c22b163-b8e3-46b8-ab62-8f78dac3a328`
+passed from clean signed source `817c14d6b5b834081391df593b88d31b403bc0d9`,
+tree `952b42be04b3a26b34087e3c74ffd08cde3ca738`, after `make verify` (170 Python
+regressions plus Go tests/vet/cross-builds), package race checks and a 30-second
+patch fuzz run (161,219 executions). The runtime was actual patched OpenBSD 7.9
+AMD64, stock Unbound 1.26.1, with offline patches 001–034 authenticated and installed
+before a verified reboot. All 11 stock functional and 16 security cases passed.
+
+Each creation-mask arm ran and passed exactly 53 reviewed parent/subtest nodes,
+106 total. The independent parent observed 59 polls for `022` and 53 for `077`,
+with 7,734 and 7,733 log bytes respectively; both exits were zero. Child ownership,
+reaping, empty temporary parents, runner/input removal and outer VM teardown passed.
+The three stock executables, pinned base image and checked source inputs remained
+unchanged. Retained executable SHA-256:
+`1e4c65331ec28599a7e27474387761619da1f86faa2a2adbbba79da1779afaa7`;
+capability log SHA-256:
+`549c45dae7a6a818580e89ab15020ff5f79d2077aa35a719df127ac3168889a2`;
+overall report SHA-256:
+`72a78d9c0681fb1e58889b1c42246eaa37385dc291cf2f229f043fd4b4fa208b`.
+Raw synthetic logs, executable and reports remain in the ignored run directory.
+A subsequent evidence-only documentation commit does not rerun or rebind this
+report: the recorded native source/tree above remain its identity, and checked
+execution inputs must remain byte-identical before PR review.
+
+Two earlier reports remain unchanged and failed, both on source
+`179987b11bbd59ba765e5adfc0c442c2f8b6f272`, tree
+`d07a8794e143b79a703cb2066f41d66f4a0fc225`:
+
+- `a52a5db2-a92d-4bd0-afbe-00a938ec6483` passed the 11 functional cases and six
+  initial DNSSEC cases, then failed `dnssec-unsigned` with SERVFAIL before any copy
+  execution. Resolver diagnostics reported inability to obtain the child DS proof
+  through the configured parent stub. Its cause remains unresolved; a later fresh
+  pass does not establish stability. Original report SHA-256:
+  `6f89c8aabab0853838c6486f9accd54ff7e6a9321234bc4dde461b766970a53e`.
+- `2f956bcc-1353-4985-badb-0df6aa85a363` passed the 27 stock cases and emitted all
+  106 native test RUN/PASS nodes, but host analysis rejected padded `wc` byte-count
+  receipts. This collector formatting error was corrected in signed source
+  `817c14d6b5b834081391df593b88d31b403bc0d9` and independently executed above.
+  Diagnostic normalization of the earlier log was not promoted into a pass.
+
+Both failed runs verified VM teardown and unchanged source/image. This evidence
+qualifies synthetic native filesystem behavior only. No official resolver source
+copy or diagnostic patch was applied, no native race build was used, and no actual
+ownership changes were tested. Official-source integration, native probe placement,
+all PROBE gates and M1/backend/personal-use acceptance remain pending.

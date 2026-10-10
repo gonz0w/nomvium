@@ -4,7 +4,7 @@ Status: Draft scoped research Test Design. Owner: Cam. Date: 2026-10-10.
 Related: [probe EDD](UDP-PROBE-EDD.md), [parent Test Design](TDD.md),
 [M1 requirements](PRD.md). The portable record/lifetime and scoped kdump-envelope
 checkers, an in-memory research patch checker and an isolated C emitter core are
-implemented; the owned-copy adapter has portable filesystem regressions. Native probe integration
+implemented; the owned-copy adapter has portable and native synthetic filesystem regressions. Native probe integration
 and results remain pending.
 
 ## Required observations
@@ -250,8 +250,9 @@ original postcondition. Retained failed output never passes as complete.
 Run `make verify`, fresh package race checks and the existing bounded `FuzzPatch`
 gate. Verification also cross-compiles the Go filesystem test executable for
 OpenBSD AMD64; compilation is not native execution. All fixtures use disposable
-host directories with automatic teardown. No VM, native copying, authenticated
-official-tree application, compiler execution or new PROBE pass is claimed.
+host directories with automatic teardown. The native synthetic gate below executes
+the filesystem cases in a disposable VM. No authenticated official-tree application,
+compiler execution or new PROBE pass is claimed.
 
 
 ## Native synthetic filesystem execution
@@ -273,7 +274,8 @@ regressions reject mismatched OS/masks/hashes, missing/duplicate/failed/skipped/
 cases, false byte counts, guard trips, owner/reap/temp drift, invalid framing or
 missing cleanup. Mocked harness regressions prove failed transfers never run and
 both native failure and host rejection retain partial evidence. A cross-build alone
-cannot pass this gate; native execution is pending until actual retained evidence.
+cannot pass this gate. The [2026-10-10 native evidence](../../testing/native-lab.md#native-copy-capability-evidence)
+passes this synthetic filesystem gate, with both earlier failed reports retained.
 
 Do not credit official-source copy integration, native emitter/probe qualification,
 full protocol/load/soak/recovery, backend selection or personal-use readiness from

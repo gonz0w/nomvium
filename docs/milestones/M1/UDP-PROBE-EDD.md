@@ -7,8 +7,8 @@ Related: [M1 authorization](README.md), [requirements](PRD.md),
 This document defines the next disposable capability experiment. The portable
 record/lifetime, scoped kdump-envelope and in-memory research patch checkers, plus
 an isolated C emitter core, are implemented. The owned source-copy adapter has
-portable filesystem checks; native emitter placement/qualification,
-collector/raw-trace/summary authentication, packet correlation and native capability
+portable and isolated native synthetic filesystem checks; native emitter placement/qualification,
+collector/raw-trace/summary authentication, packet correlation and native probe capability
 results remain pending. No production patch is adopted.
 
 ## Question and entry gate
@@ -523,7 +523,10 @@ control and checkconf hashes. Missing/duplicate/unreviewed/skipped/failed/trunca
 cases or profile drift reject the capability. Full logs remain private and ignored
 before host parsing; framed partial logs are retained before native failure or host
 analysis rejection. Only successful outer VM teardown and unchanged pinned inputs
-can make the overall report pass. Native execution evidence is pending.
+can make the overall report pass. The 2026-10-10
+[retained native run](../../testing/native-lab.md#native-copy-capability-evidence)
+passed all 106 reviewed nodes and the separate 27 stock DNS cases. Two original
+failed reports remain failed; the unsigned-DNSSEC baseline failure is unresolved.
 
 This qualifies native filesystem behavior of the synthetic adapter tests only.
 Real UID/GID changes are not performed; substituted stat tests qualify those

@@ -57,7 +57,8 @@ emission remain pending. An in-memory research patch checker requires exactly th
 six designed targets, reviewed patch/pre/post hashes and exact hunk positions.
 An owned-copy adapter now has portable full-tree, link, mode, drift and failure
 checks. A disposable native runner now executes those synthetic filesystem cases
-under `022` and `077` creation masks; execution evidence is pending. Authenticated
+under `022` and `077` creation masks; all 106 reviewed test nodes passed on
+OpenBSD 7.9 AMD64 with verified cleanup. Both earlier failed runs are retained. Authenticated
 official-source application and probe integration remain pending.
 Production confinement and stability
 remain pending.
