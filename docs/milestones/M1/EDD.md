@@ -389,3 +389,27 @@ RRset replacement, CNAME target/family, wildcard synthesis, existing-owner NODAT
 and closest-encloser NXDOMAIN. This is unsigned single-zone research; no import
 policy, arbitrary names, concurrent writers, signed updates or durable product
 transaction design is implemented.
+
+The `--usertrace-cap` research selector qualifies instrumentation separately from
+Unbound. Compile a fixed C fixture with OpenBSD base `cc`, retaining source,
+compiler/tool/executable digests and compiler diagnostics. It looks up `_unbound`
+before tracing, chroots into a root-owned private directory, drops supplementary
+groups and all UID/GID privileges, closes extra descriptors and pledges `stdio`.
+Only inherited stdin/stdout remain necessary. This standalone process does not
+establish Unbound's confinement policy or patched source/build equivalence.
+
+Emit five bounded versioned markers with sequence, fixed stage and monotonic
+timestamp. Emit the first before PID-only `ktrace -t cui` attachment, three after
+the controller handshake, and the last after private-file clearing. Reassert
+`pledge("stdio")` while traced. Require successful emission results, exact USER
+payloads with paired successful syscall returns and complete handshake/output
+I/O. Preserve PID/thread headers using full hexadecimal `kdump`; label-only output
+cannot establish ownership. Record live parent/identity and zero tracing flags
+before attachment/after clearing, then reap the fixture and verify absence.
+
+Bound each command wait to five seconds, tracing to 100 polls of 0.1 seconds,
+raw/text to 8/16 MiB and the host command to 180 seconds. A size/time guard clears
+only the owned private trace and fails the capability. Preserve compiler, guard,
+probe, ownership, raw binary and decoded text even if collection/analysis fails.
+The existing patched native protocol/security baseline and VM teardown still apply.
+No resolver instrumentation, service installation or live configuration is added.

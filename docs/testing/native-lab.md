@@ -1295,4 +1295,69 @@ no unique timer/socket lifetime join and add no native reproduction or causal
 finding. The review distinguishes bad-reply/missing-response timeout wording from
 actual pending-timer firing and proposes native user-trace capability plus matched
 build controls before a later bounded diagnostic. Original reports, captures and
-successful exchange analysis remain unchanged; no new selector is implemented.
+successful exchange analysis remain unchanged.
+
+## Standalone confined user-trace capability
+
+Run `.tools/venv/bin/python3 tools/dns-lab.py --usertrace-cap` to qualify a fixed C
+instrumentation fixture with the patched disposable OpenBSD baseline. The guest
+uses base `cc` with warnings as errors and immediate linker binding; no runtime
+dependency or installed service is added. The fixture chroots, drops to `_unbound`,
+closes extra descriptors and pledges `stdio` before tracing. Native `ktrace` selects
+only this child PID and syscall/I/O/USER points, without inheritance. Decoder output
+retains all PID/thread headers and full bounded hexadecimal marker/output payloads.
+
+Require three ordered markers with successful syscall returns and handshake I/O,
+successful pledge reassertion, pre/post trace exclusion, live ownership, zero trace
+flags, unchanged post-clear binary evidence and reaped-child absence. Guards bound
+tracing to 100 polls of 0.1 seconds and 8/16 MiB raw/text; commands wait five seconds.
+The host command has a 180-second limit. Private-file clearing never targets a
+reused PID or clears global traces. Compiler/guard/probe/ownership and raw binary/
+text artifacts are exported on failure and retained before host analysis.
+
+The clean signed native run `74d9d3ce-139b-40ee-85fb-cf8f50dcf181` passed on
+2026-10-10, executed from commit
+`630d7864b34a32ff918570a558a73e2ae70abf42`, tree
+`96023898f9ae1222b04382fc95be7e43534c5a24`. All 11 protocol and 16 security/failure
+checks passed after authenticated patches 001-034 and a verified new boot. The
+fixture compiled without diagnostics using OpenBSD clang 19.1.7. Five emissions
+succeeded after chroot/UID/GID reduction and `stdio` pledge; only sequence 2/3/4
+entered the owned trace. The observed UID/GID were 53/53 (`_unbound`).
+
+All three exact USER payloads paired with successful `utrace` returns. The full
+decode contains one PID/thread, 34 records and 12 completed syscalls, including
+successful pledge reassertion, the one-byte input handshake and all four expected
+stdout writes. The first/last records span 1,340 microseconds; this is a record span,
+not a measured attachment interval or tracing-overhead estimate. Initial return
+and terminal call boundaries are both the expected `poll`, kept separate from
+completed marker/I/O coverage. The raw trace stayed exactly 3,121 bytes with the same
+hash after explicit clearing, the final untraced marker and successful child reaping.
+Compiler, guard, watcher and decoder diagnostic files are empty. Ownership, zero
+trace flags, directory removal and VM teardown passed. QEMU PID/process group 43817
+were independently absent; teardown needed no escalation. Source and image hashes
+remained unchanged throughout the run.
+
+The original native report remains unchanged, with SHA-256
+`097c34ee194bd94ba911375766789eae4c51634d2b37b89537e0fef12cd39734`.
+The ignored `.tools/usertrace-native-evidence.json` binds source/tool/executable,
+raw/text and ownership/cleanup receipts; its SHA-256 is
+`682ee0bc9c8bee95144f1df60cc9da8436f33d4c51b0d7ac2e149edfd11c0e14`.
+Raw binary SHA-256 is
+`81ba3994ac94d7ceb301bdcb0d6a7421d67c04015c601d3d72bd68fdb51b0409`;
+decoded text SHA-256 is
+`2572dd78c14e72fb62d0638dfacbc7a3ecce871467b0a2e117f04667eaae7359`.
+The original log, compiler/profile/probe/ownership receipts and binary/text remain
+under the ignored run directory. No failed native attempt or host correction was
+needed for this capability.
+
+`make verify` passed 131 Python tests, including twelve new marker/integrity/failure
+retention regressions, plus repository, ShellCheck, secret, Go and cross-build checks.
+Ten thousand bounded synthetic decode/report mutations completed without unexpected
+exceptions; `.tools/usertrace-fuzz.json` has SHA-256
+`dfd6e9fded5e94e004091e8b69b3a31466db8c37a92497f98d0248dce73be975`.
+
+This gate covers standalone marker transport under the stated confinement. Matched
+Unbound builds, resolver instrumentation, callback ordering and the original failure
+cause require subsequent evidence. It adds no resolver fix, overhead/performance
+acceptance, load/soak gate, backend selection or personal-use readiness. Earlier
+EOF/SERVFAIL evidence and full M1 qualification remain unresolved.

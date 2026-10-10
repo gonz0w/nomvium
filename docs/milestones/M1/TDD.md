@@ -308,3 +308,18 @@ is recorded without authorizing publication. Reject missing coverage, discarded
 errors, changed corpus, incorrect disk-versus-serving cuts, false exit receipts and
 resolver reinitialization/configuration drift. Scope excludes DNSSEC mutation,
 multi-zone atomicity, durable rollback, TTL normalization policy and load/soak.
+
+The standalone user-trace capability requires one owned unprivileged process and
+one observed thread, three exact USER payloads in order, matching successful
+`utrace` calls/returns, traced successful pledge reassertion and completed stdin/
+stdout handshakes. All five emissions must succeed with increasing monotonic
+timestamps; pre-attachment/post-clear markers must be absent from the trace.
+Require unchanged binary size/hash across the post-clear emission, zero tracing
+flags, successful child reaping, source/compiler/executable/tool provenance and
+empty compiler/decoder/guard diagnostics. Reject missing, duplicated, truncated,
+reordered or mislabeled markers, backward clocks, wrong PID/thread ownership,
+failed returns and incomplete marker syscalls. Initial/terminal poll boundaries
+may be recorded separately; they cannot supply marker or I/O coverage. Behavioral
+host regressions and bounded parser mutations precede the signed clean native run.
+This gate covers standalone instrumentation only; it cannot resolve the historical
+SERVFAILs, prove matched Unbound builds or qualify M1 stability.

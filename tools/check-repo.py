@@ -25,7 +25,7 @@ REQUIRED = (
     ".go-version", ".python-version", "go.mod", "tools/go-artifacts.json",
 )
 EXCLUDED = {".git", ".tools", "__pycache__"}
-TEXT_SUFFIXES = {".md", ".py", ".sh", ".yml", ".yaml", ".json", ".txt", ".toml", ".go", ".mod", ".sum"}
+TEXT_SUFFIXES = {".md", ".py", ".sh", ".yml", ".yaml", ".json", ".txt", ".toml", ".go", ".c", ".mod", ".sum"}
 errors = []
 
 
