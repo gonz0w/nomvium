@@ -22,6 +22,13 @@ disposable Git fixtures. `secrets` runs Gitleaks. `go-check` checks formatting,
 vetting and Go tests, runs a toolchain smoke executable, and cross-builds that
 executable for OpenBSD AMD64. No product behavior is exercised by that executable.
 
+`test` also requires a C99 development compiler available as `cc`. It compiles the
+private UDP emitter regression executable with warnings as errors in a disposable
+directory. Its clock/tracing hooks are injected host shims: these tests and optional
+host sanitizers do not establish OpenBSD compilation, actual `utrace`, Unbound probe
+placement or native support. The default emitter's tracing hook requires OpenBSD;
+no compiler or C runtime dependency is added to the Go product.
+
 The host-only Go signed-zone fixture writer adds wire/signature/overwrite regressions
 and bounded fuzz/race checks. Its actual DNS behavior is checked independently by
 native Unbound and NSD. `make lab-patches` prepares a reviewed offline patch mirror;

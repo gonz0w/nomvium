@@ -214,3 +214,12 @@ partial displays without promoting them to completed packet reads; missing emiss
 or shutdown return no partial evidence. Collector/raw-trace/summary authentication,
 packet correlation, native emitter and capability execution remain pending. This
 portable slice adds no resolver patch or native support/stability claim.
+
+The subsequent [isolated C emitter core](../../../tools/native/udp-probe-emitter.h)
+implements explicit byte encoding, once-only mode selection, bounded IDs/generations,
+copied callback frames, errno preservation and sticky diagnostic faults. Injected
+host regressions independently check payload bytes, disabled paths, counter/time/
+trace failures and callback returns after original storage retirement. Native source
+placement, actual OpenBSD compilation/emission, startup/summary wiring, collector
+authentication and the matched matrix remain pending. No resolver executable or
+OpenBSD source tree is changed by this core slice.
