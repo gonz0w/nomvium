@@ -240,3 +240,10 @@ inode, modification-time and namespace drift even with identical replacement byt
 Completion requires full candidate and original postconditions. Native filesystem
 execution, official source/unchanged-build integration and actual diagnostic patch
 placements remain pending; no installed resolver or native source tree is changed.
+
+
+A bounded native synthetic copy capability now runs the adapter's filesystem suite
+under `022` and `077` in a disposable patched OpenBSD guest. It requires 106 reviewed
+test nodes, executable/stock identity, ownership, resource and teardown receipts.
+Actual execution evidence is pending. Official-source copying, diagnostic placement,
+native probe execution and M1/personal-use acceptance remain pending.

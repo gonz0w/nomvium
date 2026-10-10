@@ -66,6 +66,9 @@ BUILD_REPORT_SPEC.loader.exec_module(BUILD_REPORT)
 SERVING_REPORT_SPEC = importlib.util.spec_from_file_location('unbound_serving_report', ROOT / 'tools/unbound-serving-report.py')
 SERVING_REPORT = importlib.util.module_from_spec(SERVING_REPORT_SPEC)
 SERVING_REPORT_SPEC.loader.exec_module(SERVING_REPORT)
+COPY_SPEC = importlib.util.spec_from_file_location('research_copy_report', ROOT / 'tools/research-copy-report.py')
+COPY = importlib.util.module_from_spec(COPY_SPEC)
+COPY_SPEC.loader.exec_module(COPY)
 CASES = ('udp4', 'tcp4', 'udp6', 'tcp6', 'aaaa', 'alias', 'negative', 'reverse',
          'invalid-preserves', 'reload', 'rollback')
 SECURITY_CASES = ('dnssec-valid', 'dnssec-tcp', 'dnssec-ipv6', 'dnssec-bogus',
@@ -453,6 +456,40 @@ def unbound_source_guest(config, work, stock_sha256, *, build=False, serving=Fal
                 extractor_sha256=digest(extractor), stock_sha256=stock_sha256)}
 
 
+def research_copy_guest(config, work, stock):
+    executable = work / 'research-copy-tests'
+    env = dict(os.environ, GOOS='openbsd', GOARCH='amd64', CGO_ENABLED='0')
+    subprocess.run(['sh', 'tools/go.sh', 'test', '-c', '-trimpath', '-o', str(executable),
+                    './tools/research-patch'], cwd=ROOT, env=env, check=True, timeout=120)
+    identity = digest(executable)
+    transferred = connection(config,
+        'set -eu; umask 077; cat > /var/dns-lab-research-copy-tests; chmod 700 /var/dns-lab-research-copy-tests',
+        data=executable.read_bytes(), timeout=60)
+    if transferred.returncode:
+        raise RuntimeError('research copy executable transfer failed')
+    print('Native synthetic owned-copy filesystem qualification started (022, 077).', flush=True)
+    log = work / 'research-copy.log'
+    with log.open('wb') as output:
+        tested = subprocess.run(['ssh', '-F', str(config), 'fixture', 'ksh -s -- '+identity],
+            input=(ROOT / 'tools/native/research-copy-cap.sh').read_bytes(),
+            stdout=output, stderr=subprocess.STDOUT, timeout=480)
+    if log.stat().st_size > 9*1024*1024:
+        raise ValueError('oversized research copy capability')
+    text = log.read_text()
+    # The full log survives malformed framing; export framed partial logs before rejection.
+    raw = CONTINUITY.blocks(text, COPY.BLOCKS)
+    retained = work / 'research-copy'
+    retained.mkdir(mode=0o700)
+    for name, lines in raw.items():
+        retained.joinpath(name).write_text('\n'.join(lines)+('\n' if lines else ''))
+    if tested.returncode:
+        raise RuntimeError(f'native research copy capability failed ({tested.returncode}); see research-copy.log')
+    if digest(executable) != identity:
+        raise ValueError('host research copy executable changed')
+    return {'cases': parse_results(text, COPY.CASES), 'log_sha256': digest(log),
+            **COPY.analyze(text, executable=identity, stock=stock)}
+
+
 def usertrace_guest(config, work):
     source = ROOT / 'tools/native/usertrace-probe.c'
     transferred = connection(config, 'set -eu; umask 077; cat > /var/dns-lab-usertrace.c; chmod 600 /var/dns-lab-usertrace.c',
@@ -615,11 +652,12 @@ def retry_guest(config, work, probe, profile):
 
 
 def run():
-    if sys.argv[1:] not in ([], ['--authority-diagnostic'], ['--retry-diagnostic'], ['--udp-discard-diagnostic'], ['--authority-timing-diagnostic'], ['--logging-diagnostic'], ['--syscall-diagnostic'], ['--nsd-held'], ['--nsd-cap'], ['--nsd-drain'], ['--record-collisions'], ['--usertrace-cap'], ['--unbound-source-cap'], ['--unbound-build-cap'], ['--unbound-serving-cap']):
-        raise SystemExit('usage: dns-lab.py [--authority-diagnostic | --retry-diagnostic | --udp-discard-diagnostic | --authority-timing-diagnostic | --logging-diagnostic | --syscall-diagnostic | --nsd-held | --nsd-cap | --nsd-drain | --record-collisions | --usertrace-cap | --unbound-source-cap | --unbound-build-cap | --unbound-serving-cap]')
+    if sys.argv[1:] not in ([], ['--authority-diagnostic'], ['--retry-diagnostic'], ['--udp-discard-diagnostic'], ['--authority-timing-diagnostic'], ['--logging-diagnostic'], ['--syscall-diagnostic'], ['--nsd-held'], ['--nsd-cap'], ['--nsd-drain'], ['--record-collisions'], ['--usertrace-cap'], ['--research-copy-cap'], ['--unbound-source-cap'], ['--unbound-build-cap'], ['--unbound-serving-cap']):
+        raise SystemExit('usage: dns-lab.py [--authority-diagnostic | --retry-diagnostic | --udp-discard-diagnostic | --authority-timing-diagnostic | --logging-diagnostic | --syscall-diagnostic | --nsd-held | --nsd-cap | --nsd-drain | --record-collisions | --usertrace-cap | --research-copy-cap | --unbound-source-cap | --unbound-build-cap | --unbound-serving-cap]')
     serving_cap = sys.argv[1:] == ['--unbound-serving-cap']
     build_cap = sys.argv[1:] == ['--unbound-build-cap']
     source_cap = sys.argv[1:] == ['--unbound-source-cap']
+    copy_cap = sys.argv[1:] == ['--research-copy-cap']
     usertrace = sys.argv[1:] == ['--usertrace-cap']
     records = sys.argv[1:] == ['--record-collisions']
     nsd_cap = sys.argv[1:] == ['--nsd-cap']
@@ -653,15 +691,18 @@ def run():
                'native/unbound-source-cap.sh', 'unbound-source-report.py',
                'native/unbound-build-cap.sh', 'unbound-build/main.go', 'unbound-build/serving.go', 'unbound-build-report.py',
                'native/serving-fixture.sh', 'unbound-serving-report.py',
+               'research-patch/check.go', 'research-patch/check_test.go', 'research-patch/copy.go', 'research-patch/copy_test.go',
+               'native/research-copy-cap.sh', 'research-copy-report.py',
                'native/usertrace-probe.c', 'native/usertrace-cap.sh', 'usertrace-report.py',
                'native/dns-record-collisions.sh', 'record-collision-report.py', 'continuity-report.py', 'flight-report.py',
                'native/dns-authority.sh', 'authority-report.py',
                'native/dns-authority-diagnostic.sh', 'authority-diagnostic-report.py',
                'syscall-diagnostic-report.py',
                'dns-probe/retry.go', 'native/dns-retry.sh', 'retry-report.py', 'client-udp-capture.py')]
+    inputs += [ROOT / name for name in ('go.mod', '.go-version', 'tools/go.sh', 'tools/go-artifacts.json')]
     source = {str(path.relative_to(ROOT)): digest(path) for path in inputs}
     report = {'schema': 1, 'started': datetime.now(timezone.utc).isoformat(),
-              'run_mode': 'unbound-serving-cap' if serving_cap else 'unbound-build-cap' if build_cap else 'unbound-source-cap' if source_cap else 'usertrace-cap' if usertrace else 'nsd-drain' if nsd_drain else 'nsd-cap' if nsd_cap else 'record-collisions' if records else 'nsd-held' if nsd_held else 'syscall-diagnostic' if tracing else 'logging-diagnostic' if logging else 'authority-timing-diagnostic' if timing else 'udp-discard-diagnostic' if discard else 'retry-diagnostic' if retry else 'authority-diagnostic' if diagnostic else 'functional-subset',
+              'run_mode': 'research-copy-cap' if copy_cap else 'unbound-serving-cap' if serving_cap else 'unbound-build-cap' if build_cap else 'unbound-source-cap' if source_cap else 'usertrace-cap' if usertrace else 'nsd-drain' if nsd_drain else 'nsd-cap' if nsd_cap else 'record-collisions' if records else 'nsd-held' if nsd_held else 'syscall-diagnostic' if tracing else 'logging-diagnostic' if logging else 'authority-timing-diagnostic' if timing else 'udp-discard-diagnostic' if discard else 'retry-diagnostic' if retry else 'authority-diagnostic' if diagnostic else 'functional-subset',
               'scope': 'isolated native functional subset; M1 incomplete',
               'source': source, 'image_sha256': PINS['qcow2_sha256'],
               'profile': {'cpu': 2, 'ram_mib': 2048, 'acceleration': 'TCG',
@@ -738,9 +779,13 @@ def run():
         if installed != expected or report['receipts']['version'] != '1.26.1':
             raise ValueError('patched resolver receipts do not match reviewed baseline')
         report['security'] = security_guest(config, work)
-        if not usertrace and not source_cap and not build_cap and not serving_cap:
+        if not copy_cap and not usertrace and not source_cap and not build_cap and not serving_cap:
             probe = build_probe(config, work)
-        if serving_cap:
+        if copy_cap:
+            report['research_copy'] = research_copy_guest(config, work,
+                {b: report['receipts']['binaries']['/usr/sbin/'+b] for b in COPY.BINARIES})
+            report['native_subset_passed'] = report['research_copy']['synthetic_filesystem_passed']
+        elif serving_cap:
             report['unbound_serving'] = unbound_source_guest(config, work, report['receipts']['binaries']['/usr/sbin/unbound'],
                 build=True, serving=True, stock_binaries={b: report['receipts']['binaries']['/usr/sbin/'+b] for b in BUILD_REPORT.BINARIES})
             report['native_subset_passed'] = report['unbound_serving']['serving_comparison_passed']

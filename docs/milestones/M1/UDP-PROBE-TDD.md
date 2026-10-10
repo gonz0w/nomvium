@@ -252,3 +252,29 @@ gate. Verification also cross-compiles the Go filesystem test executable for
 OpenBSD AMD64; compilation is not native execution. All fixtures use disposable
 host directories with automatic teardown. No VM, native copying, authenticated
 official-tree application, compiler execution or new PROBE pass is claimed.
+
+
+## Native synthetic filesystem execution
+
+Run `.tools/venv/bin/python3 tools/dns-lab.py --research-copy-cap` from a clean
+signed candidate after `make verify`, package race and bounded patch fuzz gates.
+Require fresh patched OpenBSD 7.9 AMD64 execution of the eight owned-copy test
+parents and 45 subtests under both creation masks, including actual link/FIFO,
+mode, inclusive/overflow budget, redirected-write, partial-artifact, metadata and
+namespace cases. Each arm must end in PASS with all 53 reviewed nodes; no skip or
+unreviewed output is accepted. The expected tree bytes/modes remain independent of
+the adapter's enumeration. Fixture creation must set explicit intended source modes.
+
+Verify host/native executable SHA-256 before/after, exact child ownership, bounded
+runtime/file/log usage, zero exit, reaped children, empty temporary parents, removed
+runner/input paths, unchanged stock binaries and outer snapshot/process-group
+teardown. Preserve failed logs/reports without later promotion. Synthetic parser
+regressions reject mismatched OS/masks/hashes, missing/duplicate/failed/skipped/extra
+cases, false byte counts, guard trips, owner/reap/temp drift, invalid framing or
+missing cleanup. Mocked harness regressions prove failed transfers never run and
+both native failure and host rejection retain partial evidence. A cross-build alone
+cannot pass this gate; native execution is pending until actual retained evidence.
+
+Do not credit official-source copy integration, native emitter/probe qualification,
+full protocol/load/soak/recovery, backend selection or personal-use readiness from
+these synthetic filesystem tests.

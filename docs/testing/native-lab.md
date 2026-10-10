@@ -1644,3 +1644,25 @@ and 31,622 executions respectively without unexpected failures. The ignored host
 No reconstructed source program, configure, native compiler/build, resolver probe or
 unwind rebuild ran. Private uninstrumented compilation and independent stock/rebuilt
 behavior comparison remain next; original DNS failures and full stability gates remain.
+
+
+## Native synthetic owned-copy filesystem capability
+
+Run `.tools/venv/bin/python3 tools/dns-lab.py --research-copy-cap` from a clean signed
+candidate. It reuses the restricted disposable snapshot, authenticated offline patch
+reboot, fixture SSH-key rotation, 11 stock functional cases and 16 security cases.
+It cross-compiles the development-only Go copy tests, transfers the hashed executable
+and runs eight parents plus 45 subcases under each of `022` and `077`. Generated
+private trees contain synthetic inputs; no official Unbound source or diagnostic
+patch is applied. The stock executables are hashed before/after and left unchanged.
+
+The [scoped EDD](../milestones/M1/UDP-PROBE-EDD.md#native-synthetic-copy-capability)
+defines executable identity, ownership, 180-second test timeout, 200-second parent
+poll bound per arm, 32-MiB per-file limit and 4-MiB per-arm log cap. Require 106 total
+RUN/PASS nodes, no skipped/unreviewed cases, zero exits, reaped children, empty
+fixture temporary parents, removed runner paths and verified outer VM teardown.
+The ignored run directory retains the exact test binary, full capability log,
+framed partial logs and overall source/tree-bound report even after failure.
+Execution evidence is pending; cross-compilation and synthetic report fixtures
+establish no native pass. Authenticated full-source copying, native probe placement,
+all PROBE gates and personal-use readiness remain pending.
