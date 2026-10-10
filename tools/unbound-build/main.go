@@ -118,7 +118,7 @@ func treeBound(root string, total, single int64) error {
 
 // Never reap the group leader before group cleanup, so its PID cannot be reused.
 // This covers configure/make/compiler descendants, unlike a direct-child watchdog.
-func supervise(cmd *exec.Cmd, output io.Writer, root string, budget time.Duration) error {
+func supervise(cmd *exec.Cmd, output io.Writer, root string, budget time.Duration, guards ...func() error) error {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	w := &capped{w: output, limit: maxLog}
 	cmd.Stdout, cmd.Stderr = w, w
@@ -147,6 +147,15 @@ func supervise(cmd *exec.Cmd, output io.Writer, root string, budget time.Duratio
 				guarded = e
 				break
 			}
+			for _, check := range guards {
+				if e := check(); e != nil {
+					guarded = e
+					break
+				}
+			}
+			if guarded != nil {
+				break
+			}
 			if _, e := os.Stat(status); e == nil {
 				f, e := os.Open(status)
 				var body []byte
@@ -170,6 +179,11 @@ finished:
 	_ = cmd.Wait()
 	if e := w.failure(); e != nil {
 		guarded = e
+	}
+	for _, check := range guards {
+		if e := check(); e != nil {
+			guarded = e
+		}
 	}
 	// Observation after reaping never sends a signal. A lingering group fails.
 	until := time.Now().Add(5 * time.Second)
@@ -405,6 +419,13 @@ func run(lab string) error {
 	return nil
 }
 func main() {
+	if len(os.Args) == 4 && os.Args[1] == "--serve" {
+		if e := runServing(os.Args[2], os.Args[3]); e != nil {
+			fmt.Fprintln(os.Stderr, e)
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) != 2 {
 		fmt.Fprintln(os.Stderr, "usage: unbound-build PRIVATE_LAB")
 		os.Exit(1)

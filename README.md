@@ -44,6 +44,9 @@ it authenticates inputs with base `signify` and does not compile or run them.
 A separate native-only Go runner compiles an uninstrumented private Unbound control
 with base tools after that authentication gate. It records build identity; rebuilt
 DNS serving and stock/rebuilt behavior comparison remain separate research gates.
+The fresh-state comparison collected 27 cases per arm and measured daemon
+confinement. Separate corrected host analysis verifies the evidence; both original
+failed reports remain retained. Production confinement and stability remain pending.
 An OpenBSD cross-build establishes
 build wiring, not working DNS or native support. See the
 [development guide](docs/engineering/development.md) and

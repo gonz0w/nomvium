@@ -163,3 +163,13 @@ and owned teardown are retained separately from this source review. Both earlier
 failed/interrupted attempts remain unchanged. This establishes the private control's
 compilation identity within the disposable fixture; rebuilt serving, active modules,
 daemon confinement, byte reproducibility and stock/rebuilt behavior remain pending.
+
+
+The subsequent [stock/rebuilt functional comparison](../testing/native-lab.md#private-stockrebuilt-serving-comparison)
+collected the same 27 protocol/security cases on each fresh arm, with matched active
+modules, reduced IDs/groups, configuration modes and source/binary/library identities.
+Separate corrected host analysis verifies the unchanged complete native artifacts;
+both original overall failures remain. The observed direct-launch fixture has no
+chroot or daemon pledge; this is not a production confinement decision. Resolver
+instrumentation, historical failure causes, byte reproducibility, load/soak and
+personal-use acceptance remain pending.

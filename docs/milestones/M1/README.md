@@ -176,3 +176,15 @@ command/path/VM teardown passed. The earlier failed receipt-check attempt and
 interrupted repeat remain retained. Rebuilt serving, active modules and actual daemon
 confinement require the next independent fresh-state 27-case comparison; byte
 reproducibility, resolver probes, historical failure cause and stability remain open.
+
+The subsequent [stock/rebuilt serving comparison](../../testing/native-lab.md#private-stockrebuilt-serving-comparison)
+collected all 54 comparison cases and 58 retained independent answers on clean signed
+patched OpenBSD. Separate signed host-only analysis after distinguishing DNS-header
+flags from EDNS verifies source/build identity, matched corpus/configuration/modes,
+active modules, reduced real/effective/saved IDs/groups and cleanup. The first stock
+rollback failure under the inherited build umask and the second original host-parser
+failure remain unchanged. Observed empty chroot/pledge describe the direct-launch
+fixture; production confinement, byte reproducibility, probes, earlier EOF/SERVFAIL,
+load/soak and stability acceptance remain open. This supplies the narrow functional
+control required before separately designed instrumentation; no production patch or
+backend decision is adopted.

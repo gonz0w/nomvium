@@ -4,7 +4,18 @@
 set -eu
 [ "$(uname -srm)" = 'OpenBSD 7.9 amd64' ]
 [ "$(id -u)" = 0 ]
-lab=$(mktemp -d /var/dns-lab-security.XXXXXXXX)
+resolver=/usr/sbin/unbound
+checker=/usr/sbin/unbound-checkconf
+controller=/usr/sbin/unbound-control
+comparison=0
+if [ "$#" -ne 0 ]; then
+    # Only the authenticated source fixture transfers this reviewed helper.
+    # shellcheck source=tools/native/serving-fixture.sh
+    . /var/dns-lab-source-input/serving-fixture.sh
+    serving_setup "$@"
+else
+    lab=$(mktemp -d /var/dns-lab-security.XXXXXXXX)
+fi
 resolver_pid=
 authority_pid=
 capture_pid=
@@ -19,7 +30,11 @@ cleanup() {
     for pid in "$capture_pid" "$resolver_pid" "$authority_pid"; do
         if [ -n "$pid" ]; then kill "$pid" 2>/dev/null || true; wait "$pid" 2>/dev/null || true; fi
     done
+    if [ "$comparison" = 1 ]; then serving_raw security; fi
     rm -rf "$lab"
+    if [ "$comparison" = 1 ]; then
+        serving_cleanup "$resolver_pid" "$authority_pid" "$capture_pid" || exit 1
+    fi
 }
 trap cleanup EXIT HUP INT TERM
 chmod 755 "$lab"
@@ -96,8 +111,9 @@ printf 'SECURITYRECEIPT\tnsd-sha256\t%s\n' "$(sha256 -q /usr/sbin/nsd)"
 printf 'SECURITYRECEIPT\tfd-soft-limit\t%s\n' "$(ulimit -Sn)"
 printf 'SECURITYRECEIPT\tfd-hard-limit\t%s\n' "$(ulimit -Hn)"
 nsd -v
-unbound-checkconf "$lab/unbound.conf"
+"$checker" "$lab/unbound.conf"
 cp "$lab/unbound.conf" "$lab/baseline.conf"
+if [ "$comparison" = 1 ]; then serving_profile; fi
 start_authority() {
     nsd -d -c "$lab/nsd.conf" >> "$lab/authority-start.log" 2>&1 &
     authority_pid=$!
@@ -109,7 +125,7 @@ start_authority() {
     done
 }
 start_authority
-unbound -d -c "$lab/unbound.conf" > "$lab/resolver-start.log" 2>&1 &
+"$resolver" -d -c "$lab/unbound.conf" > "$lab/resolver-start.log" 2>&1 &
 resolver_pid=$!
 pass() { printf 'RESULT\t%s\tPASS\n' "$1"; }
 query() { dig +time=10 +tries=1 +dnssec +noall +comments +answer -p 15353 "$@"; }
@@ -127,6 +143,7 @@ until query @127.0.0.1 ok.secure.test A > "$lab/valid.log" && expect_status "$la
     if [ "$attempt" -ge 15 ]; then cat "$lab/valid.log"; cat "$lab/unbound/resolver.log"; exit 1; fi
     sleep 1
 done
+if [ "$comparison" = 1 ]; then serving_observe before "$resolver_pid"; fi
 grep -Eq 'IN[[:space:]]+A[[:space:]]+192\.0\.2\.30$' "$lab/valid.log"; pass dnssec-valid
 query +tcp @127.0.0.1 ok.secure.test A > "$lab/tcp.log"
 expect_status "$lab/tcp.log" NOERROR; expect_ad "$lab/tcp.log"; pass dnssec-tcp
@@ -155,13 +172,15 @@ expect_status "$lab/large.log" NOERROR; expect_ad "$lab/large.log"
 grep -q 'Truncated, retrying in TCP mode' "$lab/large.log"
 grep -q 'IN[[:space:]]*TXT' "$lab/large.log"
 sleep 1
-kill "$capture_pid"; wait "$capture_pid" || true; capture_pid=
+kill "$capture_pid"; wait "$capture_pid" || true
+if [ "$comparison" = 1 ]; then serving_reaped "$capture_pid"; fi
+capture_pid=
 grep -q '\.15454' "$lab/upstream-tcp.log"; pass dnssec-tcp-fallback
 apply() {
-    unbound-checkconf "$lab/candidate.conf"
+    "$checker" "$lab/candidate.conf"
     chmod 644 "$lab/candidate.conf"
     mv "$lab/candidate.conf" "$lab/unbound.conf"
-    unbound-control -c "$lab/unbound.conf" reload
+    "$controller" -c "$lab/unbound.conf" reload
     sleep 1
 }
 sed "s|$lab/data/anchor|$lab/data/wrong-anchor|" "$lab/baseline.conf" > "$lab/candidate.conf"
@@ -182,7 +201,9 @@ cp "$lab/baseline.conf" "$lab/candidate.conf"; apply
 query @127.0.0.1 cache.secure.test A > "$lab/cache-prime.log"
 expect_status "$lab/cache-prime.log" NOERROR; expect_ad "$lab/cache-prime.log"
 [ "$(dig +time=2 +tries=1 +short -p 15454 @127.0.0.1 cold.secure.test A)" = '192.0.2.35' ]
-kill "$authority_pid"; wait "$authority_pid" || true; authority_pid=
+kill "$authority_pid"; wait "$authority_pid" || true
+if [ "$comparison" = 1 ]; then serving_reaped "$authority_pid"; fi
+authority_pid=
 query @127.0.0.1 cache.secure.test A > "$lab/cache.log"
 expect_status "$lab/cache.log" NOERROR; expect_ad "$lab/cache.log"
 grep -Eq 'IN[[:space:]]+A[[:space:]]+192\.0\.2\.34$' "$lab/cache.log"; pass upstream-cache
@@ -192,11 +213,12 @@ elapsed=$(($(date +%s) - started))
 expect_failed "$lab/unavailable.log"
 [ "$elapsed" -le 12 ]; printf 'METRIC\tupstream-failure-seconds\t%s\n' "$elapsed"; pass upstream-unavailable
 start_authority
-unbound-control -c "$lab/unbound.conf" flush_infra all
-unbound-control -c "$lab/unbound.conf" flush_zone secure.test.
+"$controller" -c "$lab/unbound.conf" flush_infra all
+"$controller" -c "$lab/unbound.conf" flush_zone secure.test.
 query @127.0.0.1 cold.secure.test A > "$lab/recovered.log"
 expect_status "$lab/recovered.log" NOERROR; expect_ad "$lab/recovered.log"
 grep -Eq 'IN[[:space:]]+A[[:space:]]+192\.0\.2\.35$' "$lab/recovered.log"; pass upstream-recovered
 printf 'Synthetic diagnostic log follows.\n'
 cat "$lab/unbound/resolver.log"
 cat "$lab/upstream-tcp.log"
+if [ "$comparison" = 1 ]; then serving_observe after "$resolver_pid"; fi
