@@ -39,5 +39,25 @@
     "build_wrapper": "Makefile.bsd-wrapper",
     "build_wrapper_sha256": "1e700b70c35b99122ec2e0898612fa68e4f6132f1c534ac8b2a54458ab2ebff9",
     "configure_sha256": "5f7635d4f03ac9b1bae63881b119bb146b93149aa12b04580f7a2f3e3ceb2216"
+  },
+  "preparation": {
+    "selected_roots": [
+      "usr.sbin/unbound",
+      "sbin/unwind/libunbound"
+    ],
+    "release_files": 658,
+    "release_bytes": 13853324,
+    "release_tree_sha256": "19018a47c8e1f0bd3028158fe9bf433047ab48bc8667b4d2b32c8f28a264f999",
+    "patched_files": 658,
+    "patched_bytes": 14280707,
+    "patched_tree_sha256": "75d24cf74e6aa0d22f196a6f35f1a7ea88ebf2bcaf0704fb54adc7c68097a974",
+    "patch_body_sha256": "d62295a1dbf902f163822eb5066471d319b7dee0b94362a7a07dcde751fb682f",
+    "patch_files": 256,
+    "tree_digest_rule": "Same row encoding as patched_unbound.tree_digest_rule, with paths relative to preparation root",
+    "mode_sha256": "dac9a0e374914b7a5d6a3204e753b00837943921852a3bf8d732b503f91a9b7b",
+    "mode_digest_rule": "SHA-256 of sorted UTF-8 rows: selected relative path, tab, d/f, tab, four-digit octal permissions, newline; includes selected root directories",
+    "release_unbound_sha256": "623582a6426df0528ad558dd9c334cc632fbfd09718ee7f1fbf194b9872a4f35",
+    "release_unbound_files": 413,
+    "release_unbound_bytes": 9299137
   }
 }

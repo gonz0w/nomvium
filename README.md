@@ -39,6 +39,8 @@ are a development toolchain smoke check, a synthetic signed-zone fixture writer,
 and a bounded native continuous-query recorder.
 One native-only C research fixture qualifies OpenBSD user tracing under confinement;
 it is compiled with the guest's base compiler and does not install a service.
+A native-only Go research fixture safely reconstructs pinned resolver sources;
+it authenticates inputs with base `signify` and does not compile or run them.
 An OpenBSD cross-build establishes
 build wiring, not working DNS or native support. See the
 [development guide](docs/engineering/development.md) and

@@ -1,4 +1,4 @@
-.PHONY: tools go-toolchain hooks check lint test secrets go-check verify native-lab lab-patches
+.PHONY: tools go-toolchain hooks check lint test secrets go-check verify native-lab lab-patches lab-sources
 
 tools:
 	python3 tools/bootstrap-tools.py
@@ -30,11 +30,15 @@ go-check:
 	.tools/build/go-smoke
 	GOOS=openbsd GOARCH=amd64 sh tools/go.sh build -trimpath -o .tools/build/go-smoke-openbsd-amd64 ./tools/go-smoke
 	GOOS=openbsd GOARCH=amd64 CGO_ENABLED=0 sh tools/go.sh build -trimpath -o .tools/build/dns-probe-openbsd-amd64 ./tools/dns-probe
+	GOOS=openbsd GOARCH=amd64 CGO_ENABLED=0 sh tools/go.sh build -trimpath -o .tools/build/unbound-source-openbsd-amd64 ./tools/unbound-source
 
 verify: check lint test secrets go-check
 
 native-lab:
 	.tools/venv/bin/python3 tools/dns-lab.py
+
+lab-sources:
+	python3 tools/openbsd-unbound-source.py fetch
 
 lab-patches:
 	.tools/venv/bin/python3 tools/openbsd-patches.py fetch

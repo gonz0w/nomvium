@@ -342,3 +342,18 @@ unexpected confinement or feature/library differences remain failed or unresolve
 without weakening controls. Execute only from signed clean frozen sources under
 the disposable supervisor and verify teardown. This source review adds no native
 build, new behavioral test or passing qualification gate.
+
+For `--unbound-source-cap`, behavioral tests must reject unsafe/absolute/traversing
+and duplicate names, symlinks/hardlinks/devices, parent-file conflicts, unsafe modes/
+owners, truncation and size/member/decompression bounds; no rejected archive may
+overwrite an existing file or write outside its private destination. Patch tests
+reject absent/foreign/duplicate/mismatched targets and symlinked target ancestors.
+Tree checks reject missing, added, altered and mode-drifted files. Bounded Go parser
+fuzzing and race checks precede the signed frozen native run. Host receipt regressions
+reject missing/duplicate signatures/results, changed pins/tool/hash/lengths, bad patch
+diagnostics, wrong inventories and false cleanup. Native installed-key matching,
+signature/checksum checks, exact release/patched tree receipts, bounded operations,
+unchanged stock resolver executable and owned-directory/VM teardown must all pass
+independently.
+The existing 27 stock protocol/security cases still apply; this slice neither builds
+nor executes a reconstructed resolver and cannot qualify stock/rebuilt equivalence.
