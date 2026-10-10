@@ -1295,4 +1295,27 @@ no unique timer/socket lifetime join and add no native reproduction or causal
 finding. The review distinguishes bad-reply/missing-response timeout wording from
 actual pending-timer firing and proposes native user-trace capability plus matched
 build controls before a later bounded diagnostic. Original reports, captures and
-successful exchange analysis remain unchanged; no new selector is implemented.
+successful exchange analysis remain unchanged.
+
+## Standalone confined user-trace capability
+
+Run `.tools/venv/bin/python3 tools/dns-lab.py --usertrace-cap` to qualify a fixed C
+instrumentation fixture with the patched disposable OpenBSD baseline. The guest
+uses base `cc` with warnings as errors and immediate linker binding; no runtime
+dependency or installed service is added. The fixture chroots, drops to `_unbound`,
+closes extra descriptors and pledges `stdio` before tracing. Native `ktrace` selects
+only this child PID and syscall/I/O/USER points, without inheritance. Decoder output
+retains all PID/thread headers and full bounded hexadecimal marker/output payloads.
+
+Require three ordered markers with successful syscall returns and handshake I/O,
+successful pledge reassertion, pre/post trace exclusion, live ownership, zero trace
+flags, unchanged post-clear binary evidence and reaped-child absence. Guards bound
+tracing to 100 polls of 0.1 seconds and 8/16 MiB raw/text; commands wait five seconds.
+The host command has a 180-second limit. Private-file clearing never targets a
+reused PID or clears global traces. Compiler/guard/probe/ownership and raw binary/
+text artifacts are exported on failure and retained before host analysis.
+
+Native execution is pending. This gate covers standalone marker transport under
+the stated confinement; matched Unbound builds, resolver instrumentation, callback
+ordering and the original failure cause require subsequent evidence. Host parser
+tests/cross-builds do not establish this native capability or stability acceptance.
