@@ -15,7 +15,8 @@ class OfficialCopyTests(unittest.TestCase):
         raw.update({k: [] for k in REPORT.BLOCKS})
         lab = '/var/dns-lab-source.abcdefgh'
         profile = {'lab': lab, 'parent': '200', 'reaped': '201', 'mask': '077',
-                   'deadline': '180s', 'patch-kind': 'comment-only'}
+                   'deadline': '180s', 'patch-kind': 'comment-only',
+                   'file-limit-blocks': '65536', 'max-log-bytes': '2097152'}
         tools = {'/var/dns-lab-source-input/copier': '9'*64,
                  '/var/dns-lab-source-input/extractor': 'b'*64,
                  '/var/dns-lab-source-input/builder': 'f'*64,
@@ -28,7 +29,7 @@ class OfficialCopyTests(unittest.TestCase):
         raw['copy-patched-after.log'] = raw['patched.log'].copy()
         raw['copy-release-after.log'] = raw['release.log'].copy()
         raw['copy-build-after.tsv'] = raw['build-artifacts.tsv'].copy()
-        log = ['=== RUN   TestOfficialSourceCopy', 'OFFICIALPROCESS\t201\t200\t0\t0\t'+lab]
+        log = ['=== RUN   TestOfficialSourceCopy', 'OFFICIALPROCESS\t201\t200\t0\t0\t'+lab+'\t33554432']
         for name in REPORT.CASES:
             result = {'Created': False, 'Complete': False, 'OriginalUnchanged': False,
                       'FilesWritten': 0, 'BytesWritten': 0,
@@ -90,10 +91,13 @@ class OfficialCopyTests(unittest.TestCase):
 
     def test_provenance_and_reaping_require_both_sides(self):
         for key in ('before:/usr/bin/cc', 'after:/usr/bin/cc', 'after:/usr/sbin/unbound',
-                    'after:/var/dns-lab-source-input/copier', 'reaped', 'parent', 'mask', 'patch-kind'):
+                    'after:/var/dns-lab-source-input/copier', 'reaped', 'parent', 'mask', 'patch-kind',
+                    'file-limit-blocks', 'max-log-bytes'):
             raw = self.raw(); raw['official-copy-profile.tsv'] = [key+'\tchanged' if l.startswith(key+'\t') else l for l in raw['official-copy-profile.tsv']]
             with self.subTest(key=key), self.assertRaises(ValueError): self.analyze(raw)
         raw = self.raw(); raw['official-copy.log'][1] = raw['official-copy.log'][1].replace('\t0\t0\t', '\t1\t0\t')
+        with self.assertRaises(ValueError): self.analyze(raw)
+        raw = self.raw(); raw['official-copy.log'][1] = raw['official-copy.log'][1].replace('33554432', '2097152')
         with self.assertRaises(ValueError): self.analyze(raw)
 
     def test_partial_and_unproven_original_states_cannot_be_promoted(self):

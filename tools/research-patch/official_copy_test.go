@@ -14,6 +14,7 @@ import (
 	"runtime"
 	"sort"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -131,7 +132,11 @@ func TestOfficialSourceCopy(t *testing.T) {
 	if runtime.GOOS != "openbsd" || runtime.GOARCH != "amd64" || os.Geteuid() != 0 || !regexp.MustCompile(`^/var/dns-lab-source\.[a-zA-Z0-9]{8}$`).MatchString(lab) {
 		t.Fatal("invalid native admitted root")
 	}
-	fmt.Printf("OFFICIALPROCESS\t%d\t%d\t%d\t%d\t%s\n", os.Getpid(), os.Getppid(), os.Geteuid(), os.Getegid(), lab)
+	var limit syscall.Rlimit
+	if e := syscall.Getrlimit(syscall.RLIMIT_FSIZE, &limit); e != nil || limit.Cur != 32<<20 {
+		t.Fatal("native per-file fixture bound", limit, e)
+	}
+	fmt.Printf("OFFICIALPROCESS\t%d\t%d\t%d\t%d\t%s\t%d\n", os.Getpid(), os.Getppid(), os.Geteuid(), os.Getegid(), lab, limit.Cur)
 	r, e := os.OpenRoot(lab)
 	if e != nil {
 		t.Fatal(e)
@@ -139,6 +144,15 @@ func TestOfficialSourceCopy(t *testing.T) {
 	defer r.Close()
 	source := "patched/usr.sbin/unbound"
 	original := filepath.Join(lab, source)
+	for _, ancestor := range []string{"patched", "patched/usr.sbin"} {
+		st, err := r.Lstat(ancestor)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := owned(st, true, 0755); err != nil {
+			t.Fatal("source ancestor admission", ancestor, err)
+		}
+	}
 	if officialSnapshot(t, original) != officialBefore {
 		t.Fatal("official source oracle mismatch")
 	}

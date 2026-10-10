@@ -32,8 +32,8 @@ def check_tests(lines, fixture, profile):
     expected = ['TestOfficialSourceCopy', *['TestOfficialSourceCopy/'+n for n in CASES]]
     if runs != expected or sorted(passes) != sorted(expected) or lines.count('PASS') != 1 or set(receipts) != set(CASES):
         raise ValueError('incomplete test/receipt coverage')
-    if (len(process) != 1 or len(process[0]) != 6 or not re.fullmatch('[1-9][0-9]*', process[0][1])
-            or process[0][2:] != [profile['parent'], '0', '0', profile['lab']]
+    if (len(process) != 1 or len(process[0]) != 7 or not re.fullmatch('[1-9][0-9]*', process[0][1])
+            or process[0][2:] != [profile['parent'], '0', '0', profile['lab'], str(32*1024*1024)]
             or profile['reaped'] != process[0][1]):
         raise ValueError('native child identity/reaping')
     fields = {'Created', 'Complete', 'OriginalUnchanged', 'FilesWritten', 'BytesWritten', 'Tree'}
@@ -85,7 +85,8 @@ def analyze(text, *, pins, fixture, pins_sha256, extractor_sha256, builder_sha25
     if raw['copy-patched-after.log']!=raw['patched.log'] or raw['copy-release-after.log']!=raw['release.log'] or raw['copy-build-after.tsv']!=raw['build-artifacts.tsv']:
         raise ValueError('full original/release/private-build changed after copy')
     p=BUILD.pairs(raw['official-copy-profile.tsv']);lab=build['source']['profile']['lab'];input_dir='/var/dns-lab-source-input/'
-    fixed={'lab':lab,'mask':'077','deadline':'180s','patch-kind':'comment-only'}
+    fixed={'lab':lab,'mask':'077','deadline':'180s','patch-kind':'comment-only',
+           'file-limit-blocks':'65536','max-log-bytes':'2097152'}
     tools={input_dir+'copier':copier_sha256,input_dir+'extractor':extractor_sha256,input_dir+'builder':builder_sha256,
            '/usr/bin/signify':build['source']['profile']['signify-sha256'],'/usr/bin/patch':build['source']['profile']['patch-sha256'],
            **{'/usr/sbin/'+n:h for n,h in stock_binaries.items()},

@@ -75,17 +75,20 @@ trap 'exit 1' HUP INT TERM
 # All operations are fixed commands. A native watchdog bounds each direct child;
 # failed or guarded logs are exported by cleanup before host rejection.
 bounded() {
-    typeset log=$1 child watcher result=0
+    typeset log=$1 child watcher result=0 file_limit=4096
     shift
-    (ulimit -f 4096; exec "$@") > "$lab/$log" 2>&1 &
+    # Budget rejection fixtures must exceed the adapter's 16-MiB file bound.
+    # Only this test receives the reviewed 32-MiB limit; log cap stays 2 MiB.
+    if [[ $official_copy = 1 && $log = official-copy.log ]]; then file_limit=65536; fi
+    (ulimit -f "$file_limit"; exec "$@") > "$lab/$log" 2>&1 &
     child=$!
     operation_pid=$child
     (
         attempts=0
         while kill -0 "$child" 2>/dev/null; do
             attempts=$((attempts + 1))
-            if [[ $attempts -ge 300 ]]; then
-                printf 'operation deadline\n' >> "$lab/guard.log"
+            if [[ $attempts -ge 300 || $(wc -c < "$lab/$log") -ge 2097152 ]]; then
+                printf 'operation deadline or log bound\n' >> "$lab/guard.log"
                 # Direct child remains owned until parent reaps it.
                 if ps -p "$child" -o pid=,ppid= | awk -v pid="$child" -v parent="$$" '$1 == pid && $2 == parent {found++} END {exit found != 1}'; then
                     kill -KILL "$child"
@@ -159,8 +162,8 @@ fi
 if [[ $official_copy = 1 ]]; then
     # The capability root stays private; only the already authenticated source
     # ancestor needs the copy adapter's reviewed 0755 mode. No file mode changes.
-    chmod 755 "$lab/patched"
-    printf 'lab\t%s\nparent\t%s\nmask\t077\ndeadline\t180s\npatch-kind\tcomment-only\n' "$lab" "$$" > "$lab/official-copy-profile.tsv"
+    chmod 755 "$lab/patched" "$lab/patched/usr.sbin"
+    printf 'lab\t%s\nparent\t%s\nmask\t077\ndeadline\t180s\npatch-kind\tcomment-only\nfile-limit-blocks\t65536\nmax-log-bytes\t2097152\n' "$lab" "$$" > "$lab/official-copy-profile.tsv"
     for tool in "$input/copier" "$input/extractor" "$input/builder" /usr/bin/signify /usr/bin/patch /usr/sbin/unbound /usr/sbin/unbound-checkconf /usr/sbin/unbound-control /usr/bin/cc /usr/bin/ld /usr/bin/make /usr/bin/ar /usr/bin/ranlib /usr/bin/strip /usr/bin/yacc /usr/bin/lex /bin/ksh /bin/sh /usr/bin/ldd; do
         printf 'before:%s\t%s\n' "$tool" "$(sha256 -q "$tool")" >> "$lab/official-copy-profile.tsv"
     done

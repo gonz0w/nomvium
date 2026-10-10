@@ -31,8 +31,8 @@ only the same 64-byte C comment. This exercises the six-target checker and priva
 copy contract; there are no actual probe placements or executable semantics, and
 the comment candidate is neither compiled nor run.
 
-The outer capability remains mode `0700`. Only its extracted `patched` ancestor
-is set to `0755`, as required by the already reviewed adapter path contract;
+The outer capability remains mode `0700`. Its extracted `patched` and
+`patched/usr.sbin` ancestors are set to `0755`, as required by the reviewed path contract;
 authenticated source file/subdirectory modes are unchanged. Copier admission
 requires native OpenBSD AMD64, root ownership and the exact fresh capability
 namespace. Normal portable Go verification explicitly skips native admission.
@@ -64,7 +64,10 @@ skipped, duplicate, missing, unexpected or forged records cannot qualify the cha
 
 Existing adapter bounds remain 2,000 members, 16 MiB per file and 32 MiB per tree.
 The native copy test has a 180-second Go timeout and the existing 300-second direct
-child watchdog; its log is below 2 MiB and complete transport below 32 MiB.
+child watchdog. Its per-file native limit is 32 MiB (65,536 512-byte blocks),
+observed directly with `getrlimit` before testing, so fixtures can exceed the
+adapter's 16-MiB file budget. Other bounded commands retain their 2-MiB file limit.
+The copy log is separately checked below 2 MiB and complete transport below 32 MiB.
 No subprocess children are created by the copy test. The fixture exports bounded
 partial logs on rejection, reaps the copier and removes its owned source/input
 namespace, including accepted, rejected and partial candidates. Existing builder
