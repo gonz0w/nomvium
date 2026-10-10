@@ -29,6 +29,14 @@ host sanitizers do not establish OpenBSD compilation, actual `utrace`, Unbound p
 placement or native support. The default emitter's tracing hook requires OpenBSD;
 no compiler or C runtime dependency is added to the Go product.
 
+The development-only `tools/research-patch` Go library checks six-target diagnostic
+patches in memory using reviewed patch/pre/post hashes and exact hunk coordinates.
+`make verify` includes its tests/vet and OpenBSD AMD64 cross-build. Run its additional
+portable race and bounded parser gates with `sh tools/go.sh test -race
+./tools/research-patch` and `sh tools/go.sh test ./tools/research-patch -run=^$
+-fuzz=^FuzzPatch$ -fuzztime=30s -parallel=2`. It performs no filesystem operations;
+source authentication and the native owned-copy/application adapter remain pending.
+
 The host-only Go signed-zone fixture writer adds wire/signature/overwrite regressions
 and bounded fuzz/race checks. Its actual DNS behavior is checked independently by
 native Unbound and NSD. `make lab-patches` prepares a reviewed offline patch mirror;

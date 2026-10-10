@@ -3,7 +3,8 @@
 Status: Draft scoped research Test Design. Owner: Cam. Date: 2026-10-10.
 Related: [probe EDD](UDP-PROBE-EDD.md), [parent Test Design](TDD.md),
 [M1 requirements](PRD.md). The portable record/lifetime and scoped kdump-envelope
-checkers and an isolated C emitter core are implemented; native probe integration
+checkers, an in-memory research patch checker and an isolated C emitter core are
+implemented; native probe integration
 and results remain pending.
 
 ## Required observations
@@ -187,3 +188,28 @@ UndefinedBehaviorSanitizer additionally checks these injected branches, without
 claiming native sanitizer availability. No new parser is added by this core.
 Native base-compiler/default-hook/ABI tests, authenticated source patch placement,
 actual syscall pairing and all PROBE-01 through PROBE-08 gates remain pending.
+
+## In-memory research patch checks
+
+[Synthetic Go regressions](../../../tools/research-patch/check_test.go) compare all
+six complete candidate files with independently supplied expected bytes. They cover
+context, deletion, insertion into empty files, insertion before/after existing text,
+deletion to an empty file, blank lines, header-like source contents, shifted later
+hunks and reordered files. Rejections include a wrong postimage on the sixth file,
+changed/unpinned inputs, duplicate/missing/unknown targets, renames/traversal/absolute
+paths, metadata, malformed/overflowed coordinates, omitted/truncated/orphan body
+lines, overlapping or offset hunks, unsupported annotations, binary/CR/invalid UTF-8
+and unterminated text. Every rejected call must return nil, with no partial candidate.
+
+Exercise inclusive patch/file/aggregate/line/hunk budgets and immediate overflow;
+resource fixtures must reach their intended budget rejection. Concurrent callers
+can mutate their returned candidates without changing original sources, plans or
+other results. The target list is copied. `FuzzPatch` mutates patch and first-source
+bytes with independently pinned expected postimages, requiring deterministic
+rejection or exactly the complete expected output and immutable inputs.
+
+Run `make verify`, the new package's race gate and a bounded `FuzzPatch` session.
+The standard verification gate includes its tests/vet and OpenBSD AMD64 library
+cross-build. These are portable checks. No filesystem adapter exists: symlink and
+hardlink/owned-root rejection, native writes/cleanup and actual source-tree
+authentication/application tests remain pending, alongside all native probe gates.
