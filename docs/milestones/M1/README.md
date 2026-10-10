@@ -205,3 +205,12 @@ synthetic records, keeps retired ancestry and saved callback returns explicit, a
 rejects stale arms, missing emissions and FD/identity reuse. No native source patch,
 emitter, trace/packet authentication adapter or forty-trial matrix is implemented
 by this slice; full probe coverage and the existing failed findings remain pending.
+
+The subsequent [full-kdump envelope checker](../../../tools/udp-probe-record/trace.go)
+requires exact expected process/thread/case/digest, owned CALL/USER/successful RET
+pairs, bounded complete payloads and a terminal normal-exit CALL before checking
+the ledger and supplied summary. Synthetic regressions preserve failed I/O and
+partial displays without promoting them to completed packet reads; missing emissions
+or shutdown return no partial evidence. Collector/raw-trace/summary authentication,
+packet correlation, native emitter and capability execution remain pending. This
+portable slice adds no resolver patch or native support/stability claim.

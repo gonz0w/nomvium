@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
-// Package udpprobe validates private research records. It does not authenticate
-// native trace ownership, syscall returns, packet bytes, or resolver capability.
+// Package udpprobe validates private research records and scoped kdump envelopes.
+// It does not authenticate collector receipts, raw traces, shutdown summaries,
+// packet provenance or resolver capability.
 package udpprobe
 
 import (

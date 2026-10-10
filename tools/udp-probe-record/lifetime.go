@@ -11,8 +11,8 @@ const (
 	Enabled
 )
 
-// Summary is supplied by a future authenticated trace adapter. This package does
-// not parse a daemon's stderr or verify that summary/records came from a process.
+// Summary requires independent collector authentication. This package does not
+// parse daemon stderr or verify that its counters came from the scoped process.
 type Summary struct {
 	Mode                Mode
 	LastSequence        uint64
