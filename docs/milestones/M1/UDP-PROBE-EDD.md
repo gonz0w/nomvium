@@ -6,7 +6,8 @@ Related: [M1 authorization](README.md), [requirements](PRD.md),
 [timeout source review](../../research/unbound-udp-timeouts.md).
 This document defines the next disposable capability experiment. The portable
 record/lifetime, scoped kdump-envelope and in-memory research patch checkers, plus
-an isolated C emitter core, are implemented; native emitter placement/qualification,
+an isolated C emitter core, are implemented. The owned source-copy adapter has
+portable filesystem checks; native emitter placement/qualification,
 collector/raw-trace/summary authentication, packet correlation and native capability
 results remain pending. No production patch is adopted.
 
@@ -432,7 +433,62 @@ Every preimage is checked before parsing or constructing outputs. Any error retu
 no candidate, even after five fully checked targets. Successful output owns its
 bytes; caller inputs and fixed target definitions are never modified.
 
-This is a prerequisite to the later native owned-copy adapter, not its replacement.
-Installed-key authentication, regular-file/ancestor/symlink/hardlink checks, immutable
-original-tree receipts, bounded owned writes and rejection cleanup remain pending.
+The checker is a prerequisite to the owned-copy adapter below. Installed-key
+authentication/application integration and native qualification remain pending.
 There is no actual diagnostic patch, native application receipt or new PROBE pass.
+
+## Owned research source-copy adapter
+
+The [Go adapter](../../../tools/research-patch/copy.go) accepts an already opened
+`os.Root` capability for a caller-created, exclusively controlled fixture directory.
+The fixture root must be owned by the effective UID/GID with exactly mode 0700.
+The source is a safe relative path with owned 0755 directory ancestors; the
+destination is one absent direct child distinct from the source's first component.
+There are no ambient source/destination path opens, command execution, existing-file
+replacement, original writes, automatic rollback/removal or durable publication.
+The caller excludes concurrent source producers and independently supervises
+wall-clock limits, processes and eventual artifact/VM teardown. A private capability
+root is a fixture boundary, not protection against privileged or same-identity peers.
+
+Before creating output, read the complete selected Unbound source tree and compare
+its independently reviewed file count, byte count, sorted path/content SHA-256 and
+sorted path/type/mode SHA-256. These typed research receipts are not a new disk or
+product format and do not authenticate OpenBSD signatures or official ancestry.
+Regular files must belong to the caller, have one link and exactly 0644 or 0755
+modes; directories must be owned 0755. Reject links, special files, unsafe names,
+unreviewed empty directories and any content/mode drift, including non-target build
+inputs and read-only `util/ub_event.c`. Root-relative opens use no-follow/nonblocking
+flags and recheck the opened descriptor and namespace. File/directory identity,
+size, mode and modification time must agree across each read.
+
+Tree limits are inclusive: 2,000 entries including root/directories, 16 MiB per
+regular file and 32 MiB aggregate bytes for each input/output tree. Directory reads
+request only the remaining entry budget plus one, reserving queued entries before
+descending; no unbounded listing is allocated ahead of the limit. File reads use a
+bounded reader. The in-memory checker retains its stricter six-target/patch limits.
+After it accepts the complete patch, calculate the full candidate identity and
+reject oversized output before creating anything.
+
+Create the destination exclusively, initially private, and populate new directories
+and exclusively created regular files. Check writes, exact modes, file sync/close
+and full output content/mode identity before accepting the candidate. Preserve all
+untargeted files and directory/file modes. Output uses independent inodes. Finally,
+recheck original full content/mode identity, every observed member's inode/size/mode/
+modification time, and the source-root namespace. No observed source change or
+namespace replacement can produce a complete result, even with identical bytes.
+
+On errors, a created destination is retained beneath the private fixture boundary.
+The typed result reports creation, completed file/byte writes and whether the final
+original postcondition was established. `Complete` is false and the accepted tree
+identity is zero on every error; false `OriginalUnchanged` means unproven state.
+No incomplete artifact may be compiled or promoted. Successful observations are
+valid at the check, not a future guarantee after the caller releases exclusive
+control. Completion also requires the fixture capability root to remain owned and
+mode 0700. Caller-owned cleanup must retain failure evidence before removing artifacts.
+
+Portable fixtures qualify these code branches only. No native filesystem run or
+authenticated source preparation/unchanged-build/copy chain is added here. The
+existing official source authentication gate remains independent; integration must
+again verify the entire extracted official tree and unchanged stock binaries around
+this selected-source copy. Diagnostic placements/startup/summary, native emitter,
+collector/packet joins and all native PROBE gates remain pending.

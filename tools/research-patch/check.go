@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
-// Package researchpatch checks a private Unbound diagnostic patch entirely in
-// memory. It authenticates no signatures and performs no filesystem operations.
+// Package researchpatch provides exact in-memory Unbound diagnostic patch checks
+// and owned research source copying. It authenticates no signatures and executes
+// no commands; native provenance and qualification remain independent gates.
 package researchpatch
 
 import (

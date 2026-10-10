@@ -231,3 +231,12 @@ rejection/budget/immutability tests, concurrency and bounded fuzz checks precede
 native writes. No filesystem adapter or diagnostic patch is supplied: installed-key
 authentication, owned source-copy/symlink/hardlink checks, native placement and
 capability execution remain pending. Historical failed evidence remains unchanged.
+
+The [owned source-copy adapter](../../../tools/research-patch/copy.go) now validates
+complete selected-source content/modes, ownership, single links and bounded directory
+enumeration before creating a separate candidate. Portable filesystem regressions
+retain partial failures, reject redirected writes, and detect original content,
+inode, modification-time and namespace drift even with identical replacement bytes.
+Completion requires full candidate and original postconditions. Native filesystem
+execution, official source/unchanged-build integration and actual diagnostic patch
+placements remain pending; no installed resolver or native source tree is changed.

@@ -35,7 +35,16 @@ patches in memory using reviewed patch/pre/post hashes and exact hunk coordinate
 portable race and bounded parser gates with `sh tools/go.sh test -race
 ./tools/research-patch` and `sh tools/go.sh test ./tools/research-patch -run=^$
 -fuzz=^FuzzPatch$ -fuzztime=30s -parallel=2`. It performs no filesystem operations;
-source authentication and the native owned-copy/application adapter remain pending.
+native source authentication/application integration remains pending.
+
+Its owned-copy adapter requires a caller-controlled mode-0700 `os.Root` capability,
+independent full-source content/mode receipts and an absent candidate child. Host
+filesystem regressions check link/mode/ownership/budget rejection, independent copies,
+retained partial failures and original/candidate postconditions. `make verify` also
+cross-compiles its test executable into ignored `.tools/build/`; that establishes
+test build wiring only. Native filesystem execution and the authenticated official
+source/private unchanged build/copy chain remain separate pending gates. Failed
+copies retain private artifacts and never return a complete accepted tree identity.
 
 The host-only Go signed-zone fixture writer adds wire/signature/overwrite regressions
 and bounded fuzz/race checks. Its actual DNS behavior is checked independently by

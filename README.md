@@ -54,8 +54,10 @@ or incomplete synthetic probe evidence. Collector/raw-trace/summary authenticati
 and packet correlation remain pending. An isolated C emitter core now has portable
 injected encoding/errno/fault/callback tests; placement in Unbound and actual native
 emission remain pending. An in-memory research patch checker requires exactly the
-six designed targets, reviewed patch/pre/post hashes and exact hunk positions;
-owned native source-copy/application checks remain pending. Production confinement and stability
+six designed targets, reviewed patch/pre/post hashes and exact hunk positions.
+An owned-copy adapter now has portable full-tree, link, mode, drift and failure
+checks; authenticated native application and probe integration remain pending.
+Production confinement and stability
 remain pending.
 An OpenBSD cross-build establishes
 build wiring, not working DNS or native support. See the
