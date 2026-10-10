@@ -9,7 +9,8 @@ Related: [M1 scope](../milestones/M1/README.md),
 Run `.tools/venv/bin/python3 tools/dns-lab.py --unbound-serving-cap` from a clean
 signed isolated worktree. This includes the initial patched stock baseline and
 fresh authenticated private compilation, then independently runs the same 27 cases
-on fresh stock and rebuilt states. Results are pending native execution. The
+on fresh stock and rebuilt states. Complete native collection and separate corrected
+host analysis are recorded below; both original overall reports remain failed. The
 [design](../milestones/M1/EDD.md) defines bounded commands and measured confinement;
 the [test design](../milestones/M1/TDD.md) requires independent answers and rejects
 borrowed coverage or altered launch identities. The
@@ -42,7 +43,61 @@ native log: `e641058e8009095471a37387f4c3885d64b12d22e12c0545b7b8917d2e8f3d5d`.
 Its source/image remained unchanged and VM teardown returned 0 without escalation;
 QEMU PID/group 57846 was independently absent. The original report remains FAILED;
 owned native serving/source/input paths were removed. A complete corrected native
-repeat is still required before any serving comparison gate passes.
+repeat was subsequently collected as described below.
+
+The corrected clean signed repeat, `ff580e3c-4242-481d-85f9-6836259003b9`, executed
+`5d68dfdb4165c5e8fb7c37d909473ee8f4105d6a` (tree
+`d0180becca622ef0826d8e18b578f16509004053`) and finished on 2026-10-10 at
+16:52:17 UTC. Native collection completed all four fresh states: 11 protocol and
+16 security/failure checks on stock, then the same 27 on rebuilt Unbound. Stock
+rollback now completed. The independent initial 27 stock checks, authenticated
+source/private build and all native cleanup markers also completed. The original
+host analyzer rejected the first signed security answer because its generic
+`flags:` expression counted dig's EDNS `flags: do` line as a second DNS header.
+This is an analyzer defect, not an observed DNS disagreement. The overall original
+report remains FAILED with `serving answer status/authentication/provenance`.
+
+A signed host-only correction at `4214b6ab176e986a86fffe653a60b0cb8c7f17a5`
+(tree `b6a2581d388c9e1473774f3617a07d7ad45b02a1`) scopes provenance to the exact
+DNS header. Realistic EDNS regressions accept a separate DO line while rejecting
+missing/duplicate DNS headers and attempts to borrow AD from EDNS. Separate
+analysis of the unchanged native log verified the complete 54 comparison cases,
+58 retained independent dig answers (12 protocol and 17 security per arm), exact
+RCODE/AD/AA/data, matched six-file public corpus and all source/build/cleanup
+requirements. All 47 other recorded native inputs match the corrected analysis
+checkout; only the host analyzer differs. No guest, daemon, fixture script or build
+runner changed, and no new native execution or original-report promotion occurred.
+
+Observed base account class was `unbound`; inherited launch FD limits were 128/1024,
+separately from unmeasured effective daemon FD limits. All four daemon states had
+stable real/effective/saved UID and GID 53, only group 53, process flags `0x12`, zero
+tracing flags and empty actual pledge promises. Native chroot flags were unset,
+matching this fixture's explicit empty chroot. Actual control-status modules were
+`validator iterator` before/after; both built binaries retain the same four available
+modules. Configuration hashes/modes, the selected `022` mask and login.conf hash
+matched each paired suite. Every observed configuration had mode 644. This measures
+the research fixture; it neither defines nor qualifies production confinement.
+
+All five private executables were built. The rebuilt resolver SHA-256 was
+`ac6fdec67b3f2166dc15ec482d897940bd3c633a7bd6ffe0bfea5950f8bfc467`.
+Complete source/mode and all three stock/rebuilt serving-tool identities were
+unchanged after serving. The compilation gate retained 4,667 unchanged supplied
+input identities and matching stock/rebuilt native library resolutions/hashes.
+All eight compile/identity command groups and four serving command groups were
+absent after supervised cleanup. Owned resolver, authority and capture children
+were reaped; each reused suite path and the serving/source/input roots were removed.
+QEMU PID/group 69334 was independently absent after verified supervisor teardown
+(return 0, no escalation); the host source and pinned image remained unchanged.
+
+Original report SHA-256:
+`0196de8208a72ae7b2e123ea2720f2b17ca97787d453592ad969ce3c277662f1`;
+native log: `e25036afc8d554b2d721eee283a76723e0280edda35976fc307a6af7b7abcd6a`.
+Separate ignored `.tools/serving-retrospective-analysis.json` SHA-256:
+`56b1399a750944e67f830db6b851b664898f60352ea81420f5140add16b161c9`.
+Both original reports remain unchanged and FAILED. Corrected analysis establishes
+this narrow stock/rebuilt functional comparison; it does not reproduce byte-identical
+builds, resolve earlier EOF/SERVFAIL, add resolver probes, pass representative load/
+soak, adopt M2 or accept personal use.
 
 ## Private Unbound compilation capability
 

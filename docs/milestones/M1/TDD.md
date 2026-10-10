@@ -398,3 +398,11 @@ receipts. Separate local authoritative NXDOMAIN from recursive signed-stub resul
 in raw-answer checks; require AA only for the local negative fixture. Keep the first
 failed stock rollback report unchanged; later fixes cannot supply its missing case
 or retrospectively qualify either comparison arm.
+
+
+Host DNS provenance parsing must select the exact DNS-header flags line, distinguishing
+it from EDNS DO flags. Realistic dig regressions reject missing/duplicate DNS headers
+and false AD borrowed from EDNS. A host-only correction may separately verify complete
+immutable native evidence with execution/analysis identities and unchanged native
+inputs; retain the original failed report and artifacts without promotion. Such
+reanalysis adds no new native run or production/stability acceptance.
