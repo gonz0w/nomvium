@@ -49,7 +49,48 @@ no escalation, and source/image were unchanged. The runner now latches writer/lo
 bound failures, checks them while monitoring and after reaping, and has behavioral
 regressions proving a successful status cannot hide failed diagnostics.
 
-Qualification is pending. The following stock/rebuilt functional comparison must
+The subsequent clean signed run `f4b1689b-dc5d-4a66-b621-08c61c9c160c` executed
+`a4cb05cc966330ac7704578f495c6c69de37fdc1` (tree
+`2da6666b0b76b862265d1e94fd38f3fefafe9513`) and **passed** the private compilation
+gate on patched OpenBSD 7.9 AMD64. All 11 stock protocol/reload and 16 security/
+failure cases passed. Installed-key matching, native signatures/tamper rejection,
+both release/patched source inventories and all 256 exact patch targets passed
+before building. OpenBSD clang/LLD 19.1.7 and base make compiled all five private
+executables using the reviewed wrapper and shipped configure. Expanded receipt
+flags and the actual configure command agreed: `cc`, `-O2 -pipe`, empty optional/
+linker flags and the reviewed options; all objects/configuration stayed private.
+
+All eight supervised command groups were independently absent. Logs were bounded
+and retained, with no triggered guards. Build output contained no compiler warnings/
+errors; configure probe diagnostics remain in config.log. Generated
+config.h/config.log/config.status/Makefile/libtool and 4,667 supplied header/rule/
+compiler-resource/static/startup input identities were captured; supplied inputs
+were unchanged across compilation. This is a conservative available-input inventory,
+not a claim that every listed file was read. The full pinned patched source/mode
+inventory and three stock executable hashes were unchanged after building.
+
+Stock/rebuilt resolver/checkconf/control resolved the same four library paths and
+hashes (`libssl.so.60.2`, `libevent.so.4.1`, `libcrypto.so.57.2`, `libc.so.103.0`)
+and loader (`/usr/libexec/ld.so`). Banners reported Unbound 1.26.1, libevent
+1.4.15-stable/kqueue, LibreSSL 4.3.0 and linked modules `dns64 respip validator
+iterator`. These are built identities; rebuilt active modules and daemon confinement
+were not observed. Five executable sizes/hashes are retained per attempt; they
+differ between builds. Byte reproducibility is not claimed or a replacement for
+the subsequent independent serving tests.
+
+Owned input/source/object/temp paths were removed. QEMU PID/group 27862 was
+independently absent; supervisor teardown used no escalation. Host source/image
+were unchanged and the executed checkout was clean. The original passing report
+has SHA-256 `2286fd9a3648a1b336f0c33873be685e1bba2fc2d4f8ac2d89591500a7c70a8f`;
+native log `cc7b8195d74489e1c2489db67d1df03ee3700013581692b19bb1e1df56504318`.
+The separate ignored `.tools/build-native-evidence.json` has SHA-256
+`3050bde18650a5a93134eb0035ae57c3a5b809539889405f0a8fc183ac6cbc2d`.
+The failed first-report/interrupted-repeat indexes remain separately retained with
+SHA-256 `455be6202218ad77dc97b24caf69c008b37c63b6afcf1ff2dd04b13cf68b02a5`
+and `5e70d082f3f25578a6b31558ecf5925261eec07a3e72db136ca4a92e49b0577e`.
+
+Private compilation is qualified within this fixture. The following stock/rebuilt
+functional comparison must
 observe actual daemon IDs/groups/chroot/pledge, active modules, account class/limits
 and matching fresh configuration/fixture state. Native compilation and matching
 banners alone cannot resolve historical EOF/SERVFAIL or establish M1 stability.
