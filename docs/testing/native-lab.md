@@ -911,6 +911,19 @@ the 15-second fixture timeout, two sequential trials and loopback transport prev
 performance, load, soak, production-default or personal-use acceptance. All previous
 64 partial-next-request EOFs and unresolved Unbound EOF/SERVFAIL findings remain.
 
+## NSD publication and drain research
+
+The next NSD research selector is `.tools/venv/bin/python3 tools/dns-lab.py --nsd-drain`.
+It implements 48 fresh-instance status/publication/rejection trials, four per TCP
+IPv4/IPv6 transport for prompt and five-second delayed reads. Complete server request
+reads and unfinished successful response progress are required at the acknowledged
+pre-control barrier; completed responses and ambiguous writes do not qualify admission.
+Held old-generation answers, new disk/served state, partial errors and independent
+fresh TCP recovery remain separate. The per-trial trace and aggregate/sequence bounds
+are in the [EDD](../milestones/M1/EDD.md) and [Test Design](../milestones/M1/TDD.md).
+Implementation/host tests are in progress; no native result is yet recorded for this
+matrix. The original capability and earlier failed reports remain unchanged.
+
 ## Record collisions and replacement recovery
 
 Run `.tools/venv/bin/python3 tools/dns-lab.py --record-collisions` for the bounded

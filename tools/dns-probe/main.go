@@ -269,6 +269,8 @@ func main() {
 	var err error
 	if len(os.Args) == 3 {
 		switch os.Args[2] {
+		case "nsd-drain":
+			err = recordNSDDrain(os.Args[1])
 		case "nsd-cap":
 			err = recordNSDCap(os.Args[1])
 		case "nsd-cap-stamp":

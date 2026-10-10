@@ -254,6 +254,29 @@ barriers, ownership, hashes, endpoints and bulk wire semantics. Stream tests sen
 full query before the barrier, pause reads, handle fragmented frames and retain exact
 partial bytes on failure; fuzz the bounded bulk parser and run race checks.
 
+The `--nsd-drain` matrix requires exactly 48 ordered trials, both fixed generation
+corpora and intended configuration hashes, before/after disk and served SOA/A state,
+native rejection/status receipts, actual client buffer sizes, one owned worker/thread
+per trace, accept/request/response/closure coverage and independent fresh TCP answers.
+Reject missing, duplicate, reordered or overlapping trials, incorrect endpoint/ID,
+forged ownership/trace/clock/disk receipts and missing decoder/guard outcomes. Each
+trace is attached before the client connects and cleared before the fresh TCP query.
+If the worker exits with an accepted socket open, require its recorded terminal
+`exit(0)` and native absence; report process exit, never invent a close return.
+
+Characterization completeness, prompt publication admission, prompt baseline/rejection
+continuity, prompt publication continuity and fresh recovery are independent results.
+Every prompt publication repetition on both transports must prove a processed query
+with unfinished answer before qualifying its continuity. Delayed errors remain errors
+in their own count even if prompt continuity passes. Validate all records and the old
+generation on complete held answers; partial answers retain exact bytes, complete
+record counts and any unmatched post-barrier displayed bytes, without RRset success.
+Include behavioral/regression cases for delayed EOF with successful recovery,
+already-completed writes, barrier-spanning/failed writes, implicit process closure,
+missing request/close evidence, descriptor duplication and native disk/served drift.
+Stream tests for the shared bulk exchange and independent fresh query must preserve
+partial bytes; run bounded parser fuzz and race checks before native execution.
+
 The record-collision extension requires exact hashes/content of eighteen public
 candidates/generations, twelve native validation results, all 21 state/resource
 observations and three killed-and-reaped publisher receipts. Require at least eight
