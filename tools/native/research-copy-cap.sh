@@ -72,7 +72,7 @@ for mask in 022 077; do
     awk -v mask="$mask" '{printf "OWNER\t%s\t%s\t%s\t%s\t%s\t%s %s %s %s\n", mask, $1, $2, $3, $4, $5, $6, $7, $8}' "$lab/owner-current" >> "$lab/owners.tsv"
     polls=0
     while kill -0 "$pid" 2>/dev/null; do
-        bytes=$(wc -c < "$lab/tests-$mask.log")
+        bytes=$(wc -c < "$lab/tests-$mask.log" | tr -d '[:space:]')
         if [[ $bytes -gt 4194304 || $polls -ge 1000 ]]; then
             printf 'LIMIT\t%s\t%s\t%s\n' "$mask" "$polls" "$bytes" >> "$lab/guard.log"
             exit 1
@@ -85,7 +85,7 @@ for mask in 022 077; do
     [[ -z $(ps -p "$pid" -o pid=) ]]
     printf 'REAP\t%s\t%s\n' "$mask" "$pid" >> "$lab/owners.tsv"
     pid=''
-    bytes=$(wc -c < "$lab/tests-$mask.log")
+    bytes=$(wc -c < "$lab/tests-$mask.log" | tr -d '[:space:]')
     printf 'RUN\t%s\t%s\t%s\t%s\n' "$mask" "$polls" "$bytes" "$status" >> "$lab/guard.log"
     [[ $status -eq 0 && $bytes -le 4194304 && -z $(ls -A "$lab/tmp-$mask") ]]
     printf 'TMP\t%s\tEMPTY\n' "$mask" >> "$lab/owners.tsv"
