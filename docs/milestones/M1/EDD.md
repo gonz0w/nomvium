@@ -491,3 +491,40 @@ all three stock executable hashes before/after. Version requests do not serve DN
 Built modules are observed; active rebuilt modules and actual daemon confinement
 require the subsequent fresh-state stock/rebuilt 27-case comparison. Compile success
 does not qualify behavioral equivalence, byte reproducibility, probes or stability.
+
+The `--unbound-serving-cap` slice independently extends that authenticated build
+with four sequential fresh fixture states: stock protocol/security, then rebuilt
+protocol/security. Reuse the same reviewed protocol/security scripts and public
+signed corpus. Select absolute resolver/checkconf/control paths as literal arguments;
+never replace base programs or use PATH injection. A newly owned mode-755 serving
+root supplies identical protocol/security configuration paths across arms. Require
+absent per-suite paths before launch and verified child/path cleanup afterward.
+No cache, process or authority state carries between arms. Base account classes,
+login configuration and stock binaries remain unchanged.
+
+Use the same direct root launch followed by the resolver's `_unbound` privilege
+reduction as the existing baseline. This fixture explicitly has `chroot: ""`;
+it is not the rc.d/6144-FD publication profile or a production confinement design.
+Retain launch soft/hard FD limits, the filtered base account class (never userinfo's
+password field), numeric account IDs and login.conf hash. After readiness and after
+all checks, record one native ps identity row with PID/parent, real/effective/saved
+UID/GID, supplementary groups, process flags and tracing flags. Separately retain
+state, actual pledge promises, control-status active modules and configuration/
+login/binary hashes. Require stable owned daemon identity, all IDs reduced to the
+base account, only its primary group, no tracing, unchanged active validator/iterator
+modules and matched stock/rebuilt launch/configuration identities. The reviewed
+source has no daemon pledge; empty promises and disabled chroot remain explicit
+observations, never a product security acceptance.
+
+Reuse the build runner's dedicated command sessions, latched diagnostic writer
+and kill-before-reap ownership model for four 300-second fixture commands. Keep
+partial stdout/stderr and independent raw dig answers on every collected exit.
+Monitor the separate serving root every second: at most 2,000 members, 32 MiB total
+and 8 MiB per regular file; reject links/special files except the two exact configured
+Unix control sockets. Existing build object bounds, 8 MiB command output, process
+file-size bound, 32 MiB transport and 7,200-second host deadline remain. Retain each
+owned command-group absence and all resolver/authority/capture reaping receipts.
+Reassert source and stock/rebuilt executable digests after serving. Outer cleanup
+removes the independently owned serving root as well as source/input directories.
+Successful compilation and fresh functional comparison remain separate evidence;
+this implements no resolver source patch, tracing probe, service or live cutover.

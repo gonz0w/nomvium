@@ -369,3 +369,24 @@ library identities, unchanged source/stock executables and owned-path/VM teardow
 Retain failed logs and reports before rejection. The existing 27 cases still test
 stock Unbound only. Rebuilt functional tests, active modules, daemon confinement,
 historical failure causes and personal-use acceptance remain subsequent gates.
+
+For `--unbound-serving-cap`, require all 11 protocol and 16 security/failure cases
+independently on both fresh arms, in addition to the unchanged initial stock baseline
+and authenticated compilation gate. Reject missing/borrowed stock results, absent
+raw answers, mismatched binary/corpus/configuration/class/limit identities and missing
+post-serving source checks. Independently check retained raw DNS status, AD, resolver
+provenance and exact A/TXT data or empty negative/failure answers; verify all short
+protocol transports/types and reload/rollback values. Native dig assertions still
+supply each case's expected transport and validation behavior.
+
+Before/after process receipts must establish owned parent/PID, real/effective/saved
+IDs, supplementary groups, active modules, process-state/flags, tracing and actual
+pledge promises without inferring daemon confinement from helper programs. Retain the
+baseline's empty chroot/pledge explicitly; production confinement is unqualified.
+Host regressions reject saved root/group privileges, unexpected chroot/pledge/tracing,
+changed modules, altered responses and incomplete child/path/group cleanup. Go
+behavioral tests reject serving file/link/socket bounds and show successful command
+status cannot conceal a serving guard failure; run race checks and bounded writer
+fuzzing before the signed frozen native run. Four fixture states and repeated reloads
+are functional comparisons, not byte reproducibility, interrupted-query continuity,
+rate/soak acceptance, resolver instrumentation or historical-failure resolution.

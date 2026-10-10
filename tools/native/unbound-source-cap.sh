@@ -7,13 +7,18 @@ umask 077
 input=/var/dns-lab-source-input
 lab=$(mktemp -d /var/dns-lab-source.XXXXXXXX)
 chmod 700 "$lab"
-build=0
-case ${1:-} in '' ) ;; --build ) build=1 ;; * ) exit 1 ;; esac
+build=0 serving=0 serving_root=''
+case ${1:-} in '' ) ;; --build ) build=1 ;; --serve ) build=1 serving=1 ;; * ) exit 1 ;; esac
 files='profile.tsv authenticate.log tamper-manifest.log tamper-patch.log release.log extract-patched.log targets.log patch-check.log patch-apply.log patched.log release-after.log guard.log'
 export_bound=7340032
 if [[ $build = 1 ]]; then
     files="$files build-profile.tsv build-inputs.json build-driver.log build-flags.log compiler.log linker.log build.log config.h config.log config.status Makefile libtool stock-version.log rebuilt-version.log stock-ldd.log rebuilt-ldd.log build-artifacts.tsv build-libraries.tsv patched-after.log"
     export_bound=31457280
+fi
+if [[ $serving = 1 ]]; then
+    files="$files serving-profile.tsv serving-driver.log stock-protocol.log stock-security.log rebuilt-protocol.log rebuilt-security.log serving-source-after.log"
+    serving_root=$(mktemp -d /var/dns-lab-serving.XXXXXXXX)
+    chmod 755 "$serving_root"
 fi
 operation_pid='' watcher_pid=''
 for file in $files; do
@@ -46,12 +51,18 @@ cleanup() {
         fi
         printf 'END\t%s\n' "$file"
     done
+    if [[ $serving = 1 ]]; then
+        rm -rf "$serving_root"
+        [[ ! -e $serving_root ]] || code=1
+        if [[ ! -e $serving_root ]]; then printf 'SERVINGROOT\t%s\tABSENT\n' "$serving_root"; fi
+    fi
     rm -rf "$lab" "$input"
     [[ ! -e $lab && ! -e $input ]] || code=1
     if [[ $build = 1 && ! -e $lab && ! -e $input ]]; then printf 'BUILDPATHS\tABSENT\n'; fi
     if [[ $code -eq 0 ]]; then
         printf 'RESULT\tunbound-source-cleanup\tPASS\n'
         if [[ $build = 1 ]]; then printf 'RESULT\tunbound-build-cleanup\tPASS\n'; fi
+        if [[ $serving = 1 ]]; then printf 'RESULT\tunbound-serving-cleanup\tPASS\n'; fi
     fi
     exit "$code"
 }
@@ -127,4 +138,16 @@ if [[ $build = 1 ]]; then
     ksh "$input/build-stage.sh" "$lab"
     bounded patched-after.log "$input/extractor" verify "$lab/patched" patched "$input/pins.json"
     printf 'RESULT\tunbound-private-build\tPASS\n'
+fi
+if [[ $serving = 1 ]]; then
+    printf 'root\t%s\n' "$serving_root" > "$lab/serving-profile.tsv"
+    for file in /var/dns-lab-fixtures/*; do
+        printf 'corpus:%s\t%s\n' "${file##*/}" "$(sha256 -q "$file")" >> "$lab/serving-profile.tsv"
+    done
+    "$input/builder" --serve "$lab" "$serving_root" > "$lab/serving-driver.log" 2>&1
+    bounded serving-source-after.log "$input/extractor" verify "$lab/patched" patched "$input/pins.json"
+    for binary in unbound unbound-checkconf unbound-control; do
+        printf 'stock-after:%s\t%s\nrebuilt-after:%s\t%s\n' "$binary" "$(sha256 -q /usr/sbin/$binary)" "$binary" "$(sha256 -q "$lab/objects/$binary")" >> "$lab/serving-profile.tsv"
+    done
+    printf 'RESULT\tunbound-serving-comparison\tPASS\n'
 fi

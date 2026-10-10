@@ -63,6 +63,9 @@ SOURCE_REPORT_SPEC.loader.exec_module(SOURCE_REPORT)
 BUILD_REPORT_SPEC = importlib.util.spec_from_file_location('unbound_build_report', ROOT / 'tools/unbound-build-report.py')
 BUILD_REPORT = importlib.util.module_from_spec(BUILD_REPORT_SPEC)
 BUILD_REPORT_SPEC.loader.exec_module(BUILD_REPORT)
+SERVING_REPORT_SPEC = importlib.util.spec_from_file_location('unbound_serving_report', ROOT / 'tools/unbound-serving-report.py')
+SERVING_REPORT = importlib.util.module_from_spec(SERVING_REPORT_SPEC)
+SERVING_REPORT_SPEC.loader.exec_module(SERVING_REPORT)
 CASES = ('udp4', 'tcp4', 'udp6', 'tcp6', 'aaaa', 'alias', 'negative', 'reverse',
          'invalid-preserves', 'reload', 'rollback')
 SECURITY_CASES = ('dnssec-valid', 'dnssec-tcp', 'dnssec-ipv6', 'dnssec-bogus',
@@ -388,7 +391,7 @@ def nsd_held_guest(config, work, probe):
             'probe_sha256': digest(probe), **NSD_HELD.analyze(text)}
 
 
-def unbound_source_guest(config, work, stock_sha256, *, build=False, stock_binaries=None):
+def unbound_source_guest(config, work, stock_sha256, *, build=False, serving=False, stock_binaries=None):
     cache = SOURCE.verify()
     extractor = work / 'unbound-source'
     subprocess.run(['sh', str(ROOT / 'tools/go.sh'), 'build', '-trimpath', '-o', str(extractor), './tools/unbound-source'],
@@ -408,6 +411,9 @@ def unbound_source_guest(config, work, stock_sha256, *, build=False, stock_binar
         if build:
             bundle.add(builder, arcname='builder', recursive=False)
             bundle.add(ROOT / 'tools/native/unbound-build-cap.sh', arcname='build-stage.sh', recursive=False)
+        if serving:
+            for name, target in (('unbound-smoke.sh', 'protocol.sh'), ('dns-security.sh', 'security.sh'), ('serving-fixture.sh', 'serving-fixture.sh')):
+                bundle.add(ROOT / 'tools/native' / name, arcname=target, recursive=False)
     with archive.open('rb') as stream:
         transferred = subprocess.run(['ssh', '-F', str(config), 'fixture',
             'set -eu; umask 077; mkdir /var/dns-lab-source-input; tar -xf - -C /var/dns-lab-source-input; chmod 700 /var/dns-lab-source-input/extractor'+('; chmod 700 /var/dns-lab-source-input/builder' if build else '')],
@@ -415,22 +421,27 @@ def unbound_source_guest(config, work, stock_sha256, *, build=False, stock_binar
     (work / 'source-transfer.log').write_bytes(transferred.stdout + transferred.stderr)
     if transferred.returncode:
         raise RuntimeError('source input transfer failed')
-    print('Native installed-key authentication, source reconstruction'+(' and private compilation' if build else '')+' started.', flush=True)
-    log = work / ('unbound-build.log' if build else 'unbound-source.log')
+    print('Native installed-key authentication, source reconstruction'+(' and stock/rebuilt serving' if serving else ' and private compilation' if build else '')+' started.', flush=True)
+    log = work / ('unbound-serving.log' if serving else 'unbound-build.log' if build else 'unbound-source.log')
     with log.open('wb') as output:
-        tested = subprocess.run(['ssh', '-F', str(config), 'fixture', 'ksh -s -- --build' if build else 'ksh -s'],
+        tested = subprocess.run(['ssh', '-F', str(config), 'fixture', 'ksh -s -- --serve' if serving else 'ksh -s -- --build' if build else 'ksh -s'],
             input=(ROOT / 'tools/native/unbound-source-cap.sh').read_bytes(), stdout=output,
             stderr=subprocess.STDOUT, timeout=7200 if build else 1500)
     if log.stat().st_size >= (32 if build else 8)*1024*1024:
         raise ValueError('source transport bound')
     text = log.read_text()
-    raw = CONTINUITY.blocks(text, SOURCE_REPORT.BLOCKS + (BUILD_REPORT.BLOCKS if build else ()))
-    retained = work / ('unbound-build-evidence' if build else 'unbound-source-evidence')
+    raw = CONTINUITY.blocks(text, SOURCE_REPORT.BLOCKS + (BUILD_REPORT.BLOCKS if build else ()) + (SERVING_REPORT.BLOCKS if serving else ()))
+    retained = work / ('unbound-serving-evidence' if serving else 'unbound-build-evidence' if build else 'unbound-source-evidence')
     retained.mkdir(mode=0o700)
     for name, lines in raw.items():
         retained.joinpath(name).write_text('\n'.join(lines) + ('\n' if lines else ''))
     if tested.returncode:
         raise RuntimeError(f'native source/build capability failed ({tested.returncode}); see {log.name}')
+    if serving:
+        return {'log_sha256': digest(log), 'input_archive_sha256': digest(archive),
+                **SERVING_REPORT.analyze(text, corpus={p.name: digest(p) for p in (work / 'dns-fixtures').iterdir()},
+                    pins=SOURCE.PINS, pins_sha256=digest(ROOT / 'tools/openbsd-unbound-source.json'),
+                    extractor_sha256=digest(extractor), builder_sha256=digest(builder), stock_binaries=stock_binaries)}
     if build:
         return {'log_sha256': digest(log), 'input_archive_sha256': digest(archive),
                 **BUILD_REPORT.analyze(text, pins=SOURCE.PINS,
@@ -604,8 +615,9 @@ def retry_guest(config, work, probe, profile):
 
 
 def run():
-    if sys.argv[1:] not in ([], ['--authority-diagnostic'], ['--retry-diagnostic'], ['--udp-discard-diagnostic'], ['--authority-timing-diagnostic'], ['--logging-diagnostic'], ['--syscall-diagnostic'], ['--nsd-held'], ['--nsd-cap'], ['--nsd-drain'], ['--record-collisions'], ['--usertrace-cap'], ['--unbound-source-cap'], ['--unbound-build-cap']):
-        raise SystemExit('usage: dns-lab.py [--authority-diagnostic | --retry-diagnostic | --udp-discard-diagnostic | --authority-timing-diagnostic | --logging-diagnostic | --syscall-diagnostic | --nsd-held | --nsd-cap | --nsd-drain | --record-collisions | --usertrace-cap | --unbound-source-cap | --unbound-build-cap]')
+    if sys.argv[1:] not in ([], ['--authority-diagnostic'], ['--retry-diagnostic'], ['--udp-discard-diagnostic'], ['--authority-timing-diagnostic'], ['--logging-diagnostic'], ['--syscall-diagnostic'], ['--nsd-held'], ['--nsd-cap'], ['--nsd-drain'], ['--record-collisions'], ['--usertrace-cap'], ['--unbound-source-cap'], ['--unbound-build-cap'], ['--unbound-serving-cap']):
+        raise SystemExit('usage: dns-lab.py [--authority-diagnostic | --retry-diagnostic | --udp-discard-diagnostic | --authority-timing-diagnostic | --logging-diagnostic | --syscall-diagnostic | --nsd-held | --nsd-cap | --nsd-drain | --record-collisions | --usertrace-cap | --unbound-source-cap | --unbound-build-cap | --unbound-serving-cap]')
+    serving_cap = sys.argv[1:] == ['--unbound-serving-cap']
     build_cap = sys.argv[1:] == ['--unbound-build-cap']
     source_cap = sys.argv[1:] == ['--unbound-source-cap']
     usertrace = sys.argv[1:] == ['--usertrace-cap']
@@ -624,7 +636,7 @@ def run():
     cache = ROOT / '.tools/openbsd'
     image = verify_image(cache)
     PATCHES.verify()
-    if source_cap or build_cap:
+    if source_cap or build_cap or serving_cap:
         SOURCE.verify()
     work = ROOT / '.tools/dns-lab-runs' / str(uuid.uuid4())
     work.mkdir(parents=True, mode=0o700)
@@ -639,7 +651,8 @@ def run():
                'dns-probe/nsd_drain.go', 'native/dns-nsd-drain.sh', 'nsd-drain-report.py',
                'unbound-source/main.go', 'openbsd-unbound-source.py', 'openbsd-unbound-source.json',
                'native/unbound-source-cap.sh', 'unbound-source-report.py',
-               'native/unbound-build-cap.sh', 'unbound-build/main.go', 'unbound-build-report.py',
+               'native/unbound-build-cap.sh', 'unbound-build/main.go', 'unbound-build/serving.go', 'unbound-build-report.py',
+               'native/serving-fixture.sh', 'unbound-serving-report.py',
                'native/usertrace-probe.c', 'native/usertrace-cap.sh', 'usertrace-report.py',
                'native/dns-record-collisions.sh', 'record-collision-report.py', 'continuity-report.py', 'flight-report.py',
                'native/dns-authority.sh', 'authority-report.py',
@@ -648,7 +661,7 @@ def run():
                'dns-probe/retry.go', 'native/dns-retry.sh', 'retry-report.py', 'client-udp-capture.py')]
     source = {str(path.relative_to(ROOT)): digest(path) for path in inputs}
     report = {'schema': 1, 'started': datetime.now(timezone.utc).isoformat(),
-              'run_mode': 'unbound-build-cap' if build_cap else 'unbound-source-cap' if source_cap else 'usertrace-cap' if usertrace else 'nsd-drain' if nsd_drain else 'nsd-cap' if nsd_cap else 'record-collisions' if records else 'nsd-held' if nsd_held else 'syscall-diagnostic' if tracing else 'logging-diagnostic' if logging else 'authority-timing-diagnostic' if timing else 'udp-discard-diagnostic' if discard else 'retry-diagnostic' if retry else 'authority-diagnostic' if diagnostic else 'functional-subset',
+              'run_mode': 'unbound-serving-cap' if serving_cap else 'unbound-build-cap' if build_cap else 'unbound-source-cap' if source_cap else 'usertrace-cap' if usertrace else 'nsd-drain' if nsd_drain else 'nsd-cap' if nsd_cap else 'record-collisions' if records else 'nsd-held' if nsd_held else 'syscall-diagnostic' if tracing else 'logging-diagnostic' if logging else 'authority-timing-diagnostic' if timing else 'udp-discard-diagnostic' if discard else 'retry-diagnostic' if retry else 'authority-diagnostic' if diagnostic else 'functional-subset',
               'scope': 'isolated native functional subset; M1 incomplete',
               'source': source, 'image_sha256': PINS['qcow2_sha256'],
               'profile': {'cpu': 2, 'ram_mib': 2048, 'acceleration': 'TCG',
@@ -725,9 +738,13 @@ def run():
         if installed != expected or report['receipts']['version'] != '1.26.1':
             raise ValueError('patched resolver receipts do not match reviewed baseline')
         report['security'] = security_guest(config, work)
-        if not usertrace and not source_cap and not build_cap:
+        if not usertrace and not source_cap and not build_cap and not serving_cap:
             probe = build_probe(config, work)
-        if build_cap:
+        if serving_cap:
+            report['unbound_serving'] = unbound_source_guest(config, work, report['receipts']['binaries']['/usr/sbin/unbound'],
+                build=True, serving=True, stock_binaries={b: report['receipts']['binaries']['/usr/sbin/'+b] for b in BUILD_REPORT.BINARIES})
+            report['native_subset_passed'] = report['unbound_serving']['serving_comparison_passed']
+        elif build_cap:
             report['unbound_build'] = unbound_source_guest(config, work, report['receipts']['binaries']['/usr/sbin/unbound'],
                 build=True, stock_binaries={b: report['receipts']['binaries']['/usr/sbin/'+b] for b in BUILD_REPORT.BINARIES})
             report['native_subset_passed'] = report['unbound_build']['compilation_passed']

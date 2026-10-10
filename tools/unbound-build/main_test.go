@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"errors"
 	"io"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -175,4 +176,65 @@ func FuzzCappedDiagnostics(f *testing.F) {
 			t.Fatal("diagnostic bound/content drift")
 		}
 	})
+}
+
+func TestServingBoundsRejectEscapesAndUnexpectedSockets(t *testing.T) {
+	// t.TempDir's test-name prefix can exceed macOS's Unix socket path bound.
+	root, err := os.MkdirTemp("", "nvs-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(root) })
+	if e := os.WriteFile(filepath.Join(root, "log"), []byte("12345"), 0600); e != nil {
+		t.Fatal(e)
+	}
+	if servingBound(root, 4, 10) == nil || servingBound(root, 10, 4) == nil {
+		t.Fatal("serving byte bounds accepted")
+	}
+	if e := os.Symlink("log", filepath.Join(root, "link")); e != nil {
+		t.Fatal(e)
+	}
+	if servingBound(root, 10, 10) == nil {
+		t.Fatal("serving symlink accepted")
+	}
+	if e := os.Remove(filepath.Join(root, "link")); e != nil {
+		t.Fatal(e)
+	}
+	if e := os.Mkdir(filepath.Join(root, "protocol"), 0700); e != nil {
+		t.Fatal(e)
+	}
+	socket, e := net.Listen("unix", filepath.Join(root, "protocol/control.sock"))
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer socket.Close()
+	if e := servingBound(root, 10, 10); e != nil {
+		t.Fatal(e)
+	}
+	other, e := net.Listen("unix", filepath.Join(root, "foreign.sock"))
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer other.Close()
+	if servingBound(root, 10, 10) == nil {
+		t.Fatal("unconfigured socket accepted")
+	}
+}
+
+func TestServingGuardCannotBeHiddenBySuccessfulStatus(t *testing.T) {
+	root := t.TempDir()
+	read, write, e := os.Pipe()
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer read.Close()
+	defer write.Close()
+	cmd := exec.Command("/bin/sh", "-c", `printf 'retained serving failure\n'; printf '0\n' > "$1"; read -r hold`, "fixture", filepath.Join(root, "command.status"))
+	cmd.Stdin = read
+	var log bytes.Buffer
+	guard := errors.New("serving bound")
+	e = supervise(cmd, &log, root, 2*time.Second, func() error { return guard })
+	if !errors.Is(e, guard) || log.String() != "retained serving failure\n" {
+		t.Fatalf("%q %v", log.String(), e)
+	}
 }

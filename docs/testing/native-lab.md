@@ -4,6 +4,24 @@ Status: M1 research spike authorized by the maintainer on 2026-10-08.
 Related: [M1 scope](../milestones/M1/README.md),
 [Test Design](../milestones/M1/TDD.md), [compatibility](../compatibility/matrix.md).
 
+## Private stock/rebuilt serving comparison
+
+Run `.tools/venv/bin/python3 tools/dns-lab.py --unbound-serving-cap` from a clean
+signed isolated worktree. This includes the initial patched stock baseline and
+fresh authenticated private compilation, then independently runs the same 27 cases
+on fresh stock and rebuilt states. Results are pending native execution. The
+[design](../milestones/M1/EDD.md) defines bounded commands and measured confinement;
+the [test design](../milestones/M1/TDD.md) requires independent answers and rejects
+borrowed coverage or altered launch identities. The
+[host analyzer](../../tools/unbound-serving-report.py) keeps compilation separate
+from serving; the [shared helper](../../tools/native/serving-fixture.sh) records
+actual native IDs/groups/flags/pledge/active modules and verified cleanup.
+
+The existing direct-launch baseline disables chroot and does not assert daemon
+pledge. Matching this research fixture cannot establish production confinement,
+representative performance, resolver instrumentation or personal-use readiness.
+Base programs/account classes remain unchanged; no custom Unbound patch is added.
+
 ## Private Unbound compilation capability
 
 Run `.tools/venv/bin/python3 tools/dns-lab.py --unbound-build-cap` from a clean signed
