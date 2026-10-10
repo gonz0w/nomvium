@@ -118,6 +118,15 @@ def dig_answer(lines,name,kind,value):
             or not re.search(r'^'+re.escape(name)+r'\s+[0-9]+\s+IN\s+'+kind+r'\s+'+re.escape(value)+r'$',text,re.MULTILINE)):
         raise ValueError('invalid fresh served state')
 
+def rejected_candidate(lines):
+    """NSD reports the address type and location, without echoing the bad token."""
+    if len(lines)!=2:raise ValueError('missing rejected-candidate diagnostic')
+    match=re.fullmatch(r'\[[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}\] '
+                       r'nsd-checkzone\[[1-9][0-9]*\]: error: '
+                       r'(/var/dns-lab-continuity\.[A-Za-z0-9]{8}/bad\.zone):6: Invalid address in A',lines[0])
+    if not match or lines[1]!=f'zone home.arpa. file {match[1]} has 1 errors':
+        raise ValueError('missing rejected-candidate diagnostic')
+
 def analyze(text):
     if len(text.encode())>40*1024*1024:raise ValueError('oversized drain evidence')
     raw=C.blocks(text,BLOCKS);receipts=C.verify_receipts(text);p=tsv(raw['nsd-drain-profile.tsv'])
@@ -189,7 +198,7 @@ def analyze(text):
             dig_answer(b[stage+'-soa.log'],'home.arpa.','SOA',f'ns.home.arpa. hostmaster.home.arpa. {2026100800+g} 60 60 86400 120')
             dig_answer(b[stage+'-a.log'],'router.home.arpa.','A',f'192.0.2.{g*10}')
         if mode=='status' and b['control.log']!=['version: 4.15.2','verbosity: 0','ratelimit: 0']:raise ValueError('missing native status control')
-        if mode=='reject' and not any('NOT_A_VALID_IP' in line for line in b['validation.log']):raise ValueError('missing rejected-candidate diagnostic')
+        if mode=='reject':rejected_candidate(b['validation.log'])
         if N.decode64(sample['fresh_request'])!=struct.pack('!6H',4000+seq,0x100,1,0,0,0)+C.QUESTION:raise ValueError('wrong fresh query')
         fresh=N.decode64(sample['fresh_wire'])
         if (sample['fresh_error'] or sample['fresh_answer']!=f'192.0.2.{generation*10}'

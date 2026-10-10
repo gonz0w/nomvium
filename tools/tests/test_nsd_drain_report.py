@@ -66,7 +66,8 @@ def fixture(fail_delayed=True,completed_before=False,exit_closure=False,fail_pro
                   'reset.log':[] if seq==1 else [';; connection timed out; no servers could be reached'],
                   'native.ktrace.b64':[b64(binary)],'kdump.log':lines,
                   'control.log':['version: 4.15.2','verbosity: 0','ratelimit: 0'] if mode=='status' else [],
-                  'validation.log':['invalid address NOT_A_VALID_IP'] if mode=='reject' else []})
+                  'validation.log':['[2026-10-10 11:41:09.348] nsd-checkzone[41566]: error: /var/dns-lab-continuity.aBc12345/bad.zone:6: Invalid address in A',
+                                    'zone home.arpa. file /var/dns-lab-continuity.aBc12345/bad.zone has 1 errors'] if mode=='reject' else []})
         for stage,generation in (('before',1),('after',g)):
             for kind in ('soa','a'):
                 name='home.arpa.' if kind=='soa' else 'router.home.arpa.';rtype=kind.upper()
@@ -88,6 +89,19 @@ def rehash(raw,seq):
     raw[name]=[k+'\t'+v for k,v in p.items()]
 
 class NSDDrainTests(unittest.TestCase):
+    def test_native_rejection_diagnostic_without_bad_token(self):
+        good=fixture();lines=good['nsd-drain/33/validation.log']
+        self.assertNotIn('NOT_A_VALID_IP','\n'.join(lines));D.rejected_candidate(lines)
+        for bad in ([lines[0]],['invalid address NOT_A_VALID_IP'],
+                    [lines[0].replace('nsd-checkzone','other'),lines[1]],
+                    [lines[0].replace(':6:',':7:'),lines[1]],
+                    [lines[0].replace('in A','in AAAA'),lines[1]],
+                    [lines[0],lines[1].replace('bad.zone','other.zone')],
+                    [lines[0],lines[1].replace('1 errors','2 errors')]):
+            with self.subTest(diagnostic=bad):
+                raw=copy.deepcopy(good);raw['nsd-drain/33/validation.log']=bad
+                with self.assertRaises(ValueError):D.analyze(text(raw))
+
     def test_prompt_errors_fail_continuity_even_with_fresh_recovery(self):
         a=D.analyze(text(fixture(fail_prompt=True)))
         self.assertTrue(a['prompt_publication_admission_coverage']);self.assertFalse(a['prompt_publication_continuity'])
