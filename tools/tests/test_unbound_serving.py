@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Reject borrowed stock coverage, changed confinement and forged independent answers."""
 import copy
+import subprocess
+import tempfile
+from pathlib import Path
 import unittest
 import test_unbound_build as build_fixtures
 
@@ -10,10 +13,10 @@ ROOT = '/var/dns-lab-serving.abcdefgh'
 OBJECTS = '/var/dns-lab-source.abcdefgh/objects'
 
 
-def reply(status, ad, owner, kind, value):
+def reply(status, ad, owner, kind, value, authoritative=False):
     answers = [] if owner is None else [owner+' 120 IN '+kind+' '+value]
     return [';; ->>HEADER<<- opcode: QUERY, status: '+status+', id: 1',
-            ';; flags: qr rd ra'+(' ad' if ad else '')+'; QUERY: 1, ANSWER: '+str(len(answers))+', AUTHORITY: 0, ADDITIONAL: 0']+answers
+            ';; flags: qr rd ra'+(' ad' if ad else '')+(' aa' if authoritative else '')+'; QUERY: 1, ANSWER: '+str(len(answers))+', AUTHORITY: 0, ADDITIONAL: 0']+answers
 
 
 class ServingTests(unittest.TestCase):
@@ -31,14 +34,14 @@ class ServingTests(unittest.TestCase):
                 rows=[]
                 binary = 'c'*64 if arm == 'stock' else 'a'*64
                 p={'parent':'400', 'binary-dir':'/usr/sbin' if arm == 'stock' else OBJECTS, 'lab':ROOT+'/'+name,
-                   'fd-soft':'512','fd-hard':'1024','account-class':'<empty>','account-uid':'53','account-gid':'53',
+                   'fd-soft':'512','fd-hard':'1024','file-umask':'0022','account-class':'<empty>','account-uid':'53','account-gid':'53',
                    'login-conf':'d'*64,'baseline-config':'b'*64, **{'binary:'+b:binary for b in REPORT.BUILD.BINARIES}}
                 rows += ['SERVING\t'+k+'\t'+v for k,v in p.items()]
                 rows += ['CORPUS\tanchor\t'+'e'*64]
                 for cut in ('before','after'):
                     rows += ['IDENTITY\t'+cut+'\t401 400 53 53 53 53 53 53 53 10 0']
                     observations={'state':'S/0','pledge':'<empty>','modules':'modules: 2 [ validator iterator ]',
-                                  'config':'b'*64,'login-conf':'d'*64, **{'binary:'+b:binary for b in REPORT.BUILD.BINARIES}}
+                                  'config':'b'*64,'config-mode':'-rw-r--r--','login-conf':'d'*64, **{'binary:'+b:binary for b in REPORT.BUILD.BINARIES}}
                     rows += ['OBSERVE\t'+cut+'\t'+k+'\t'+v for k,v in observations.items()]
                 rows += ['RESULT\t'+c+'\tPASS' for c in (REPORT.PROTOCOL if name=='protocol' else REPORT.SECURITY)]
                 if name=='protocol':
@@ -48,7 +51,7 @@ class ServingTests(unittest.TestCase):
                            ('@127.0.0.1 10.2.0.192.in-addr.arpa PTR','router.home.arpa.'),('@127.0.0.1 router.home.arpa A','192.0.2.20'),
                            ('@127.0.0.1 router.home.arpa A','192.0.2.10')]
                     rows += ['SHORTQUERY\t'+a+'\t'+b for a,b in pairs]
-                    rows += ['QUERY\tnegative\t'+r for r in reply('NXDOMAIN',False,None,None,None)]
+                    rows += ['QUERY\tnegative\t'+r for r in reply('NXDOMAIN',False,None,None,None,True)]
                 else:
                     for label, args in REPORT.QUERIES.items(): rows += ['QUERY\t'+label+'\t'+r for r in reply(*args)]
                     rows += ['NSD version 4.15.2','SECURITYRECEIPT\tnsd-sha256\t'+'d'*64,
@@ -96,7 +99,7 @@ class ServingTests(unittest.TestCase):
             with self.subTest(new=new),self.assertRaises(ValueError): self.analyze(raw)
 
     def test_configuration_class_limits_corpus_and_binary_drift_rejected(self):
-        for old,new in [('account-class\t<empty>','account-class\tdaemon'),('fd-soft\t512','fd-soft\t1024'),
+        for old,new in [('account-class\t<empty>','account-class\tdaemon'),('fd-soft\t512','fd-soft\t1024'),('file-umask\t0022','file-umask\t0077'),('config-mode\t-rw-r--r--','config-mode\t-rw-------'),
                         ('login-conf\t'+'d'*64,'login-conf\t'+'e'*64),('config\t'+'b'*64,'config\t'+'e'*64),
                         ('CORPUS\tanchor\t'+'e'*64,'CORPUS\tanchor\t'+'f'*64),('binary:unbound\t'+'a'*64,'binary:unbound\t'+'e'*64)]:
             raw=self.raw();raw['rebuilt-security.log']=[r.replace(old,new) for r in raw['rebuilt-security.log']]
@@ -139,5 +142,19 @@ class ServingTests(unittest.TestCase):
             candidate=copy.deepcopy(raw)
             candidate['rebuilt-security.log']=[r if r != row else r[:i]+r[i+1:] for r in candidate['rebuilt-security.log']]
             with self.subTest(i=i),self.assertRaises(ValueError): self.analyze(candidate)
+
+    def test_copied_root_configuration_remains_readable_after_private_build_umask(self):
+        helper=Path(__file__).resolve().parents[1]/'native/serving-fixture.sh'
+        with tempfile.TemporaryDirectory() as temporary:
+            root=Path(temporary)
+            subprocess.run(['/bin/sh','-c', 'umask 077; printf "fixture\\n" > "$2/original"; cp "$2/original" "$2/private-copy"; . "$1"; serving_file_policy; printf "fixture\\n" > "$2/config"; cp "$2/config" "$2/rollback"', 'fixture', str(helper), str(root)],check=True)
+            self.assertEqual((root/'private-copy').stat().st_mode & 0o777,0o600)
+            self.assertEqual((root/'rollback').stat().st_mode & 0o777,0o644)
+
+    def test_local_negative_is_authoritative_but_stub_answers_are_recursive(self):
+        raw=self.raw();raw['stock-protocol.log']=[r.replace(' ra aa;', ' ra;') for r in raw['stock-protocol.log']]
+        with self.assertRaises(ValueError): self.analyze(raw)
+        raw=self.raw();raw['rebuilt-security.log']=[r.replace('flags: qr rd ra ad;', 'flags: qr rd ra aa ad;') for r in raw['rebuilt-security.log']]
+        with self.assertRaises(ValueError): self.analyze(raw)
 
 if __name__ == '__main__': unittest.main()

@@ -528,3 +528,13 @@ Reassert source and stock/rebuilt executable digests after serving. Outer cleanu
 removes the independently owned serving root as well as source/input directories.
 Successful compilation and fresh functional comparison remain separate evidence;
 this implements no resolver source patch, tracing probe, service or live cutover.
+
+The comparison selects the DNS fixture's `022` file-creation mask explicitly,
+independently of the authenticated build's private `077` mask. Configuration copies
+owned by root must remain readable after native UID reduction, including rollback;
+per-daemon directories keep mode 700. Retain the selected mask and before/after
+configuration modes, rejecting unreadable/drifted copies. Export bounded daemon
+startup/runtime diagnostics alongside query evidence even on fixture failure.
+Local static-zone negative replies retain authoritative provenance; signed stub
+answers retain recursive provenance. Those distinct AA expectations are not a
+stock/rebuilt difference or a reason to remove provenance checks.

@@ -22,6 +22,28 @@ pledge. Matching this research fixture cannot establish production confinement,
 representative performance, resolver instrumentation or personal-use readiness.
 Base programs/account classes remain unchanged; no custom Unbound patch is added.
 
+The first clean signed attempt, `4e076bd5-cfb2-4c25-87b3-6604e0c0a744`, executed
+`958665edff723e23119017c412d9327f2512188d` (tree
+`52e2659ebf3c58f9d1fa6fee42feb24e769b0a88`). Its initial 27 stock cases,
+native authentication/reconstruction and private-build marker completed. The first
+stock comparison passed ten protocol checks, then failed rollback after reload
+acknowledgement; the remaining three fixture states did not run. The comparison
+inherited the source/build `077` mask, making a newly copied root-owned rollback
+configuration unreadable to the reduced daemon UID. This explanation follows the
+fixed fixture code and subsequent copy regression; the failed attempt did not export
+the daemon's terminal diagnostic. The correction explicitly selects the DNS fixture
+mask, retains configuration modes and exports failure diagnostics. It also distinguishes
+AA on local static-zone negative replies from recursive signed-stub answers. No native
+Unbound source or base installation is changed.
+
+Original report SHA-256:
+`14a9e06bbc80b1607ca1406ae1bd2ab787c35368b188fa2c3c42cc1b638ede62`;
+native log: `e641058e8009095471a37387f4c3885d64b12d22e12c0545b7b8917d2e8f3d5d`.
+Its source/image remained unchanged and VM teardown returned 0 without escalation;
+QEMU PID/group 57846 was independently absent. The original report remains FAILED;
+owned native serving/source/input paths were removed. A complete corrected native
+repeat is still required before any serving comparison gate passes.
+
 ## Private Unbound compilation capability
 
 Run `.tools/venv/bin/python3 tools/dns-lab.py --unbound-build-cap` from a clean signed

@@ -27,7 +27,7 @@ QUERIES = {
 }
 
 
-def dig_queries(rows, expectations):
+def dig_queries(rows, expectations, *, authoritative=False):
     grouped = {}
     for row in rows:
         if row.startswith('QUERY\t'):
@@ -42,7 +42,7 @@ def dig_queries(rows, expectations):
         flags = re.findall(r'flags: ([^;]+);', text)
         if (re.findall(r'status: ([A-Z]+),', text) != [status] or len(flags) != 1
                 or ('ad' in flags[0].split()) != ad or not {'qr', 'rd', 'ra'} <= set(flags[0].split())
-                or 'aa' in flags[0].split()):
+                or ('aa' in flags[0].split()) != authoritative):
             raise ValueError('serving answer status/authentication/provenance')
         answers = [line.split(None, 4) for line in grouped[name] if line and not line.startswith(';')]
         if any(len(a) != 5 or not a[1].isdigit() or a[2] != 'IN' for a in answers):
@@ -63,10 +63,11 @@ def suite(rows, arm, name, *, root, objects, binaries, corpus):
         raise ValueError('missing/failed/reordered serving cases')
     profile = BUILD.pairs([r.removeprefix('SERVING\t') for r in rows if r.startswith('SERVING\t')])
     fixed = {'binary-dir': '/usr/sbin' if arm == 'stock' else objects, 'lab': root+'/'+name}
-    keys = set(fixed) | {'parent', 'fd-soft', 'fd-hard', 'account-class', 'account-uid', 'account-gid', 'login-conf', 'baseline-config'} | {'binary:'+b for b in BUILD.BINARIES}
+    keys = set(fixed) | {'parent', 'fd-soft', 'fd-hard', 'file-umask', 'account-class', 'account-uid', 'account-gid', 'login-conf', 'baseline-config'} | {'binary:'+b for b in BUILD.BINARIES}
     if (set(profile) != keys or any(profile[k] != v for k, v in fixed.items())
             or any(not re.fullmatch('[1-9][0-9]*', profile[k]) for k in ('parent', 'account-uid', 'account-gid'))
             or any(not re.fullmatch(r'[0-9]+|unlimited', profile[k]) for k in ('fd-soft', 'fd-hard'))
+            or not re.fullmatch(r'0?022', profile['file-umask'])
             or any(not re.fullmatch('[0-9a-f]{64}', profile[k]) for k in ('login-conf', 'baseline-config'))
             or any(profile['binary:'+b] != binaries[b] for b in BUILD.BINARIES)
             or not profile['account-class']):
@@ -96,7 +97,7 @@ def suite(rows, arm, name, *, root, objects, binaries, corpus):
             observations[cut][key] = value
     if set(identities) != {'before', 'after'} or identities['before'][:9] != identities['after'][:9]:
         raise ValueError('daemon identity changed')
-    expected = {'pledge': '<empty>', 'config': profile['baseline-config'], 'login-conf': profile['login-conf'],
+    expected = {'pledge': '<empty>', 'config': profile['baseline-config'], 'config-mode': '-rw-r--r--', 'login-conf': profile['login-conf'],
                 **{'binary:'+b: binaries[b] for b in BUILD.BINARIES}}
     for obs in observations.values():
         if (set(obs) != set(expected) | {'state', 'modules'} or any(obs[k] != v for k, v in expected.items())
@@ -122,7 +123,7 @@ def suite(rows, arm, name, *, root, objects, binaries, corpus):
                 or [r for r in rows if r.startswith('NSD version ')] != ['NSD version 4.15.2']):
             raise ValueError('security authority identity/limits')
     else:
-        count = dig_queries(rows, {'negative': ('NXDOMAIN', False, None, None, None)})
+        count = dig_queries(rows, {'negative': ('NXDOMAIN', False, None, None, None)}, authoritative=True)
         short = [r.split('\t') for r in rows if r.startswith('SHORTQUERY\t')]
         wanted = {'@127.0.0.1 router.home.arpa A': {'192.0.2.10', '192.0.2.20'},
                   '+tcp @127.0.0.1 router.home.arpa A': {'192.0.2.10'},
@@ -179,7 +180,7 @@ def analyze(text, *, corpus, **build_args):
                      for name in ('protocol', 'security')}
     for name in ('protocol', 'security'):
         a, b = (arms[arm][name]['profile'] for arm in ('stock', 'rebuilt'))
-        for key in ('lab', 'fd-soft', 'fd-hard', 'account-class', 'account-uid', 'account-gid', 'login-conf', 'baseline-config'):
+        for key in ('lab', 'fd-soft', 'fd-hard', 'file-umask', 'account-class', 'account-uid', 'account-gid', 'login-conf', 'baseline-config'):
             if a[key] != b[key]:
                 raise ValueError('stock/rebuilt fixture profile mismatch')
     if arms['stock']['security']['authority'] != arms['rebuilt']['security']['authority']:

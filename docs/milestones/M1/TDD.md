@@ -390,3 +390,11 @@ status cannot conceal a serving guard failure; run race checks and bounded write
 fuzzing before the signed frozen native run. Four fixture states and repeated reloads
 are functional comparisons, not byte reproducibility, interrupted-query continuity,
 rate/soak acceptance, resolver instrumentation or historical-failure resolution.
+
+A behavioral copy regression starts under the build's `077` mask, demonstrates the
+unreadable-for-other-UID root-copy mode, then verifies the selected DNS fixture mask
+keeps a rollback copy readable. Reject wrong configuration modes and inherited `077`
+receipts. Separate local authoritative NXDOMAIN from recursive signed-stub results
+in raw-answer checks; require AA only for the local negative fixture. Keep the first
+failed stock rollback report unchanged; later fixes cannot supply its missing case
+or retrospectively qualify either comparison arm.
