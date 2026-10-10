@@ -254,3 +254,9 @@ The [2026-10-10 native evidence](../../testing/native-lab.md#native-copy-capabil
 passed that gate and 27 stock DNS cases, with both earlier failed reports retained.
 Official-source copying, diagnostic placement,
 native probe execution and M1/personal-use acceptance remain pending.
+
+The [authenticated official-copy Test Design](OFFICIAL-COPY-TDD.md) extends the
+source/authentication and unchanged private-build controls into a separate owned
+comment-only candidate, with bounded native rejection/interruption cases and
+complete original/tool/cleanup checks. Native evidence for this implementation
+candidate remains pending; actual probe placements and broader gates stay open.

@@ -7,8 +7,8 @@ umask 077
 input=/var/dns-lab-source-input
 lab=$(mktemp -d /var/dns-lab-source.XXXXXXXX)
 chmod 700 "$lab"
-build=0 serving=0 serving_root=''
-case ${1:-} in '' ) ;; --build ) build=1 ;; --serve ) build=1 serving=1 ;; * ) exit 1 ;; esac
+build=0 serving=0 serving_root='' official_copy=0
+case ${1:-} in '' ) ;; --build ) build=1 ;; --serve ) build=1 serving=1 ;; --copy ) build=1 official_copy=1 ;; * ) exit 1 ;; esac
 files='profile.tsv authenticate.log tamper-manifest.log tamper-patch.log release.log extract-patched.log targets.log patch-check.log patch-apply.log patched.log release-after.log guard.log'
 export_bound=7340032
 if [[ $build = 1 ]]; then
@@ -19,6 +19,9 @@ if [[ $serving = 1 ]]; then
     files="$files serving-profile.tsv serving-driver.log stock-protocol.log stock-security.log rebuilt-protocol.log rebuilt-security.log serving-source-after.log"
     serving_root=$(mktemp -d /var/dns-lab-serving.XXXXXXXX)
     chmod 755 "$serving_root"
+fi
+if [[ $official_copy = 1 ]]; then
+    files="$files official-copy-profile.tsv official-copy.log copy-patched-after.log copy-release-after.log copy-build-after.tsv"
 fi
 operation_pid='' watcher_pid=''
 for file in $files; do
@@ -63,6 +66,7 @@ cleanup() {
         printf 'RESULT\tunbound-source-cleanup\tPASS\n'
         if [[ $build = 1 ]]; then printf 'RESULT\tunbound-build-cleanup\tPASS\n'; fi
         if [[ $serving = 1 ]]; then printf 'RESULT\tunbound-serving-cleanup\tPASS\n'; fi
+        if [[ $official_copy = 1 ]]; then printf 'RESULT\tofficial-copy-cleanup\tPASS\n'; fi
     fi
     exit "$code"
 }
@@ -150,4 +154,29 @@ if [[ $serving = 1 ]]; then
         printf 'stock-after:%s\t%s\nrebuilt-after:%s\t%s\n' "$binary" "$(sha256 -q /usr/sbin/$binary)" "$binary" "$(sha256 -q "$lab/objects/$binary")" >> "$lab/serving-profile.tsv"
     done
     printf 'RESULT\tunbound-serving-comparison\tPASS\n'
+fi
+
+if [[ $official_copy = 1 ]]; then
+    # The capability root stays private; only the already authenticated source
+    # ancestor needs the copy adapter's reviewed 0755 mode. No file mode changes.
+    chmod 755 "$lab/patched"
+    printf 'lab\t%s\nparent\t%s\nmask\t077\ndeadline\t180s\npatch-kind\tcomment-only\n' "$lab" "$$" > "$lab/official-copy-profile.tsv"
+    for tool in "$input/copier" "$input/extractor" "$input/builder" /usr/bin/signify /usr/bin/patch /usr/sbin/unbound /usr/sbin/unbound-checkconf /usr/sbin/unbound-control /usr/bin/cc /usr/bin/ld /usr/bin/make /usr/bin/ar /usr/bin/ranlib /usr/bin/strip /usr/bin/yacc /usr/bin/lex /bin/ksh /bin/sh /usr/bin/ldd; do
+        printf 'before:%s\t%s\n' "$tool" "$(sha256 -q "$tool")" >> "$lab/official-copy-profile.tsv"
+    done
+    bounded official-copy.log env NOMVIUM_OFFICIAL_COPY_LAB="$lab" TMPDIR="$lab/tmp" "$input/copier" -test.v '-test.run=^TestOfficialSourceCopy$' -test.timeout=180s
+    child=$(awk -F '\t' '$1 == "OFFICIALPROCESS" {print $2}' "$lab/official-copy.log")
+    case $child in '' | *[!0-9]* ) exit 1 ;; esac
+    if kill -0 "$child" 2>/dev/null; then exit 1; fi
+    printf 'reaped\t%s\n' "$child" >> "$lab/official-copy-profile.tsv"
+    bounded copy-patched-after.log "$input/extractor" verify "$lab/patched" patched "$input/pins.json"
+    bounded copy-release-after.log "$input/extractor" verify "$lab/release" release "$input/pins.json"
+    for binary in unbound unbound-checkconf unbound-control unbound-host unbound-anchor; do
+        printf '%s\t%s\t%s\n' "$binary" "$(wc -c < "$lab/objects/$binary" | tr -d ' ')" "$(sha256 -q "$lab/objects/$binary")" >> "$lab/copy-build-after.tsv"
+    done
+    cmp -s "$lab/build-artifacts.tsv" "$lab/copy-build-after.tsv"
+    for tool in "$input/copier" "$input/extractor" "$input/builder" /usr/bin/signify /usr/bin/patch /usr/sbin/unbound /usr/sbin/unbound-checkconf /usr/sbin/unbound-control /usr/bin/cc /usr/bin/ld /usr/bin/make /usr/bin/ar /usr/bin/ranlib /usr/bin/strip /usr/bin/yacc /usr/bin/lex /bin/ksh /bin/sh /usr/bin/ldd; do
+        printf 'after:%s\t%s\n' "$tool" "$(sha256 -q "$tool")" >> "$lab/official-copy-profile.tsv"
+    done
+    printf 'RESULT\tofficial-source-copy\tPASS\n'
 fi
