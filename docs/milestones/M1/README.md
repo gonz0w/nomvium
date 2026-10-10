@@ -148,3 +148,12 @@ verified trace clearing/reaping/VM teardown. All 27 protocol/security baseline c
 passed. This qualifies standalone instrumentation; matched Unbound build lineage,
 resolver callback identities and the historical failures remain subsequent work.
 See the [source-bound findings](../../testing/native-lab.md#standalone-confined-user-trace-capability).
+
+The next [OpenBSD source/build-lineage review](../../research/unbound-build-lineage.md)
+pins the signed release archive and patch 023. Host reconstruction applies all 256
+file changes without fuzz/offsets; the ten reviewed timeout files and daemon entrypoint
+match pinned upstream copies. The patch embedded in the tested binary syspatch and
+three stock binary hashes match prior native receipts. This narrows source lineage
+without qualifying a rebuilt resolver. Native installed-key authentication, private
+uninstrumented compilation and separate stock/rebuilt behavior comparison precede
+resolver probes. No new native execution or stability acceptance is added.

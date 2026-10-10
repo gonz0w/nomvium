@@ -1,0 +1,43 @@
+{
+  "release": "7.9",
+  "architecture": "amd64",
+  "reviewed": "2026-10-10",
+  "purpose": "M1 research source inputs; native authentication and matched build qualification pending",
+  "assets": {
+    "SHA256.sig": {
+      "url": "https://cdn.openbsd.org/pub/OpenBSD/7.9/SHA256.sig",
+      "bytes": 861,
+      "sha256": "8c23e45e4c09939151f119eddc3619a7fa2f09c8c745e00bfa4dfe46ddb09900"
+    },
+    "openbsd-79-base.pub": {
+      "url": "https://cdn.openbsd.org/pub/OpenBSD/7.9/openbsd-79-base.pub",
+      "bytes": 104,
+      "sha256": "b7ee8e7981549a1f707a4ed05115a99959a5f9e34b9bed9f9a098be17dd7e4b1"
+    },
+    "src.tar.gz": {
+      "url": "https://cdn.openbsd.org/pub/OpenBSD/7.9/src.tar.gz",
+      "bytes": 204451355,
+      "sha256": "fb305c553059b48e8ee64539f392b783cb38a67865823f6f6a94f3b220a1268b"
+    },
+    "023_unbound.patch.sig": {
+      "url": "https://ftp.openbsd.org/pub/OpenBSD/patches/7.9/common/023_unbound.patch.sig",
+      "bytes": 2329623,
+      "sha256": "a4d11745b2e018bef5a1a3edf66664e59ce6e7920eb9df0dacc9b615a79636e2"
+    }
+  },
+  "binary_syspatch": {
+    "asset": "syspatch79-023_unbound.tgz",
+    "sha256": "5297d34d5aafc921820bf58bb27adfc0023aaa6c00de64710a11d5f0feda6d2d"
+  },
+  "patched_unbound": {
+    "path": "usr.sbin/unbound",
+    "version": "1.26.1",
+    "regular_files": 413,
+    "regular_bytes": 9589459,
+    "tree_sha256": "5c578ca91b18994d2793b2acb5c310d01ff28cdd5b3a7b36c0b0500d7f7b0d47",
+    "tree_digest_rule": "SHA-256 of UTF-8 rows: relative file name, tab, lowercase file SHA-256, newline; sorted by relative name, including release CVS metadata; bytes only, not modes or timestamps",
+    "build_wrapper": "Makefile.bsd-wrapper",
+    "build_wrapper_sha256": "1e700b70c35b99122ec2e0898612fa68e4f6132f1c534ac8b2a54458ab2ebff9",
+    "configure_sha256": "5f7635d4f03ac9b1bae63881b119bb146b93149aa12b04580f7a2f3e3ceb2216"
+  }
+}

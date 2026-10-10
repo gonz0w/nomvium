@@ -1361,3 +1361,23 @@ Unbound builds, resolver instrumentation, callback ordering and the original fai
 cause require subsequent evidence. It adds no resolver fix, overhead/performance
 acceptance, load/soak gate, backend selection or personal-use readiness. Earlier
 EOF/SERVFAIL evidence and full M1 qualification remain unresolved.
+
+## Unbound source and build-lineage review
+
+The [host source review](../research/unbound-build-lineage.md) and
+[public source pins](../../tools/openbsd-unbound-source.json) identify the release
+archive, manifest, base key and source patch associated with the retained native
+Unbound binary syspatch. Host Ed25519 checks and two payload-tamper rejections,
+strict selected-file extraction, zero-fuzz/offset patch application and file/binary
+comparisons are retained separately in ignored `.tools/unbound-build-lineage.json`,
+SHA-256 `c1fae751d628a2a314e9e1b63479cab5ed0f588aca05297d44088a97fa7c913d`.
+Prior native artifacts remain unchanged. This adds no VM run or native build gate.
+
+The next capability must authenticate against the installed OpenBSD base key,
+reconstruct private sources and compile an uninstrumented control using the reviewed
+wrapper and base tools. Capture native effective build flags/generated configuration,
+libraries/header inputs and observed daemon confinement. Compare stock/rebuilt
+features and the existing independent protocol/security corpus on fresh states.
+Keep compilation identity and behavior results separate, retain failed logs, and
+verify owned-path/guest teardown. Resolver instrumentation follows that control;
+historical failures, representative load/soak and backend/personal-use gates remain.

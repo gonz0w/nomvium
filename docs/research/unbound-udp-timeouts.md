@@ -34,6 +34,12 @@ is established here. The version match does not establish that OpenBSD's binary,
 local patches, event library or compilation choices equal this upstream source.
 Do not substitute upstream's mini-event implementation for the observed backend.
 
+The subsequent [OpenBSD build-lineage review](unbound-build-lineage.md) reconstructs
+the signed release plus patch 023 and finds all ten reviewed files byte-identical
+to those vendor copies. The patch also matches the tested binary archive's embedded
+patch. Native source authentication, conditional build paths, linked-library
+identity and an uninstrumented rebuilt control remain pending.
+
 ## What each stage establishes
 
 | Stage | Supported observation | Evidence still needed |
@@ -159,8 +165,9 @@ A later instrumented resolver remains a research binary. Before building it,
 record the exact OpenBSD source/patch lineage, compiler, flags, linked library
 identities and an uninstrumented matched build. Do not replace `/usr/sbin/unbound`
 or claim the upstream tag is equivalent to that binary. Keep fixture account,
-chroot/pledge and service isolation; a rejected tracing syscall is an unavailable
-capability, not permission to weaken confinement.
+observed daemon confinement and service isolation; the standalone fixture's
+`stdio` pledge does not establish the resolver's promises. A rejected tracing syscall
+is an unavailable capability, not permission to weaken confinement.
 
 Probe only the fixed public synthetic query/peer. Required observations are
 pending-request lifetime and attempt, timer creation/arm/cancel/fire/delete,
