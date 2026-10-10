@@ -25,18 +25,19 @@ results are retained in ignored `.tools/foundation-verification.json`; the
 maintainer reviews the actual Git candidate. No native DNS test, product runtime,
 fixture installation or personal-use acceptance has occurred.
 
-## Remaining bootstrap and design gates
+## Historical scope and live tracking
 
-M0's no-native-evidence statement above describes the bootstrap candidate.
+The no-native-evidence statements above describe the bootstrap candidate.
 The maintainer subsequently authorized the isolated [M1 spike](../M1/README.md);
-current functional work and limitations are tracked in the [lab guide](../../testing/native-lab.md).
+current candidate evidence and limitations remain in the
+[lab guide](../../testing/native-lab.md) and compatibility matrix.
 
-- Private remote `gonz0w/nomvium` and canonical module `github.com/gonz0w/nomvium` are set.
-- PR/signature/linear-history/conversation and immutable release-tag rules are
-  active; Actions are disabled. See [observed settings](../../engineering/github.md).
-- Security reporting uses the existing FWS contact; the private GitHub reporting
-  endpoint returned 404. No hosted security scanner or native support is implied.
-- Native target refresh and resolver/authority/apply capability evidence.
-- Exact EdgeWall producer/consumer contract before M4 implementation.
+The private remote/module and review rules are recorded in
+[observed settings](../../engineering/github.md). Security reporting uses the
+existing confidential contact; the private-reporting endpoint returned 404 at
+bootstrap. No hosted security scanner or runtime support is implied.
 
-No service, runner, login item or public repository is enabled by the foundation.
+Remaining foundation acceptance, native qualification and DHCP contract outcomes
+are owned by the [stable roadmap index](../github-roadmap-index.md) and shared
+Project. This historical receipt is not a live progress checklist. No service,
+runner, login item or public repository was enabled by the foundation.

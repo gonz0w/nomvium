@@ -1,0 +1,50 @@
+name: Bug report
+description: A synthetic reproducible defect with honest runtime evidence
+labels: [bug, "status:backlog"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Report confidential vulnerabilities to admin@fungalo.co using SECURITY.md. Do not include exploitable private details, query histories, client inventories, credentials or configuration dumps. A cross-build does not establish native OpenBSD support.
+  - type: textarea
+    id: outcome
+    attributes:
+      label: "1. Outcome"
+      description: Expected versus actual behavior and operator impact.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: "2. Acceptance"
+      description: Observable correction/regression checklist, including recovery or continuity when affected.
+    validations:
+      required: true
+  - type: textarea
+    id: design
+    attributes:
+      label: "3. Design and requirements"
+      description: Affected requirement IDs and authoritative design/Test Design links, or identify the missing requirement.
+    validations:
+      required: true
+  - type: textarea
+    id: relationships
+    attributes:
+      label: "4. Relationships"
+      description: Related issues/PRs, phase, coordinating gate and blockers. Triage sets native relationships and Project fields.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: "5. Existing evidence"
+      description: Minimal synthetic reproduction, exact source/tree, runtime/daemon/tool versions, native versus portable profile, sanitized actual errors and failed/skipped receipts; verify disposable teardown.
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: "6. Tracking scope"
+      description: Known limits, uncertainty, regression range and remaining work. Do not promote failed evidence because another run passed.
+    validations:
+      required: true

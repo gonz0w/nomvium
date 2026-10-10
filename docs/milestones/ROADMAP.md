@@ -1,6 +1,9 @@
 # Development roadmap
 
-Status: Draft sequence. Private-first scope and stability before personal use are
+Live work and dependency tracking: [GitHub roadmap index](github-roadmap-index.md)
+and [canonical workflow](../engineering/github-workflow.md).
+
+Design status: Draft sequence. Private-first scope and stability before personal use are
 accepted. Milestone packets require scoped design acceptance before implementation.
 
 | Milestone | Outcome | Exit evidence |

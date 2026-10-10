@@ -1,0 +1,58 @@
+name: Work item
+description: A bounded Nomvium outcome with requirements and evidence
+labels: ["status:backlog"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Git owns designs and receipts; GitHub owns live work. OpenBSD is the runtime target. No native, browser or release gate is implied by a component merge. Triage assigns kind, priority, milestone, parent, blockers and Project fields.
+  - type: textarea
+    id: outcome
+    attributes:
+      label: "1. Outcome"
+      description: State one bounded result and its owning repository.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: "2. Acceptance"
+      description: Observable checklist criteria and required qualification evidence.
+      placeholder: "- [ ] Independently verify the scoped result on the identified candidate."
+    validations:
+      required: true
+  - type: textarea
+    id: design
+    attributes:
+      label: "3. Design and requirements"
+      description: Requirement IDs and authoritative PRD, EDD, ADR, contract and Test Design links; identify approval or authorized research scope.
+    validations:
+      required: true
+  - type: textarea
+    id: relationships
+    attributes:
+      label: "4. Relationships"
+      description: Phase milestone, coordinating parent gate and blockers with full repository references. Triage also sets native sub-issue and blocked-by relationships.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: "5. Existing evidence"
+      description: Merged PRs and exact candidate/runtime/profile/receipt links, failed/skipped limits, or an explicit evidence gap. Exclude operator data and credentials.
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: "6. Tracking scope"
+      description: Boundaries, limitations and remaining work; split broad future features into reviewed implementation slices at pickup.
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Primary work kind
+      options: [feature, research, acceptance, tracking, documentation]
+    validations:
+      required: true
