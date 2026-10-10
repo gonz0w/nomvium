@@ -2,7 +2,8 @@
 
 Status: Draft scoped research Test Design. Owner: Cam. Date: 2026-10-10.
 Related: [probe EDD](UDP-PROBE-EDD.md), [parent Test Design](TDD.md),
-[M1 requirements](PRD.md). No probe implementation or native result is recorded here.
+[M1 requirements](PRD.md). The portable record/lifetime checker is implemented; native probe implementation
+and results remain pending.
 
 ## Required observations
 
@@ -96,3 +97,28 @@ After this capability passes, design iterator/error-cache identity coverage and 
 bounded publication attempt around the historical failure. No reproduced failure
 means its cause remains unresolved. This Test Design grants no production resolver
 patch, timeout-policy adoption, backend selection, installation or personal use.
+
+## Record-checker slice evidence
+
+The [portable tests](../../../tools/udp-probe-record/record_test.go) exercise an
+independently packed boundary vector, exact lengths/reserved bytes/endianness, DNS
+ID 0, signed results and event-field rejection. [Ledger regressions](../../../tools/udp-probe-record/lifetime_test.go)
+cover complete positive/wrong-ID/header-conversion/expiry streams, re-arm and
+cancellation, queued cleanup, nested service creation, callback return after timer/
+pending/service retirement, late delay-close replies, FD reuse, library failures,
+missing worker outcome and faults/missing emissions in the final summary. Include
+the full 32,768-record boundary, depth overflow and independent concurrent analyses.
+
+`FuzzDecode` requires exact canonical payloads or an empty rejected value.
+`FuzzLifetimes` uses complete four-case synthetic seeds and bounded 128-record
+mutations, requiring deterministic immutable analysis, no partial passing counts
+and rejection of a changed emission summary. Full-size boundary regressions stay
+separate from this small mutation budget. Run both for thirty seconds and repeat
+the new package with `-race`; `make verify` includes its tests/vet and an OpenBSD
+AMD64 library cross-build. Cross-builds and synthetic streams are portable evidence.
+
+These tests validate metadata interpretation and ledger rules only. No native
+CALL/USER/RET/packet/summary authentication adapter, C emitter or source patch is
+implemented by this slice. Native fault/teardown cases and all PROBE-01 through
+PROBE-08 capability gates remain pending; a zero-error synthetic stream cannot pass
+any of them or resolve the historical failures.
