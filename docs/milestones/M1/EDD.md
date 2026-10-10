@@ -191,6 +191,20 @@ Preserve the original native report and identify the later analysis source
 separately. Do not assign a timer to a socket from nearby log lines or derive
 timer deadlines/callback completion from these exchanges.
 
+The subsequent [release-pinned Unbound review](../../research/unbound-udp-timeouts.md)
+supplies the proposed next diagnostic boundary. A timer-selection log precedes
+actual pending-timer arm; socket delivery does not prove pending-query acceptance,
+and iterator timeout wording can follow several error paths. Preserve those stages
+and identify pending/timer/attempt lifetimes across object reuse. A future fixture
+must first qualify OpenBSD user-trace recording and establish exact source/patch,
+build and event-library lineage. Matched uninstrumented/probe-disabled/probe-enabled
+builds remain distinct from the stock binary. Do not replace the installed binary
+or weaken its confinement. Capture explicit timer arm/cancel/fire, reply matching,
+callback entry/completion and worker/iterator outcome with bounded records; define
+the format in that fixture's scoped implementation design. Existing raw reports
+remain immutable, and no stock-runtime fix or earlier-failure resolution is inferred
+from the source review, retrospective log observations or an instrumentation repeat.
+
 The controlled retry extension holds query verbosity at 3 and independently varies
 `outbound-msg-retry` (1/5) and `infra-cache-max-rtt` (500/2000 ms), keeping the 50 ms
 minimum and other fixture options unchanged. Each profile starts fresh native daemon

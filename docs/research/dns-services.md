@@ -31,6 +31,11 @@ memory cost. Do not assume that command exists in the target build.
 [Stale service](https://unbound.docs.nlnetlabs.nl/en/latest/topics/core/serve-stale.html),
 [Control operations](https://unbound.docs.nlnetlabs.nl/en/latest/manpages/unbound-control.html).
 
+The [release-pinned UDP reply/timeout review](unbound-udp-timeouts.md) distinguishes
+packet capture, socket reads, pending-query matching, timer callbacks and iterator
+error caching. It records the historical failure log path and proposes bounded
+identity-aware instrumentation; it adds no native reproduction or timeout policy.
+
 ## Private authority alternatives
 
 NSD is authoritative-only and present in OpenBSD. Avoid resolver/authority port

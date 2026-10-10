@@ -117,6 +117,22 @@ bytes, capture identity and a single send/read in an observed closed UDP lifetim
 are required. Retain source/artifact hashes separately from the original native
 report; this host analysis does not rerun or expand the native qualification gate.
 
+The proposed [UDP callback diagnostic](../../research/unbound-udp-timeouts.md)
+requires native capability evidence before resolver instrumentation. Future tests
+must distinguish initial-send, response and delay-close timer lifetimes, repeated
+attempts, timer cancellation/firing and pointer/descriptor reuse. Reject identities
+inferred solely from log proximity, missing callback completion, failed user-trace
+emissions, truncated/oversized records, other PID/thread data and clock discontinuity.
+Positive/silent/bad-reply cases must separately demonstrate accepted reply processing,
+an actual pending-timer error and worker bad-header conversion. Missing parsed
+responses and cached error repeats cannot become independent timer-firing evidence.
+Verify stock/matched-build/probe-disabled/probe-enabled identities and intervention
+order, unchanged native configuration/cache/query profiles and verified teardown.
+Use bounded capability windows before a failure attempt; no reproduced failure means
+the historical cause remains unresolved. No user-space diagnostic implementation or
+native gate is added by this review; its record schema and parser regressions belong
+to that future fixture design.
+
 The bounded syscall diagnostic preserves all 17 fresh phases while tracing only
 the opening query/first-replacement interval of the owned resolver PID. Require
 base tracing/decoding hashes, accepted byte bounds, successful decode and guard
