@@ -1,5 +1,9 @@
 # Native resolver qualification milestone
 
+Live outcome and dependency tracking: [stable roadmap index](../github-roadmap-index.md)
+and [canonical workflow](../../engineering/github-workflow.md). This packet and
+its receipts remain authoritative for design and evidence, not live task status.
+
 Status: Implementing an authorized isolated research spike; full qualification pending.
 Related: [PRD](PRD.md), [EDD](EDD.md), [Test Design](TDD.md).
 

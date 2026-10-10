@@ -1,0 +1,138 @@
+# GitHub roadmap index
+
+Live task status, priority and dependencies are owned by the
+[shared private Nomvium Project](https://github.com/users/gonz0w/projects/3).
+Use the [canonical workflow](../engineering/github-workflow.md) for pickup,
+manual triage, native relationships and PR references. This is a stable link
+index, not a second status checklist or delivery schedule.
+
+Today `gonz0w/nomvium` owns the project’s research, management, console, adapters
+and acceptance. Related Nomvium repositories will share this Project if a
+reviewed architecture decision introduces them; no repository split is assumed.
+Arxwall owns its existing DHCP producer and ecosystem integration work.
+
+## Capability and release phases
+
+The [roadmap](ROADMAP.md) retains M0–M5 and Later. All milestones have no delivery
+date. Each coordinating gate requires candidate-specific evidence and explicit
+maintainer acceptance; component merges and task percentages cannot accept it.
+
+| Phase | Capability | Repository milestone | Coordinating gate |
+|---|---|---|---|
+| M0 | Repository foundation and design baseline | [Milestone 1](https://github.com/gonz0w/nomvium/milestone/1) | [#21](https://github.com/gonz0w/nomvium/issues/21) |
+| M1 | Native resolver and recovery qualification | [Milestone 2](https://github.com/gonz0w/nomvium/milestone/2) | [#22](https://github.com/gonz0w/nomvium/issues/22) |
+| M2 | Private DNS management | [Milestone 3](https://github.com/gonz0w/nomvium/milestone/3) | [#23](https://github.com/gonz0w/nomvium/issues/23) |
+| M3 | Filtering and resolution policy | [Milestone 4](https://github.com/gonz0w/nomvium/milestone/4) | [#24](https://github.com/gonz0w/nomvium/issues/24) |
+| M4 | DHCP integration | [Milestone 5](https://github.com/gonz0w/nomvium/milestone/5) | [#25](https://github.com/gonz0w/nomvium/issues/25) |
+| M5 | Stability and personal-use candidate | [Milestone 6](https://github.com/gonz0w/nomvium/milestone/6) | [#26](https://github.com/gonz0w/nomvium/issues/26) |
+| Later | Public authoritative management | [Milestone 7](https://github.com/gonz0w/nomvium/milestone/7) | [#27](https://github.com/gonz0w/nomvium/issues/27) |
+
+Specifications, contracts, ADRs, Test Designs and receipts remain authoritative
+in Git. Start with the [product PRD](../product/PRD.md),
+[architecture](../architecture/baseline.md), [M1 packet](M1/README.md),
+[compatibility matrix](../compatibility/matrix.md),
+[native lab evidence](../testing/native-lab.md),
+[DHCP integration design](../integrations/dhcp.md) and
+[personal-use stability gate](../testing/stability-gate.md).
+Private LAN/VPN DNS comes first; public authoritative hosting stays deferred.
+
+## Bounded outcome links
+
+These links include historical component evidence and unfinished acceptance.
+Read each issue’s live state, criteria and native blockers. Completed research
+can retain failures and unknown causes; it is not a broader qualification pass.
+Broad future planning is split into reviewed implementation slices at pickup.
+
+### M0
+
+- [#28: establish repository tooling and private signed review](https://github.com/gonz0w/nomvium/issues/28)
+- [#29: establish Nomvium repository and module identity](https://github.com/gonz0w/nomvium/issues/29)
+- [#30: adopt issue-driven roadmap and shared Project](https://github.com/gonz0w/nomvium/issues/30)
+
+### M1
+
+- [#31: establish isolated native functional and DNSSEC research fixtures](https://github.com/gonz0w/nomvium/issues/31)
+- [#32: characterize resolver publication cache and controller failure](https://github.com/gonz0w/nomvium/issues/32)
+- [#33: characterize NSD partial-request TCP publication recovery](https://github.com/gonz0w/nomvium/issues/33)
+- [#34: characterize record collisions and replacement recovery](https://github.com/gonz0w/nomvium/issues/34)
+- [#35: retain failed syscall I/O without false completion](https://github.com/gonz0w/nomvium/issues/35)
+- [#36: review NSD retirement and admitted-query evidence limits](https://github.com/gonz0w/nomvium/issues/36)
+- [#37: qualify owned NSD worker response progress](https://github.com/gonz0w/nomvium/issues/37)
+- [#38: characterize processed-query publication and draining](https://github.com/gonz0w/nomvium/issues/38)
+- [#39: review UDP timeout reply and worker error paths](https://github.com/gonz0w/nomvium/issues/39)
+- [#40: qualify standalone confined native user tracing](https://github.com/gonz0w/nomvium/issues/40)
+- [#41: pin Unbound source and native build lineage](https://github.com/gonz0w/nomvium/issues/41)
+- [#42: qualify native authenticated Unbound source preparation](https://github.com/gonz0w/nomvium/issues/42)
+- [#43: qualify private native uninstrumented Unbound compilation](https://github.com/gonz0w/nomvium/issues/43)
+- [#44: independently compare stock and privately rebuilt serving](https://github.com/gonz0w/nomvium/issues/44)
+- [#45: record bounded UDP probe research design](https://github.com/gonz0w/nomvium/issues/45)
+- [#46: validate portable probe records and object lifetimes](https://github.com/gonz0w/nomvium/issues/46)
+- [#47: validate scoped full-kdump trace envelopes](https://github.com/gonz0w/nomvium/issues/47)
+- [#48: implement isolated portable UDP emitter core](https://github.com/gonz0w/nomvium/issues/48)
+- [#49: reject inexact six-target diagnostic patches](https://github.com/gonz0w/nomvium/issues/49)
+- [#50: implement bounded separate owned research-tree copying](https://github.com/gonz0w/nomvium/issues/50)
+- [#51: qualify synthetic owned-copy tests on OpenBSD](https://github.com/gonz0w/nomvium/issues/51)
+- [#52: characterize retained unsigned-child DNSSEC SERVFAIL](https://github.com/gonz0w/nomvium/issues/52)
+- [#53: review and freeze native qualification profiles and budgets](https://github.com/gonz0w/nomvium/issues/53)
+- [#54: integrate authenticated official source with private owned copying](https://github.com/gonz0w/nomvium/issues/54)
+- [#55: place six bounded probes and compile matched native controls](https://github.com/gonz0w/nomvium/issues/55)
+- [#56: authenticate collector traces summaries and packet correlation](https://github.com/gonz0w/nomvium/issues/56)
+- [#57: complete the native matched UDP probe capability matrix](https://github.com/gonz0w/nomvium/issues/57)
+- [#58: complete native protocol validation namespace and upstream acceptance](https://github.com/gonz0w/nomvium/issues/58)
+- [#59: qualify serving continuity and uncertain native publication](https://github.com/gonz0w/nomvium/issues/59)
+- [#60: qualify native control reboot and resource-pressure recovery](https://github.com/gonz0w/nomvium/issues/60)
+- [#61: complete reviewed native reference load and 24-hour soak](https://github.com/gonz0w/nomvium/issues/61)
+- [#62: adopt qualified resolver authority and apply boundaries](https://github.com/gonz0w/nomvium/issues/62)
+
+### M2
+
+- [#63: review private-management PRD EDD and Test Design](https://github.com/gonz0w/nomvium/issues/63)
+- [#64: provide typed private forward/reverse records and ownership](https://github.com/gonz0w/nomvium/issues/64)
+- [#65: provide durable publication intent drift and recovery](https://github.com/gonz0w/nomvium/issues/65)
+- [#66: provide authenticated shared CLI and management contracts](https://github.com/gonz0w/nomvium/issues/66)
+- [#67: deliver the private-management BSD Classic shell](https://github.com/gonz0w/nomvium/issues/67)
+- [#68: review bounded observation and dashboard planning](https://github.com/gonz0w/nomvium/issues/68)
+- [#69: complete management browser accessibility and independence acceptance](https://github.com/gonz0w/nomvium/issues/69)
+
+### M3
+
+- [#70: review filtering and resolution-policy design](https://github.com/gonz0w/nomvium/issues/70)
+- [#71: ingest and publish bounded provenance-bearing policy feeds](https://github.com/gonz0w/nomvium/issues/71)
+- [#72: provide explainable scoped filtering exceptions and pauses](https://github.com/gonz0w/nomvium/issues/72)
+- [#73: qualify native filtering and resolution-policy failure behavior](https://github.com/gonz0w/nomvium/issues/73)
+
+### M4
+
+- [#74: review producer consumer namespace and lease lifecycle contracts](https://github.com/gonz0w/nomvium/issues/74)
+- [#75: consume the qualified EdgeWall DHCP contract](https://github.com/gonz0w/nomvium/issues/75)
+- [#76: reconcile source-owned forward reverse records through expiry and reuse](https://github.com/gonz0w/nomvium/issues/76)
+- [#77: qualify a bounded OpenBSD dhcpd export adapter](https://github.com/gonz0w/nomvium/issues/77)
+- [#78: review one additional DHCP provider capability at a time](https://github.com/gonz0w/nomvium/issues/78)
+- [#79: complete independent DHCP lifecycle and publication acceptance](https://github.com/gonz0w/nomvium/issues/79)
+
+### M5
+
+- [#80: freeze the combined private release qualification candidate](https://github.com/gonz0w/nomvium/issues/80)
+- [#81: qualify protected export restore and upgrade rollback](https://github.com/gonz0w/nomvium/issues/81)
+- [#82: qualify combined native abuse pressure and failure isolation](https://github.com/gonz0w/nomvium/issues/82)
+- [#83: complete the candidate combined seven-day stability soak](https://github.com/gonz0w/nomvium/issues/83)
+- [#84: complete manual usability and explicit private candidate acceptance](https://github.com/gonz0w/nomvium/issues/84)
+
+### Later
+
+The coordinating gate above defers detailed work until a separate request and reviewed public-hosting design.
+
+## Cross-repository coordination
+
+Nomvium’s EdgeWall consumer outcome is a native sub-issue of the M4 gate and is
+natively blocked by existing
+[Arxwall DHCPv4 producer #49](https://github.com/gonz0w/arxwall-core/issues/49) and
+[ecosystem integration #70](https://github.com/gonz0w/arxwall-core/issues/70), plus
+the Nomvium contract review. Their Arxwall acceptance parents are retained. This
+does not import firewall requirements or duplicate producer work.
+
+The initial migration records bounded component provenance in issue bodies.
+Original failed native runs, separately corrected analyses and skipped/unmeasured
+capabilities remain in Git evidence. Open PR candidates require merge and scoped
+review before component closure. Native DNSSEC/continuity, browser, DHCP,
+performance/soak and release gates remain independent of fixture completion.

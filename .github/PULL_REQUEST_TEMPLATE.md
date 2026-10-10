@@ -1,24 +1,38 @@
 ## Problem and behavior
 
-Describe the operator problem and resulting behavior. Link the scoped design.
+Describe the concrete problem and resulting behavior. Keep the change bounded.
+
+## Tracking and design
+
+Refs OWNER/REPO#N (broader gate, related work or partial outcome).
+Closes OWNER/REPO#N only when merging satisfies every criterion of that issue.
+
+Link requirement IDs, authoritative PRD/EDD/ADR/contracts/Test Design and approved
+scope or explicitly authorized research spike. Identify remaining acceptance.
 
 ## Validation
 
-Record candidate source/tree, commands and actual results. Distinguish portable
-checks, native evidence, skipped capabilities and remaining gates.
-Include the resolved base, actual PR title, signature/DCO verification and clean
-candidate `make verify` result. Actions are disabled; Cam reviews local evidence.
+Record candidate source/tree, resolved base, actual Conventional Commit PR title,
+commands/results, signature and author DCO verification, and clean candidate
+`make verify`. Distinguish portable checks, exact native OpenBSD receipts,
+contract/browser/security/recovery/performance gates, failed/skipped capabilities
+and remaining work. Preserve original failures and candidate provenance.
+Actions are disabled; Cam reviews source-bound local evidence.
 
-## Security and recovery
+## Security, compatibility and recovery
 
-Describe changed authority, compatibility, migration/rollback and partial failure
-where relevant. Confirm disposable-fixture teardown. Omit private data and secrets.
+Describe changed authority, state/publication/drift behavior, migration/rollback
+and partial or uncertain failure where relevant. Link compatibility changes.
+Confirm disposable-fixture teardown; omit secrets and private operator data.
 
-## Review
+## Documentation and review
 
-- [ ] Scope matches the active design or authorized research spike.
-- [ ] Evidence matches the current head/base/title; native limits are explicit.
-- [ ] Signed commits and author DCO trailers were verified.
-- [ ] No secrets, generated fixture credentials or operator data are included.
+- [ ] Scope matches the approved design or authorized research spike.
+- [ ] Issue references and requirement/design/evidence links are complete.
+- [ ] Evidence matches current head/base/title; native limits are explicit.
+- [ ] Signed commits and author DCO trailers were verified separately.
+- [ ] Documentation/compatibility and manual issue/Project status are reconciled.
+- [ ] No secrets, generated credentials or operator data are included.
 
-Leave this PR open for maintainer review and squash merge.
+Leave this PR open for maintainer review and signed, DCO-preserving squash merge.
+A component merge does not automatically accept its broader phase/release gate.

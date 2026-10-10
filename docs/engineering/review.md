@@ -67,3 +67,12 @@ Product changes add go vet/test, focused staticcheck and govulncheck, bounded
 parser/security fuzzing and race checks where supported. Native security, recovery,
 performance and accessibility gates remain separate. A skipped capability cannot
 be counted as passing. Keep fixture credentials and unsanitized logs ignored.
+
+## Issue-driven review
+
+Follow the [canonical workflow](github-workflow.md). Include requirement/design
+links and the owned issue in each PR; Refs broader acceptance gates and partial
+work. Closes applies only when merging satisfies every criterion of that issue.
+Review candidate-specific evidence before closing a component, manually mirror
+issue labels/state to Project fields, and leave incomplete capability gates open.
+There is no new Actions workflow or external tracker synchronization.

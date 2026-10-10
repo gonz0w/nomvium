@@ -1,1 +1,5 @@
-blank_issues_enabled: true
+blank_issues_enabled: false
+contact_links:
+  - name: Confidential vulnerability reporting
+    url: https://github.com/gonz0w/nomvium/blob/main/SECURITY.md
+    about: Use the confidential email route in SECURITY.md; omit exploitable details and operator data from issues.

@@ -13,6 +13,11 @@ hosting is deferred. Private authoritative forward/reverse zones remain in scope
 Personal deployment requires demonstrated native stability and explicit acceptance;
 starting development does not authorize live network cutover.
 
+Live work: [shared private Project](https://github.com/users/gonz0w/projects/3),
+[stable issue/milestone index](docs/milestones/github-roadmap-index.md) and
+[canonical GitHub workflow](docs/engineering/github-workflow.md). Specifications
+and candidate evidence remain authoritative in Git.
+
 ## Current status
 
 Repository foundation and an isolated native qualification spike. There is no DNS
@@ -34,34 +39,20 @@ make verify
 ```
 
 Python 3.14.7 and Go 1.27.1 match the inspected EdgeWall foundation. Bootstrap
-installs checksum-pinned development tools into ignored `.tools/`. The Go programs
-are a development toolchain smoke check, a synthetic signed-zone fixture writer,
-and a bounded native continuous-query recorder.
-One native-only C research fixture qualifies OpenBSD user tracing under confinement;
-it is compiled with the guest's base compiler and does not install a service.
-A native-only Go research fixture safely reconstructs pinned resolver sources;
-it authenticates inputs with base `signify` and does not compile or run them.
-A separate native-only Go runner compiles an uninstrumented private Unbound control
-with base tools after that authentication gate. It records build identity; rebuilt
-DNS serving and stock/rebuilt behavior comparison remain separate research gates.
-The fresh-state comparison collected 27 cases per arm and measured daemon
-confinement. Separate corrected host analysis verifies the evidence; both original
-failed reports remain retained. The next [scoped UDP probe design](docs/milestones/M1/UDP-PROBE-EDD.md)
-separates timer expiry, reply rejection and worker error conversion. Native emitter
-implementation and native probe evidence remain pending. A development-only Go
-record decoder/lifetime checker and scoped full-kdump envelope checker reject malformed
-or incomplete synthetic probe evidence. Collector/raw-trace/summary authentication
-and packet correlation remain pending. An isolated C emitter core now has portable
-injected encoding/errno/fault/callback tests; placement in Unbound and actual native
-emission remain pending. An in-memory research patch checker requires exactly the
-six designed targets, reviewed patch/pre/post hashes and exact hunk positions.
-An owned-copy adapter now has portable full-tree, link, mode, drift and failure
-checks. A disposable native runner now executes those synthetic filesystem cases
-under `022` and `077` creation masks; all 106 reviewed test nodes passed on
-OpenBSD 7.9 AMD64 with verified cleanup. Both earlier failed runs are retained. Authenticated
-official-source application and probe integration remain pending.
-Production confinement and stability
-remain pending.
+installs checksum-pinned development tools into ignored `.tools/`. Development-only
+fixtures cover toolchain smoke checks, synthetic signed zones,
+bounded native queries, confined user tracing, authenticated source preparation,
+private uninstrumented builds, synthetic native filesystem-copy cases and scoped
+portable UDP probe/patch/copy checks.
+They do not install an operator service or adopt production daemon patches.
+
+The [native lab guide](docs/testing/native-lab.md) retains exact candidate receipts,
+original failed runs and separate corrected analyses. The
+[compatibility matrix](docs/compatibility/matrix.md) records observed capabilities
+and limitations. Live component work, native qualification blockers and review
+candidates are tracked in the [roadmap index](docs/milestones/github-roadmap-index.md)
+and Project; do not infer continuity or production readiness from completed fixtures.
+
 An OpenBSD cross-build establishes
 build wiring, not working DNS or native support. See the
 [development guide](docs/engineering/development.md) and

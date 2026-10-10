@@ -34,3 +34,12 @@
 13. Research is evidence until adopted in an ADR/EDD. Do not invent detailed
     future APIs, service names or wire schemas before their milestone design.
 14. Do not spawn agents unless the user explicitly requests parallel agent work.
+15. Follow docs/engineering/github-workflow.md and the stable milestone index.
+    Inspect open PRs and native blockers before pickup; select an unblocked Ready
+    issue with approved design or authorized research scope. Split broad future
+    planning into reviewed implementation slices before coding.
+16. GitHub owns live status, priority and dependencies; Git owns design/evidence.
+    Maintain exactly one status label and matching Project Status/Phase/Priority,
+    milestone, native parent and blocked-by links manually. Use Refs for broader
+    gates; Closes only for a fully satisfied scoped outcome. Never infer phase,
+    native, browser, performance or release acceptance from a component merge.

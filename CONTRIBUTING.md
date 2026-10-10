@@ -2,8 +2,12 @@
 
 Read [agent instructions](AGENTS.md), the active milestone and its PRD/EDD/Test
 Design. Use short-lived `codex/` topic branches from current `origin/main` and
-focused PRs with Conventional Commit titles. Link nontrivial work to its design
-or research question. Preserve the existing M1 branch for its initial backlog PR.
+focused PRs with Conventional Commit titles. Follow the canonical
+[GitHub workflow](docs/engineering/github-workflow.md) and
+[stable roadmap index](docs/milestones/github-roadmap-index.md). Inspect open PRs
+and native blockers; pick an unblocked Ready issue, read its requirements and
+approved design or authorized research scope, and set issue/Project In progress.
+Split broad planning outcomes into reviewed implementation slices before coding.
 Sign canonical commits and annotated tags; include author DCO sign-off with
 `git commit -S -s`. Signatures and DCO trailers serve different purposes.
 
@@ -22,3 +26,11 @@ Never silently downgrade signing or claim unrun native gates passed.
 Document dependencies, licenses, provenance and removal paths. Never include real
 operator query logs, client inventories, credentials or private keys in evidence.
 Follow the [document lifecycle](docs/process/document-lifecycle.md).
+
+Use the issue forms and retain exactly one workflow status label. Keep milestone,
+Project Phase/Status/Priority, native parent and blocked-by links consistent through
+manual triage. PRs use fully qualified Refs for broader gates; use Closes only when
+every criterion of that specific issue is satisfied on merge. After review/merge,
+reconcile the scoped criteria and evidence before closure. GitHub tracks live work;
+Git remains authoritative for specifications, contracts, ADRs, Test Designs and
+receipts. Original failed/skipped evidence and broader acceptance stay visible.
