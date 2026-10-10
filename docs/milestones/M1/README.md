@@ -258,5 +258,7 @@ native probe execution and M1/personal-use acceptance remain pending.
 The [authenticated official-copy Test Design](OFFICIAL-COPY-TDD.md) extends the
 source/authentication and unchanged private-build controls into a separate owned
 comment-only candidate, with bounded native rejection/interruption cases and
-complete original/tool/cleanup checks. Native evidence for this implementation
-candidate remains pending; actual probe placements and broader gates stay open.
+complete original/tool/cleanup checks. The [fresh native repeat](../../testing/official-source-copy.md) passed the 27 stock
+cases, all 12 copy nodes, full original/build/tool postconditions and independently
+verified cleanup after two fixture setup errors were corrected. The first native
+report remains failed. Actual probe placements and broader gates stay open.

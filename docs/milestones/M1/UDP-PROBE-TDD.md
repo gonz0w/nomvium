@@ -280,3 +280,14 @@ passes this synthetic filesystem gate, with both earlier failed reports retained
 Do not credit official-source copy integration, native emitter/probe qualification,
 full protocol/load/soak/recovery, backend selection or personal-use readiness from
 these synthetic filesystem tests.
+
+
+## Authenticated official-copy checks
+
+The [integration Test Design](OFFICIAL-COPY-TDD.md) and
+[candidate-specific native evidence](../../testing/official-source-copy.md) cover
+PROBE-01/PROBE-08 source-copy admission and failure/cleanup observations. The fresh
+repeat passed all 12 native nodes and 27 independent stock cases with unchanged
+original/private-build/tool identities. The first fixture setup failure is retained.
+These observations do not satisfy native actual-placement/emitter/collector/matched
+matrix requirements or broader acceptance.

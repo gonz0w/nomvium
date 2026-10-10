@@ -1,6 +1,6 @@
 # Authenticated official source-copy integration
 
-Status: scoped M1 research Test Design / implementation candidate. Refs
+Status: scoped M1 research Test Design with [candidate-specific native evidence](../../testing/official-source-copy.md). Refs
 [Nomvium #54](https://github.com/gonz0w/nomvium/issues/54), parent
 [probe acceptance #22](https://github.com/gonz0w/nomvium/issues/22).
 Requirements: PROBE-01 and PROBE-08 in the

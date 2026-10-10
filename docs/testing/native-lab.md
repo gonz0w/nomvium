@@ -1786,3 +1786,14 @@ qualifies synthetic native filesystem behavior only. No official resolver source
 copy or diagnostic patch was applied, no native race build was used, and no actual
 ownership changes were tested. Official-source integration, native probe placement,
 all PROBE gates and M1/backend/personal-use acceptance remain pending.
+
+
+## Authenticated official source-copy integration
+
+The [scoped source-bound evidence](official-source-copy.md) records a fresh clean
+signed OpenBSD 7.9 AMD64 authentication/private-build/copy chain. All 27 stock cases,
+12 copy test nodes, full original/build/tool postconditions and independently verified
+cleanup passed. The first ancestor-mode/file-limit fixture attempt remains failed.
+A six-target comment-only patch creates a separate owned candidate; it supplies no
+actual resolver probes or candidate execution. The existing source/build/serving
+evidence and all historical failed/skipped findings remain authoritative.
