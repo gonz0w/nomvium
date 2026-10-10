@@ -39,7 +39,9 @@ def dig_queries(rows, expectations, *, authoritative=False):
         raise ValueError('missing independent serving answers')
     for name, (status, ad, owner, kind, value) in expectations.items():
         text = '\n'.join(grouped[name])
-        flags = re.findall(r'flags: ([^;]+);', text)
+        # dig also emits an EDNS "flags: do" line. Only the DNS header supplies
+        # QR/AA/RD/RA/AD provenance; neither line may borrow the other's flags.
+        flags = re.findall(r'^;; flags: ([^;]+);', text, re.MULTILINE)
         if (re.findall(r'status: ([A-Z]+),', text) != [status] or len(flags) != 1
                 or ('ad' in flags[0].split()) != ad or not {'qr', 'rd', 'ra'} <= set(flags[0].split())
                 or ('aa' in flags[0].split()) != authoritative):

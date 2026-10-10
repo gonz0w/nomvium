@@ -16,7 +16,8 @@ OBJECTS = '/var/dns-lab-source.abcdefgh/objects'
 def reply(status, ad, owner, kind, value, authoritative=False):
     answers = [] if owner is None else [owner+' 120 IN '+kind+' '+value]
     return [';; ->>HEADER<<- opcode: QUERY, status: '+status+', id: 1',
-            ';; flags: qr rd ra'+(' ad' if ad else '')+(' aa' if authoritative else '')+'; QUERY: 1, ANSWER: '+str(len(answers))+', AUTHORITY: 0, ADDITIONAL: 0']+answers
+            ';; flags: qr rd ra'+(' ad' if ad else '')+(' aa' if authoritative else '')+'; QUERY: 1, ANSWER: '+str(len(answers))+', AUTHORITY: 0, ADDITIONAL: 1',
+            ';; OPT PSEUDOSECTION:', '; EDNS: version: 0, flags: do; udp: 512']+answers
 
 
 class ServingTests(unittest.TestCase):
@@ -156,5 +157,14 @@ class ServingTests(unittest.TestCase):
         with self.assertRaises(ValueError): self.analyze(raw)
         raw=self.raw();raw['rebuilt-security.log']=[r.replace('flags: qr rd ra ad;', 'flags: qr rd ra aa ad;') for r in raw['rebuilt-security.log']]
         with self.assertRaises(ValueError): self.analyze(raw)
+
+    def test_edns_flags_cannot_supply_or_duplicate_dns_header_provenance(self):
+        rows=['QUERY\tvalid\t'+r for r in reply(*REPORT.QUERIES['valid'])]
+        self.assertEqual(REPORT.dig_queries(rows, {'valid':REPORT.QUERIES['valid']}),1)
+        for changed in ([r for r in rows if not r.startswith('QUERY\tvalid\t;; flags:')],
+                        [r.replace('qr rd ra ad;', 'qr rd ra;').replace('flags: do;', 'flags: qr rd ra ad;') for r in rows],
+                        rows+['QUERY\tvalid\t;; flags: qr rd ra ad;']):
+            with self.subTest(changed=changed),self.assertRaises(ValueError):
+                REPORT.dig_queries(changed, {'valid':REPORT.QUERIES['valid']})
 
 if __name__ == '__main__': unittest.main()
