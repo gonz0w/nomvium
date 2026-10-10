@@ -28,6 +28,8 @@ def answer(text, exit_status, question):
         if not rr:
             raise ValueError('unexpected DNS answer line')
         name, ttl, kind, data = rr.groups()
+        if not data.split():
+            raise ValueError('empty DNS record data')
         if not name.endswith('.secure.test.') and name != 'secure.test.':
             raise ValueError('answer outside synthetic namespace')
         records.append({'name': name, 'ttl': int(ttl), 'kind': kind, 'data': data.split()})

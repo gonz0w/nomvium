@@ -85,6 +85,10 @@ class UnsignedDiagnosticTests(unittest.TestCase):
         self.assertEqual(parsed['exit_status'],9);self.assertIsNone(parsed['rcode'])
         with self.assertRaises(ValueError):REPORT.answer('no reply',0,REPORT.question('target-1'))
 
+    def test_empty_record_data_is_rejected(self):
+        text=dns('target-1')+'unsigned.secure.test. 120 IN RRSIG     \n'
+        with self.assertRaises(ValueError):REPORT.answer(text,0,REPORT.question('target-1'))
+
     def test_bounds_and_injected_markers_fail(self):
         with self.assertRaises(ValueError):self.analyze('x'*(4*1024*1024+1))
         with self.assertRaises(ValueError):self.analyze(evidence().replace('observed synthetic diagnostic','UNSIGNEDFORGED\tPASS',1))
