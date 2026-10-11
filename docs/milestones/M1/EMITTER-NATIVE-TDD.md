@@ -82,3 +82,7 @@ performance/soak, backend adoption or personal-use acceptance is supplied here.
 The resolver's stderr summary wiring and complete native collector remain later
 work. Preserve failed/skipped attempts and exact execution identities separately
 from later documentation commits.
+
+The [2026-10-10 native receipt](../../testing/native-emitter.md) passed this
+standalone gate on its exact signed code candidate with no native failure or skip.
+Broader resolver placement and PROBE/M1 acceptance remain pending.
