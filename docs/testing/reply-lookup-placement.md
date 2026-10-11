@@ -122,3 +122,47 @@ read/event timing, raw-trace/summary/packet authentication and matched controls/
 remain open in #55/#56/#57. Native ABI, M1/backend adoption, earlier DNSSEC/continuity
 failures, performance/soak and personal use remain unaccepted. Prior failed/skipped
 reports preserve original candidates and limitations; no runtime fix is established.
+
+## Signed implementation receipt
+
+Clean executed implementation `61ae48e67b310c752331077e351372b0e2b43bae`, tree `7b43eb5a1c67931a890a35ac7f674ab58fe1233a`,
+resolved base `71af7a27842cb54f9978eaf5c0323b525049e092`, intended Conventional Commit PR title
+`test(dns): add outgoing UDP reply lookup placements`. Fresh verification began
+`2026-10-11T18:45:26.554149+00:00` on macOS/arm64, Python 3.14.7, Go 1.27.1.
+Trusted SSH ED25519 signature and matching author DCO are verified separately.
+
+- Clean `make verify` passed repository/link/license/action checks, ShellCheck,
+  259 Python tests, Gitleaks, Go format/vet/tests/builds and OpenBSD/amd64 tooling
+  cross-builds. Cross-builds establish no native resolver support.
+- Fifteen explicit foundation tests passed without skips; all seven generators
+  reproduced exact artifacts/excerpts. All 413 original source files and modes
+  remained unchanged, along with six prior artifacts/generators and emitter core.
+  Complete postimages differ from the send component in only three reviewed files.
+- Checker race passed; bounded `FuzzPatch -fuzztime=3s -parallel=2` completed
+  188,851 executions. This is not exhaustive proof.
+- Strict ASan/UBSan compilation and all nineteen modes in each port configuration
+  passed without diagnostics: selftest, accepted, wrong-id, wrong-address, empty,
+  short, error, error-min, ipv6, nested, no-interest, freed-service, retry, wrong-point,
+  max-length, threshold, fd-zero, wrong-then-accepted and saved. Source excerpts
+  are generator-bound and helper/core code is extracted from the patch; tree,
+  address and surrounding interfaces remain modeled.
+- Every child completed; temporary compilation/source/executables were removed.
+  HEAD remained unchanged and checkout clean after verification.
+
+Ignored source-bound local log SHA-256 identities:
+
+| Check | SHA-256 |
+| --- | --- |
+| verify | `4e95b524478bde7224f35ecf17ac11c9733ee6427e855810b9dd978f425e26e0` |
+| source | `596653c2d7ec2b16accd57ab977b28f49864f59165114171e79bcd1799695095` |
+| sanitizers | `4ef4fc58b36e9158f7167f7136bea02d862aa62713574b638dcc74de1ea6eaca` |
+| race | `3b11138c25d5d091ad97eb6440c416e3ce7967d0a83ceb6322fcf91beec2df37` |
+| fuzz | `d1aa78bd339c8e25d9c4f36678c91003a94df7808071467406d4a2e1a61125e0` |
+
+The later docs-only receipt commit leaves the executed implementation unchanged.
+The PR records final head/tree/base/title and fresh clean full verification. The
+original failed working fixture run remains separately identified above. No native
+diagnostic resolver, actual syscall/read/event timing, trace/packet correlation or
+full graph/matrix was collected. Earlier failed/skipped evidence retains original
+candidates and limits. No broader gate, runtime support, stability or personal-use
+acceptance is established.
