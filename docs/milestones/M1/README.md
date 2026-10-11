@@ -312,3 +312,11 @@ complete original/tool/cleanup checks. The [fresh native repeat](../../testing/o
 cases, all 12 copy nodes, full original/build/tool postconditions and independently
 verified cleanup after two fixture setup errors were corrected. The first native
 report remains failed. Actual probe placements and broader gates stay open.
+
+The [service callback/action placement](SERVICE-CALLBACK-TDD.md) extends the
+cumulative diagnostic with saved serviced-UDP frames, retry/EDNS/TCP decisions and
+worker pending ancestry. Portable actual-body checks retain error conversion,
+multiple callbacks, buffer restoration and service freeing before copied returns.
+Full composition, native matched compilation/execution, collector and matrix gates
+remain open; [candidate evidence](../../testing/service-callback-placement.md) is
+scoped to this component.

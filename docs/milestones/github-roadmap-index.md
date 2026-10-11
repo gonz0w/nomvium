@@ -110,6 +110,9 @@ Broad future planning is split into reviewed implementation slices at pickup.
 - [#93: place initial timer lifecycle and saved dispatch probes](https://github.com/gonz0w/nomvium/issues/93)
   extends #91 with initial timer/library/callback records; response/delay timers,
   pending/socket/reply/action placement and native controls remain in #55.
+- [#105: place serviced UDP callback and action probes](https://github.com/gonz0w/nomvium/issues/105)
+  extends #103 with saved callback frames, retry/fallback decisions and worker
+  ancestry; full composition, native controls and collector/matrix remain in #55.
 - [#56: authenticate collector traces summaries and packet correlation](https://github.com/gonz0w/nomvium/issues/56)
 - [#57: complete the native matched UDP probe capability matrix](https://github.com/gonz0w/nomvium/issues/57)
 - [#58: complete native protocol validation namespace and upstream acceptance](https://github.com/gonz0w/nomvium/issues/58)

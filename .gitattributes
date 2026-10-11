@@ -14,3 +14,4 @@ tools/research-patch/fixtures/udp-response.patch whitespace=-trailing-space,-spa
 tools/research-patch/fixtures/udp-socket.patch whitespace=-trailing-space,-space-before-tab
 tools/research-patch/fixtures/udp-send.patch whitespace=-trailing-space,-space-before-tab
 tools/research-patch/fixtures/udp-reply.patch whitespace=-trailing-space,-space-before-tab
+tools/research-patch/fixtures/udp-callback.patch whitespace=-trailing-space,-space-before-tab

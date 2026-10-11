@@ -65,3 +65,10 @@ extends the same private, unapplied diagnostic artifact with copied receive meta
 It adds no runtime dependency or upstream patch adoption. Independent identities,
 BSD source excerpts and portable fixtures remain review evidence; removal restores
 unchanged private-build source control. Native matched controls remain open.
+
+The [service callback/action cumulative research patch](../testing/service-callback-placement.md)
+adds saved diagnostic frames and decision records to the same unapplied private
+artifact. Public callback/status excerpts retain NLnet Labs BSD notices, bound to
+reviewed postimages and used only in portable tests. No runtime dependency or
+product patch policy is adopted. Native matched controls and previous failed
+evidence retain their independent gates and candidates.
