@@ -65,6 +65,12 @@ FD reuse and ambiguous-ancestry faults. Native open/close/event registration,
 send/reply/action/full graph and complete native gates remain unqualified.
 No runtime fix or native support is established.
 
+The [send boundary research patch](../testing/send-boundary-placement.md) adds
+portable call entry/return placement with selected ID, remaining length and saved
+socket/pending values. Strict fixtures cover original selection/send/queue/counter/
+timer behavior in both port modes. These are no native ABI, successful syscall,
+packet/reply, full graph or stability qualification; prior failures remain.
+
 Every native result records actual OS/patch/architecture, daemon build/digest,
 candidate source, fixture profile, test IDs, command results, resource measurements,
 teardown and limitations. A newer release or another architecture requires affected

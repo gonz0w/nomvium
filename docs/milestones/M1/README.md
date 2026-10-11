@@ -15,6 +15,13 @@ dashboard or live-network deployment.
 
 ## Work sequence
 
+The [send boundary Test Design](SEND-BOUNDARY-TDD.md) scopes
+[#101](https://github.com/gonz0w/nomvium/issues/101): selected ID, socket generation,
+requested remaining bytes and actual Boolean result. Its
+[portable evidence](../../testing/send-boundary-placement.md) preserves original
+selection/send/counter/timer/queue cleanup; native syscall/packet/reply and full
+placement/build acceptance remain open.
+
 The [socket binding Test Design](SOCKET-BINDING-TDD.md) scopes
 [#99](https://github.com/gonz0w/nomvium/issues/99): actual FD/generation, shared
 use, last-use close and shutdown. Its [portable evidence](../../testing/socket-binding-placement.md)

@@ -1,0 +1,32 @@
+{
+  "scope": "partial-send-boundary-v1",
+  "patch_sha256": "c295cff76ff1521c7a986338843f75d157403955ecb833a1a3a5fe3acd1728cd",
+  "core_sha256": "8aa79dda6c821ec3c8c34c049d4e734f7e44a657310eb6412c091aedcc94bb9e",
+  "context_sha256": "f79442d9a4e46a0ab9f27b51bdd4e6eb43bed1ce98757cfee12508e980743f09",
+  "files": {
+    "services/outside_network.c": {
+      "before": "2beea5f6b6d951d27db4a3e39e77e37923677ee89be3ffd0f3e62fa5cb3e86b2",
+      "after": "7d75213e37e99944443f9fd2cfc41eb1dd695b716c704204cfa7b4825ef9af9e"
+    },
+    "services/outside_network.h": {
+      "before": "998398413aac7ba7c73d004b911243ce431da479d7f069e5810f327ee9ace0a0",
+      "after": "5f47aebcbf8e8bd16dc418ecd7ef4685b148a8edb4f54eb1aa83c4d66378aaf3"
+    },
+    "util/netevent.c": {
+      "before": "5740792d1f019b678584641228e8c2b37e6ba4b7611d4ba6aa0436941ec3f486",
+      "after": "53d4e08794fee2e9b2c4ee71bdae81f49a41e36555ed0ca615452a9ac3f421c6"
+    },
+    "util/netevent.h": {
+      "before": "bfa8d9f19c6959bb2dcebbf2be6dfa0d16b5c023131d1ee0a2df07ac9c277875",
+      "after": "89f1222e3b552dd44fd859037570d29f9283f76f80b10ccb92c543c43320578c"
+    },
+    "daemon/worker.c": {
+      "before": "dfae24317133d5c4544cf24842fd634135596ddfbcb9d32eabf2939235ca3a30",
+      "after": "ebe2d2330c27992dcd382c229541ffe450dafb534f310570e894217294dbfe57"
+    },
+    "daemon/unbound.c": {
+      "before": "25024f8fdd8d01dc2337542cb233621fca14fc429df99069f9be44abc71ef65e",
+      "after": "544653cbb02e566bc3204460dfe87d51a195dcd21efce07d42b4ec34e048ce24"
+    }
+  }
+}

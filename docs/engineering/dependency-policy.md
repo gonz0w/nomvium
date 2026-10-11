@@ -53,3 +53,9 @@ with the original NLnet Labs BSD notice and trailing-whitespace normalization on
 The generator binds these portable excerpts to independent cumulative postimages;
 they never become native build inputs. No new dependency; earlier artifacts/core
 and candidate receipts remain unchanged.
+
+The [send boundary cumulative research patch](../testing/send-boundary-placement.md)
+extends the same private, unapplied resolver diagnostic artifact. Independent pins,
+source excerpts and portable hooks add no runtime dependency or upstream software
+patch adoption. Removal restores unchanged private-build source control; native
+build/packet/full graph acceptance and historical failures remain open.

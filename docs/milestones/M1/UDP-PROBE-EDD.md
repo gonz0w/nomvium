@@ -109,6 +109,12 @@ inside the emitter. Preserve `errno` around all probe-only work.
 
 ## Fixture record format
 
+The [send boundary slice](SEND-BOUNDARY-TDD.md) brackets the original UDP send
+using copied pending/socket ancestry, actual FD, selected ID, requested remaining
+length and Boolean result. Its [portable evidence](../../testing/send-boundary-placement.md)
+checks original selection/send/counter/timer/queue behavior and sticky faults.
+Reply/actions/full graph, actual syscall/packet and native matched controls remain open.
+
 The [socket binding slice](SOCKET-BINDING-TDD.md) adds value-only communication-point
 tags at outgoing port setup, last-use close and IPv4/IPv6 shutdown. Its
 [portable evidence](../../testing/socket-binding-placement.md) checks shared use,
