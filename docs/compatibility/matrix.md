@@ -1,5 +1,10 @@
 # Compatibility and evidence
 
+The [native diagnostic build/control review packet](../milestones/M1/NATIVE-BUILD-CONTROL-TDD.md)
+and [full-tree source audit](../research/unbound-probe-build-readiness.md) record
+the cumulative candidate's identities and planned controls. No diagnostic resolver
+compilation, runtime support or new native result is established.
+
 No Nomvium product behavior is qualified. Keep documentation, build checks, synthetic
 tests and actual native evidence distinct.
 

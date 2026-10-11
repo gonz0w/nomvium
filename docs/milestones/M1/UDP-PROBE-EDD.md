@@ -17,6 +17,12 @@ is adopted.
 
 ## Question and entry gate
 
+The [native build/control Test Design](NATIVE-BUILD-CONTROL-TDD.md) specifies the
+next admitted implementation slice using the unchanged cumulative patch and
+[independent full-tree identities](../../research/unbound-probe-build-readiness.md).
+Two native builds and no-query mode/summary controls precede serving and packet
+qualification; the review packet itself supplies no native result.
+
 Can explicit native records distinguish accepted UDP replies, pending-response
 expiry and worker bad-header conversion, while preserving complete object and
 callback lifetimes? Historical 25/460 SERVFAIL findings remain unresolved. This
