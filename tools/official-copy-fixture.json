@@ -1,0 +1,41 @@
+{
+  "before": {
+    "files": 413,
+    "bytes": 9589459,
+    "sha256": "5c578ca91b18994d2793b2acb5c310d01ff28cdd5b3a7b36c0b0500d7f7b0d47",
+    "mode_sha256": "86ca781737925af899ad530cc724c31d6a932097623ea3715f5e730a5650c0b7"
+  },
+  "after": {
+    "files": 413,
+    "bytes": 9589843,
+    "sha256": "b1c97169c21aaff11ca3f1dc8369b25c560c3071438ad2ea90da135b719e7d79",
+    "mode_sha256": "86ca781737925af899ad530cc724c31d6a932097623ea3715f5e730a5650c0b7"
+  },
+  "patch_sha256": "5914d89afd24d137ea2531f2b98d567332b70560de1efbb07d5524724b8ee660",
+  "targets": {
+    "services/outside_network.c": {
+      "before": "2beea5f6b6d951d27db4a3e39e77e37923677ee89be3ffd0f3e62fa5cb3e86b2",
+      "after": "4f737c55521ebc873733d08f2025408c3061a00addc0c5177df74334a124accc"
+    },
+    "services/outside_network.h": {
+      "before": "998398413aac7ba7c73d004b911243ce431da479d7f069e5810f327ee9ace0a0",
+      "after": "261571d51318eb67d4ff343b192f602a8b5a27726253185c310c6011b5d3d5f1"
+    },
+    "util/netevent.c": {
+      "before": "5740792d1f019b678584641228e8c2b37e6ba4b7611d4ba6aa0436941ec3f486",
+      "after": "7a7f6792d20993f205e0037073b6eb0ef43ab6b0888a82631276380d77fdfd9c"
+    },
+    "util/netevent.h": {
+      "before": "bfa8d9f19c6959bb2dcebbf2be6dfa0d16b5c023131d1ee0a2df07ac9c277875",
+      "after": "8889558825d776d2bfd86e498ec7efd6ce8ae4695de33d5b7ae6e638e760bfab"
+    },
+    "daemon/worker.c": {
+      "before": "dfae24317133d5c4544cf24842fd634135596ddfbcb9d32eabf2939235ca3a30",
+      "after": "eedcd1e2eec14dc6670ad1a3a5da978440927773bfd2c29fa7b9ed8daca13b95"
+    },
+    "daemon/unbound.c": {
+      "before": "25024f8fdd8d01dc2337542cb233621fca14fc429df99069f9be44abc71ef65e",
+      "after": "70972fa35a83ecb88ccf8a63047b7a522b1e46aa203bbe76457d0f69eb79102c"
+    }
+  }
+}

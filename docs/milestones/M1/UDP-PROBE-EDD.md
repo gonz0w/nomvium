@@ -533,3 +533,16 @@ Real UID/GID changes are not performed; substituted stat tests qualify those
 branches. Native race instrumentation is not used. Official-source authentication,
 full-source copy/unchanged-build integration, six actual placements, native emitter,
 collector joins and all PROBE/stability/backend-adoption gates remain pending.
+
+
+## Authenticated official-copy integration
+
+The [scoped Test Design](OFFICIAL-COPY-TDD.md) integrates installed-key source
+authentication and an unchanged private-build control with the owned adapter.
+The [fresh source-bound native repeat](../../testing/official-source-copy.md) passed
+a separate comment-only six-target candidate, ten rejection/interruption cases,
+full original/build/tool postconditions and independent teardown. The first fixture
+ancestor-mode/file-limit attempt remains failed. This qualifies the scoped copying
+outcome; actual placements, candidate compilation/execution, native emitter/default
+hooks, collector/packet correlation, matched interventions and broader PROBE/M1
+acceptance remain separate.
