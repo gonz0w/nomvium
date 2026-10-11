@@ -597,6 +597,7 @@ func runTraceHelper(cmd *exec.Cmd, log string, budget time.Duration, checks ...f
 	var output bytes.Buffer
 	w := &capped{w: &output, limit: traceTextCap - 1}
 	cmd.Stdout = w
+	cmd.WaitDelay = time.Second // Close inherited output pipes within the separate reap budget.
 	stderrWriter := &capped{w: f, limit: traceHelperCap - 1}
 	cmd.Stderr = stderrWriter
 	identity, e := f.Stat()
@@ -619,7 +620,10 @@ func runTraceHelper(cmd *exec.Cmd, log string, budget time.Duration, checks ...f
 	}
 	out := startupChild(cmd, log, true, budget, guard, startupState, nil)
 	r.PID, r.Exit, r.Reaped, r.GroupAbsent = out.PID, out.Exit, out.Reaped, out.GroupAbsent
-	r.Stdout, r.Stderr = append([]byte(nil), output.Bytes()...), out.Stderr
+	w.mu.Lock()
+	r.Stdout = append([]byte(nil), output.Bytes()...)
+	w.mu.Unlock()
+	r.Stderr = out.Stderr
 	r.Error = out.Error
 	if e := errors.Join(w.failure(), stderrWriter.failure()); e != nil {
 		r.Error = errors.Join(errors.New(r.Error), e).Error()

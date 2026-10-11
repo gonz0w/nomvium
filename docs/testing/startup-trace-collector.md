@@ -70,7 +70,8 @@ Each fixed native helper has a one-second command deadline, strictly bounded Go
 stdout/stderr writers (16 MiB/64 KiB), its own session, and retained original output
 and error. Existing owned-child supervision signals the unreaped group before
 `Wait`, then independently observes helper PID/group absence. Reap/absence waits
-retain their separate five-/two-second cleanup bounds; exceeding any command bound
+retain their separate five-/two-second cleanup bounds, with a one-second
+output-pipe completion bound inside reaping; exceeding any command bound
 cannot become success. At most two file-clear attempts are allowed, preserving the
 first failure and any uncertain cleanup. No global `ktrace -C` or post-reap PID
 mutation is allowed. A swapped namespace prevents clearing a replacement file and

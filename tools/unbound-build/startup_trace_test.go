@@ -454,7 +454,7 @@ func TestStartupTraceHelperSupervisionBoundsAndAbsence(t *testing.T) {
 			if e != nil || info.Size() >= traceHelperCap || len(r.Stdout) >= traceTextCap {
 				t.Fatal("helper retained output exceeded bound", e)
 			}
-			if !r.Reaped || !r.GroupAbsent || r.PID <= 0 {
+			if !r.Reaped || !r.GroupAbsent || r.PID <= 0 || cmd.WaitDelay != time.Second {
 				t.Fatal("helper cleanup unproven", r)
 			}
 			if name == "success" && (r.Error != "" || r.Exit != 0 || string(r.Stdout) != "decoded\n") {
