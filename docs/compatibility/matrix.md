@@ -2,13 +2,16 @@
 
 The [matched native diagnostic build fixture](../testing/diagnostic-native-build.md)
 implements separate-source BUILD-01/BUILD-02 admission and compilation checks.
-Its new candidate-specific native execution remains pending; portable checks and
-cross-build wiring do not establish diagnostic resolver support or startup/serving.
+The clean signed 2026-10-11 native repeat built all five executables in each fresh
+object root, with matched inputs/configuration/features/libraries and independent
+owned cleanup. All 27 stock cases passed. This qualifies compilation only;
+diagnostic startup, summary writes, emission and serving remain unqualified.
 
 The [native diagnostic build/control review packet](../milestones/M1/NATIVE-BUILD-CONTROL-TDD.md)
 and [full-tree source audit](../research/unbound-probe-build-readiness.md) record
-the cumulative candidate's identities and planned controls. No diagnostic resolver
-compilation, runtime support or new native result is established.
+the cumulative candidate's identities and planned controls. BUILD-01/BUILD-02
+receipts are now recorded separately; CONTROL-01–CONTROL-03 and runtime support
+remain pending.
 
 No Nomvium product behavior is qualified. Keep documentation, build checks, synthetic
 tests and actual native evidence distinct.
@@ -22,6 +25,7 @@ paths, requirement IDs and source identities retain their recorded names.
 |---|---|---|
 | Foundation development | macOS ARM64, Python 3.14.7 / Go 1.27.1 | Verification tracked in M0 status. |
 | Development toolchain smoke | OpenBSD AMD64 cross-build | Build gate only; no DNS runtime behavior. |
+| Matched diagnostic compilation | Authenticated OpenBSD 7.9 source/patch 023 plus the unchanged cumulative callback research patch | [Candidate-specific native receipt](../testing/diagnostic-native-build.md) passed both five-binary builds, default-hook/header admission, full original/candidate identities, 4,667 matched input entries, configuration/features/library comparison and owned command/path/VM teardown. Stock cases passed independently. Version/linker metadata commands ran; no diagnostic DNS server started. Startup/summary/emission/serving, collector/matrix, production patch adoption and broader gates remain open. |
 | Private uninstrumented Unbound compilation | Authenticated OpenBSD 7.9 source plus patch 023, base wrapper and clang/LLD 19.1.7 | Clean signed native repeat passed private compilation of all five binaries, bounded command/group cleanup, unchanged source/stock executables and 4,667 supplied input identities. Built features and resolved resolver/tool library hashes matched stock; all 27 stock baseline cases passed. Original failed/interrupted reports remain retained. A later independent comparison collected rebuilt serving/active-module/confinement observations, verified by corrected host analysis. Byte reproducibility, production confinement and stability remain unqualified. |
 | Stock/rebuilt serving comparison | Fresh direct-launch OpenBSD protocol/security fixtures with the same public corpus | Clean signed repeat collected all 54 comparison cases and 58 retained independent answers; separate signed host-only EDNS parser correction verifies them. Native IDs/groups, active modules, configuration modes/corpus and libraries matched; command/path/VM cleanup verified. Original failed rollback and host-parser reports remain unchanged. Empty chroot/pledge are explicit fixture observations; no production confinement, instrumentation, historical-failure resolution or stability acceptance. |
 | Unsigned-child DNSSEC characterization | [Two fresh native guests / six fresh resolver states](../testing/native-lab.md#unsigned-child-dnssec-characterization) | All 24 target observations and both separate 27-case baselines passed with source/image/owned-path/VM cleanup verified. Original SERVFAIL remains unchanged and unexplained. Serial cache hits and sampling alter observations; no causal diagnosis, failure-rate, full DNSSEC or M1/stability acceptance. |
