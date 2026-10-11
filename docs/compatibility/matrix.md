@@ -1,8 +1,8 @@
 # Compatibility and evidence
 
 The [untraced startup driver](../testing/untraced-startup-controls.md) implements
-eight bounded no-query controls using fresh matched builds. Its component receipt
-must be read before inferring support; traced collection, native injected failures,
+eight bounded no-query controls using fresh matched builds. The candidate-specific
+receipt records all eight OpenBSD 7.9 AMD64 arms passing; traced collection, native injected failures,
 actual probe/serving coverage and all broader stability gates remain separate.
 
 The [portable no-query summary/write checker](../testing/startup-summary-checker.md)
