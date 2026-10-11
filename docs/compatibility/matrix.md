@@ -77,6 +77,13 @@ callback/retry behavior in both port modes. Modeled tree/address/library interfa
 establish no native ABI, read/packet, full graph or stability qualification. Original
 failed native reports and broader gates remain unchanged.
 
+The [service callback/action research patch](../testing/service-callback-placement.md)
+adds portable actual-body retry/fallback and saved callback/worker observations.
+Multiple deliveries, error conversion, buffer restoration and service retirement
+are checked with modeled dependencies. Native ABI/event/syscall/packet timing, full
+composition, collector/matrix and M1 acceptance remain unqualified; earlier failed
+and skipped evidence remains unchanged.
+
 Every native result records actual OS/patch/architecture, daemon build/digest,
 candidate source, fixture profile, test IDs, command results, resource measurements,
 teardown and limitations. A newer release or another architecture requires affected

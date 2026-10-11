@@ -597,3 +597,13 @@ ancestor-mode/file-limit attempt remains failed. This qualifies the scoped copyi
 outcome; actual placements, candidate compilation/execution, native emitter/default
 hooks, collector/packet correlation, matched interventions and broader PROBE/M1
 acceptance remain separate.
+
+## Serviced UDP callback/action component
+
+The [scoped Test Design](SERVICE-CALLBACK-TDD.md) and
+[portable placement evidence](../../testing/service-callback-placement.md) extend
+the cumulative patch with reason-16 frames before pending clearing, saved returns
+after retirement, reason-9/10/11 decisions and reason-17 worker ancestry. Native
+error conversions remain observable. Dependent encoding, infrastructure, TCP, caps,
+regional allocation and service destructor internals are modeled; full graph,
+native controls, authenticated collection and broader PROBE gates remain open.
