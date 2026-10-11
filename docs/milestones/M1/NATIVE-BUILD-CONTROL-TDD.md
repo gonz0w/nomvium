@@ -1,7 +1,8 @@
 # Native diagnostic resolver build and control Test Design
 
 Status: Scoped research Test Design; matched compilation implemented and observed,
-startup/shutdown implementation and native controls pending.
+eight untraced startup/shutdown controls observed in their component receipt;
+traced and native failure controls remain pending.
 Owner: Cam. Date: 2026-10-11. Tracking:
 [#109](https://github.com/gonz0w/nomvium/issues/109). Parent:
 [probe EDD](UDP-PROBE-EDD.md), [complete Test Design](UDP-PROBE-TDD.md) and
@@ -15,7 +16,8 @@ startup, mode rejection and orderly shutdown without probe-corpus queries.
 The [source audit](../../research/unbound-probe-build-readiness.md) supplies
 independent full-tree identities. This design supplies requirements; the separate
 [candidate-specific compilation receipt](../../testing/diagnostic-native-build.md)
-records BUILD-01/BUILD-02. Execution of the planned controls remains unqualified.
+records BUILD-01/BUILD-02. The untraced receipt linked below qualifies only its
+eight planned controls; traced and native failure execution remains unqualified.
 
 The bounded [portable checker #113](https://github.com/gonz0w/nomvium/issues/113)
 implements CONTROL-02 text/trace consistency admission with CONTROL-03 parser
@@ -99,6 +101,12 @@ reproducibility. Enabled/disabled diagnostic arms use the same executable hash.
 Never run `make install` or replace base tools.
 
 ## Startup and shutdown controls
+
+The bounded [untraced component #115](https://github.com/gonz0w/nomvium/issues/115)
+implements eight untraced arms below. Its [contract and receipts](../../testing/untraced-startup-controls.md)
+distinguish inherited FD limits from observed soft-memory limits. The two traced
+arms, complete post-start resource profile, native injected-failure qualification
+and broad acceptance stay here.
 
 Use one fixed synthetic loopback-only configuration and owned foreground direct
 children, one at a time, with one resolver thread and independent startup
