@@ -1,5 +1,10 @@
 # GitHub roadmap index
 
+The pending UDP lifetime/attempt component is
+[#95](https://github.com/gonz0w/nomvium/issues/95), under the
+[scoped Test Design](M1/PENDING-LIFETIME-TDD.md). Complete placements/native controls
+remain [#55](https://github.com/gonz0w/nomvium/issues/55).
+
 Live task status, priority and dependencies are owned by the
 [shared private Nomvium Project](https://github.com/users/gonz0w/projects/3).
 Use the [canonical workflow](../engineering/github-workflow.md) for pickup,

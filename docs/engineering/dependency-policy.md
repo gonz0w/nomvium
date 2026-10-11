@@ -33,3 +33,9 @@ also retains a bounded public timer/callback source excerpt as a portable test i
 with the original NLnet Labs BSD notice. It is independently bound to the pinned
 postimages by the generator check and is never supplied to a native build. The
 original service-only artifact and standalone core receipts remain unchanged.
+
+The [pending-lifetime cumulative research patch](../testing/pending-lifetime-placement.md)
+adds a bounded public pending constructor/destructor excerpt under the retained
+NLnet Labs BSD notice, with trailing whitespace normalization for portable tests.
+It is independently bound to original preimages and cumulative postimages, never
+used as a native build input. Earlier partial artifacts/core remain unchanged.

@@ -15,6 +15,12 @@ dashboard or live-network deployment.
 
 ## Work sequence
 
+The [pending lifetime Test Design](PENDING-LIFETIME-TDD.md) scopes
+[#95](https://github.com/gonz0w/nomvium/issues/95) as the next portable component:
+fresh pending IDs/attempts, queued failure and copied-ancestry retirement. Its
+[source-placement evidence](../../testing/pending-lifetime-placement.md) does not
+qualify response/delay timers, complete native resolver controls or broader gates.
+
 The [native emitter Test Design](EMITTER-NATIVE-TDD.md) separates
 [#89](https://github.com/gonz0w/nomvium/issues/89) default-hook core qualification
 from #55's six-target resolver placement and matched build controls. A standalone
