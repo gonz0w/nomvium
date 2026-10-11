@@ -109,6 +109,13 @@ inside the emitter. Preserve `errno` around all probe-only work.
 
 ## Fixture record format
 
+The [response/delay timer slice](RESPONSE-TIMER-TDD.md) generalizes the cumulative
+arm placement and adds copied pending timer ancestry and saved expiry/delay frames.
+Its [portable evidence](../../testing/response-timer-placement.md) retains role/
+generation transitions and cleanup after service/timer/pending retirement. Actual
+event timing, send/socket/reply/action placement and all full native gates remain
+unsatisfied; requested duration does not establish a measured deadline.
+
 The [pending lifetime slice](PENDING-LIFETIME-TDD.md) adds only creation/end records
 and a per-service attempt counter to the same cumulative six-target patch. Its
 [portable source/behavior evidence](../../testing/pending-lifetime-placement.md)

@@ -1,5 +1,10 @@
 # GitHub roadmap index
 
+The pending response/delay timer component is
+[#97](https://github.com/gonz0w/nomvium/issues/97), under the
+[scoped Test Design](M1/RESPONSE-TIMER-TDD.md). Complete placement/native controls
+remain [#55](https://github.com/gonz0w/nomvium/issues/55).
+
 The pending UDP lifetime/attempt component is
 [#95](https://github.com/gonz0w/nomvium/issues/95), under the
 [scoped Test Design](M1/PENDING-LIFETIME-TDD.md). Complete placements/native controls

@@ -15,8 +15,14 @@ dashboard or live-network deployment.
 
 ## Work sequence
 
+The [response/delay timer Test Design](RESPONSE-TIMER-TDD.md) scopes
+[#97](https://github.com/gonz0w/nomvium/issues/97): copied pending timer ancestry,
+duration/role/generation and saved expiry/delay returns. Its
+[portable source evidence](../../testing/response-timer-placement.md) does not
+qualify event timing, full native resolver controls or broader gates.
+
 The [pending lifetime Test Design](PENDING-LIFETIME-TDD.md) scopes
-[#95](https://github.com/gonz0w/nomvium/issues/95) as the next portable component:
+[#95](https://github.com/gonz0w/nomvium/issues/95) as the earlier portable component:
 fresh pending IDs/attempts, queued failure and copied-ancestry retirement. Its
 [source-placement evidence](../../testing/pending-lifetime-placement.md) does not
 qualify response/delay timers, complete native resolver controls or broader gates.

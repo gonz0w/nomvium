@@ -1,0 +1,32 @@
+{
+  "scope": "partial-response-timers-v1",
+  "patch_sha256": "de2739edcfac1f11fef47030b828e9166930964ab4fd9384cf2c317058f49de5",
+  "core_sha256": "8aa79dda6c821ec3c8c34c049d4e734f7e44a657310eb6412c091aedcc94bb9e",
+  "context_sha256": "1f106f40cca0648c33f8506cfae4e686da2d446ee97cb05a0ea51cd77f49ecd0",
+  "files": {
+    "services/outside_network.c": {
+      "before": "2beea5f6b6d951d27db4a3e39e77e37923677ee89be3ffd0f3e62fa5cb3e86b2",
+      "after": "e0ebc3762ca91bf3facd821167351f99677286c2c77467131d8d434566c6d294"
+    },
+    "services/outside_network.h": {
+      "before": "998398413aac7ba7c73d004b911243ce431da479d7f069e5810f327ee9ace0a0",
+      "after": "5f47aebcbf8e8bd16dc418ecd7ef4685b148a8edb4f54eb1aa83c4d66378aaf3"
+    },
+    "util/netevent.c": {
+      "before": "5740792d1f019b678584641228e8c2b37e6ba4b7611d4ba6aa0436941ec3f486",
+      "after": "2ae6987801144a9cb4382ecbef7061be477012fbe7923309730d8707296f760c"
+    },
+    "util/netevent.h": {
+      "before": "bfa8d9f19c6959bb2dcebbf2be6dfa0d16b5c023131d1ee0a2df07ac9c277875",
+      "after": "d4328eb8d45f4e2b0b0ef3e971c4bb40344788185c3b760a23da0743b0b9745a"
+    },
+    "daemon/worker.c": {
+      "before": "dfae24317133d5c4544cf24842fd634135596ddfbcb9d32eabf2939235ca3a30",
+      "after": "ebe2d2330c27992dcd382c229541ffe450dafb534f310570e894217294dbfe57"
+    },
+    "daemon/unbound.c": {
+      "before": "25024f8fdd8d01dc2337542cb233621fca14fc429df99069f9be44abc71ef65e",
+      "after": "544653cbb02e566bc3204460dfe87d51a195dcd21efce07d42b4ec34e048ce24"
+    }
+  }
+}
