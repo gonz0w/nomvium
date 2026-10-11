@@ -21,7 +21,7 @@ reuses those identities and independently binds the
 `161614758228ee428150ea26786cb544fe7e10b8cbae4c6b80380a6b76be7901`.
 The [generator](../../tools/native/udp-composition-context.py) checks all six original
 preimages before constructing outputs and reproduces the unchanged callback
-artifact, then excerpts its complete selected bodies. Both NLnet Labs BSD notices
+artifact, then excerpts its complete selected bodies. All three NLnet Labs BSD notices
 and only trailing-whitespace normalization remain. Context never becomes a native
 build input. No installed software, resolver source or runtime behavior changes.
 
@@ -146,3 +146,51 @@ matched controls, successful syscall/read/packet and authenticated trace/summary
 client outcomes and the forty-trial matrix remain open in #55/#56/#57. Native M1,
 original DNSSEC/continuity failures, backend adoption, performance/soak, product patch
 policy and personal use remain unaccepted. No runtime fix or production tuning.
+
+## Signed implementation receipt
+
+Clean executed implementation `714eca25833ca0f0ad8c238af0416b76b2323cbb`, tree `1d9f3af0b2f2567522f636a0be81298aec7b7be4`,
+resolved base `17d584df026dd76c78f24bec6d0cd97ce6ee72e1`, intended Conventional Commit PR title
+`test(dns): join portable UDP probe flows and lifetime checks`. Fresh verification began
+`2026-10-11T19:30:25.654694+00:00` on macOS/arm64, Python 3.14.7, Go 1.27.1.
+Trusted SSH ED25519 signature and matching author DCO are verified separately.
+
+- Clean `make verify` passed repository/link/license/action checks, ShellCheck,
+  274 Python tests, Gitleaks, Go format/vet/tests/builds and OpenBSD/amd64 tooling
+  cross-builds. Cross-builds establish no native resolver support. The Python gate
+  explicitly joined all twenty C emission/summary scenarios with no Go fixture skip.
+- Seventeen explicit source foundation tests passed without skips; eight earlier
+  generators and the new composition context reproduced exact artifacts/excerpts.
+  All 413 original contents/modes and all earlier native/research-patch files remain
+  unchanged. Six complete cumulative callback postimages are identical to #105.
+- Both package race gates passed; explicit joined-race tests also passed all twenty
+  C emission/summary scenarios without skips. Standalone package tests skip the
+  external-fixture test unless inputs are supplied; no skipped run is credited.
+- `FuzzLifetimes -fuzztime=30s -parallel=2` completed 1,640,936
+  executions; `FuzzPatch -fuzztime=3s -parallel=2` completed 46,874.
+  These bounded checks are not exhaustive proof.
+- Strict ASan/UBSan passed all ten modes in both port configurations (twenty
+  scenarios) without sanitizer diagnostics: four enabled flows, four disabled
+  flows and clock/trace faults. Expected fixed C summaries remain separate output.
+- Every child completed; temporary generated emissions, summaries, compilation
+  inputs and executables were removed. HEAD remained unchanged and checkout clean.
+
+Ignored source-bound local log SHA-256 identities:
+
+| Check | SHA-256 |
+| --- | --- |
+| verify | `8b57eee70d31aa0e9c034d7ea1070a0b1a0953cbf098c3414451649f83ac6356` |
+| source | `f7d390c4daa1ccf8932aaa37ce99a8b5cb9abec103ba89db56d82d91a6e12584` |
+| sanitizers | `e4a50933afc2be5df949d67b80055ce56a4cbdfc53e97adcaff7fa699731b4ec` |
+| race | `9808bf0672d77e13e34c849a9ba0a3cca8b85540264f3bc7a050b679d2bda8f8` |
+| join-race | `a755687645bd70acc65c4360378d009e890aba99a13fc7e8a889db5bbddab6d7` |
+| lifetime-fuzz | `542fd7210ca8df49a319f3e2fc5dffe14a81aba81b01522b1688f78d24faf28a` |
+| fuzz | `5fa4defd78b6ea5e8a02f8cc7d848fc31aa3348c98364bd3c171447b9a24fdb1` |
+
+The later docs-only receipt commit leaves the executed implementation unchanged.
+The PR records final head/tree/base/title and fresh clean full verification. Original
+working fixture/count/build/sanitizer failures remain separately identified above.
+No native resolver, ABI, real event/syscall/read timing, authenticated trace/summary/
+packet join, client outcome or matched matrix was collected. Earlier failed/skipped
+receipts preserve candidates and limits. No broader gate, stability, runtime fix,
+production patch policy or personal-use acceptance is established.
