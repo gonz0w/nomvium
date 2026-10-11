@@ -7,9 +7,13 @@ Related: [M1 authorization](README.md), [requirements](PRD.md),
 This document defines the next disposable capability experiment. The portable
 record/lifetime, scoped kdump-envelope and in-memory research patch checkers, plus
 an isolated C emitter core, are implemented. The owned source-copy adapter has
-portable and isolated native synthetic filesystem checks; native emitter placement/qualification,
-collector/raw-trace/summary authentication, packet correlation and native probe capability
-results remain pending. No production patch is adopted.
+portable, synthetic native and authenticated official-copy checks. The standalone
+[native emitter default-hook capability](../../testing/native-emitter.md) has
+scoped evidence. The [first partial source patch](../../testing/service-probe-placement.md)
+adds service/worker/startup/shutdown placement with portable checks only. Complete
+placements, native diagnostic compilation, collector/raw-trace/summary authentication,
+packet correlation and native probe capability remain pending. No production patch
+is adopted.
 
 ## Question and entry gate
 
@@ -359,14 +363,15 @@ capability gates remain pending. No summary text format or product API is introd
 
 ## Isolated C emitter core slice
 
-The [private emitter core](../../../tools/native/udp-probe-emitter.h) is currently
-compiled only by an [injected regression executable](../../../tools/native/udp-probe-emitter-test.c).
-It is not an Unbound patch, installed library, additional Unbound build input or
-native capability receipt. The six-target source patch gate above remains unchanged:
-later integration places the reviewed implementation in existing `netevent.c` with
-declarations in `netevent.h`, after authenticated original-tree preparation. Startup,
-all six native placements, exact corpus matching and shutdown writing are still
-absent. No environment variable name or summary text protocol is introduced here.
+The [private emitter core](../../../tools/native/udp-probe-emitter.h) initially
+supplied an [injected regression executable](../../../tools/native/udp-probe-emitter-test.c).
+Its later [standalone native driver](EMITTER-NATIVE-TDD.md) qualifies real hooks only.
+The [first source placement slice](SERVICE-PROBE-TDD.md) embeds the reviewed core in
+existing `netevent.c`, with value types/declarations in `netevent.h`, and adds fixed
+corpus selection, service/worker callback snapshots and startup/shutdown wiring.
+The exact six-target patch gate remains unchanged. Complete pending/timer/socket/
+reply/action placements and matched native diagnostic compilation/controls remain
+pending; no installed library, extra build file or production patch is adopted.
 
 The process-local core is restricted to the design's one thread. A once-only latch
 accepts absent/`off`/`on` input; malformed input is rejected, and reinitialization

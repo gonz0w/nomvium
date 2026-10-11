@@ -216,6 +216,15 @@ rejects stale arms, missing emissions and FD/identity reuse. No native source pa
 emitter, trace/packet authentication adapter or forty-trial matrix is implemented
 by this slice; full probe coverage and the existing failed findings remain pending.
 
+The first [actual serviced-query source placement](SERVICE-PROBE-TDD.md) supplies
+a partial six-target patch with independent pre/post identities. Portable checks
+cover fixed wire-question selection, service retirement through the shared
+destructor, copied interested-callback returns, worker outcomes and bounded
+startup/post-cleanup summary wiring. The original public source preimages remain
+unchanged. Pending/timer/socket/reply/action placements, native diagnostic builds,
+authenticated collection and the matched matrix remain open; this partial patch
+cannot qualify full lifetime coverage or resolve historical failures.
+
 The subsequent [full-kdump envelope checker](../../../tools/udp-probe-record/trace.go)
 requires exact expected process/thread/case/digest, owned CALL/USER/successful RET
 pairs, bounded complete payloads and a terminal normal-exit CALL before checking

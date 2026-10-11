@@ -4,3 +4,7 @@
 *.jpeg binary
 *.pdf binary
 *.docx binary
+# Exact upstream diff context includes existing tabs/trailing spaces. New source
+# additions are checked separately in test_udp_service_patch.py; never normalize
+# pinned context to satisfy whitespace rules.
+tools/research-patch/fixtures/udp-service.patch whitespace=-trailing-space,-space-before-tab
