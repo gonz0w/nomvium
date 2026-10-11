@@ -8,3 +8,4 @@
 # additions are checked separately in test_udp_service_patch.py; never normalize
 # pinned context to satisfy whitespace rules.
 tools/research-patch/fixtures/udp-service.patch whitespace=-trailing-space,-space-before-tab
+tools/research-patch/fixtures/udp-initial-timer.patch whitespace=-trailing-space,-space-before-tab

@@ -82,6 +82,9 @@ Broad future planning is split into reviewed implementation slices at pickup.
 - [#91: place serviced-query and worker probe foundations](https://github.com/gonz0w/nomvium/issues/91)
   supplies the first actual partial source patch; pending/timer/socket/reply/action
   placements and matched native controls remain in #55.
+- [#93: place initial timer lifecycle and saved dispatch probes](https://github.com/gonz0w/nomvium/issues/93)
+  extends #91 with initial timer/library/callback records; response/delay timers,
+  pending/socket/reply/action placement and native controls remain in #55.
 - [#56: authenticate collector traces summaries and packet correlation](https://github.com/gonz0w/nomvium/issues/56)
 - [#57: complete the native matched UDP probe capability matrix](https://github.com/gonz0w/nomvium/issues/57)
 - [#58: complete native protocol validation namespace and upstream acceptance](https://github.com/gonz0w/nomvium/issues/58)

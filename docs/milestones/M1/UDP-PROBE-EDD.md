@@ -78,7 +78,7 @@ startup/shutdown wiring or matched native resolver controls.
 
 | Boundary | Required record and caveat |
 |---|---|
-| `serviced_create` / `serviced_delete` | Assign a service lifetime after the copied query is validated against the fixed corpus; initialize research fields explicitly because this object uses `malloc`. Capture initial zero-delay timer setup before its arm; `sq->outnet` is not yet initialized there, so use the explicit caller context. End identity before releasing the region/object. |
+| `serviced_create` / `serviced_delete` | Assign a service lifetime after the copied query is validated against the fixed corpus; initialize research fields explicitly because this object uses `malloc`. Capture initial zero-delay timer setup before its arm; `sq->outnet` is not yet initialized there, so use the explicit caller context. In the shared destructor, retire the initial timer before the service, and the service before its object is freed. Retained scalar metadata must not read released regional query storage. |
 | `pending_udp_query` / `pending_delete` | Assign a fresh pending lifetime per creation and an increasing attempt within its service. Record timer creation, queued/no-FD state and every early free path, including queued-packet allocation failure. A retry/fallback creates a distinct pending identity. |
 | `select_ifport` / `portcomm_loweruse` | Tag each active port/communication-point binding with a fresh socket generation and its actual FD. Reuse of the communication object or integer FD is distinct from reuse of a live socket. Close only ends the tag when the last outstanding use releases the binding. |
 | `randomize_and_send_udp` | Bracket `comm_point_send_udp_msg`, recording chosen DNS ID, socket generation and its Boolean return. Keep selection/send failure distinct from a sent request. This return does not replace a successful native send syscall. |
@@ -372,6 +372,14 @@ corpus selection, service/worker callback snapshots and startup/shutdown wiring.
 The exact six-target patch gate remains unchanged. Complete pending/timer/socket/
 reply/action placements and matched native diagnostic compilation/controls remain
 pending; no installed library, extra build file or production patch is adopted.
+
+The next [initial timer slice](INITIAL-TIMER-TDD.md) supplies a cumulative six-target
+patch with actual add/delete results, arm generations, rejected event bits and saved
+dispatch/initial callback frames. The existing core is unchanged. Its
+[portable source/behavior evidence](../../testing/initial-timer-placement.md)
+covers actual patched functions with injected hooks, including deletion/reuse.
+Response/delay timer and pending/socket/reply/action placement, native compiler/
+runtime and complete probe coverage remain unsatisfied.
 
 The process-local core is restricted to the design's one thread. A once-only latch
 accepts absent/`off`/`on` input; malformed input is rejected, and reinitialization
