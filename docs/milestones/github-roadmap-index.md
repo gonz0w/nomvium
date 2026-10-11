@@ -1,5 +1,10 @@
 # GitHub roadmap index
 
+The outgoing UDP reply lookup component is
+[#103](https://github.com/gonz0w/nomvium/issues/103), under the
+[scoped Test Design](M1/REPLY-LOOKUP-TDD.md). Complete placement/native controls
+remain [#55](https://github.com/gonz0w/nomvium/issues/55).
+
 The outgoing UDP send boundary component is
 [#101](https://github.com/gonz0w/nomvium/issues/101), under the
 [scoped Test Design](M1/SEND-BOUNDARY-TDD.md). Complete placement/native controls

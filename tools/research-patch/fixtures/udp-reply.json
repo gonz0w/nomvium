@@ -1,0 +1,32 @@
+{
+  "scope": "partial-reply-lookup-v1",
+  "patch_sha256": "4a42eee7d306b94c4be9e4a820ed441171b8c7eaee80b11476495f5f3f94ecf2",
+  "core_sha256": "8aa79dda6c821ec3c8c34c049d4e734f7e44a657310eb6412c091aedcc94bb9e",
+  "context_sha256": "b4101a25e679125f8f9af0f066de265531dc24e36fb614bed3387811ece6a5d2",
+  "files": {
+    "services/outside_network.c": {
+      "before": "2beea5f6b6d951d27db4a3e39e77e37923677ee89be3ffd0f3e62fa5cb3e86b2",
+      "after": "31d48fb536b1802a655b807fa6597cbf9cd030bffb0360511d792583acdf0a04"
+    },
+    "services/outside_network.h": {
+      "before": "998398413aac7ba7c73d004b911243ce431da479d7f069e5810f327ee9ace0a0",
+      "after": "5f47aebcbf8e8bd16dc418ecd7ef4685b148a8edb4f54eb1aa83c4d66378aaf3"
+    },
+    "util/netevent.c": {
+      "before": "5740792d1f019b678584641228e8c2b37e6ba4b7611d4ba6aa0436941ec3f486",
+      "after": "f48081f247529141021b479888de2a9a77ed66c4ac57b1976c38fb7de6b9a49f"
+    },
+    "util/netevent.h": {
+      "before": "bfa8d9f19c6959bb2dcebbf2be6dfa0d16b5c023131d1ee0a2df07ac9c277875",
+      "after": "c6e9c570e340d632eb0b93d77465dfc93eecac4533714e7680475a2724e5c9ec"
+    },
+    "daemon/worker.c": {
+      "before": "dfae24317133d5c4544cf24842fd634135596ddfbcb9d32eabf2939235ca3a30",
+      "after": "ebe2d2330c27992dcd382c229541ffe450dafb534f310570e894217294dbfe57"
+    },
+    "daemon/unbound.c": {
+      "before": "25024f8fdd8d01dc2337542cb233621fca14fc429df99069f9be44abc71ef65e",
+      "after": "544653cbb02e566bc3204460dfe87d51a195dcd21efce07d42b4ec34e048ce24"
+    }
+  }
+}

@@ -15,6 +15,12 @@ dashboard or live-network deployment.
 
 ## Work sequence
 
+The [reply lookup Test Design](REPLY-LOOKUP-TDD.md) scopes
+[#103](https://github.com/gonz0w/nomvium/issues/103): receive identity and actual
+error/short/unmatched/wrong-point/accepted branch, with original cancellation,
+threshold and callback cleanup. [Portable evidence](../../testing/reply-lookup-placement.md)
+retains service freeing and callback retry; full native and packet acceptance remain open.
+
 The [send boundary Test Design](SEND-BOUNDARY-TDD.md) scopes
 [#101](https://github.com/gonz0w/nomvium/issues/101): selected ID, socket generation,
 requested remaining bytes and actual Boolean result. Its
