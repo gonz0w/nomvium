@@ -69,6 +69,20 @@ func TestCompositionNativeBodyEmissions(t *testing.T) {
 					records = append(records, r)
 				}
 				s := compositionSummary(t, bytes)
+				// Actual portable C writer bytes join the no-query checker. The
+				// constructed envelope is synthetic, never a native write receipt.
+				if strings.HasPrefix(mode, "off-") {
+					got, err := CheckControlSummary(bytes, Disabled)
+					if err != nil || got != s {
+						t.Fatal("C zero summary admission", got, err)
+					}
+					trace := []byte(controlWrite(2, bytes) + header("CALL", "exit(0)"))
+					if _, err := CheckControlTrace(trace, bytes, controlScope(trace, bytes, Disabled)); err != nil {
+						t.Fatal("C summary/synthetic write join", err)
+					}
+				} else if got, err := CheckControlSummary(bytes, Enabled); err == nil || got != (Summary{}) {
+					t.Fatal("active/faulted C summary promoted to zero control", got, err)
+				}
 				if strings.HasSuffix(mode, "fault") {
 					compositionReject(t, records, s)
 					return
@@ -144,5 +158,6 @@ func TestCompositionNativeBodyEmissions(t *testing.T) {
 	}
 	if !t.Failed() {
 		t.Log("20 C emission/summary pairs joined; four complete flows per mode and rejection mutations passed")
+		t.Log("8 portable C zero summaries joined to synthetic control writes; 12 active/fault summaries rejected")
 	}
 }

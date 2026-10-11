@@ -1,5 +1,11 @@
 # Compatibility and evidence
 
+The [portable no-query summary/write checker](../testing/startup-summary-checker.md)
+checks canonical zero activity and one completed stderr write in supplied decoded
+text. Synthetic envelopes and portable C writer fixtures do not establish native
+startup, complete capture, descriptor routing, collector authentication or cleanup.
+The existing enabled probe-corpus gate still rejects empty coverage.
+
 The [matched native diagnostic build fixture](../testing/diagnostic-native-build.md)
 implements separate-source BUILD-01/BUILD-02 admission and compilation checks.
 The clean signed 2026-10-11 native repeat built all five executables in each fresh

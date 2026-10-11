@@ -17,6 +17,13 @@ independent full-tree identities. This design supplies requirements; the separat
 [candidate-specific compilation receipt](../../testing/diagnostic-native-build.md)
 records BUILD-01/BUILD-02. Execution of the planned controls remains unqualified.
 
+The bounded [portable checker #113](https://github.com/gonz0w/nomvium/issues/113)
+implements CONTROL-02 text/trace consistency admission with CONTROL-03 parser
+bounds. Its [contract and portable receipt](../../testing/startup-summary-checker.md)
+do not establish native startup, collection, complete stderr capture, descriptor
+routing, build identity or teardown. The collector must independently authenticate
+those inputs before a checker result can contribute to native acceptance.
+
 ## Requirement mapping
 
 | Test | Requirement | Observable acceptance |
