@@ -1,0 +1,1425 @@
+--- a/services/outside_network.c
++++ b/services/outside_network.c
+@@ -1474,12 +1474,13 @@
+ 	pc->num_outstanding--;
+ 	if(pc->num_outstanding > 0) {
+ 		return;
+ 	}
+ 	/* close it and replace in unused list */
+ 	verbose(VERB_ALGO, "close of port %d", pc->number);
++	nv_research_socket_end(&pc->cp->nv_socket, pc->cp->fd);
+ 	comm_point_close(pc->cp);
+ 	pif = pc->pif;
+ 	log_assert(pif->inuse > 0);
+ #ifndef DISABLE_EXPLICIT_PORT_RANDOMISATION
+ 	shared_ports_return_port(outnet->shared_ports, pif->shpif, pc->number);
+ #endif
+@@ -1634,23 +1635,28 @@
+ 
+ void
+ pending_udp_timer_delay_cb(void* arg)
+ {
+ 	struct pending* p = (struct pending*)arg;
+ 	struct outside_network* outnet = p->outnet;
++	struct nv_udp_ticket nv_saved = nv_research_pending_timer_enter(
++		&p->timer->nv_timer, 3);
+ 	verbose(VERB_ALGO, "timeout udp with delay");
+ 	portcomm_loweruse(outnet, p->pc);
+ 	pending_delete(outnet, p);
+ 	outnet_send_wait_udp(outnet);
++	nv_research_pending_timer_leave(nv_saved);
+ }
+ 
+ void 
+ pending_udp_timer_cb(void *arg)
+ {
+ 	struct pending* p = (struct pending*)arg;
+ 	struct outside_network* outnet = p->outnet;
++	struct nv_udp_ticket nv_saved = nv_research_pending_timer_enter(
++		&p->timer->nv_timer, 2);
+ 	/* it timed out */
+ 	verbose(VERB_ALGO, "timeout udp");
+ 	if(p->cb) {
+ 		fptr_ok(fptr_whitelist_pending_udp(p->cb));
+ 		(void)(*p->cb)(p->pc->cp, p->cb_arg, NETEVENT_TIMEOUT, NULL);
+ 	}
+@@ -1658,18 +1664,21 @@
+ 	 * But if the udpwaitlist exists, then we are struggling to
+ 	 * keep up with demand for sockets, so do not wait, but service
+ 	 * the customer (customer service more important than portICMPs) */
+ 	if(outnet->delayclose && !outnet->udp_wait_first) {
+ 		p->cb = NULL;
+ 		p->timer->callback = &pending_udp_timer_delay_cb;
++		nv_research_delay_role(&p->timer->nv_timer);
+ 		comm_timer_set(p->timer, &outnet->delay_tv);
++		nv_research_pending_timer_leave(nv_saved);
+ 		return;
+ 	}
+ 	portcomm_loweruse(outnet, p->pc);
+ 	pending_delete(outnet, p);
+ 	outnet_send_wait_udp(outnet);
++	nv_research_pending_timer_leave(nv_saved);
+ }
+ 
+ /** create pending_tcp buffers */
+ static int
+ create_pending_tcp(struct outside_network* outnet, size_t bufsize)
+ {
+@@ -1898,12 +1907,13 @@
+ serviced_node_del(rbnode_type* node, void* ATTR_UNUSED(arg))
+ {
+ 	struct serviced_query* sq = (struct serviced_query*)node;
+ 	alloc_reg_release(sq->alloc, sq->region);
+ 	if(sq->timer)
+ 		comm_timer_delete(sq->timer);
++	nv_research_service_end(&sq->nv_service, &sq->nv_case);
+ 	free(sq);
+ }
+ 
+ void 
+ outside_network_quit_prepare(struct outside_network* outnet)
+ {
+@@ -1932,24 +1942,26 @@
+ 	if(outnet->udp_buff)
+ 		sldns_buffer_free(outnet->udp_buff);
+ 	if(outnet->unused_fds) {
+ 		struct port_comm* p = outnet->unused_fds, *np;
+ 		while(p) {
+ 			np = p->next;
++			nv_research_socket_end(&p->cp->nv_socket, p->cp->fd);
+ 			comm_point_delete(p->cp);
+ 			free(p);
+ 			p = np;
+ 		}
+ 		outnet->unused_fds = NULL;
+ 	}
+ 	if(outnet->ip4_ifs) {
+ 		int i, k;
+ 		for(i=0; i<outnet->num_ip4; i++) {
+ 			for(k=0; k<outnet->ip4_ifs[i].inuse; k++) {
+ 				struct port_comm* pc = outnet->ip4_ifs[i].
+ 					out[k];
++				nv_research_socket_end(&pc->cp->nv_socket, pc->cp->fd);
+ 				comm_point_delete(pc->cp);
+ 				free(pc);
+ 			}
+ 			free(outnet->ip4_ifs[i].out);
+ 		}
+ 		free(outnet->ip4_ifs);
+@@ -1957,12 +1969,13 @@
+ 	if(outnet->ip6_ifs) {
+ 		int i, k;
+ 		for(i=0; i<outnet->num_ip6; i++) {
+ 			for(k=0; k<outnet->ip6_ifs[i].inuse; k++) {
+ 				struct port_comm* pc = outnet->ip6_ifs[i].
+ 					out[k];
++				nv_research_socket_end(&pc->cp->nv_socket, pc->cp->fd);
+ 				comm_point_delete(pc->cp);
+ 				free(pc);
+ 			}
+ 			free(outnet->ip6_ifs[i].out);
+ 		}
+ 		free(outnet->ip6_ifs);
+@@ -2037,12 +2050,13 @@
+ 	if(outnet) {
+ 		(void)rbtree_delete(outnet->pending, p->node.key);
+ 	}
+ 	if(p->timer)
+ 		comm_timer_delete(p->timer);
+ 	free(p->pkt);
++	nv_research_pending_end(&p->nv_pending);
+ 	free(p);
+ }
+ 
+ static void
+ sai6_putrandom(struct sockaddr_in6 *sa, int pfxlen, struct ub_randstate *rnd)
+ {
+@@ -2250,12 +2264,14 @@
+ 			pend->pc->next = NULL;
+ 			pend->pc->number = portno;
+ 			pend->pc->pif = pif;
+ 			pend->pc->index = pif->inuse;
+ 			pend->pc->num_outstanding = 0;
+ 			comm_point_start_listening(pend->pc->cp, fd, -1);
++			nv_research_socket_begin(&pend->pc->cp->nv_socket,
++				&pend->nv_pending, pend->pc->cp->fd);
+ 
+ 			/* grab port in interface */
+ 			pif->out[pif->inuse] = pend->pc;
+ 			pif->inuse++;
+ 			break;
+ 		}
+@@ -2270,12 +2286,14 @@
+ 			log_err("failed to find an open port, drop msg");
+ 			return 0;
+ 		}
+ 	}
+ 	log_assert(pend->pc);
+ 	pend->pc->num_outstanding++;
++	nv_research_socket_use(&pend->pc->cp->nv_socket,
++		&pend->nv_pending, pend->pc->cp->fd);
+ 
+ 	return 1;
+ }
+ 
+ static int
+ randomize_and_send_udp(struct pending* pend, sldns_buffer* packet, int timeout)
+@@ -2353,21 +2371,26 @@
+ 		pend);
+ 	if(!pend->timer) {
+ 		free(pend);
+ 		return NULL;
+ 	}
+ 
++	nv_research_pending_begin(&pend->nv_pending, sq->nv_service,
++		sq->nv_case, &sq->nv_attempt, sq->outnet->unused_fds == NULL);
++	nv_research_response_timer_tag(&pend->timer->nv_timer, &pend->nv_pending);
++
+ 	if(sq->outnet->unused_fds == NULL) {
+ 		/* no unused fd, cannot create a new port (randomly) */
+ 		verbose(VERB_ALGO, "no fds available, udp query waiting");
+ 		pend->timeout = timeout;
+ 		pend->pkt_len = sldns_buffer_limit(packet);
+ 		pend->pkt = (uint8_t*)memdup(sldns_buffer_begin(packet),
+ 			pend->pkt_len);
+ 		if(!pend->pkt) {
+ 			comm_timer_delete(pend->timer);
++			nv_research_pending_end(&pend->nv_pending);
+ 			free(pend);
+ 			return NULL;
+ 		}
+ 		/* put at end of waiting list */
+ 		if(sq->outnet->udp_wait_last)
+ 			sq->outnet->udp_wait_last->next_waiting = pend;
+@@ -2673,12 +2696,14 @@
+ 
+ void
+ serviced_timer_cb(void* arg)
+ {
+ 	struct serviced_query* sq = (struct serviced_query*)arg;
+ 	struct outside_network* outnet = sq->outnet;
++	struct nv_udp_ticket nv_saved = nv_research_initial_enter(
++		sq->nv_service, sq->nv_case);
+ 	verbose(VERB_ALGO, "serviced send timer");
+ 	/* By the time this cb is called, if we don't have any registered
+ 	 * callbacks for this serviced_query anymore; do not send. */
+ 	if(!sq->cblist)
+ 		goto delete;
+ 	/* perform first network action */
+@@ -2689,15 +2714,17 @@
+ 		if(!serviced_tcp_send(sq, outnet->udp_buff))
+ 			goto delete;
+ 	}
+ 	/* Maybe by this time we don't have callbacks attached anymore. Don't
+ 	 * proactively try to delete; let it run and maybe another callback
+ 	 * will get attached by the time we get an answer. */
++	nv_research_initial_leave(nv_saved);
+ 	return;
+ delete:
+ 	serviced_callbacks(sq, NETEVENT_CLOSED, NULL, NULL);
++	nv_research_initial_leave(nv_saved);
+ }
+ 
+ /** Create new serviced entry */
+ static struct serviced_query*
+ serviced_create(struct outside_network* outnet, sldns_buffer* buff, int dnssec,
+ 	int want_dnssec, int nocaps, int tcp_upstream, int ssl_upstream,
+@@ -2712,12 +2739,15 @@
+ 	rbnode_type* ins;
+ #endif
+ 	if(!sq) {
+ 		alloc_reg_release(alloc, region);
+ 		return NULL;
+ 	}
++	sq->nv_service = 0;
++	sq->nv_case = 0;
++	sq->nv_attempt = 0;
+ 	sq->node.key = sq;
+ 	sq->alloc = alloc;
+ 	sq->region = region;
+ 	sq->qbuf = regional_alloc_init(region, sldns_buffer_begin(buff),
+ 		sldns_buffer_limit(buff));
+ 	if(!sq->qbuf) {
+@@ -2756,12 +2786,16 @@
+ 	sq->timer = comm_timer_create(outnet->base, serviced_timer_cb, sq);
+ 	if(!sq->timer) {
+ 		alloc_reg_release(alloc, region);
+ 		free(sq);
+ 		return NULL;
+ 	}
++	nv_research_service_begin(sq->qbuf, sq->qbuflen,
++		&sq->nv_service, &sq->nv_case);
++	nv_research_initial_timer_tag(&sq->timer->nv_timer,
++		sq->nv_service, sq->nv_case);
+ 	memset(&t, 0, sizeof(t));
+ 	comm_timer_set(sq->timer, &t);
+ 	sq->outnet = outnet;
+ 	sq->cblist = NULL;
+ 	sq->pending = NULL;
+ 	sq->status = serviced_initial;
+@@ -3146,13 +3180,18 @@
+ 		if(dobackup && c) {
+ 			sldns_buffer_clear(c->buffer);
+ 			sldns_buffer_write(c->buffer, backup_p, backlen);
+ 			sldns_buffer_flip(c->buffer);
+ 		}
+ 		fptr_ok(fptr_whitelist_serviced_query(p->cb));
+-		(void)(*p->cb)(c, p->cb_arg, error, rep);
++		{
++			struct nv_udp_ticket nv_saved = nv_research_delivery_enter(
++				sq->nv_service, sq->nv_case, error);
++			int nv_result = (*p->cb)(c, p->cb_arg, error, rep);
++			nv_research_delivery_leave(nv_saved, nv_result);
++		}
+ 	}
+ 	if(backup_p) {
+ 		sq->outnet->svcd_overhead = 0;
+ 	}
+ 	verbose(VERB_ALGO, "svcd callbacks end");
+ 	log_assert(sq->cblist == NULL);
+--- a/services/outside_network.h
++++ b/services/outside_network.h
+@@ -354,12 +354,14 @@
+ /**
+  * A query that has an answer pending for it.
+  */
+ struct pending {
+ 	/** redblacktree entry, key is the pending struct(id, addr). */
+ 	rbnode_type node;
++	/* Copied research ancestry; zeroed by original calloc. */
++	struct nv_udp_record nv_pending;
+ 	/** the ID for the query. int so that a value out of range can
+ 	 * be used to signify a pending that is for certain not present in
+ 	 * the rbtree. (and for which deletion is safe). */
+ 	unsigned int id;
+ 	/** remote address. */
+ 	struct sockaddr_storage addr;
+@@ -492,12 +494,16 @@
+  * complete with retries and timeouts. A number of interested parties can
+  * receive a callback.
+  */
+ struct serviced_query {
+ 	/** The rbtree node, key is this record */
+ 	rbnode_type node;
++	/* Private research metadata; zero before any failure path. */
++	uint64_t nv_service;
++	uint32_t nv_case;
++	uint32_t nv_attempt;
+ 	/** The query that needs to be answered. Starts with flags u16,
+ 	 * then qdcount, ..., including qname, qtype, qclass. Does not include
+ 	 * EDNS record. */
+ 	uint8_t* qbuf;
+ 	/** length of qbuf. */
+ 	size_t qbuflen;
+--- a/util/netevent.c
++++ b/util/netevent.c
+@@ -79,12 +79,872 @@
+ #include <ngtcp2/ngtcp2_crypto.h>
+ #endif
+ 
+ #ifdef HAVE_LINUX_NET_TSTAMP_H
+ #include <linux/net_tstamp.h>
+ #endif
++
++/* BEGIN NOMVIUM SERVICE IMPLEMENTATION */
++/* SPDX-License-Identifier: BSD-3-Clause */
++/* Private research core, not yet placed in Unbound or a product helper. */
++#ifndef NV_UDP_PROBE_EMITTER_H
++#define NV_UDP_PROBE_EMITTER_H
++
++#include <errno.h>
++#include <stdint.h>
++#include <string.h>
++#include <time.h>
++
++/* Compile-time fault shims are for the separate regression executable only. */
++#ifndef NV_UDP_CLOCK
++#define NV_UDP_CLOCK(ts) clock_gettime(CLOCK_MONOTONIC, (ts))
++#endif
++#ifndef NV_UDP_TRACE
++#ifndef __OpenBSD__
++#error "Native emitter requires OpenBSD; portable tests must supply trace shim"
++#endif
++#include <sys/types.h>
++#include <sys/ktrace.h>
++#if !defined(KTR_USER_MAXLEN) || KTR_USER_MAXLEN < 128 || \
++    !defined(KTR_USER_MAXIDLEN) || KTR_USER_MAXIDLEN < 7
++#error "Native utrace ABI cannot hold the fixed nv_udp label and payload"
++#endif
++#define NV_UDP_TRACE(bytes) utrace("nv_udp", (bytes), 128)
++#endif
++
++#define NV_UDP_MAX_RECORDS 32768u
++#define NV_UDP_MAX_DEPTH 16u
++#define NV_UDP_CLOCK_FAULT 1u
++#define NV_UDP_EMISSION_FAULT 2u
++#define NV_UDP_IDENTITY_FAULT 4u
++#define NV_UDP_STACK_FAULT 8u
++#define NV_UDP_CAP_FAULT 16u
++
++/* One process/thread only. This core never allocates or holds object pointers. */
++static struct {
++	unsigned int mode, faults, depth;
++	uint64_t sequence, successful, identity, monotonic, live;
++	struct nv_udp_record frames[NV_UDP_MAX_DEPTH];
++} nv_udp_state;
++
++static int
++nv_udp_running(void)
++{
++	return nv_udp_state.mode == 2 && nv_udp_state.faults == 0;
++}
++
++/* Latch once before privilege drop. Rejection never resets an existing latch. */
++static int
++nv_udp_start(const char *value)
++{
++	int saved = errno, result = -1;
++	if (nv_udp_state.mode != 0) {
++		nv_udp_state.faults |= NV_UDP_IDENTITY_FAULT;
++	} else if (value == NULL || strcmp(value, "off") == 0) {
++		nv_udp_state.mode = 1;
++		result = 0;
++	} else if (strcmp(value, "on") == 0) {
++		nv_udp_state.mode = 2;
++		result = 0;
++	}
++	errno = saved;
++	return result;
++}
++
++static void
++nv_udp_le(unsigned char *dst, uint64_t value, unsigned int n)
++{
++	unsigned int i;
++	for (i = 0; i < n; i++) {
++		dst[i] = (unsigned char)(value & 255u);
++		value >>= 8;
++	}
++}
++
++/* No C layout/padding, heap storage, names, addresses or native byte order. */
++static void
++nv_udp_pack(unsigned char bytes[128], const struct nv_udp_record *r,
++    uint64_t sequence, uint64_t monotonic)
++{
++	memset(bytes, 0, 128);
++	memcpy(bytes, "NVUP", 4);
++	bytes[4] = 1;
++	bytes[5] = r->event;
++	bytes[6] = r->role;
++	bytes[7] = r->reason;
++	nv_udp_le(bytes + 8, sequence, 8);
++	nv_udp_le(bytes + 16, monotonic, 8);
++	nv_udp_le(bytes + 24, r->service, 8);
++	nv_udp_le(bytes + 32, r->pending, 8);
++	nv_udp_le(bytes + 40, r->timer, 8);
++	nv_udp_le(bytes + 48, r->arm, 8);
++	nv_udp_le(bytes + 56, r->callback, 8);
++	nv_udp_le(bytes + 64, r->parent, 8);
++	nv_udp_le(bytes + 72, r->receive, 8);
++	nv_udp_le(bytes + 80, r->socket, 8);
++	nv_udp_le(bytes + 88, (uint32_t)r->fd, 4);
++	nv_udp_le(bytes + 92, r->dns_id, 2);
++	nv_udp_le(bytes + 94, r->wire_length, 2);
++	nv_udp_le(bytes + 96, (uint32_t)r->result, 4);
++	nv_udp_le(bytes + 100, r->timeout_ms, 4);
++	nv_udp_le(bytes + 104, r->attempt, 4);
++	nv_udp_le(bytes + 108, r->case_id, 4);
++}
++
++static void
++nv_udp_emit(const struct nv_udp_record *r)
++{
++	int saved = errno;
++	struct timespec ts;
++	uint64_t monotonic;
++	unsigned char bytes[128];
++	if (!nv_udp_running())
++		goto out;
++	if (r == NULL || r->event < 1 || r->event > 21 || r->role > 3 ||
++	    r->reason > 17 || r->case_id < 1 || r->case_id > 4 || r->fd < -1) {
++		nv_udp_state.faults |= NV_UDP_IDENTITY_FAULT;
++		goto out;
++	}
++	/* Check wrap independently even though the smaller record cap wins normally. */
++	if (nv_udp_state.sequence == UINT64_MAX) {
++		nv_udp_state.faults |= NV_UDP_IDENTITY_FAULT;
++		goto out;
++	}
++	if (nv_udp_state.sequence >= NV_UDP_MAX_RECORDS) {
++		nv_udp_state.faults |= NV_UDP_CAP_FAULT;
++		goto out;
++	}
++	if (NV_UDP_CLOCK(&ts) != 0 || ts.tv_sec < 0 || ts.tv_nsec < 0 ||
++	    ts.tv_nsec >= 1000000000L ||
++	    (uint64_t)ts.tv_sec > (UINT64_MAX - (uint64_t)ts.tv_nsec) / 1000000000u) {
++		nv_udp_state.faults |= NV_UDP_CLOCK_FAULT;
++		goto out;
++	}
++	monotonic = (uint64_t)ts.tv_sec * 1000000000u + (uint64_t)ts.tv_nsec;
++	if (nv_udp_state.sequence != 0 && monotonic < nv_udp_state.monotonic) {
++		nv_udp_state.faults |= NV_UDP_CLOCK_FAULT;
++		goto out;
++	}
++	nv_udp_state.monotonic = monotonic;
++	nv_udp_state.sequence++;
++	nv_udp_pack(bytes, r, nv_udp_state.sequence, monotonic);
++	if (NV_UDP_TRACE(bytes) != 0)
++		nv_udp_state.faults |= NV_UDP_EMISSION_FAULT;
++	else
++		nv_udp_state.successful++;
++out:
++	errno = saved;
++}
++
++/* All lifetime/receive/invocation IDs share this increasing namespace. */
++static uint64_t
++nv_udp_id(void)
++{
++	uint64_t id = 0;
++	int saved = errno;
++	if (nv_udp_running()) {
++		if (nv_udp_state.identity == UINT64_MAX)
++			nv_udp_state.faults |= NV_UDP_IDENTITY_FAULT;
++		else
++			id = ++nv_udp_state.identity;
++	}
++	errno = saved;
++	return id;
++}
++
++/* Only tagged service/pending/timer/socket objects contribute to this count.
++ * Placement must clear retired IDs and the Go ledger checks individual lives. */
++static uint64_t
++nv_udp_object_begin(void)
++{
++	uint64_t id = 0;
++	int saved = errno;
++	if (nv_udp_running()) {
++		if (nv_udp_state.live == UINT64_MAX)
++			nv_udp_state.faults |= NV_UDP_IDENTITY_FAULT;
++		else if ((id = nv_udp_id()) != 0)
++			nv_udp_state.live++;
++	}
++	errno = saved;
++	return id;
++}
++
++static void
++nv_udp_object_end(uint64_t id)
++{
++	int saved = errno;
++	if (nv_udp_running()) {
++		if (id == 0 || id > nv_udp_state.identity || nv_udp_state.live == 0)
++			nv_udp_state.faults |= NV_UDP_IDENTITY_FAULT;
++		else
++			nv_udp_state.live--;
++	}
++	errno = saved;
++}
++
++static uint64_t __attribute__((unused))
++nv_udp_arm(uint64_t *generation)
++{
++	uint64_t result = 0;
++	int saved = errno;
++	if (nv_udp_running()) {
++		if (generation == NULL || *generation == UINT64_MAX)
++			nv_udp_state.faults |= NV_UDP_IDENTITY_FAULT;
++		else
++			result = ++*generation;
++	}
++	errno = saved;
++	return result;
++}
++
++static uint32_t __attribute__((unused))
++nv_udp_attempt(uint32_t *generation)
++{
++	uint32_t result = 0;
++	int saved = errno;
++	if (nv_udp_running()) {
++		if (generation == NULL || *generation == UINT32_MAX)
++			nv_udp_state.faults |= NV_UDP_IDENTITY_FAULT;
++		else
++			result = ++*generation;
++	}
++	errno = saved;
++	return result;
++}
++
++static struct nv_udp_record
++nv_udp_context(void)
++{
++	struct nv_udp_record r;
++	int saved = errno;
++	memset(&r, 0, sizeof(r));
++	r.fd = -1;
++	if (nv_udp_running() && nv_udp_state.depth != 0)
++		r = nv_udp_state.frames[nv_udp_state.depth - 1];
++	errno = saved;
++	return r;
++}
++
++/* Compare canonical fields, never unspecified struct padding. */
++static int
++nv_udp_same(const struct nv_udp_record *a, const struct nv_udp_record *b)
++{
++	unsigned char first[128], second[128];
++	nv_udp_pack(first, a, 0, 0);
++	nv_udp_pack(second, b, 0, 0);
++	return memcmp(first, second, sizeof(first)) == 0;
++}
++
++/* Push copies ancestry before the real callback. It never owns native storage. */
++static struct nv_udp_ticket
++nv_udp_enter(const struct nv_udp_record *r)
++{
++	struct nv_udp_ticket ticket;
++	int saved = errno;
++	memset(&ticket, 0, sizeof(ticket));
++	if (!nv_udp_running())
++		goto out;
++	if (nv_udp_state.depth == NV_UDP_MAX_DEPTH) {
++		nv_udp_state.faults |= NV_UDP_STACK_FAULT;
++		goto out;
++	}
++	if (r == NULL || (r->event != 16 && r->event != 18)) {
++		nv_udp_state.faults |= NV_UDP_STACK_FAULT;
++		goto out;
++	}
++	ticket.saved = *r;
++	ticket.saved.parent = nv_udp_context().callback;
++	ticket.saved.callback = nv_udp_id();
++	if (ticket.saved.callback == 0)
++		goto out;
++	nv_udp_state.frames[nv_udp_state.depth++] = ticket.saved;
++	ticket.valid = 1;
++	nv_udp_emit(&ticket.saved);
++out:
++	errno = saved;
++	return ticket;
++}
++
++/* Pop compares the complete snapshot; even a faulted emitter can unwind it.
++ * Callers always execute their original callback, independently of valid/faults. */
++static void
++nv_udp_leave(struct nv_udp_ticket ticket, int32_t result)
++{
++	int saved = errno;
++	struct nv_udp_record r;
++	if (!ticket.valid)
++		goto out;
++	if (nv_udp_state.depth == 0 || !nv_udp_same(&ticket.saved,
++	    &nv_udp_state.frames[nv_udp_state.depth - 1])) {
++		nv_udp_state.faults |= NV_UDP_STACK_FAULT;
++		goto out;
++	}
++	nv_udp_state.depth--;
++	r = ticket.saved;
++	r.event = r.event == 16 ? 17 : 19;
++	r.result = result;
++	nv_udp_emit(&r);
++out:
++	errno = saved;
++}
++
++/* Typed snapshot only: the shutdown writer/provenance adapter are later work. */
++static struct nv_udp_summary
++nv_udp_summary(void)
++{
++	struct nv_udp_summary s;
++	int saved = errno;
++	memset(&s, 0, sizeof(s));
++	s.mode = nv_udp_state.mode;
++	s.last_sequence = nv_udp_state.sequence;
++	s.successful_emissions = nv_udp_state.successful;
++	s.clock_faults = !!(nv_udp_state.faults & NV_UDP_CLOCK_FAULT);
++	s.emission_faults = !!(nv_udp_state.faults & NV_UDP_EMISSION_FAULT);
++	s.identity_faults = !!(nv_udp_state.faults & NV_UDP_IDENTITY_FAULT);
++	s.stack_faults = !!(nv_udp_state.faults & NV_UDP_STACK_FAULT);
++	s.cap_faults = !!(nv_udp_state.faults & NV_UDP_CAP_FAULT);
++	if (nv_udp_state.live > UINT64_MAX - nv_udp_state.depth) {
++		nv_udp_state.faults |= NV_UDP_IDENTITY_FAULT;
++		s.live_objects = UINT64_MAX;
++		s.identity_faults = 1;
++	} else {
++		s.live_objects = nv_udp_state.live + nv_udp_state.depth;
++	}
++	errno = saved;
++	return s;
++}
++
++#endif /* NV_UDP_PROBE_EMITTER_H */
++
++/* SPDX-License-Identifier: BSD-3-Clause */
++/* Research wrappers embedded in the exact six-target patch, never installed. */
++#include <stdio.h>
++#include <unistd.h>
++
++#ifndef NV_UDP_SUMMARY_WRITE
++#define NV_UDP_SUMMARY_WRITE(bytes, length) write(STDERR_FILENO, (bytes), (length))
++#endif
++
++int
++nv_research_start(const char *value)
++{
++	return nv_udp_start(value);
++}
++
++/* qbuf is the copied wire query without its two-byte DNS ID. No name escapes. */
++static uint32_t
++nv_research_case(const unsigned char *q, size_t length)
++{
++	static const struct {
++		const unsigned char *wire;
++		size_t length;
++	} cases[] = {
++		{(const unsigned char *)"\010positive\005probe\004test", 21},
++		{(const unsigned char *)"\006silent\005probe\004test", 19},
++		{(const unsigned char *)"\007wrongid\005probe\004test", 20},
++		{(const unsigned char *)"\011badopcode\005probe\004test", 22}
++	};
++	size_t i, j, end;
++	if (!nv_udp_running() || q == NULL || length < 10 || length > 65535 ||
++	    (q[0] & 0xf8) != 0 || q[2] != 0 || q[3] != 1 ||
++	    q[4] != 0 || q[5] != 0 || q[6] != 0 || q[7] != 0 ||
++	    q[8] != 0 || q[9] > 1)
++		return 0;
++	for (i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
++		end = 10 + cases[i].length;
++		if (length < end + 4 || q[end] != 0 || q[end + 1] != 1 ||
++		    q[end + 2] != 0 || q[end + 3] != 1)
++			continue;
++		for (j = 0; j < cases[i].length; j++) {
++			unsigned char c = q[10 + j];
++			if (c >= 'A' && c <= 'Z')
++				c += 'a' - 'A';
++			if (c != cases[i].wire[j])
++				break;
++		}
++		if (j == cases[i].length)
++			return (uint32_t)i + 1;
++	}
++	return 0;
++}
++
++void
++nv_research_service_begin(const unsigned char *q, size_t length,
++    uint64_t *service, uint32_t *case_id)
++{
++	int saved = errno;
++	struct nv_udp_record r;
++	*service = 0;
++	*case_id = nv_research_case(q, length);
++	if (*case_id != 0 && (*service = nv_udp_object_begin()) != 0) {
++		memset(&r, 0, sizeof(r));
++		r.event = 1;
++		r.service = *service;
++		r.case_id = *case_id;
++		r.fd = -1;
++		r.parent = nv_udp_context().callback;
++		nv_udp_emit(&r);
++	}
++	errno = saved;
++}
++
++void
++nv_research_service_end(uint64_t *service, uint32_t *case_id)
++{
++	int saved = errno;
++	struct nv_udp_record r;
++	if (*service != 0) {
++		memset(&r, 0, sizeof(r));
++		r.event = 2;
++		r.service = *service;
++		r.case_id = *case_id;
++		r.fd = -1;
++		r.parent = nv_udp_context().callback;
++		nv_udp_emit(&r);
++		nv_udp_object_end(*service);
++	}
++	*service = 0;
++	*case_id = 0;
++	errno = saved;
++}
++
++struct nv_udp_ticket
++nv_research_delivery_enter(uint64_t service, uint32_t case_id, int error)
++{
++	int saved = errno;
++	struct nv_udp_record r;
++	struct nv_udp_ticket ticket;
++	memset(&ticket, 0, sizeof(ticket));
++	if (service != 0 && nv_udp_running()) {
++		memset(&r, 0, sizeof(r));
++		r.event = 18;
++		r.reason = 17;
++		r.service = service;
++		r.case_id = case_id;
++		r.result = error;
++		r.fd = -1;
++		ticket = nv_udp_enter(&r);
++	}
++	errno = saved;
++	return ticket;
++}
++
++void
++nv_research_delivery_leave(struct nv_udp_ticket ticket, int result)
++{
++	nv_udp_leave(ticket, result);
++}
++
++void
++nv_research_worker_outcome(int error, unsigned int reason)
++{
++	int saved = errno;
++	struct nv_udp_record r = nv_udp_context();
++	if (r.service != 0 && r.callback != 0 && r.reason == 17) {
++		r.event = 20;
++		r.reason = (uint8_t)reason;
++		r.result = error;
++		nv_udp_emit(&r);
++	}
++	errno = saved;
++}
++
++/* One attempt only, after daemon cleanup. Incomplete output is not evidence. */
++int
++nv_research_summary_write(void)
++{
++	int saved = errno, length, result = -1;
++	struct nv_udp_summary s = nv_udp_summary();
++	char bytes[256];
++	length = snprintf(bytes, sizeof(bytes),
++	    "NV_UDP_SUMMARY 1 %u %llu %llu %llu %llu %llu %llu %llu %llu\n",
++	    s.mode, (unsigned long long)s.last_sequence,
++	    (unsigned long long)s.successful_emissions,
++	    (unsigned long long)s.clock_faults,
++	    (unsigned long long)s.emission_faults,
++	    (unsigned long long)s.identity_faults,
++	    (unsigned long long)s.stack_faults,
++	    (unsigned long long)s.cap_faults, (unsigned long long)s.live_objects);
++	if (length > 0 && (size_t)length < sizeof(bytes) &&
++	    NV_UDP_SUMMARY_WRITE(bytes, (size_t)length) == length)
++		result = 0;
++	errno = saved;
++	return result;
++}
++/* SPDX-License-Identifier: BSD-3-Clause */
++/* Research-only value helpers embedded in existing util/netevent.c. */
++void
++nv_research_initial_timer_tag(struct nv_udp_record *tag, uint64_t service,
++    uint32_t case_id)
++{
++	int saved = errno;
++	struct nv_udp_record r;
++	if (!nv_udp_running() || service == 0)
++		goto out;
++	if (tag->timer != 0) {
++		nv_udp_state.faults |= NV_UDP_IDENTITY_FAULT;
++		goto out;
++	}
++	memset(&r, 0, sizeof(r));
++	r.service = service;
++	r.case_id = case_id;
++	r.role = 1;
++	r.fd = -1;
++	r.timer = nv_udp_object_begin();
++	if (r.timer != 0) {
++		*tag = r;
++		r.event = 10;
++		r.parent = nv_udp_context().callback;
++		nv_udp_emit(&r);
++	}
++out:
++	errno = saved;
++}
++
++struct nv_udp_record
++nv_research_timer_arm_enter(struct nv_udp_record *tag, const struct timeval *tv)
++{
++	int saved = errno;
++	uint32_t duration = 0;
++	struct nv_udp_record r;
++	memset(&r, 0, sizeof(r));
++	r.fd = -1;
++	if (!nv_udp_running() || tag->timer == 0)
++		goto out;
++	if (tv == NULL)
++		goto fault;
++	if (tag->role == 1) {
++		if (tv->tv_sec != 0 || tv->tv_usec != 0)
++			goto fault;
++	} else if (tag->role == 2 || tag->role == 3) {
++		if (tag->pending == 0 || tag->attempt == 0 ||
++		    tv->tv_sec < 0 || tv->tv_sec > 60 || tv->tv_usec < 0 ||
++		    tv->tv_usec >= 1000000 || tv->tv_usec % 1000 != 0)
++			goto fault;
++		duration = (uint32_t)tv->tv_sec * 1000u + (uint32_t)tv->tv_usec / 1000u;
++		if (duration == 0 || duration > 60000)
++			goto fault;
++	} else
++		goto fault;
++	if (nv_udp_arm(&tag->arm) == 0)
++		goto out;
++	r = *tag;
++	r.event = 12;
++	r.timeout_ms = duration;
++	r.parent = nv_udp_context().callback;
++	nv_udp_emit(&r);
++	goto out;
++fault:
++	nv_udp_state.faults |= NV_UDP_IDENTITY_FAULT;
++out:
++	errno = saved;
++	return r;
++}
++
++struct nv_udp_record
++nv_research_timer_cancel_enter(const struct nv_udp_record *tag)
++{
++	int saved = errno;
++	struct nv_udp_record r;
++	memset(&r, 0, sizeof(r));
++	r.fd = -1;
++	if (nv_udp_running() && tag->timer != 0) {
++		r = *tag;
++		r.event = 14;
++		r.parent = nv_udp_context().callback;
++		nv_udp_emit(&r);
++	}
++	errno = saved;
++	return r;
++}
++
++void
++nv_research_timer_operation_return(struct nv_udp_record r, int result)
++{
++	int saved = errno;
++	if (r.timer != 0) {
++		r.event = r.event == 12 ? 13 : 15;
++		r.result = result;
++		nv_udp_emit(&r);
++	}
++	errno = saved;
++}
++
++void
++nv_research_timer_end(struct nv_udp_record *tag)
++{
++	int saved = errno;
++	struct nv_udp_record r;
++	if (nv_udp_running() && tag->timer != 0) {
++		r = *tag;
++		r.event = 11;
++		r.parent = nv_udp_context().callback;
++		nv_udp_emit(&r);
++		nv_udp_object_end(tag->timer);
++		memset(tag, 0, sizeof(*tag));
++	}
++	errno = saved;
++}
++
++struct nv_udp_ticket
++nv_research_dispatch_enter(const struct nv_udp_record *tag, int bits)
++{
++	int saved = errno;
++	struct nv_udp_record r;
++	struct nv_udp_ticket ticket;
++	memset(&ticket, 0, sizeof(ticket));
++	if (nv_udp_running() && tag->timer != 0) {
++		r = *tag;
++		r.event = 16;
++		r.reason = (bits & 1) ? 0 : 12;
++		r.result = bits;
++		ticket = nv_udp_enter(&r);
++	}
++	errno = saved;
++	return ticket;
++}
++
++void
++nv_research_dispatch_leave(struct nv_udp_ticket ticket)
++{
++	nv_udp_leave(ticket, ticket.saved.result);
++}
++
++struct nv_udp_ticket
++nv_research_initial_enter(uint64_t service, uint32_t case_id)
++{
++	int saved = errno;
++	struct nv_udp_record r, context;
++	struct nv_udp_ticket ticket;
++	memset(&ticket, 0, sizeof(ticket));
++	if (!nv_udp_running() || service == 0)
++		goto out;
++	context = nv_udp_context();
++	if (context.event != 16 || context.role != 1 || context.service != service ||
++	    context.case_id != case_id || (context.result & 1) == 0) {
++		nv_udp_state.faults |= NV_UDP_IDENTITY_FAULT;
++		goto out;
++	}
++	memset(&r, 0, sizeof(r));
++	r.event = 18;
++	r.reason = 13;
++	r.service = service;
++	r.case_id = case_id;
++	r.fd = -1;
++	ticket = nv_udp_enter(&r);
++out:
++	errno = saved;
++	return ticket;
++}
++
++void
++nv_research_initial_leave(struct nv_udp_ticket ticket)
++{
++	nv_udp_leave(ticket, 0);
++}
++
++/* SPDX-License-Identifier: BSD-3-Clause */
++/* Copied pending ancestry; never consult a service during retirement. */
++void
++nv_research_pending_begin(struct nv_udp_record *tag, uint64_t service,
++    uint32_t case_id, uint32_t *attempt, int queued)
++{
++	int saved = errno;
++	struct nv_udp_record r;
++	if (!nv_udp_running() || service == 0)
++		goto out;
++	if (tag->pending != 0 || case_id < 1 || case_id > 4 ||
++	    (queued != 0 && queued != 1)) {
++		nv_udp_state.faults |= NV_UDP_IDENTITY_FAULT;
++		goto out;
++	}
++	memset(&r, 0, sizeof(r));
++	r.attempt = nv_udp_attempt(attempt);
++	if (r.attempt == 0)
++		goto out;
++	r.pending = nv_udp_object_begin();
++	if (r.pending == 0)
++		goto out;
++	r.service = service;
++	r.case_id = case_id;
++	r.fd = -1;
++	*tag = r;
++	r.event = 3;
++	r.reason = queued ? 1 : 0;
++	r.parent = nv_udp_context().callback;
++	nv_udp_emit(&r);
++out:
++	errno = saved;
++}
++
++void
++nv_research_pending_end(struct nv_udp_record *tag)
++{
++	int saved = errno;
++	struct nv_udp_record r;
++	if (nv_udp_running() && tag->pending != 0) {
++		r = *tag;
++		r.event = 4;
++		r.parent = nv_udp_context().callback;
++		nv_udp_emit(&r);
++		nv_udp_object_end(tag->pending);
++		memset(tag, 0, sizeof(*tag));
++	}
++	errno = saved;
++}
++
++/* SPDX-License-Identifier: BSD-3-Clause */
++/* Generalized timer metadata only; original event operations remain unconditional. */
++
++void
++nv_research_response_timer_tag(struct nv_udp_record *tag,
++    const struct nv_udp_record *pending)
++{
++	int saved = errno;
++	struct nv_udp_record r;
++	if (!nv_udp_running() || pending->pending == 0)
++		goto out;
++	if (tag->timer != 0 || pending->service == 0 || pending->attempt == 0) {
++		nv_udp_state.faults |= NV_UDP_IDENTITY_FAULT;
++		goto out;
++	}
++	memset(&r, 0, sizeof(r));
++	r.service = pending->service;
++	r.pending = pending->pending;
++	r.attempt = pending->attempt;
++	r.case_id = pending->case_id;
++	r.role = 2;
++	r.fd = -1;
++	r.timer = nv_udp_object_begin();
++	if (r.timer != 0) {
++		*tag = r;
++		r.event = 10;
++		r.parent = nv_udp_context().callback;
++		nv_udp_emit(&r);
++	}
++out:
++	errno = saved;
++}
++
++void
++nv_research_delay_role(struct nv_udp_record *tag)
++{
++	int saved = errno;
++	if (nv_udp_running() && tag->timer != 0) {
++		if (tag->role != 2 || tag->pending == 0 || tag->attempt == 0)
++			nv_udp_state.faults |= NV_UDP_IDENTITY_FAULT;
++		else
++			tag->role = 3;
++	}
++	errno = saved;
++}
++
++struct nv_udp_ticket
++nv_research_pending_timer_enter(const struct nv_udp_record *tag, unsigned int role)
++{
++	int saved = errno;
++	struct nv_udp_record r, context;
++	struct nv_udp_ticket ticket;
++	memset(&ticket, 0, sizeof(ticket));
++	if (!nv_udp_running() || tag->timer == 0)
++		goto out;
++	context = nv_udp_context();
++	if ((role != 2 && role != 3) || tag->role != role || tag->arm == 0 ||
++	    context.event != 16 || (context.result & 1) == 0 ||
++	    context.role != role || context.timer != tag->timer ||
++	    context.service != tag->service || context.pending != tag->pending ||
++	    context.attempt != tag->attempt || context.case_id != tag->case_id ||
++	    context.arm != tag->arm) {
++		nv_udp_state.faults |= NV_UDP_IDENTITY_FAULT;
++		goto out;
++	}
++	r = *tag;
++	r.event = 18;
++	r.reason = role == 2 ? 14 : 15;
++	r.result = role == 2 ? -2 : 0;
++	ticket = nv_udp_enter(&r);
++out:
++	errno = saved;
++	return ticket;
++}
++
++void
++nv_research_pending_timer_leave(struct nv_udp_ticket ticket)
++{
++	nv_udp_leave(ticket, 0);
++}
++
++/* SPDX-License-Identifier: BSD-3-Clause */
++/* Socket binding metadata holds no service/pending pointers or ancestry. */
++void
++nv_research_socket_begin(struct nv_udp_record *tag,
++    const struct nv_udp_record *pending, int fd)
++{
++	int saved = errno;
++	struct nv_udp_record r;
++	if (!nv_udp_running() || pending->pending == 0)
++		goto out;
++	if (tag->socket != 0 || fd < 0 || pending->service == 0 ||
++	    pending->attempt == 0 || pending->case_id < 1 || pending->case_id > 4) {
++		nv_udp_state.faults |= NV_UDP_IDENTITY_FAULT;
++		goto out;
++	}
++	memset(&r, 0, sizeof(r));
++	r.socket = nv_udp_object_begin();
++	if (r.socket != 0) {
++		r.fd = fd;
++		r.case_id = pending->case_id;
++		*tag = r;
++		r.event = 5;
++		r.parent = nv_udp_context().callback;
++		nv_udp_emit(&r);
++	}
++out:
++	errno = saved;
++}
++
++void
++nv_research_socket_use(const struct nv_udp_record *tag,
++    const struct nv_udp_record *pending, int fd)
++{
++	int saved = errno;
++	if (!nv_udp_running())
++		goto out;
++	if (tag->socket == 0 && pending->pending == 0)
++		goto out;
++	if (tag->socket == 0 || pending->pending == 0 || fd < 0 ||
++	    tag->fd != fd || tag->case_id < 1 || tag->case_id > 4 ||
++	    pending->service == 0 || pending->attempt == 0 ||
++	    tag->case_id != pending->case_id)
++		nv_udp_state.faults |= NV_UDP_IDENTITY_FAULT;
++out:
++	errno = saved;
++}
++
++void
++nv_research_socket_end(struct nv_udp_record *tag, int fd)
++{
++	int saved = errno;
++	struct nv_udp_record r;
++	if (!nv_udp_running() || tag->socket == 0)
++		goto out;
++	if (fd < 0 || tag->fd != fd) {
++		nv_udp_state.faults |= NV_UDP_IDENTITY_FAULT;
++		goto out;
++	}
++	r = *tag;
++	r.event = 6;
++	r.parent = nv_udp_context().callback;
++	nv_udp_emit(&r);
++	nv_udp_object_end(tag->socket);
++	memset(tag, 0, sizeof(*tag));
++out:
++	errno = saved;
++}
++
++/* END NOMVIUM SERVICE IMPLEMENTATION */
+ 
+ /* -------- Start of local definitions -------- */
+ /** if CMSG_ALIGN is not defined on this platform, a workaround */
+ #ifndef CMSG_ALIGN
+ #  ifdef __CMSG_ALIGN
+ #    define CMSG_ALIGN(n) __CMSG_ALIGN(n)
+@@ -7116,26 +7976,35 @@
+ 	return &tm->super;
+ }
+ 
+ void
+ comm_timer_disable(struct comm_timer* timer)
+ {
++	struct nv_udp_record nv_saved;
++	int nv_result;
+ 	if(!timer)
+ 		return;
+-	ub_timer_del(timer->ev_timer->ev);
++	nv_saved = nv_research_timer_cancel_enter(&timer->nv_timer);
++	nv_result = ub_timer_del(timer->ev_timer->ev);
++	nv_research_timer_operation_return(nv_saved, nv_result);
+ 	timer->ev_timer->enabled = 0;
+ }
+ 
+ void
+ comm_timer_set(struct comm_timer* timer, struct timeval* tv)
+ {
++	struct nv_udp_record nv_saved;
++	int nv_result;
+ 	log_assert(tv);
+ 	if(timer->ev_timer->enabled)
+ 		comm_timer_disable(timer);
+-	if(ub_timer_add(timer->ev_timer->ev, timer->ev_timer->base->eb->base,
+-		comm_timer_callback, timer, tv) != 0)
++	nv_saved = nv_research_timer_arm_enter(&timer->nv_timer, tv);
++	nv_result = ub_timer_add(timer->ev_timer->ev, timer->ev_timer->base->eb->base,
++		comm_timer_callback, timer, tv);
++	nv_research_timer_operation_return(nv_saved, nv_result);
++	if(nv_result != 0)
+ 		log_err("comm_timer_set: evtimer_add failed.");
+ 	timer->ev_timer->enabled = 1;
+ }
+ 
+ void
+ comm_timer_delete(struct comm_timer* timer)
+@@ -7144,25 +8013,31 @@
+ 		return;
+ 	comm_timer_disable(timer);
+ 	/* Free the sub struct timer->ev_timer derived from the super struct timer.
+ 	 * i.e. assert(timer == timer->ev_timer)
+ 	 */
+ 	ub_event_free(timer->ev_timer->ev);
++	nv_research_timer_end(&timer->nv_timer);
+ 	free(timer->ev_timer);
+ }
+ 
+ void
+ comm_timer_callback(int ATTR_UNUSED(fd), short event, void* arg)
+ {
+ 	struct comm_timer* tm = (struct comm_timer*)arg;
+-	if(!(event&UB_EV_TIMEOUT))
++	struct nv_udp_ticket nv_saved = nv_research_dispatch_enter(
++		&tm->nv_timer, event);
++	if(!(event&UB_EV_TIMEOUT)) {
++		nv_research_dispatch_leave(nv_saved);
+ 		return;
++	}
+ 	ub_comm_base_now(tm->ev_timer->base);
+ 	tm->ev_timer->enabled = 0;
+ 	fptr_ok(fptr_whitelist_comm_timer(tm->callback));
+ 	(*tm->callback)(tm->cb_arg);
++	nv_research_dispatch_leave(nv_saved);
+ }
+ 
+ int
+ comm_timer_is_set(struct comm_timer* timer)
+ {
+ 	return (int)timer->ev_timer->enabled;
+--- a/util/netevent.h
++++ b/util/netevent.h
+@@ -57,12 +57,63 @@
+  *
+  */
+ 
+ #ifndef NET_EVENT_H
+ #define NET_EVENT_H
+ 
++/* BEGIN NOMVIUM SERVICE TYPES */
++#include <stdint.h>
++#include <stddef.h>
++struct nv_udp_record {
++	uint8_t event, role, reason;
++	uint64_t service, pending, timer, arm, callback, parent, receive, socket;
++	int32_t fd, result;
++	uint16_t dns_id, wire_length;
++	uint32_t timeout_ms, attempt, case_id;
++};
++
++struct nv_udp_ticket {
++	struct nv_udp_record saved;
++	unsigned int valid;
++};
++
++struct nv_udp_summary {
++	unsigned int mode; /* 0 absent, 1 explicitly off, 2 explicitly on. */
++	uint64_t last_sequence, successful_emissions;
++	uint64_t clock_faults, emission_faults, identity_faults;
++	uint64_t stack_faults, cap_faults, live_objects;
++};
++
++int nv_research_start(const char *);
++void nv_research_service_begin(const unsigned char *, size_t, uint64_t *, uint32_t *);
++void nv_research_service_end(uint64_t *, uint32_t *);
++struct nv_udp_ticket nv_research_delivery_enter(uint64_t, uint32_t, int);
++void nv_research_delivery_leave(struct nv_udp_ticket, int);
++void nv_research_worker_outcome(int, unsigned int);
++int nv_research_summary_write(void);
++struct timeval;
++void nv_research_initial_timer_tag(struct nv_udp_record *, uint64_t, uint32_t);
++struct nv_udp_record nv_research_timer_arm_enter(struct nv_udp_record *, const struct timeval *);
++struct nv_udp_record nv_research_timer_cancel_enter(const struct nv_udp_record *);
++void nv_research_timer_operation_return(struct nv_udp_record, int);
++void nv_research_timer_end(struct nv_udp_record *);
++struct nv_udp_ticket nv_research_dispatch_enter(const struct nv_udp_record *, int);
++void nv_research_dispatch_leave(struct nv_udp_ticket);
++struct nv_udp_ticket nv_research_initial_enter(uint64_t, uint32_t);
++void nv_research_initial_leave(struct nv_udp_ticket);
++void nv_research_pending_begin(struct nv_udp_record *, uint64_t, uint32_t, uint32_t *, int);
++void nv_research_pending_end(struct nv_udp_record *);
++void nv_research_response_timer_tag(struct nv_udp_record *, const struct nv_udp_record *);
++void nv_research_delay_role(struct nv_udp_record *);
++struct nv_udp_ticket nv_research_pending_timer_enter(const struct nv_udp_record *, unsigned int);
++void nv_research_pending_timer_leave(struct nv_udp_ticket);
++void nv_research_socket_begin(struct nv_udp_record *, const struct nv_udp_record *, int);
++void nv_research_socket_use(const struct nv_udp_record *, const struct nv_udp_record *, int);
++void nv_research_socket_end(struct nv_udp_record *, int);
++/* END NOMVIUM SERVICE TYPES */
++
+ #include <sys/time.h>
+ #include "dnscrypt/dnscrypt.h"
+ #ifdef HAVE_NGHTTP2_NGHTTP2_H
+ #include <nghttp2/nghttp2.h>
+ #endif
+ #ifdef HAVE_NGTCP2
+@@ -200,12 +251,14 @@
+  *    udp frontside: called after readdone. sendafter.
+  *    tcp frontside: called readdone, sendafter. close.
+  *    udp behind: called after readdone. No send after.
+  *    tcp behind: write done, read done, then called. No send after.
+  */
+ struct comm_point {
++	/* Outgoing UDP binding; zeroed by original UDP calloc. */
++	struct nv_udp_record nv_socket;
+ 	/** behind the scenes structure, with say libevent info. alloced. */
+ 	struct internal_event* ev;
+ 	/** if the event is added or not */
+ 	int event_added;
+ 
+ 	/** Reference to struct that is part of the listening ports,
+@@ -459,12 +512,14 @@
+ /**
+  * Structure only for making timeout events.
+  */
+ struct comm_timer {
+ 	/** the internal event stuff (derived) */
+ 	struct internal_timer* ev_timer;
++	/* Value-only research tag, zeroed by original calloc. */
++	struct nv_udp_record nv_timer;
+ 
+ 	/** callback function, takes user arg only */
+ 	void (*callback)(void*);
+ 
+ 	/** callback user argument */
+ 	void* cb_arg;
+--- a/daemon/worker.c
++++ b/daemon/worker.c
+@@ -247,12 +247,13 @@
+ 	struct outbound_entry* e = (struct outbound_entry*)arg;
+ 	struct worker* worker = e->qstate->env->worker;
+ 	struct serviced_query *sq = e->qsent;
+ 
+ 	verbose(VERB_ALGO, "worker svcd callback for qstate %p", e->qstate);
+ 	if(error != 0) {
++		nv_research_worker_outcome(error, 8);
+ 		mesh_report_reply(worker->env.mesh, e, reply_info, error);
+ 		worker_mem_report(worker, sq);
+ 		return 0;
+ 	}
+ 	/* sanity check. */
+ 	if(sldns_buffer_limit(c->buffer) < LDNS_HEADER_SIZE
+@@ -260,17 +261,19 @@
+ 		|| LDNS_OPCODE_WIRE(sldns_buffer_begin(c->buffer)) !=
+ 			LDNS_PACKET_QUERY
+ 		|| LDNS_QDCOUNT(sldns_buffer_begin(c->buffer)) > 1) {
+ 		/* error becomes timeout for the module as if this reply
+ 		 * never arrived. */
+ 		verbose(VERB_ALGO, "worker: bad reply handled as timeout");
++		nv_research_worker_outcome(NETEVENT_TIMEOUT, 7);
+ 		mesh_report_reply(worker->env.mesh, e, reply_info,
+ 			NETEVENT_TIMEOUT);
+ 		worker_mem_report(worker, sq);
+ 		return 0;
+ 	}
++	nv_research_worker_outcome(NETEVENT_NOERROR, 0);
+ 	mesh_report_reply(worker->env.mesh, e, reply_info, NETEVENT_NOERROR);
+ 	worker_mem_report(worker, sq);
+ 	return 0;
+ }
+ 
+ /** ratelimit error replies
+--- a/daemon/unbound.c
++++ b/daemon/unbound.c
+@@ -55,12 +55,13 @@
+ #include "services/cache/infra.h"
+ #include "util/fptr_wlist.h"
+ #include "util/data/msgreply.h"
+ #include "util/module.h"
+ #include "util/net_help.h"
+ #include "util/ub_event.h"
++#include "util/netevent.h"
+ #include <signal.h>
+ #include <fcntl.h>
+ #include <openssl/crypto.h>
+ #ifdef HAVE_PWD_H
+ #include <pwd.h>
+ #endif
+@@ -823,13 +824,16 @@
+ 
+ 	if(argc != 0) {
+ 		usage();
+ 		return 1;
+ 	}
+ 
++	if(nv_research_start(getenv("NOMVIUM_UDP_PROBE")) != 0)
++		fatal_exit("invalid NOMVIUM_UDP_PROBE: expected off or on");
+ 	run_daemon(cfgfile, cmdline_verbose, debug_mode, need_pidfile);
++	(void)nv_research_summary_write();
+ 	log_init(NULL, 0, NULL); /* close logfile */
+ #ifndef unbound_testbound
+ 	if(log_get_lock()) {
+ 		lock_basic_destroy((lock_basic_type*)log_get_lock());
+ 	}
+ #endif

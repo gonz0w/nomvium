@@ -1,5 +1,10 @@
 # GitHub roadmap index
 
+The outgoing UDP socket binding component is
+[#99](https://github.com/gonz0w/nomvium/issues/99), under the
+[scoped Test Design](M1/SOCKET-BINDING-TDD.md). Complete placement/native controls
+remain [#55](https://github.com/gonz0w/nomvium/issues/55).
+
 The pending response/delay timer component is
 [#97](https://github.com/gonz0w/nomvium/issues/97), under the
 [scoped Test Design](M1/RESPONSE-TIMER-TDD.md). Complete placement/native controls

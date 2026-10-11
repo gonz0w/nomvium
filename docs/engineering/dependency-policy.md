@@ -46,3 +46,10 @@ original NLnet Labs BSD notices remain, with only trailing whitespace normalized
 Its generator independently binds the excerpt to cumulative postimages. It is
 never a native build input and adds no runtime dependency; earlier artifacts and
 receipts remain unchanged.
+
+The [socket binding cumulative research patch](../testing/socket-binding-placement.md)
+retains bounded public port structures and selection/last-use/full shutdown bodies,
+with the original NLnet Labs BSD notice and trailing-whitespace normalization only.
+The generator binds these portable excerpts to independent cumulative postimages;
+they never become native build inputs. No new dependency; earlier artifacts/core
+and candidate receipts remain unchanged.

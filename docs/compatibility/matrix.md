@@ -59,6 +59,12 @@ role/re-arm, expiry/delay callback returns and cleanup after retirement/reuse. A
 event timing, send/socket/reply/action/full graph/native resolver and collector/
 matrix gates remain unqualified. No runtime fix or native support is established.
 
+The [socket binding research patch](../testing/socket-binding-placement.md) adds
+portable actual-source port-selection/last-use/shutdown checks, shared bindings,
+FD reuse and ambiguous-ancestry faults. Native open/close/event registration,
+send/reply/action/full graph and complete native gates remain unqualified.
+No runtime fix or native support is established.
+
 Every native result records actual OS/patch/architecture, daemon build/digest,
 candidate source, fixture profile, test IDs, command results, resource measurements,
 teardown and limitations. A newer release or another architecture requires affected
