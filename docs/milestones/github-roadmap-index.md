@@ -107,6 +107,9 @@ Broad future planning is split into reviewed implementation slices at pickup.
 - [#111: qualify matched native diagnostic resolver compilation](https://github.com/gonz0w/nomvium/issues/111)
   supplies BUILD-01/BUILD-02; startup/summary controls and serving/capability gates
   remain separate. Read its candidate-specific evidence before inferring support.
+- [#113: validate no-query startup summary and completed stderr write](https://github.com/gonz0w/nomvium/issues/113)
+  supplies the [portable CONTROL-02 prerequisite](../testing/startup-summary-checker.md).
+  Native capture, startup/shutdown and control acceptance remain #55.
 - [#89: qualify native UDP emitter default hooks](https://github.com/gonz0w/nomvium/issues/89)
   supplies the standalone native core prerequisite for #55; resolver placement
   and matched resolver controls remain in #55.

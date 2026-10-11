@@ -11,8 +11,9 @@ const (
 	Enabled
 )
 
-// Summary requires independent collector authentication. This package does not
-// parse daemon stderr or verify that its counters came from the scoped process.
+// Summary requires independent collector authentication. The no-query control
+// checker parses the research stderr schema; text consistency does not establish
+// that these counters came from an owned native process or complete capture.
 type Summary struct {
 	Mode                Mode
 	LastSequence        uint64

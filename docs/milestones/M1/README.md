@@ -15,6 +15,11 @@ dashboard or live-network deployment.
 
 ## Work sequence
 
+The [portable no-query summary/write checker](../../testing/startup-summary-checker.md)
+scopes [#113](https://github.com/gonz0w/nomvium/issues/113) as a CONTROL-02
+prerequisite: canonical zero counters and one completed stderr write in a supplied
+trace. Native collection, startup controls and acceptance remain #55.
+
 The [matched native diagnostic compilation fixture](../../testing/diagnostic-native-build.md)
 scopes [#111](https://github.com/gonz0w/nomvium/issues/111) as BUILD-01/BUILD-02.
 Its [candidate-native compilation receipt](../../testing/diagnostic-native-build.md)
