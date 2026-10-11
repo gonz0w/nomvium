@@ -15,6 +15,11 @@ dashboard or live-network deployment.
 
 ## Work sequence
 
+The [socket binding Test Design](SOCKET-BINDING-TDD.md) scopes
+[#99](https://github.com/gonz0w/nomvium/issues/99): actual FD/generation, shared
+use, last-use close and shutdown. Its [portable evidence](../../testing/socket-binding-placement.md)
+does not qualify native syscalls, send/reply/action or broader gates.
+
 The [response/delay timer Test Design](RESPONSE-TIMER-TDD.md) scopes
 [#97](https://github.com/gonz0w/nomvium/issues/97): copied pending timer ancestry,
 duration/role/generation and saved expiry/delay returns. Its

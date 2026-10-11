@@ -109,6 +109,12 @@ inside the emitter. Preserve `errno` around all probe-only work.
 
 ## Fixture record format
 
+The [socket binding slice](SOCKET-BINDING-TDD.md) adds value-only communication-point
+tags at outgoing port setup, last-use close and IPv4/IPv6 shutdown. Its
+[portable evidence](../../testing/socket-binding-placement.md) checks shared use,
+FD reuse, ambiguous ancestry and original native behavior. Send/reply/action,
+actual syscall/timing and all full native gates remain unsatisfied.
+
 The [response/delay timer slice](RESPONSE-TIMER-TDD.md) generalizes the cumulative
 arm placement and adds copied pending timer ancestry and saved expiry/delay frames.
 Its [portable evidence](../../testing/response-timer-placement.md) retains role/
