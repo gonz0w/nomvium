@@ -53,6 +53,12 @@ attempts, queued failures, retirement after service free, reuse and faults. Pend
 response/delay timers and complete native resolver/graph/collector/matrix remain
 unqualified. It does not establish native support or a runtime fix.
 
+The [response/delay timer research patch](../testing/response-timer-placement.md)
+adds portable actual-source checks of pending timer ancestry, bounded duration,
+role/re-arm, expiry/delay callback returns and cleanup after retirement/reuse. Actual
+event timing, send/socket/reply/action/full graph/native resolver and collector/
+matrix gates remain unqualified. No runtime fix or native support is established.
+
 Every native result records actual OS/patch/architecture, daemon build/digest,
 candidate source, fixture profile, test IDs, command results, resource measurements,
 teardown and limitations. A newer release or another architecture requires affected

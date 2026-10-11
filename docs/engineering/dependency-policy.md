@@ -39,3 +39,10 @@ adds a bounded public pending constructor/destructor excerpt under the retained
 NLnet Labs BSD notice, with trailing whitespace normalization for portable tests.
 It is independently bound to original preimages and cumulative postimages, never
 used as a native build input. Earlier partial artifacts/core remain unchanged.
+
+The [response/delay timer cumulative research patch](../testing/response-timer-placement.md)
+extends the bounded portable excerpt with response and delay callbacks. Both
+original NLnet Labs BSD notices remain, with only trailing whitespace normalized.
+Its generator independently binds the excerpt to cumulative postimages. It is
+never a native build input and adds no runtime dependency; earlier artifacts and
+receipts remain unchanged.
