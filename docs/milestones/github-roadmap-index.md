@@ -104,6 +104,9 @@ Broad future planning is split into reviewed implementation slices at pickup.
 - [#109: specify native diagnostic resolver build and startup controls](https://github.com/gonz0w/nomvium/issues/109)
   supplies the [implementation Test Design](M1/NATIVE-BUILD-CONTROL-TDD.md) and
   full-tree audit; native execution remains #55, with collector/matrix #56/#57.
+- [#111: qualify matched native diagnostic resolver compilation](https://github.com/gonz0w/nomvium/issues/111)
+  supplies BUILD-01/BUILD-02; startup/summary controls and serving/capability gates
+  remain separate. Read its candidate-specific evidence before inferring support.
 - [#89: qualify native UDP emitter default hooks](https://github.com/gonz0w/nomvium/issues/89)
   supplies the standalone native core prerequisite for #55; resolver placement
   and matched resolver controls remain in #55.

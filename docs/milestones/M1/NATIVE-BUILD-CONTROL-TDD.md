@@ -1,18 +1,21 @@
 # Native diagnostic resolver build and control Test Design
 
-Status: Scoped research review packet; runner and native execution pending.
+Status: Scoped research Test Design; matched compilation implemented and observed,
+startup/shutdown implementation and native controls pending.
 Owner: Cam. Date: 2026-10-11. Tracking:
 [#109](https://github.com/gonz0w/nomvium/issues/109). Parent:
 [probe EDD](UDP-PROBE-EDD.md), [complete Test Design](UDP-PROBE-TDD.md) and
-[authorized isolated M1 research](README.md). Native execution remains owned by
-[#55](https://github.com/gonz0w/nomvium/issues/55).
+[authorized isolated M1 research](README.md). Compilation evidence is owned by
+[#111](https://github.com/gonz0w/nomvium/issues/111); startup/shutdown execution
+remains owned by [#55](https://github.com/gonz0w/nomvium/issues/55).
 
 This packet specifies the next implementation slice: authenticate and copy the
 existing cumulative patch, compile the complete resolver natively, and observe
 startup, mode rejection and orderly shutdown without probe-corpus queries.
 The [source audit](../../research/unbound-probe-build-readiness.md) supplies
-independent full-tree identities. This design establishes neither an implemented
-runner nor successful compilation or execution of the planned controls.
+independent full-tree identities. This design supplies requirements; the separate
+[candidate-specific compilation receipt](../../testing/diagnostic-native-build.md)
+records BUILD-01/BUILD-02. Execution of the planned controls remains unqualified.
 
 ## Requirement mapping
 
@@ -170,10 +173,14 @@ collection cannot return a passing result.
 Freeze and verify a signed clean implementation before native execution. Retain
 original report/log/artifact hashes, source/tree/base, public config/corpus and
 helper/analyzer/tool identities. Later documentation preserves every executed input
-and refers to its original candidate. This packet supplies no native result.
+and refers to its original candidate. This packet supplies no control result;
+compilation observations remain in the separate candidate-specific receipt.
 
-Implement these controls as one bounded M1 issue referencing #55, with candidate
-evidence for review. Completion still leaves diagnostic 27-case serving controls,
+The bounded [native compilation component #111](https://github.com/gonz0w/nomvium/issues/111)
+implements BUILD-01/BUILD-02 first, preserving real compiler/header/library failures
+before CONTROL-01–CONTROL-03 implementation. Startup/summary controls remain #55.
+Its `--diagnostic-build` fixture never starts a diagnostic resolver; version/linker
+queries are build metadata. Completion still leaves diagnostic 27-case serving controls,
 authenticated collector/packet joins and the full matrix open before broader probe
 acceptance. Preserve historical EOF/25/460 SERVFAIL, M1 recovery, backend selection,
 load/soak and personal-use gates. Proposed qualification profile #53 is independent;

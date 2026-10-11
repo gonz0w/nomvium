@@ -43,6 +43,7 @@ installs checksum-pinned development tools into ignored `.tools/`. Development-o
 fixtures cover toolchain smoke checks, synthetic signed zones,
 bounded native queries, confined user tracing, authenticated source preparation,
 private uninstrumented builds, synthetic native filesystem-copy cases and scoped
+matched diagnostic compilation admission (startup/serving remain separate),
 portable UDP probe/patch/copy checks and a separately scoped native default-hook
 emitter driver. The driver exercises synthetic core lifetimes, not Unbound probe
 placement or native resolver acceptance.
