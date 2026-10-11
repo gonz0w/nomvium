@@ -109,3 +109,43 @@ runs, not passing signed-candidate evidence. Original ignored local log identiti
 | --- | --- |
 | socket-working-tests.log | `404cffafecf2a2d2ef4b29c38920202bca2cfea4aee8fd967163b07a709a9026` |
 | socket-working-tests-corrected.log | `319d3b41f42778762ae257280ad9e53da519222e0efcdef9c78214a29644d830` |
+
+## Signed implementation receipt
+
+Clean executed implementation `45a19dbbcb93bd20dad41aafcc56b2526c6bc619`, tree `699bae88bcb50458e6ef190fb6431cbf96026213`,
+resolved base `ffb7ba846f031f518703f49976205928eea2b4cd`, intended Conventional Commit PR title
+`test(dns): add outgoing UDP socket binding placements`. Fresh verification started
+`2026-10-11T17:03:59.433582+00:00` on macOS/arm64, Python 3.14.7, Go 1.27.1.
+Trusted SSH ED25519 signature and matching author DCO were verified separately.
+
+- Clean `make verify` passed repository/link/license/action checks, ShellCheck,
+  235 Python tests, Gitleaks, Go format/vet/tests/builds and OpenBSD/amd64 tooling
+  cross-builds. Cross-builds establish no native resolver support.
+- Eleven explicit service/initial/pending/response/socket foundation tests passed
+  without skips. All five generators reproduced exact artifacts/excerpts; original
+  pinned source bytes, earlier partial artifacts and the core remained unchanged.
+- Checker race passed; `FuzzPatch -fuzztime=3s -parallel=2` completed 89,854
+  executions within its bounded budget. Bounded fuzz is not exhaustive proof.
+- ASan/UBSan strict compilation passed; ten explicit-randomization and nine
+  disabled-randomization modes passed without diagnostics: selftest, single, reuse,
+  retired, event-failure, shutdown, nested, retry, zero; explicit additionally shared.
+  Actual patched selection/last-use/full shutdown bodies were generator-bound;
+  helper/core code was extracted from the patch, with modeled surrounding types.
+- Every child completed; temporary compilation/source/executables were removed.
+  HEAD remained unchanged and checkout clean after verification.
+
+Ignored source-bound local log SHA-256 identities:
+
+| Check | SHA-256 |
+| --- | --- |
+| verify | `444ef75aaf3cb99044cb3f511fcf5df7542bdd566afd3deb78f9b8c725c2ae4d` |
+| source | `2462a1283cd503a4d24db74a309d262c20b9e4a662a3b9e6ec359f8a08af3df5` |
+| sanitizers | `b221bd0ecce2838def62d019050a655a4c16314b31a8646cae602104947a8512` |
+| race | `0a3db35f6501bf8661876092fa3d2aab9bb89e78515029f49c9781cb34de0041` |
+| fuzz | `f46547b4f20edf15bbe95a7ff9b46ba63b71dec25c42413668ea343ef2253cf7` |
+
+A later docs-only receipt commit does not change the executed implementation. The
+PR records exact final head/tree/base/title and fresh clean full verification.
+No native diagnostic resolver was built/run; no actual trace/packet/timing or full
+graph/matrix was collected. Earlier native receipts retain their original candidates
+and limitations. No broader gate or personal-use acceptance is satisfied.
