@@ -66,6 +66,12 @@ Keep the same compiled structure changes in both modes to expose patch effects s
 
 ## Probe placement and lifetime safety
 
+The [native default-hook Test Design](EMITTER-NATIVE-TDD.md) scopes
+[#89](https://github.com/gonz0w/nomvium/issues/89) as the standalone core prerequisite
+for [#55](https://github.com/gonz0w/nomvium/issues/55). Qualifying real clock/utrace
+hooks in a confined synthetic driver cannot satisfy six-target resolver placement,
+startup/shutdown wiring or matched native resolver controls.
+
 | Boundary | Required record and caveat |
 |---|---|
 | `serviced_create` / `serviced_delete` | Assign a service lifetime after the copied query is validated against the fixed corpus; initialize research fields explicitly because this object uses `malloc`. Capture initial zero-delay timer setup before its arm; `sq->outnet` is not yet initialized there, so use the explicit caller context. End identity before releasing the region/object. |

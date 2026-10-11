@@ -76,6 +76,9 @@ Broad future planning is split into reviewed implementation slices at pickup.
 - [#53: review and freeze native qualification profiles and budgets](https://github.com/gonz0w/nomvium/issues/53)
 - [#54: integrate authenticated official source with private owned copying](https://github.com/gonz0w/nomvium/issues/54)
 - [#55: place six bounded probes and compile matched native controls](https://github.com/gonz0w/nomvium/issues/55)
+- [#89: qualify native UDP emitter default hooks](https://github.com/gonz0w/nomvium/issues/89)
+  supplies the standalone native core prerequisite for #55; resolver placement
+  and matched resolver controls remain in #55.
 - [#56: authenticate collector traces summaries and packet correlation](https://github.com/gonz0w/nomvium/issues/56)
 - [#57: complete the native matched UDP probe capability matrix](https://github.com/gonz0w/nomvium/issues/57)
 - [#58: complete native protocol validation namespace and upstream acceptance](https://github.com/gonz0w/nomvium/issues/58)

@@ -75,6 +75,9 @@ UNSIGNED_SPEC.loader.exec_module(UNSIGNED)
 OFFICIAL_SPEC = importlib.util.spec_from_file_location('official_source_copy_report', ROOT / 'tools/official-source-copy-report.py')
 OFFICIAL = importlib.util.module_from_spec(OFFICIAL_SPEC)
 OFFICIAL_SPEC.loader.exec_module(OFFICIAL)
+EMITTER_SPEC = importlib.util.spec_from_file_location('udp_emitter_report', ROOT / 'tools/udp-emitter-report.py')
+EMITTER = importlib.util.module_from_spec(EMITTER_SPEC)
+EMITTER_SPEC.loader.exec_module(EMITTER)
 CASES = ('udp4', 'tcp4', 'udp6', 'tcp6', 'aaaa', 'alias', 'negative', 'reverse',
          'invalid-preserves', 'reload', 'rollback')
 SECURITY_CASES = ('dnssec-valid', 'dnssec-tcp', 'dnssec-ipv6', 'dnssec-bogus',
@@ -533,6 +536,39 @@ def research_copy_guest(config, work, stock):
             **COPY.analyze(text, executable=identity, stock=stock)}
 
 
+def emitter_guest(config, work, stock):
+    source = ROOT / 'tools/native/udp-emitter-native.c'
+    header = ROOT / 'tools/native/udp-probe-emitter.h'
+    for path, destination in ((source, '/var/dns-lab-emitter.c'),
+                              (header, '/var/dns-lab-emitter.h')):
+        transferred = connection(config, 'set -eu; umask 077; cat > '+destination+'; chmod 600 '+destination,
+                                 data=path.read_bytes(), timeout=60)
+        if transferred.returncode:
+            raise RuntimeError('native emitter input transfer failed')
+    print('Native isolated default-hook emitter controls started.', flush=True)
+    log = work / 'emitter.log'
+    with log.open('wb') as output:
+        tested = subprocess.run(['ssh', '-F', str(config), 'fixture', 'ksh -s'],
+                                input=(ROOT / 'tools/native/udp-emitter-cap.sh').read_bytes(),
+                                stdout=output, stderr=subprocess.STDOUT, timeout=180)
+    if log.stat().st_size >= 64*1024*1024:
+        raise ValueError('oversized native emitter transport; partial log retained')
+    text = log.read_text()
+    raw = CONTINUITY.blocks(text, EMITTER.BLOCKS)
+    retained = work / 'emitter'
+    retained.mkdir(mode=0o700)
+    # Retain complete or partial frames before any native/host result rejection.
+    for name, lines in raw.items():
+        retained.joinpath(name).write_text('\n'.join(lines)+('\n' if lines else ''))
+    for arm in EMITTER.ARMS:
+        retained.joinpath(arm+'.native.ktrace').write_bytes(
+            base64.b64decode(''.join(raw[arm+'.native.ktrace.b64']), validate=True))
+    if tested.returncode:
+        raise RuntimeError(f'native emitter controls failed ({tested.returncode}); see emitter.log')
+    return {'cases': parse_results(text, EMITTER.CASES), 'log_sha256': digest(log),
+            **EMITTER.analyze(text, source=digest(source), header=digest(header), stock=stock)}
+
+
 def usertrace_guest(config, work):
     source = ROOT / 'tools/native/usertrace-probe.c'
     transferred = connection(config, 'set -eu; umask 077; cat > /var/dns-lab-usertrace.c; chmod 600 /var/dns-lab-usertrace.c',
@@ -695,8 +731,9 @@ def retry_guest(config, work, probe, profile):
 
 
 def run():
-    if sys.argv[1:] not in ([], ['--official-source-copy'], ['--unsigned-diagnostic'], ['--authority-diagnostic'], ['--retry-diagnostic'], ['--udp-discard-diagnostic'], ['--authority-timing-diagnostic'], ['--logging-diagnostic'], ['--syscall-diagnostic'], ['--nsd-held'], ['--nsd-cap'], ['--nsd-drain'], ['--record-collisions'], ['--usertrace-cap'], ['--research-copy-cap'], ['--unbound-source-cap'], ['--unbound-build-cap'], ['--unbound-serving-cap']):
-        raise SystemExit('usage: dns-lab.py [--official-source-copy | --unsigned-diagnostic | --authority-diagnostic | --retry-diagnostic | --udp-discard-diagnostic | --authority-timing-diagnostic | --logging-diagnostic | --syscall-diagnostic | --nsd-held | --nsd-cap | --nsd-drain | --record-collisions | --usertrace-cap | --research-copy-cap | --unbound-source-cap | --unbound-build-cap | --unbound-serving-cap]')
+    if sys.argv[1:] not in ([], ['--udp-emitter-cap'], ['--official-source-copy'], ['--unsigned-diagnostic'], ['--authority-diagnostic'], ['--retry-diagnostic'], ['--udp-discard-diagnostic'], ['--authority-timing-diagnostic'], ['--logging-diagnostic'], ['--syscall-diagnostic'], ['--nsd-held'], ['--nsd-cap'], ['--nsd-drain'], ['--record-collisions'], ['--usertrace-cap'], ['--research-copy-cap'], ['--unbound-source-cap'], ['--unbound-build-cap'], ['--unbound-serving-cap']):
+        raise SystemExit('usage: dns-lab.py [--udp-emitter-cap | --official-source-copy | --unsigned-diagnostic | --authority-diagnostic | --retry-diagnostic | --udp-discard-diagnostic | --authority-timing-diagnostic | --logging-diagnostic | --syscall-diagnostic | --nsd-held | --nsd-cap | --nsd-drain | --record-collisions | --usertrace-cap | --research-copy-cap | --unbound-source-cap | --unbound-build-cap | --unbound-serving-cap]')
+    emitter_cap = sys.argv[1:] == ['--udp-emitter-cap']
     official_copy = sys.argv[1:] == ['--official-source-copy']
     unsigned = sys.argv[1:] == ['--unsigned-diagnostic']
     serving_cap = sys.argv[1:] == ['--unbound-serving-cap']
@@ -740,6 +777,7 @@ def run():
                'research-patch/check.go', 'research-patch/check_test.go', 'research-patch/copy.go', 'research-patch/copy_test.go',
                'native/research-copy-cap.sh', 'research-copy-report.py',
                'research-patch/official_copy_test.go', 'official-copy-fixture.json', 'official-source-copy-report.py',
+               'native/udp-probe-emitter.h', 'native/udp-emitter-native.c', 'native/udp-emitter-cap.sh', 'udp-emitter-report.py',
                'native/usertrace-probe.c', 'native/usertrace-cap.sh', 'usertrace-report.py',
                'native/dns-record-collisions.sh', 'record-collision-report.py', 'continuity-report.py', 'flight-report.py',
                'native/dns-authority.sh', 'authority-report.py',
@@ -749,7 +787,7 @@ def run():
     inputs += [ROOT / name for name in ('go.mod', '.go-version', 'tools/go.sh', 'tools/go-artifacts.json')]
     source = {str(path.relative_to(ROOT)): digest(path) for path in inputs}
     report = {'schema': 1, 'started': datetime.now(timezone.utc).isoformat(),
-              'run_mode': 'official-source-copy' if official_copy else 'unsigned-diagnostic' if unsigned else 'research-copy-cap' if copy_cap else 'unbound-serving-cap' if serving_cap else 'unbound-build-cap' if build_cap else 'unbound-source-cap' if source_cap else 'usertrace-cap' if usertrace else 'nsd-drain' if nsd_drain else 'nsd-cap' if nsd_cap else 'record-collisions' if records else 'nsd-held' if nsd_held else 'syscall-diagnostic' if tracing else 'logging-diagnostic' if logging else 'authority-timing-diagnostic' if timing else 'udp-discard-diagnostic' if discard else 'retry-diagnostic' if retry else 'authority-diagnostic' if diagnostic else 'functional-subset',
+              'run_mode': 'udp-emitter-cap' if emitter_cap else 'official-source-copy' if official_copy else 'unsigned-diagnostic' if unsigned else 'research-copy-cap' if copy_cap else 'unbound-serving-cap' if serving_cap else 'unbound-build-cap' if build_cap else 'unbound-source-cap' if source_cap else 'usertrace-cap' if usertrace else 'nsd-drain' if nsd_drain else 'nsd-cap' if nsd_cap else 'record-collisions' if records else 'nsd-held' if nsd_held else 'syscall-diagnostic' if tracing else 'logging-diagnostic' if logging else 'authority-timing-diagnostic' if timing else 'udp-discard-diagnostic' if discard else 'retry-diagnostic' if retry else 'authority-diagnostic' if diagnostic else 'functional-subset',
               'scope': 'isolated native functional subset; M1 incomplete',
               'source': source, 'image_sha256': PINS['qcow2_sha256'],
               'profile': {'cpu': 2, 'ram_mib': 2048, 'acceleration': 'TCG',
@@ -828,9 +866,13 @@ def run():
         if unsigned:
             report['unsigned_diagnostic'] = unsigned_guest(config, work)
         report['security'] = security_guest(config, work, prepared=unsigned)
-        if not official_copy and not unsigned and not copy_cap and not usertrace and not source_cap and not build_cap and not serving_cap:
+        if not emitter_cap and not official_copy and not unsigned and not copy_cap and not usertrace and not source_cap and not build_cap and not serving_cap:
             probe = build_probe(config, work)
-        if official_copy:
+        if emitter_cap:
+            report['udp_emitter'] = emitter_guest(config, work,
+                {b: report['receipts']['binaries']['/usr/sbin/'+b] for b in EMITTER.BINARIES})
+            report['native_subset_passed'] = report['udp_emitter']['default_hooks_passed']
+        elif official_copy:
             report['official_source_copy'] = unbound_source_guest(config, work, report['receipts']['binaries']['/usr/sbin/unbound'],
                 build=True, official_copy=True, stock_binaries={b:report['receipts']['binaries']['/usr/sbin/'+b] for b in BUILD_REPORT.BINARIES})
             report['native_subset_passed'] = report['official_source_copy']['authenticated_copy_passed']
