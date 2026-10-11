@@ -12,3 +12,4 @@ tools/research-patch/fixtures/udp-initial-timer.patch whitespace=-trailing-space
 tools/research-patch/fixtures/udp-pending.patch whitespace=-trailing-space,-space-before-tab
 tools/research-patch/fixtures/udp-response.patch whitespace=-trailing-space,-space-before-tab
 tools/research-patch/fixtures/udp-socket.patch whitespace=-trailing-space,-space-before-tab
+tools/research-patch/fixtures/udp-send.patch whitespace=-trailing-space,-space-before-tab

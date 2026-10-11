@@ -1,5 +1,10 @@
 # GitHub roadmap index
 
+The outgoing UDP send boundary component is
+[#101](https://github.com/gonz0w/nomvium/issues/101), under the
+[scoped Test Design](M1/SEND-BOUNDARY-TDD.md). Complete placement/native controls
+remain [#55](https://github.com/gonz0w/nomvium/issues/55).
+
 The outgoing UDP socket binding component is
 [#99](https://github.com/gonz0w/nomvium/issues/99), under the
 [scoped Test Design](M1/SOCKET-BINDING-TDD.md). Complete placement/native controls
