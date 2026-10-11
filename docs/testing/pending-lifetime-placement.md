@@ -88,3 +88,43 @@ diagnostic resolver/native compilation/emission, collector authentication and
 matched DNS outcomes remain absent. #55 retains those placements/build controls,
 #56 collection and #57 the matrix. Historical failures, M1/backend/performance/
 soak and personal use remain unaccepted. Do not install this partial candidate.
+
+## Candidate-specific portable receipt
+
+On 2026-10-11T11:51:16Z, clean signed source
+`8b6c5acabb03c95e91114fe7008e70c3cf4f4293`, tree
+`26416b6c3706cbfe175c98d15196375fdae76286`, base
+`75f699db2d18fd39b01dbf181f71f23dc125640e` passed `make verify`: 214 Python tests,
+Go formatting/vet/tests, secret/policy/link/ShellCheck checks and OpenBSD
+cross-builds. All seven explicit foundation tests and three independent generator
+checks passed against the pinned public sources; original bytes stayed unchanged.
+The checker race suite passed, and bounded two-worker patch-parser fuzzing completed
+222,608 executions without failure.
+
+All eight actual-source fixture modes passed host AddressSanitizer and
+UndefinedBehaviorSanitizer with strict warnings and frame pointers: self-test,
+ordinary/queued creation, copy/send failure, reuse, queue removal and nested
+retirement. Children completed and temporary source/executables were removed;
+source remained unchanged and clean. Trusted SSH signature and author DCO were
+verified separately. This is portable memory/behavior evidence, not native resolver
+compilation, event timing, confinement or complete graph qualification.
+
+Local ignored logs retain these SHA-256 identities:
+
+| Receipt | SHA-256 |
+|---|---|
+| `verify-code.log` | `a765ffba04f53dd5c9696a0c9c3944e9cefd3b58e83fd5ef18162d0b3afcb2d5` |
+| `source-code.log` | `7dbc7954940313612afa7e061dcf852653bf6a6e21cabbc2141ef0cdc99e7b1a` |
+| `race-code.log` | `7dbcc0a86102f58fcb7471883b7c97d987d5aac0dde16f58dd8415f9aeb516fc` |
+| `fuzz-code.log` | `bc8e72371dea1708120c87df57abb4936e4c16bcc2a86e987df3879b2348abb9` |
+| `sanitizers-code.log` | `127ee0426b2f8408efc3775e72e3b804afea64b3e734373c3f4b64e2db4e5f2f` |
+| `pending-first-compile-failed.log` | `0d8441c31cd2467ac345ca9d3969cc9facee948a0b0a791ad01b81aaf9608ef1` |
+| `verify-working-preflight-failed.log` | `78cfad027a3c2addb99248a7e5717d712b8a3bd6f50ed6c020b63841e0d335dd` |
+
+The first working fixture compilation lacked a forward declaration for
+`pending_delete`; adding the declaration fixed the fixture. The initial repository
+preflight could not load pinned PyYAML through an incomplete interpreter symlink;
+using the complete reviewed development environment fixed setup. Both failed logs
+remain retained; neither was a native attempt. Earlier native/historical evidence
+is unchanged. This documentation-only receipt addition does not rebind executed
+source; final PR head needs fresh clean `make verify` and signature/DCO checks.
