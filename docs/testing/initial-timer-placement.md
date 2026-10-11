@@ -90,3 +90,39 @@ collector/raw-trace/summary authentication or matched DNS outcome is qualified.
 This candidate must not be installed or used for the complete matrix. #55 retains
 complete placement and matched native build/controls, #56 collection and #57 the
 matrix. Original failures, backend/M1/performance/soak and personal use stay open.
+
+## Candidate-specific portable receipt
+
+On 2026-10-11T01:24:35Z, clean signed source
+`be5b28fe56b198b780887ec93546baa50e7910e5`, tree
+`9959fb61fcc3b1a6621fbab83d65d47aefb82f70`, base
+`a8410ee7b2ba57a298edcb07b262ee80c03511ae` passed `make verify`: 206 Python tests,
+Go formatting/vet/tests, secret/policy/link/ShellCheck checks and OpenBSD
+cross-builds. Both explicit initial-timer foundation tests and all three earlier
+service foundation tests passed against the pinned public sources. Both independent
+generator checks reproduced their artifacts; original source bytes remained
+unchanged. The checker race suite passed; bounded two-worker patch-parser fuzzing
+completed 56,917 executions without failure.
+
+All seven actual patched-function fixture modes passed host AddressSanitizer and
+UndefinedBehaviorSanitizer with strict warnings and frame pointers: self-test,
+normal send, no-callback deletion, send-failure deletion, re-arm, non-timeout
+rejection and exact-storage reuse. Children completed and temporary source/
+executables were removed. HEAD remained unchanged and clean. Trusted SSH signature
+and author DCO were checked separately. No native resolver was compiled or run;
+the earlier native core/source-copy receipts retain their original candidates.
+
+Local ignored logs are retained with these SHA-256 identities:
+
+| Receipt | SHA-256 |
+|---|---|
+| `verify-code.log` | `9e3a35b502a97ecfe425378433e0f0b383a67e8982bb39896a6123dc3de7df69` |
+| `source-code.log` | `1be37b71663c39598997747d85e5c7c9b41ee7558bdf4eb6da6245b68f61751c` |
+| `race-code.log` | `8a83d83db077d59e483bb4351ad58829ae37a0e02174c4fa7a4e04ed155bae00` |
+| `fuzz-code.log` | `fe11c1b6eb009c53eb3a46f1139468ac38b54b8ad4ac4cad1193d58cad8d1cfe` |
+| `sanitizers-code.log` | `5d921653aac445549135698f0b46924988107e815de36c9384f7643a0d46c965` |
+
+Working-tree checks also passed but are not a substitute for this clean-source
+receipt. No failed/skipped native or historical result is replaced. This
+documentation-only receipt addition does not rebind the executed source candidate;
+the final PR head requires fresh clean `make verify` and signature/DCO verification.
