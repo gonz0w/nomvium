@@ -59,3 +59,9 @@ extends the same private, unapplied resolver diagnostic artifact. Independent pi
 source excerpts and portable hooks add no runtime dependency or upstream software
 patch adoption. Removal restores unchanged private-build source control; native
 build/packet/full graph acceptance and historical failures remain open.
+
+The [reply lookup cumulative research patch](../testing/reply-lookup-placement.md)
+extends the same private, unapplied diagnostic artifact with copied receive metadata.
+It adds no runtime dependency or upstream patch adoption. Independent identities,
+BSD source excerpts and portable fixtures remain review evidence; removal restores
+unchanged private-build source control. Native matched controls remain open.

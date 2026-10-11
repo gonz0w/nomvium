@@ -71,6 +71,12 @@ socket/pending values. Strict fixtures cover original selection/send/queue/count
 timer behavior in both port modes. These are no native ABI, successful syscall,
 packet/reply, full graph or stability qualification; prior failures remain.
 
+The [reply lookup research patch](../testing/reply-lookup-placement.md) adds
+portable receive identity and actual branch observations with original drop/cancel/
+callback/retry behavior in both port modes. Modeled tree/address/library interfaces
+establish no native ABI, read/packet, full graph or stability qualification. Original
+failed native reports and broader gates remain unchanged.
+
 Every native result records actual OS/patch/architecture, daemon build/digest,
 candidate source, fixture profile, test IDs, command results, resource measurements,
 teardown and limitations. A newer release or another architecture requires affected

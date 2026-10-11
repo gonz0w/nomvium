@@ -109,6 +109,12 @@ inside the emitter. Preserve `errno` around all probe-only work.
 
 ## Fixture record format
 
+The [reply lookup slice](REPLY-LOOKUP-TDD.md) records a fresh receive identity and
+the original callback branch without changing counters, cancellation or cleanup.
+Its [portable evidence](../../testing/reply-lookup-placement.md) covers rejected
+and accepted paths, service freeing and callback retries. Native read/packet matching,
+service callback/action/full graph and matched controls remain open.
+
 The [send boundary slice](SEND-BOUNDARY-TDD.md) brackets the original UDP send
 using copied pending/socket ancestry, actual FD, selected ID, requested remaining
 length and Boolean result. Its [portable evidence](../../testing/send-boundary-placement.md)
