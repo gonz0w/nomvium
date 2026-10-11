@@ -18,3 +18,12 @@ patch level, binary digest, build options and available modules. Documentation
 for a newer upstream version does not establish support in an OpenBSD build.
 Feed licenses, format capabilities, source authentication and redistribution
 need independent review; a feed is untrusted policy input, not privileged config.
+
+The [partial UDP service research patch](../testing/service-probe-placement.md)
+targets the pinned OpenBSD 7.9/official patch 023 Unbound sources. Original upstream
+BSD notices remain in each source file; new research code uses BSD-3-Clause. Only
+the small reviewable diff and identity manifest are retained, with no vendored
+source tree, additional native build file or new runtime dependency. Cam owns this
+isolated diagnostic; source updates require new pre/post review and affected
+qualification. Removing the research diff restores the unchanged private-build
+control. No patch to an installed base daemon or product patch policy is adopted.

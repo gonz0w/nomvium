@@ -79,6 +79,9 @@ Broad future planning is split into reviewed implementation slices at pickup.
 - [#89: qualify native UDP emitter default hooks](https://github.com/gonz0w/nomvium/issues/89)
   supplies the standalone native core prerequisite for #55; resolver placement
   and matched resolver controls remain in #55.
+- [#91: place serviced-query and worker probe foundations](https://github.com/gonz0w/nomvium/issues/91)
+  supplies the first actual partial source patch; pending/timer/socket/reply/action
+  placements and matched native controls remain in #55.
 - [#56: authenticate collector traces summaries and packet correlation](https://github.com/gonz0w/nomvium/issues/56)
 - [#57: complete the native matched UDP probe capability matrix](https://github.com/gonz0w/nomvium/issues/57)
 - [#58: complete native protocol validation namespace and upstream acceptance](https://github.com/gonz0w/nomvium/issues/58)
