@@ -95,3 +95,41 @@ unchanged/diagnostic builds and controls remain #55; collection/matrix stay #56/
 Earlier failures, backend adoption, performance/soak, M1 and personal use remain
 unaccepted. The previous standalone core native receipt is unchanged and cannot
 be rebound to this integration.
+
+## Candidate-specific portable receipt
+
+On 2026-10-11T00:55:57.109460+00:00, clean signed source
+`9f6376f76cbc66f8f89ea3f6ee66b2b061b48eb9`, tree
+`0ff62729fc7bed3451501ab1c5d91213b5cade19`, base
+`24fc5061bae1c69166a1dbd5a890e39bfb54b477` passed `make verify`: 199 Python tests,
+Go formatting/vet/tests, local secret/policy/link/ShellCheck checks and OpenBSD
+cross-builds. The three explicit `TestServiceFoundation` tests and independent
+six-source generator check passed with the pinned public host preimages; their
+original files were unchanged. The checker race suite passed; bounded two-worker
+patch fuzzing completed 59,145 executions without a failure. The added C classifier
+mutation pass is separate from that patch-parser count.
+
+All three actual-fragment fixture modes also passed with host AddressSanitizer and
+UndefinedBehaviorSanitizer, strict warnings and frame pointers: self-test, nested
+lifecycle and worker outcomes. Their children completed and temporary source/
+executables were removed; source remained clean at the same identified candidate.
+This is portable memory/undefined-behavior evidence, not native compiler/runtime
+qualification. Trusted SSH signature and author DCO were checked separately.
+
+Local ignored logs are retained with these SHA-256 identities:
+
+| Receipt | SHA-256 |
+|---|---|
+| `verify-code.log` | `b4c59ddc5f2c72c0c1a44fe2b16808a3d7cbb985681747b68cb82d2ba4e9a422` |
+| `exact-source-code.log` | `412501d726d3827686be6d5fe2079d9092b7bfbd80648a3aff5f8f721f84f318` |
+| `race-code.log` | `04a864418a03c38f2ee5fdd7357411d104b215a27bec559979e1207b8a39bafb` |
+| `fuzz-code.log` | `e11c53d313a8282270543ff6e5c9f0525f736ed9d5555dbdcebf8b2c631c6443` |
+| `service-sanitizers-code.log` | `775a4d2d592078c02cd13abfca5a6cda6d096fa6bd8d6e4fcf74f3880a2082b2` |
+| `verify-working.log` | `1ca8f79af72e5f5850edf8759c384493fb5c2b485df1a3d8d00b322532933112` |
+
+The initial pre-commit working-tree verification failed on the outer diff's
+upstream context whitespace in a foundation regression. The scoped attribute and
+added-source checks corrected it; the failed log remains retained above. No native
+attempt, failed runtime or historical receipt is replaced. This documentation-only
+receipt addition does not rebind the executed source candidate; the final PR head
+requires fresh clean `make verify` and signing/DCO checks before review.
