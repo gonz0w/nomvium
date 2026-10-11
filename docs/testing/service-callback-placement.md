@@ -129,3 +129,49 @@ summary/packet joins and matched controls/matrix remain open in #55/#56/#57. Nat
 ABI, M1/backend adoption, earlier DNSSEC/continuity failures, performance/soak and
 personal use remain unaccepted. No earlier failed/skipped report is superseded or
 rebound. This component establishes no runtime fix or production tuning.
+
+## Signed implementation receipt
+
+Clean executed implementation `7194e0cbc9e2be56888221531c950efd74f11afc`, tree `d02796b5c58840e502a5ef784a6a8a652c4ce1a9`,
+resolved base `f0cf9468153753ec87de620522627a0e1e417b4f`, intended Conventional Commit PR title
+`test(dns): add serviced UDP callback and action placements`. Fresh verification began
+`2026-10-11T19:10:10.403450+00:00` on macOS/arm64, Python 3.14.7, Go 1.27.1.
+Trusted SSH ED25519 signature and matching author DCO are verified separately.
+
+- Clean `make verify` passed repository/link/license/action checks, ShellCheck,
+  269 Python tests, Gitleaks, Go format/vet/tests/builds and OpenBSD/amd64 tooling
+  cross-builds. Cross-builds establish no native resolver support.
+- Seventeen explicit foundation tests passed without skips; all eight generators
+  reproduced exact artifacts/excerpts. All 413 original source contents/modes
+  remained unchanged, along with all earlier native/research-patch files, seven
+  prior partial artifacts/generators/plans and emitter core. Complete postimages
+  differ from the reply component in only three reviewed targets.
+- Checker race passed; bounded `FuzzPatch -fuzztime=3s -parallel=2` completed
+  99,779 executions. This is not exhaustive proof.
+- Strict ASan/UBSan compilation and all twenty-six modes in each port configuration
+  passed without diagnostics: selftest, positive, error, fragment, retry,
+  fragment-retry, plain-retry, exhausted, formerr, notimpl, malformed, tcp-edns,
+  tcp-plain, multiple, backup-failure, deregister, caps-missing, caps-mismatch,
+  edns-negative, dnssec-edns, send-failure, edns-positive, clock-backward, clock-long,
+  nested and saved. Context is generator-bound and helper/core code is extracted
+  from the actual diff; surrounding interfaces and dependent internals remain modeled.
+- Every child completed; temporary compilation/source/executables were removed.
+  HEAD remained unchanged and checkout clean after verification.
+
+Ignored source-bound local log SHA-256 identities:
+
+| Check | SHA-256 |
+| --- | --- |
+| verify | `92531bc6d29eb348523e30a7d1841cb15dd58850654ae81262262ac62c330b43` |
+| source | `d3a1249f6e3802b129a72806dccc1031b9726bc5c4db51ffe423c7769f5e6cdd` |
+| sanitizers | `7a81076bd01e2eb24d834012d0579a14e066cd23ed3cb0e96d1c51cc2503a64d` |
+| race | `6dc2cc03d05b3555693a7a48ef241cedcb5783f2b5d086949b784f7a54d9d4be` |
+| fuzz | `765dba367b1759b7c597a5ddcb122da19b8b9101239116c180b6a7acf13df644` |
+
+The later docs-only receipt commit leaves the executed implementation unchanged.
+The PR records final head/tree/base/title and fresh clean full verification. The
+original failed working fixture run remains separately identified above. No native
+diagnostic resolver, actual event/syscall/read timing, complete graph, authenticated
+trace/summary/packet join or matched matrix was collected. Earlier failed/skipped
+reports preserve their candidates and limits. No broader gate, runtime support,
+stability, production patch adoption or personal-use acceptance is established.
