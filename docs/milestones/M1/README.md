@@ -320,3 +320,8 @@ multiple callbacks, buffer restoration and service freeing before copied returns
 Full composition, native matched compilation/execution, collector and matrix gates
 remain open; [candidate evidence](../../testing/service-callback-placement.md) is
 scoped to this component.
+
+The [portable composition Test Design](PROBE-COMPOSITION-TDD.md) joins the unchanged
+placements across four actual-body fixture flows and the existing Go lifetime
+checker. [Candidate evidence](../../testing/probe-composition.md) keeps modeled
+interfaces, failed working checks and remaining native/collector/matrix gates explicit.

@@ -84,6 +84,12 @@ are checked with modeled dependencies. Native ABI/event/syscall/packet timing, f
 composition, collector/matrix and M1 acceptance remain unqualified; earlier failed
 and skipped evidence remains unchanged.
 
+The [portable probe composition](../testing/probe-composition.md) joins four
+actual-body fixture emission/summary flows to the unchanged decoder/lifetime
+checker. Independent full payloads, counter expectations, fault/disabled paths
+and rejection mutations establish portable selected-flow consistency only. Native
+build/ABI/event/syscall/packet/client/collector/matrix and M1 acceptance remain open.
+
 Every native result records actual OS/patch/architecture, daemon build/digest,
 candidate source, fixture profile, test IDs, command results, resource measurements,
 teardown and limitations. A newer release or another architecture requires affected

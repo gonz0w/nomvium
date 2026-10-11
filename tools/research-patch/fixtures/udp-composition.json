@@ -1,0 +1,32 @@
+{
+  "scope": "portable-probe-composition-v1",
+  "patch_sha256": "cd8e4c8ca568b927b686fe4f5a7f84e6f4cfd2d070d5211b14674b758b2e886a",
+  "context_sha256": "161614758228ee428150ea26786cb544fe7e10b8cbae4c6b80380a6b76be7901",
+  "core_sha256": "8aa79dda6c821ec3c8c34c049d4e734f7e44a657310eb6412c091aedcc94bb9e",
+  "files": {
+    "services/outside_network.c": {
+      "before": "2beea5f6b6d951d27db4a3e39e77e37923677ee89be3ffd0f3e62fa5cb3e86b2",
+      "after": "c050c957d157f3e39bb60e868aa7c324b8c4e90051c8309d6980237c9f482b9b"
+    },
+    "services/outside_network.h": {
+      "before": "998398413aac7ba7c73d004b911243ce431da479d7f069e5810f327ee9ace0a0",
+      "after": "5f47aebcbf8e8bd16dc418ecd7ef4685b148a8edb4f54eb1aa83c4d66378aaf3"
+    },
+    "util/netevent.c": {
+      "before": "5740792d1f019b678584641228e8c2b37e6ba4b7611d4ba6aa0436941ec3f486",
+      "after": "f5a973e5360dd56ef0d53f5d897e1a9d2581d59381a703ce7218ae29d287563b"
+    },
+    "util/netevent.h": {
+      "before": "bfa8d9f19c6959bb2dcebbf2be6dfa0d16b5c023131d1ee0a2df07ac9c277875",
+      "after": "554bbda444e650231da6a0f6eeade091024d67f13eced612ccf026d7e1d955a6"
+    },
+    "daemon/worker.c": {
+      "before": "dfae24317133d5c4544cf24842fd634135596ddfbcb9d32eabf2939235ca3a30",
+      "after": "ebe2d2330c27992dcd382c229541ffe450dafb534f310570e894217294dbfe57"
+    },
+    "daemon/unbound.c": {
+      "before": "25024f8fdd8d01dc2337542cb233621fca14fc429df99069f9be44abc71ef65e",
+      "after": "544653cbb02e566bc3204460dfe87d51a195dcd21efce07d42b4ec34e048ce24"
+    }
+  }
+}

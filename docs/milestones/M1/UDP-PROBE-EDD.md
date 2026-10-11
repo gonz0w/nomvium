@@ -607,3 +607,12 @@ after retirement, reason-9/10/11 decisions and reason-17 worker ancestry. Native
 error conversions remain observable. Dependent encoding, infrastructure, TCP, caps,
 regional allocation and service destructor internals are modeled; full graph,
 native controls, authenticated collection and broader PROBE gates remain open.
+
+## Portable composition component
+
+The [scoped Test Design](PROBE-COMPOSITION-TDD.md) composes the unchanged cumulative
+patch into four portable actual-body flows and joins emitted payloads/C summaries
+to the existing lifetime checker. [Evidence](../../testing/probe-composition.md)
+qualifies selected initial/expiry/delay/service/worker and retirement order only.
+Injected surroundings and unauthenticated summaries cannot satisfy native matched
+resolver controls, packet/client outcomes or the full capability matrix.
