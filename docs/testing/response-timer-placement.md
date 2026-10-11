@@ -99,3 +99,42 @@ an extra blank line. The generator now strips terminal empty lines as part of
 trailing-whitespace normalization; patch bytes and source postimages are unchanged.
 This working failure is not passing candidate evidence. Its original local log
 SHA-256 is `79c8220c14979f1426552027fad9d19c53d6f6479f7013ff8e42fb6a941cd7f2`.
+
+## Signed implementation receipt
+
+Clean executed implementation `29c4db1cd9e7b94f7a2872fb9676edb19fd79809`, tree `dfc23c8821900f4e4f0d61bee5397684a050fefe`,
+resolved base `bf9753334cadc66ad6d480a32e9500357a96c2e8`, intended Conventional Commit PR title
+`test(dns): add response and delay timer placements`. The fresh run started at
+`2026-10-11T12:16:36.049013+00:00` on macOS/arm64, Python 3.14.7, Go 1.27.1.
+Trusted SSH ED25519 signature and matching author DCO were verified separately.
+
+- Clean `make verify` passed repository/link/license/action checks, ShellCheck,
+  224 Python tests, Gitleaks, Go format/vet/tests/builds and OpenBSD/amd64
+  tooling cross-builds. Cross-builds establish no native resolver support.
+- Nine explicit service/initial/pending/response foundation tests passed without
+  skips; all four generators reproduced exact patches/manifests/excerpts. All
+  original pinned source bytes and historical artifacts/core remained unchanged.
+- Checker `-race -count=1` passed. `FuzzPatch` completed 155,107 executions over
+  three seconds with two workers; bounded fuzz is not exhaustive parser proof.
+- Strict ASan/UBSan compilation and all eleven modes (`selftest`, `expiry`,
+  `delay`, `waiters`, `no-interest`, `queued`, `copy-failure`, `rearm`, `minimum`,
+  `rejected`, `reuse`) passed without diagnostics. Original callback bodies came
+  from the generator-bound postimages, with helpers extracted from the patch.
+- Every child completed; temporary compilation/source/executables were removed.
+  HEAD remained unchanged and the checkout stayed clean after verification.
+
+Ignored source-bound local log SHA-256 identities:
+
+| Check | SHA-256 |
+| --- | --- |
+| verify | `1516153744fb437e97405c74ca5b69a20d870782c79f9ef1dec27e509a66425a` |
+| source | `4bf1470891975cc06051c0ddbfca3768a7f189b51ac86d53c0cc0935b2ec71af` |
+| sanitizers | `3add6451d7bafb65841072b08c2dd83c0d1f7bdeb00c0a00fd2cc3e4d5404116` |
+| race | `dfdba600c3a7e9c16d10f5b15d1b1ca77ce1c2a6dde96825f4e7ac80eeb0e1a8` |
+| fuzz | `bc2404ed389d6dc51f97fb3c27d000a67466ee912a6eddbe9acd27124f927f83` |
+
+A later docs-only receipt commit does not change executed implementation. The PR
+records its exact final head/tree/base/title and a fresh clean full verification.
+No native diagnostic resolver was built/run, no native trace or graph was collected,
+and no broader acceptance gate was satisfied. Earlier native and partial receipts
+retain original candidates and limitations.
