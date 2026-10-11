@@ -121,3 +121,49 @@ and the serving/capability matrix remain #56/#57. Historical EOF/25/460 SERVFAIL
 recovery, backend selection, production confinement, load/soak and explicit
 personal-use acceptance remain open. This work changes no resolver patch, compiler
 flags, production runtime dependency or daemon installation.
+
+## Candidate-specific portable receipt
+
+Executed source `16f613a30ffea2fa0554b0b5aa64841ea7b9aeb8`, tree `7764286257d9e940ef321308d9188314183eb17e`, base `7e4e61bc299cbd105552734391e66ae0a2c30c17`; actual PR title
+`test(dns): add owned startup trace collector`. Clean verification ran `2026-10-11T23:55:30.013894+00:00` through `2026-10-11T23:56:59.505733+00:00` (UTC).
+Execution host: Darwin 27.0.0 arm64, pinned Go 1.27.1 and Python 3.14.7.
+`make verify` passed repository/link/license/configuration checks, ShellCheck,
+secret scanning, all 289 Python regressions, Go tests/vet and OpenBSD AMD64
+cross-builds. Nine collector behavioral tests and their negative subcases passed;
+real helper PID/group absence was required. Builder/summary-checker race checks
+passed. `FuzzStartupTraceThreadAndRoute` ran 30 seconds with two workers and
+945,548 executions without failure, capped at 65,536 total input bytes.
+Cross-builds/host tests supply no native execution result.
+
+Both implementation commits had valid trusted SSH signatures and matching author
+DCO sign-offs. The implementation ancestor `dcff82a39cd39135adbc74ec08443b62274631c0`
+passed its original clean checks/race/760,670 fuzz executions; final review added
+bounded helper output-pipe completion and protected partial-output snapshots,
+then repeated verification on the source above. Documentation-only receipt
+changes preserve all executed Go inputs; the PR supplies final head/tree and fresh
+clean checks separately.
+
+| Executed check | Retained log SHA-256 |
+|---|---|
+| signature-16f613a30ffea2fa0554b0b5aa64841ea7b9aeb8 | `2468d55df8b2246797d490c93726c770cd0e07e51fbe383e1aabbd12d2f45844` |
+| signature-dcff82a39cd39135adbc74ec08443b62274631c0 | `2468d55df8b2246797d490c93726c770cd0e07e51fbe383e1aabbd12d2f45844` |
+| DCO | `a70e65e078c115c1c17c997b27eaab8bf7e6065b54926a05eaac0c91ccd81186` |
+| make verify | `b4ae4380090be4990655970789cbac239427cc7f4e8bc9e6ffe537b6e9f8e3b2` |
+| collector regressions | `2c9dd112bae35d74512310db36487ddcce24a7e7d525246c038975721fbdac1c` |
+| race | `d20a3c0a0876f59b5d2598dfa37071f251711cbd7bc5209a66bc1a9186e3eed6` |
+| collector fuzz | `d6d225d56671eef1a646592507f16935faefc47fd50a33bf68e507de4f685674` |
+
+Working attempts remain separately retained in ignored `.tools/`: the initial
+sandbox denied process observations, and the first directory check incorrectly
+compared directory link counts after creating its child trace directory. Regular
+files still require one stable link; directories retain inode/owner/mode checks.
+Later incomplete negative fixtures and an aggregate helper-error omission were
+corrected before freezing the clean implementation. These failed working checks
+are not native evidence and do not replace historical failed resolver receipts.
+
+| Retained working failure | SHA-256 |
+|---|---|
+| working-trace-tests.log | `dddb46e939781ea22d4bbab512235efcc7bf09bc08aa3ba6da0b17919b69ebd2` |
+| working-trace-tests-4.log | `9edf92316cb999d1f25f91de0f61f32958b6e463d3161bbd0f28910e3e5da919` |
+| working-trace-tests-5.log | `dba604e0e52a4f58edef2a6341d9915788c5d41c6d2ee90fa72d3dbb86a9cfb1` |
+| working-trace-tests-6.log | `6c3e571ca1487f73eb1630d550bba53bc0b3b50744aaf8a695bc5143b029dcfa` |
