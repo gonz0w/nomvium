@@ -46,6 +46,8 @@ private uninstrumented builds, synthetic native filesystem-copy cases and scoped
 matched diagnostic compilation admission (startup/serving remain separate),
 portable UDP probe/patch/copy checks, a [no-query summary/write checker](docs/testing/startup-summary-checker.md),
 a scoped [untraced startup driver](docs/testing/untraced-startup-controls.md),
+a [startup trace collector prerequisite](docs/testing/startup-trace-collector.md)
+with portable evidence and native integration pending,
 and a separately scoped native default-hook
 emitter driver. The driver exercises synthetic core lifetimes, not Unbound probe
 placement or native resolver acceptance.

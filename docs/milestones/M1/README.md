@@ -15,6 +15,11 @@ dashboard or live-network deployment.
 
 ## Work sequence
 
+The [owned startup trace collector prerequisite](../../testing/startup-trace-collector.md)
+scopes [#117](https://github.com/gonz0w/nomvium/issues/117): adapter implementation
+and portable behavioral evidence only. Native integration and the two traced
+no-query controls remain #55; packet/capability acceptance remains #56/#57.
+
 The [untraced startup component](../../testing/untraced-startup-controls.md)
 scopes [#115](https://github.com/gonz0w/nomvium/issues/115): eight no-query
 mode/startup/shutdown arms only. Traced collection and native injected failures

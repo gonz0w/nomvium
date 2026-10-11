@@ -102,6 +102,11 @@ Never run `make install` or replace base tools.
 
 ## Startup and shutdown controls
 
+The [collector implementation prerequisite #117](https://github.com/gonz0w/nomvium/issues/117)
+supplies the [owned adapter contract and portable evidence](../../testing/startup-trace-collector.md).
+It has no native resolver caller yet. Real descriptor/trace/tool authentication,
+the two traced controls and native failure execution remain #55.
+
 The bounded [untraced component #115](https://github.com/gonz0w/nomvium/issues/115)
 implements eight untraced arms below. Its [contract and receipts](../../testing/untraced-startup-controls.md)
 distinguish inherited FD limits from observed soft-memory limits. The two traced

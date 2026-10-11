@@ -110,6 +110,9 @@ Broad future planning is split into reviewed implementation slices at pickup.
 - [#113: validate no-query startup summary and completed stderr write](https://github.com/gonz0w/nomvium/issues/113)
   supplies the [portable CONTROL-02 prerequisite](../testing/startup-summary-checker.md).
   Native capture, startup/shutdown and control acceptance remain #55.
+- [#117: implement bounded owned startup trace collection](https://github.com/gonz0w/nomvium/issues/117)
+  supplies the [collector adapter prerequisite](../testing/startup-trace-collector.md);
+  native integration/two traced controls remain #55.
 - [#115: qualify untraced no-query resolver startup controls](https://github.com/gonz0w/nomvium/issues/115)
   supplies the [eight-arm component](../testing/untraced-startup-controls.md);
   traced/native-failure and full capability acceptance remain separate.
