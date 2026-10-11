@@ -113,6 +113,9 @@ Broad future planning is split into reviewed implementation slices at pickup.
 - [#105: place serviced UDP callback and action probes](https://github.com/gonz0w/nomvium/issues/105)
   extends #103 with saved callback frames, retry/fallback decisions and worker
   ancestry; full composition, native controls and collector/matrix remain in #55.
+- [#107: compose portable UDP probe flows and lifetime checks](https://github.com/gonz0w/nomvium/issues/107)
+  joins #105 to decoder/ledger checks for four modeled flows; native matched build
+  controls, collection and the capability matrix retain separate gates.
 - [#56: authenticate collector traces summaries and packet correlation](https://github.com/gonz0w/nomvium/issues/56)
 - [#57: complete the native matched UDP probe capability matrix](https://github.com/gonz0w/nomvium/issues/57)
 - [#58: complete native protocol validation namespace and upstream acceptance](https://github.com/gonz0w/nomvium/issues/58)

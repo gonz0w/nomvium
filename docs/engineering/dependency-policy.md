@@ -72,3 +72,9 @@ artifact. Public callback/status excerpts retain NLnet Labs BSD notices, bound t
 reviewed postimages and used only in portable tests. No runtime dependency or
 product patch policy is adopted. Native matched controls and previous failed
 evidence retain their independent gates and candidates.
+
+The [portable composition harness](../testing/probe-composition.md) adds bounded
+BSD source excerpts and development-only C/Go/Python checks around the unchanged
+research artifact. It introduces no runtime dependency or product patch adoption.
+Its generator binds excerpts to the existing patch/postimages; removal leaves the
+private-build control and earlier candidate receipts intact.
