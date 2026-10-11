@@ -15,6 +15,10 @@ dashboard or live-network deployment.
 
 ## Work sequence
 
+The [matched native diagnostic compilation fixture](../../testing/diagnostic-native-build.md)
+scopes [#111](https://github.com/gonz0w/nomvium/issues/111) as BUILD-01/BUILD-02.
+Candidate-native receipts are required; startup/summary controls stay in #55.
+
 The [native build/control Test Design](NATIVE-BUILD-CONTROL-TDD.md) and
 [full-tree source audit](../../research/unbound-probe-build-readiness.md) scope
 [#109](https://github.com/gonz0w/nomvium/issues/109) as the implementation review

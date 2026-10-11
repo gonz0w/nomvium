@@ -218,6 +218,10 @@ read -r hold
 `
 
 func command(source, objects, lab string, args ...string) (*exec.Cmd, *os.File, error) {
+	return commandWithTemp(source, objects, lab, filepath.Join(lab, "tmp"), args...)
+}
+
+func commandWithTemp(source, objects, lab, temp string, args ...string) (*exec.Cmd, *os.File, error) {
 	r, w, err := os.Pipe()
 	if err != nil {
 		return nil, nil, err
@@ -225,7 +229,7 @@ func command(source, objects, lab string, args ...string) (*exec.Cmd, *os.File, 
 	cmd := exec.Command("/bin/ksh", append([]string{"-c", shell, "build-command", filepath.Join(objects, "command.status")}, args...)...)
 	cmd.Dir = source
 	cmd.Env = []string{"PATH=/bin:/usr/bin:/sbin:/usr/sbin", "LC_ALL=C", "MAKEOBJDIR=" + objects,
-		"BSDSRCDIR=" + filepath.Join(lab, "patched"), "BSDOBJDIR=" + objects, "TMPDIR=" + filepath.Join(lab, "tmp")}
+		"BSDSRCDIR=" + filepath.Join(lab, "patched"), "BSDOBJDIR=" + objects, "TMPDIR=" + temp}
 	cmd.Stdin = r
 	// Close the reader only after Start (exec duplicates it); return the writer
 	// to keep the shell blocked. Cmd's Stdin file is closed by the caller.
@@ -304,6 +308,10 @@ func inputs(roots []string) ([]input, error) {
 }
 
 func run(lab string) error {
+	return runBuild(lab, false)
+}
+
+func runBuild(lab string, diagnostic bool) error {
 	if runtime.GOOS != "openbsd" || runtime.GOARCH != "amd64" || os.Geteuid() != 0 {
 		return errors.New("native OpenBSD root fixture only")
 	}
@@ -318,15 +326,23 @@ func run(lab string) error {
 	if !st.IsDir() || st.Mode().Perm() != 0700 || !ok || owner.Uid != 0 {
 		return errors.New("private lab directory")
 	}
-	source := filepath.Join(lab, "patched/usr.sbin/unbound")
+	paths := layout(lab, diagnostic)
+	source := paths.source
+	var check func() error
+	if diagnostic {
+		check, e = prepareDiagnostic(lab)
+		if e != nil {
+			return e
+		}
+	}
 	for name, want := range map[string]string{"Makefile.bsd-wrapper": "1e700b70c35b99122ec2e0898612fa68e4f6132f1c534ac8b2a54458ab2ebff9", "configure": "5f7635d4f03ac9b1bae63881b119bb146b93149aa12b04580f7a2f3e3ceb2216"} {
 		h, e := hashFile(filepath.Join(source, name), maxArtifact)
 		if e != nil || h != want {
 			return errors.New("build entrypoint identity")
 		}
 	}
-	objects := filepath.Join(lab, "objects")
-	for _, p := range []string{objects, filepath.Join(lab, "tmp")} {
+	objects := paths.objects
+	for _, p := range []string{objects, paths.temp} {
 		if e := os.Mkdir(p, 0700); e != nil {
 			return e
 		}
@@ -347,13 +363,13 @@ func run(lab string) error {
 	if e != nil {
 		return e
 	}
-	if e = os.WriteFile(filepath.Join(lab, "build-inputs.json"), append(b, '\n'), 0600); e != nil {
+	if e = os.WriteFile(filepath.Join(lab, paths.prefix+"build-inputs.json"), append(b, '\n'), 0600); e != nil {
 		return e
 	}
 	// OpenBSD make -V prints raw recursive values. An unchanged wrapper inclusion
 	// plus immediate assignments records expanded effective flags without changing
 	// the build entrypoint or injecting extra options into recursive make.
-	flagsFile := filepath.Join(lab, "flags.mk")
+	flagsFile := filepath.Join(lab, paths.prefix+"flags.mk")
 	flagsBody := fmt.Sprintf(".include \"%s/Makefile.bsd-wrapper\"\n", source)
 	// Recipe expansion treats undefined optional flags as empty. Immediate
 	// assignment instead preserves their literal placeholders on OpenBSD make.
@@ -379,8 +395,16 @@ func run(lab string) error {
 		{"stock-ldd.log", []string{"/usr/bin/ldd", "/usr/sbin/unbound", "/usr/sbin/unbound-checkconf", "/usr/sbin/unbound-control"}, 30 * time.Second},
 		{"rebuilt-ldd.log", []string{"/usr/bin/ldd", filepath.Join(objects, "unbound"), filepath.Join(objects, "unbound-checkconf"), filepath.Join(objects, "unbound-control")}, 30 * time.Second},
 	}
+	if diagnostic {
+		steps = append(steps, struct {
+			name   string
+			args   []string
+			budget time.Duration
+		}{
+			"header-limits.log", []string{"/usr/bin/cc", "-x", "c", "-E", "-dM", "-include", "sys/types.h", "-include", "sys/ktrace.h", "/dev/null"}, 30 * time.Second})
+	}
 	for _, step := range steps {
-		p := filepath.Join(lab, step.name)
+		p := filepath.Join(lab, paths.prefix+step.name)
 		st, e := os.Lstat(p)
 		if e != nil || !st.Mode().IsRegular() || st.Mode().Perm() != 0600 {
 			return errors.New("private log type/mode")
@@ -389,7 +413,13 @@ func run(lab string) error {
 		if e != nil {
 			return e
 		}
-		cmd, hold, e := command(source, objects, lab, step.args...)
+		if check != nil {
+			if e := check(); e != nil {
+				f.Close()
+				return e
+			}
+		}
+		cmd, hold, e := commandWithTemp(source, objects, lab, paths.temp, step.args...)
 		if e != nil {
 			f.Close()
 			return e
@@ -398,6 +428,9 @@ func run(lab string) error {
 		hold.Close()
 		cmd.Stdin.(*os.File).Close()
 		f.Close()
+		if check != nil {
+			e = errors.Join(e, check())
+		}
 		if e != nil {
 			return fmt.Errorf("%s: %w", step.name, e)
 		}
@@ -419,6 +452,13 @@ func run(lab string) error {
 	return nil
 }
 func main() {
+	if len(os.Args) == 3 && os.Args[1] == "--diagnostic" {
+		if e := runBuild(os.Args[2], true); e != nil {
+			fmt.Fprintln(os.Stderr, e)
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) == 4 && os.Args[1] == "--serve" {
 		if e := runServing(os.Args[2], os.Args[3]); e != nil {
 			fmt.Fprintln(os.Stderr, e)

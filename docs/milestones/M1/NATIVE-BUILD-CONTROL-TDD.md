@@ -172,8 +172,11 @@ original report/log/artifact hashes, source/tree/base, public config/corpus and
 helper/analyzer/tool identities. Later documentation preserves every executed input
 and refers to its original candidate. This packet supplies no native result.
 
-Implement these controls as one bounded M1 issue referencing #55, with candidate
-evidence for review. Completion still leaves diagnostic 27-case serving controls,
+The bounded [native compilation component #111](https://github.com/gonz0w/nomvium/issues/111)
+implements BUILD-01/BUILD-02 first, preserving real compiler/header/library failures
+before CONTROL-01–CONTROL-03 implementation. Startup/summary controls remain #55.
+Its `--diagnostic-build` fixture never starts a diagnostic resolver; version/linker
+queries are build metadata. Completion still leaves diagnostic 27-case serving controls,
 authenticated collector/packet joins and the full matrix open before broader probe
 acceptance. Preserve historical EOF/25/460 SERVFAIL, M1 recovery, backend selection,
 load/soak and personal-use gates. Proposed qualification profile #53 is independent;

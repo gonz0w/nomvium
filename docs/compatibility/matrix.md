@@ -1,5 +1,10 @@
 # Compatibility and evidence
 
+The [matched native diagnostic build fixture](../testing/diagnostic-native-build.md)
+implements separate-source BUILD-01/BUILD-02 admission and compilation checks.
+Its new candidate-specific native execution remains pending; portable checks and
+cross-build wiring do not establish diagnostic resolver support or startup/serving.
+
 The [native diagnostic build/control review packet](../milestones/M1/NATIVE-BUILD-CONTROL-TDD.md)
 and [full-tree source audit](../research/unbound-probe-build-readiness.md) record
 the cumulative candidate's identities and planned controls. No diagnostic resolver
