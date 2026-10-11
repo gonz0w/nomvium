@@ -1,0 +1,490 @@
+// SPDX-License-Identifier: BSD-3-Clause
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"os/user"
+	"regexp"
+	"runtime"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+
+	researchpatch "github.com/gonz0w/nomvium/tools/research-patch"
+	udpprobe "github.com/gonz0w/nomvium/tools/udp-probe-record"
+)
+
+type startupArm struct {
+	Name, Binary, Value string
+	Present, Invalid    bool
+	Mode                udpprobe.Mode
+}
+
+func startupArms(lab string) []startupArm {
+	diagnostic := lab + "/diagnostic-objects/unbound"
+	return []startupArm{
+		{Name: "stock", Binary: "/usr/sbin/unbound"},
+		{Name: "unchanged", Binary: lab + "/objects/unbound"},
+		{Name: "default", Binary: diagnostic, Mode: udpprobe.Disabled},
+		{Name: "off", Binary: diagnostic, Present: true, Value: "off", Mode: udpprobe.Disabled},
+		{Name: "on", Binary: diagnostic, Present: true, Value: "on", Mode: udpprobe.Enabled},
+		{Name: "empty", Binary: diagnostic, Present: true, Invalid: true},
+		{Name: "case", Binary: diagnostic, Present: true, Value: "ON", Invalid: true},
+		{Name: "invalid", Binary: diagnostic, Present: true, Value: "invalid", Invalid: true},
+	}
+}
+
+func startupConfig(root string) []byte {
+	return []byte(fmt.Sprintf(`server:
+    interface: 127.0.0.1@15359
+    interface: ::1@15359
+    num-threads: 1
+    username: "_unbound"
+    chroot: ""
+    directory: "%s/daemon"
+    pidfile: ""
+    do-daemonize: no
+    use-syslog: no
+    logfile: ""
+    verbosity: 1
+    statistics-interval: 0
+    module-config: "validator iterator"
+    access-control: 0.0.0.0/0 refuse
+    access-control: ::0/0 refuse
+    access-control: 127.0.0.1/32 allow
+    access-control: ::1/128 allow
+    local-zone: "." refuse
+remote-control:
+    control-enable: no
+`, root))
+}
+
+func startupCommand(arm startupArm, root string, stderr *os.File) *exec.Cmd {
+	cmd := exec.Command(arm.Binary, "-d", "-c", root+"/daemon/unbound.conf")
+	cmd.Dir = root
+	cmd.Env = []string{"PATH=/bin:/usr/bin:/sbin:/usr/sbin", "LC_ALL=C"}
+	if arm.Present {
+		cmd.Env = append(cmd.Env, "NOMVIUM_UDP_PROBE="+arm.Value)
+	}
+	cmd.Stderr = stderr
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	return cmd
+}
+
+type startupObservation struct {
+	Identity, Command, Pledge, Fstat string
+}
+
+type startupResult struct {
+	Name                         string
+	PID, Exit, GroupSignalErrno  int
+	Present                      bool
+	Value, ExecutableSHA256      string
+	Started, Reaped, GroupAbsent bool
+	Observation                  startupObservation
+	Stderr                       []byte
+	Error                        string
+}
+
+type startupReceipt struct {
+	Schema, Parent, UID, GID int
+	Lab, Root                string
+	FDSoft, FDHard           uint64
+	Config                   []byte
+	Executables              map[string]string
+	Arms                     []startupResult
+	DaemonPathAbsent         bool
+	Error                    string
+}
+
+// Fixed metadata commands have their own bounded output and deadline. They do
+// not share the resolver's session; no command text is derived from DNS input.
+func startupMetadata(args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
+	cmd.Env = []string{"PATH=/bin:/usr/bin:/sbin:/usr/sbin", "LC_ALL=C"}
+	var b bytes.Buffer
+	w := &capped{w: &b, limit: 64 << 10}
+	cmd.Stdout, cmd.Stderr = w, w
+	err := cmd.Run()
+	return strings.TrimSpace(b.String()), errors.Join(err, ctx.Err(), w.failure())
+}
+
+func startupState(pid int) (string, error) {
+	return startupMetadata("/bin/ps", "-p", strconv.Itoa(pid), "-o", "state=")
+}
+
+func startupObserve(pid int) (startupObservation, error) {
+	var out startupObservation
+	var err error
+	id := strconv.Itoa(pid)
+	out.Identity, err = startupMetadata("/bin/ps", "-ww", "-p", id, "-o", "pid=,ppid=,pgid=,ruid=,uid=,svuid=,rgid=,gid=,svgid=,supgid=,procflags=,ktrace=,lim=,state=")
+	if err == nil {
+		out.Command, err = startupMetadata("/bin/ps", "-ww", "-p", id, "-o", "command=")
+	}
+	if err == nil {
+		out.Pledge, err = startupMetadata("/bin/ps", "-p", id, "-o", "pledge=")
+	}
+	if err == nil {
+		out.Fstat, err = startupMetadata("/usr/bin/fstat", "-n", "-p", id)
+	}
+	return out, err
+}
+
+// The observer must identify a zombie without reaping. No Wait goroutine starts
+// until the final group signal: the owned leader reserves its PID/session even
+// after exit. Post-Wait operations observe absence only and never send a signal.
+func startupChild(cmd *exec.Cmd, log string, invalid bool, budget time.Duration, guard func() error, state func(int) (string, error), ready func(int) (bool, startupObservation, error)) (out startupResult) {
+	out.Exit = -1
+	if err := cmd.Start(); err != nil {
+		out.Error = err.Error()
+		return out
+	}
+	out.PID = cmd.Process.Pid
+	var failure error
+	terminal := false
+	defer func() {
+		// Always complete session cleanup while the leader is still unreaped.
+		e := syscall.Kill(-out.PID, syscall.SIGKILL)
+		var signalErr syscall.Errno
+		if errors.As(e, &signalErr) {
+			out.GroupSignalErrno = int(signalErr)
+		}
+		wait := make(chan error, 1)
+		go func() { wait <- cmd.Wait() }()
+		select {
+		case err := <-wait:
+			out.Reaped = true
+			out.Exit = cmd.ProcessState.ExitCode()
+			var exit *exec.ExitError
+			if err != nil && !errors.As(err, &exit) {
+				failure = errors.Join(failure, err)
+			}
+		case <-time.After(5 * time.Second):
+			failure = errors.Join(failure, errors.New("unproven child reap"))
+		}
+		until := time.Now().Add(2 * time.Second)
+		for out.Reaped {
+			if errors.Is(syscall.Kill(-out.PID, 0), syscall.ESRCH) && errors.Is(syscall.Kill(out.PID, 0), syscall.ESRCH) {
+				out.GroupAbsent = true
+				break
+			}
+			if time.Now().After(until) {
+				break
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		if !out.GroupAbsent {
+			failure = errors.Join(failure, errors.New("unproven process group absence"))
+		}
+		// Darwin may reject a group signal whose only member is an exited
+		// unreaped leader. Preserve that errno; admit only a witnessed terminal
+		// child with independently absent PID/group after completed Wait. Other
+		// permission errors and every unknown cleanup remain failures.
+		if e != nil && !errors.Is(e, syscall.ESRCH) && !(terminal && out.Reaped && out.GroupAbsent && errors.Is(e, syscall.EPERM)) {
+			failure = errors.Join(failure, e)
+		}
+		data, err := readStartupLog(log)
+		out.Stderr = data
+		failure = errors.Join(failure, err, guard())
+		if failure != nil {
+			out.Error = failure.Error()
+		}
+	}()
+	deadline := time.Now().Add(budget)
+	for {
+		if failure = guard(); failure != nil {
+			return out
+		}
+		if time.Now().After(deadline) {
+			failure = errors.New("startup or shutdown deadline")
+			return out
+		}
+		s, err := state(out.PID)
+		if err != nil || s == "" {
+			failure = errors.Join(err, errors.New("missing owned child state"))
+			return out
+		}
+		if strings.HasPrefix(s, "Z") {
+			terminal = true
+			if !invalid && !out.Started {
+				failure = errors.New("exit before observed startup")
+			}
+			return out
+		}
+		if !invalid && !out.Started {
+			var ok bool
+			ok, out.Observation, err = ready(out.PID)
+			if err != nil {
+				failure = err
+				return out
+			}
+			if ok {
+				if time.Now().After(deadline) {
+					failure = errors.New("startup observation deadline")
+					return out
+				}
+				out.Started = true
+				// The child is still unreaped. Exact session/parent identity is
+				// checked by ready before this first and only orderly signal.
+				if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
+					failure = err
+					return out
+				}
+				deadline = time.Now().Add(budget)
+			}
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+func readStartupLog(path string) ([]byte, error) {
+	st, err := os.Lstat(path)
+	if err != nil || !st.Mode().IsRegular() || st.Size() >= udpprobe.MaxControlStderrBytes {
+		return nil, errors.Join(err, errors.New("stderr identity or byte bound"))
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	opened, err := f.Stat()
+	if err != nil || !os.SameFile(st, opened) {
+		return nil, errors.New("stderr namespace changed")
+	}
+	data, err := io.ReadAll(io.LimitReader(f, udpprobe.MaxControlStderrBytes))
+	if len(data) >= udpprobe.MaxControlStderrBytes {
+		return nil, errors.New("stderr read byte bound")
+	}
+	return data, err
+}
+
+func checkStartupObservation(o startupObservation, pid, parent, uid, gid int, arm startupArm, root string) error {
+	f := strings.Fields(o.Identity)
+	if len(f) != 14 || f[0] != strconv.Itoa(pid) || f[1] != strconv.Itoa(parent) || f[2] != strconv.Itoa(pid) || o.Command != strings.Join(startupCommand(arm, root, nil).Args, " ") || o.Pledge != "" {
+		return errors.New("startup ownership/command/profile mismatch")
+	}
+	for i, n := range []int{uid, uid, uid, gid, gid, gid, gid} {
+		if f[i+3] != strconv.Itoa(n) {
+			return errors.New("startup credentials/groups mismatch")
+		}
+	}
+	flags, e1 := strconv.ParseUint(strings.TrimPrefix(f[10], "0x"), 16, 64)
+	trace, e2 := strconv.ParseUint(strings.TrimPrefix(f[11], "0x"), 16, 64)
+	if e1 != nil || e2 != nil || flags&(0x100000|0x1000000|0x200|0x40000) != 0 || trace != 0 || strings.HasPrefix(f[13], "Z") {
+		return errors.New("unexpected confinement/tracing/state")
+	}
+	// Retain the complete per-PID fstat snapshot; every expected listener must
+	// be present in that owned process. No DNS query is a readiness probe.
+	for _, address := range []string{"127.0.0.1:15359", "[::1]:15359"} {
+		for _, protocol := range []string{"tcp", "udp"} {
+			found := 0
+			for _, line := range strings.Split(o.Fstat, "\n") {
+				fields := strings.Fields(line)
+				if strings.Contains(line, " internet") && (len(fields) < 9 || fields[2] != strconv.Itoa(pid) || fields[1] != "unbound") {
+					return errors.New("fstat ownership disagreement")
+				}
+				if len(fields) >= 9 && fields[len(fields)-1] == address && fields[7] == protocol {
+					found++
+				}
+			}
+			if found != 1 {
+				return errors.New("missing/duplicate owned loopback listener")
+			}
+		}
+	}
+	return nil
+}
+
+func runStartup(lab, root string) (receipt startupReceipt, failure error) {
+	receipt = startupReceipt{Schema: 1, Parent: os.Getpid(), Lab: lab, Root: root, Executables: map[string]string{}}
+	defer func() {
+		if failure != nil {
+			receipt.Error = failure.Error()
+		}
+	}()
+	if runtime.GOOS != "openbsd" || runtime.GOARCH != "amd64" || os.Geteuid() != 0 {
+		return receipt, errors.New("native OpenBSD root fixture only")
+	}
+	for _, p := range []struct {
+		path, pattern string
+		mode          os.FileMode
+	}{
+		{lab, `^/var/dns-lab-source\.[a-zA-Z0-9]{8}$`, 0700},
+		{root, `^/var/dns-lab-startup\.[a-zA-Z0-9]{8}$`, 0755},
+	} {
+		st, e := os.Lstat(p.path)
+		if e != nil {
+			return receipt, e
+		}
+		owner, ok := st.Sys().(*syscall.Stat_t)
+		if !regexp.MustCompile(p.pattern).MatchString(p.path) || !st.IsDir() || st.Mode().Perm() != p.mode || !ok || owner.Uid != 0 {
+			return receipt, errors.New("startup namespace identity")
+		}
+	}
+	u, e := user.Lookup("_unbound")
+	if e != nil {
+		return receipt, e
+	}
+	receipt.UID, e = strconv.Atoi(u.Uid)
+	if e != nil {
+		return receipt, e
+	}
+	receipt.GID, e = strconv.Atoi(u.Gid)
+	if e != nil {
+		return receipt, e
+	}
+	var limit syscall.Rlimit
+	// Set both limits explicitly. Go otherwise restores its original soft limit
+	// in exec children, so a parent Getrlimit alone would misstate inheritance.
+	limit.Cur, limit.Max = 6144, 6144
+	if e := syscall.Setrlimit(syscall.RLIMIT_NOFILE, &limit); e != nil {
+		return receipt, e
+	}
+	if e := syscall.Getrlimit(syscall.RLIMIT_NOFILE, &limit); e != nil {
+		return receipt, e
+	}
+	receipt.FDSoft, receipt.FDHard = limit.Cur, limit.Max
+	boundary, e := os.Lstat(root)
+	if e != nil {
+		return receipt, e
+	}
+	check := func() error {
+		now, e := os.Lstat(root)
+		if e != nil || !os.SameFile(boundary, now) || now.Mode().Perm() != 0755 {
+			return errors.New("startup namespace changed")
+		}
+		for p, expected := range receipt.Executables {
+			st, e := os.Lstat(p)
+			if e != nil || !st.Mode().IsRegular() || st.Mode().Perm()&0111 == 0 {
+				return errors.New("startup executable namespace drift")
+			}
+			if h, e := hashFile(p, maxArtifact); e != nil || h != expected {
+				return errors.New("startup executable drift")
+			}
+		}
+		r, e := os.OpenRoot(lab)
+		if e != nil {
+			return e
+		}
+		defer r.Close()
+		if e := researchpatch.VerifyTree(r, "patched/usr.sbin/unbound", diagnosticOriginal); e != nil {
+			return e
+		}
+		return researchpatch.VerifyTree(r, "diagnostic", diagnosticCandidate)
+	}
+	if e := check(); e != nil {
+		return receipt, e
+	}
+	for _, dir := range []string{"/usr/sbin", lab + "/objects", lab + "/diagnostic-objects"} {
+		for _, name := range []string{"unbound", "unbound-checkconf", "unbound-control"} {
+			p := dir + "/" + name
+			st, e := os.Lstat(p)
+			if e != nil || !st.Mode().IsRegular() || st.Mode().Perm()&0111 == 0 {
+				return receipt, errors.New("startup executable identity")
+			}
+			h, e := hashFile(p, maxArtifact)
+			if e != nil {
+				return receipt, e
+			}
+			receipt.Executables[p] = h
+		}
+	}
+	daemon := root + "/daemon"
+	if e := os.Mkdir(daemon, 0700); e != nil {
+		return receipt, e
+	}
+	defer func() {
+		if e := os.RemoveAll(daemon); e != nil {
+			failure = errors.Join(failure, e)
+		}
+		_, e := os.Lstat(daemon)
+		receipt.DaemonPathAbsent = errors.Is(e, os.ErrNotExist)
+		if !receipt.DaemonPathAbsent {
+			failure = errors.Join(failure, errors.New("startup daemon path remains"))
+		}
+	}()
+	if e := os.Chown(daemon, receipt.UID, receipt.GID); e != nil {
+		return receipt, e
+	}
+	receipt.Config = startupConfig(root)
+	config := daemon + "/unbound.conf"
+	if e := os.WriteFile(config, receipt.Config, 0644); e != nil {
+		return receipt, e
+	}
+	for _, arm := range startupArms(lab) {
+		if e := check(); e != nil {
+			return receipt, e
+		}
+		log := root + "/" + arm.Name + ".stderr"
+		f, e := os.OpenFile(log, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+		if e != nil {
+			return receipt, e
+		}
+		cmd := startupCommand(arm, root, f)
+		guard := func() error {
+			if _, e := readStartupLog(log); e != nil {
+				return e
+			}
+			data, e := readStartupLog(config)
+			if e != nil || !bytes.Equal(data, receipt.Config) {
+				return errors.New("startup configuration drift")
+			}
+			return nil
+		}
+		ready := func(pid int) (bool, startupObservation, error) {
+			data, e := readStartupLog(log)
+			if e != nil || !bytes.Contains(data, []byte("start of service (unbound 1.26.1)")) {
+				return false, startupObservation{}, e
+			}
+			o, e := startupObserve(pid)
+			if e == nil {
+				e = checkStartupObservation(o, pid, receipt.Parent, receipt.UID, receipt.GID, arm, root)
+			}
+			return e == nil, o, e
+		}
+		out := startupChild(cmd, log, arm.Invalid, 10*time.Second, guard, startupState, ready)
+		if e := f.Close(); e != nil {
+			out.Error = errors.Join(errors.New(out.Error), e).Error()
+		}
+		out.Name, out.Present, out.Value, out.ExecutableSHA256 = arm.Name, arm.Present, arm.Value, receipt.Executables[arm.Binary]
+		if out.Error == "" {
+			if arm.Invalid {
+				pattern := fmt.Sprintf(`^\[[0-9]+\] unbound\[%d:0\] fatal error: invalid NOMVIUM_UDP_PROBE: expected off or on\n$`, out.PID)
+				if out.Started || out.Exit != 1 || !regexp.MustCompile(pattern).Match(out.Stderr) {
+					out.Error = "invalid-mode rejection disagreement"
+				}
+			} else if out.Exit != 0 || !out.Started {
+				out.Error = "non-orderly valid startup/exit"
+			} else if arm.Mode == 0 {
+				if bytes.Contains(out.Stderr, []byte("NV_UDP_")) {
+					out.Error = "unexpected stock/control summary"
+				}
+			} else if _, e := udpprobe.CheckControlSummary(out.Stderr, arm.Mode); e != nil {
+				out.Error = e.Error()
+			}
+		}
+		receipt.Arms = append(receipt.Arms, out)
+		if out.Error != "" {
+			return receipt, errors.New(out.Error)
+		}
+		if e := check(); e != nil {
+			return receipt, e
+		}
+	}
+	return receipt, check()
+}
+
+func startupMain(lab, root string) error {
+	r, e := runStartup(lab, root)
+	return errors.Join(e, json.NewEncoder(os.Stdout).Encode(r))
+}

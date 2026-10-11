@@ -110,6 +110,9 @@ Broad future planning is split into reviewed implementation slices at pickup.
 - [#113: validate no-query startup summary and completed stderr write](https://github.com/gonz0w/nomvium/issues/113)
   supplies the [portable CONTROL-02 prerequisite](../testing/startup-summary-checker.md).
   Native capture, startup/shutdown and control acceptance remain #55.
+- [#115: qualify untraced no-query resolver startup controls](https://github.com/gonz0w/nomvium/issues/115)
+  supplies the [eight-arm component](../testing/untraced-startup-controls.md);
+  traced/native-failure and full capability acceptance remain separate.
 - [#89: qualify native UDP emitter default hooks](https://github.com/gonz0w/nomvium/issues/89)
   supplies the standalone native core prerequisite for #55; resolver placement
   and matched resolver controls remain in #55.

@@ -100,6 +100,12 @@ Never run `make install` or replace base tools.
 
 ## Startup and shutdown controls
 
+The bounded [untraced component #115](https://github.com/gonz0w/nomvium/issues/115)
+implements eight untraced arms below. Its [contract and receipts](../../testing/untraced-startup-controls.md)
+distinguish inherited FD limits from observed soft-memory limits. The two traced
+arms, complete post-start resource profile, native injected-failure qualification
+and broad acceptance stay here.
+
 Use one fixed synthetic loopback-only configuration and owned foreground direct
 children, one at a time, with one resolver thread and independent startup
 observations. Prevent external recursion, automatic trust-anchor work and accidental

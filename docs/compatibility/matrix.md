@@ -1,5 +1,10 @@
 # Compatibility and evidence
 
+The [untraced startup driver](../testing/untraced-startup-controls.md) implements
+eight bounded no-query controls using fresh matched builds. Its component receipt
+must be read before inferring support; traced collection, native injected failures,
+actual probe/serving coverage and all broader stability gates remain separate.
+
 The [portable no-query summary/write checker](../testing/startup-summary-checker.md)
 checks canonical zero activity and one completed stderr write in supplied decoded
 text. Synthetic envelopes and portable C writer fixtures do not establish native

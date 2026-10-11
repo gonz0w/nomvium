@@ -15,6 +15,11 @@ dashboard or live-network deployment.
 
 ## Work sequence
 
+The [untraced startup component](../../testing/untraced-startup-controls.md)
+scopes [#115](https://github.com/gonz0w/nomvium/issues/115): eight no-query
+mode/startup/shutdown arms only. Traced collection and native injected failures
+remain #55; serving/capability acceptance remains #56/#57.
+
 The [portable no-query summary/write checker](../../testing/startup-summary-checker.md)
 scopes [#113](https://github.com/gonz0w/nomvium/issues/113) as a CONTROL-02
 prerequisite: canonical zero counters and one completed stderr write in a supplied
