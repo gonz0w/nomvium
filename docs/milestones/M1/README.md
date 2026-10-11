@@ -225,6 +225,12 @@ unchanged. Pending/timer/socket/reply/action placements, native diagnostic build
 authenticated collection and the matched matrix remain open; this partial patch
 cannot qualify full lifetime coverage or resolve historical failures.
 
+The [initial timer placement](INITIAL-TIMER-TDD.md) extends that cumulative patch
+with actual add/delete returns, initial arm generations, non-timeout rejection and
+saved dispatch/query callback frames. Portable actual-source fixtures cover deletion,
+reuse and diagnostic faults; response/delay timers, pending/socket/reply/action
+placements and native resolver qualification remain separate.
+
 The subsequent [full-kdump envelope checker](../../../tools/udp-probe-record/trace.go)
 requires exact expected process/thread/case/digest, owned CALL/USER/successful RET
 pairs, bounded complete payloads and a terminal normal-exit CALL before checking

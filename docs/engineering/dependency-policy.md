@@ -27,3 +27,9 @@ source tree, additional native build file or new runtime dependency. Cam owns th
 isolated diagnostic; source updates require new pre/post review and affected
 qualification. Removing the research diff restores the unchanged private-build
 control. No patch to an installed base daemon or product patch policy is adopted.
+
+The [cumulative initial timer research patch](../testing/initial-timer-placement.md)
+also retains a bounded public timer/callback source excerpt as a portable test input,
+with the original NLnet Labs BSD notice. It is independently bound to the pinned
+postimages by the generator check and is never supplied to a native build. The
+original service-only artifact and standalone core receipts remain unchanged.
