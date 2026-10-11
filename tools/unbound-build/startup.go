@@ -283,23 +283,46 @@ func checkStartupObservation(o startupObservation, pid, parent, uid, gid int, ar
 	if e1 != nil || e2 != nil || flags&(0x100000|0x1000000|0x200|0x40000) != 0 || trace != 0 || strings.HasPrefix(f[13], "Z") {
 		return errors.New("unexpected confinement/tracing/state")
 	}
-	// Retain the complete per-PID fstat snapshot; every expected listener must
-	// be present in that owned process. No DNS query is a readiness probe.
-	for _, address := range []string{"127.0.0.1:15359", "[::1]:15359"} {
-		for _, protocol := range []string{"tcp", "udp"} {
-			found := 0
-			for _, line := range strings.Split(o.Fstat, "\n") {
-				fields := strings.Fields(line)
-				if strings.Contains(line, " internet") && (len(fields) < 9 || fields[2] != strconv.Itoa(pid) || fields[1] != "unbound") {
-					return errors.New("fstat ownership disagreement")
-				}
-				if len(fields) >= 9 && fields[len(fields)-1] == address && fields[7] == protocol {
-					found++
-				}
-			}
-			if found != 1 {
-				return errors.New("missing/duplicate owned loopback listener")
-			}
+	return checkStartupListeners(o.Fstat, pid)
+}
+
+// OpenBSD fstat attaches the socket marker to the decimal FD ("3*").
+// UDP rows have eight fields; TCP adds a PCB pointer before the endpoint.
+func checkStartupListeners(snapshot string, pid int) error {
+	expected := map[string]bool{
+		"udp@127.0.0.1:15359": false, "tcp@127.0.0.1:15359": false,
+		"udp@[::1]:15359": false, "tcp@[::1]:15359": false,
+	}
+	descriptors := map[string]bool{}
+	fd := regexp.MustCompile(`^[0-9]+\*$`)
+	pointer := regexp.MustCompile(`^0x[0-9a-fA-F]+$`)
+	for _, line := range strings.Split(snapshot, "\n") {
+		if !strings.Contains(line, " internet") {
+			continue
+		}
+		f := strings.Fields(line)
+		if len(f) < 8 || f[0] != "_unbound" || f[1] != "unbound" || f[2] != strconv.Itoa(pid) || !fd.MatchString(f[3]) || descriptors[f[3]] {
+			return errors.New("fstat ownership/descriptor disagreement")
+		}
+		protocol := f[6]
+		if (protocol == "udp" && (len(f) != 8 || f[5] != "dgram")) || (protocol == "tcp" && (len(f) != 9 || f[5] != "stream" || !pointer.MatchString(f[7]))) || (protocol != "udp" && protocol != "tcp") {
+			return errors.New("fstat socket shape disagreement")
+		}
+		address := f[len(f)-1]
+		family := "internet"
+		if strings.HasPrefix(address, "[") {
+			family = "internet6"
+		}
+		key := protocol + "@" + address
+		seen, exists := expected[key]
+		if !exists || seen || f[4] != family {
+			return errors.New("unexpected/duplicate loopback listener")
+		}
+		expected[key], descriptors[f[3]] = true, true
+	}
+	for _, seen := range expected {
+		if !seen {
+			return errors.New("missing owned loopback listener")
 		}
 	}
 	return nil

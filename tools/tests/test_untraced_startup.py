@@ -24,7 +24,7 @@ class UntracedStartupTests(unittest.TestCase):
             if valid:
                 o['Identity']=f'{pid} 99 {pid} 59 59 59 59 59 59 59 0 0 xx S'
                 o['Command']=path+' -d -c '+root+'/daemon/unbound.conf'
-                o['Fstat']='USER CMD PID FD DEV INUM MODE R/W SZ|DV\n'+'\n'.join(f'_unbound unbound {pid} {fd} * {family} {kind} {protocol} {ptr}{address}' for fd,family,kind,protocol,ptr,address in [(3,'internet','stream','tcp','0x1 ','127.0.0.1:15359'),(4,'internet','dgram','udp','','127.0.0.1:15359'),(5,'internet6','stream','tcp','0x2 ','[::1]:15359'),(6,'internet6','dgram','udp','','[::1]:15359')])
+                o['Fstat']='USER CMD PID FD DEV INUM MODE R/W SZ|DV\n'+'\n'.join(f'_unbound unbound {pid} {fd}* {family} {kind} {protocol} {ptr}{address}' for fd,family,kind,protocol,ptr,address in [(3,'internet','stream','tcp','0x1 ','127.0.0.1:15359'),(4,'internet','dgram','udp','','127.0.0.1:15359'),(5,'internet6','stream','tcp','0x2 ','[::1]:15359'),(6,'internet6','dgram','udp','','[::1]:15359')])
                 stderr=b'info: start of service (unbound 1.26.1).\ninfo: service stopped (unbound 1.26.1).\n'
                 if i>=2:stderr+=f'NV_UDP_SUMMARY 1 {2 if name=="on" else 1} 0 0 0 0 0 0 0 0\n'.encode()
             else:stderr=f'[1791635470] unbound[{pid}:0] fatal error: {REPORT.INVALID}\n'.encode()
@@ -74,7 +74,7 @@ class UntracedStartupTests(unittest.TestCase):
             with self.subTest(change=change),self.assertRaises(ValueError):self.analyze(self.mutate(change))
 
     def test_ownership_confinement_and_listener_mismatch_reject(self):
-        for key,old,new in [('Identity','500 99','500 98'),('Identity','59 59 59','0 59 59'),('Identity','0 0 xx','100000 0 xx'),('Identity','0 0 xx','0 1 xx'),('Identity','xx S','xx Z'),('Fstat','15359','53'),('Fstat','unbound 500','unbound 501'),('Command',' -d ',' --daemon '),('Pledge','','stdio')]:
+        for key,old,new in [('Identity','500 99','500 98'),('Identity','59 59 59','0 59 59'),('Identity','0 0 xx','100000 0 xx'),('Identity','0 0 xx','0 1 xx'),('Identity','xx S','xx Z'),('Fstat','3* internet','3 * internet'),('Fstat','4* internet','3* internet'),('Fstat','internet6','internet'),('Fstat','stream tcp','dgram tcp'),('Fstat','15359','53'),('Fstat','unbound 500','unbound 501'),('Command',' -d ',' --daemon '),('Pledge','','stdio')]:
             def change(r):r['Arms'][0]['Observation'][key]=r['Arms'][0]['Observation'][key].replace(old,new)
             with self.subTest(key=key,new=new),self.assertRaises(ValueError):self.analyze(self.mutate(change))
 

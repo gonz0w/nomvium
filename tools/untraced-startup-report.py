@@ -59,13 +59,20 @@ def observation(row, parent, uid, gid, path, root):
             or not re.fullmatch(r'(?:0x)?[0-9a-fA-F]+', f[11]) or int(f[11],16)!=0
             or f[13].startswith('Z') or o['Pledge'] or o['Command']!=path+' -d -c '+root+'/daemon/unbound.conf'):
         raise ValueError('owned process/profile mismatch')
-    listeners=[]
+    listeners=[];descriptors=set()
     for line in o['Fstat'].splitlines():
         if ' internet' not in line:continue
         fields=line.split()
-        if len(fields)<9 or fields[1:3]!=['unbound',str(pid)] or fields[7]not in ('udp','tcp'):
-            raise ValueError('fstat ownership/protocol')
-        listeners.append((fields[7],fields[-1]))
+        if (len(fields)<8 or fields[:3]!=['_unbound','unbound',str(pid)]
+                or not re.fullmatch(r'[0-9]+\*',fields[3]) or fields[3]in descriptors
+                or fields[6]not in ('udp','tcp')):
+            raise ValueError('fstat ownership/descriptor/protocol')
+        protocol=fields[6];address=fields[-1]
+        if (protocol=='udp' and (len(fields)!=8 or fields[5]!='dgram')
+                or protocol=='tcp' and (len(fields)!=9 or fields[5]!='stream' or not re.fullmatch(r'0x[0-9a-fA-F]+',fields[7]))
+                or fields[4]!=('internet6' if address.startswith('[')else'internet')):
+            raise ValueError('fstat socket shape/family')
+        descriptors.add(fields[3]);listeners.append((protocol,address))
     expected={(p,a) for p in ('udp','tcp') for a in ('127.0.0.1:15359','[::1]:15359')}
     if len(listeners)!=4 or set(listeners)!=expected:raise ValueError('owned listener disagreement')
     return f[12]

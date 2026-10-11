@@ -42,7 +42,7 @@ func TestStartupArmsScrubEnvironmentAndKeepExecutable(t *testing.T) {
 }
 
 func startupTestObservation() startupObservation {
-	return startupObservation{Identity: "123 99 123 59 59 59 59 59 59 59 0 0 xx S", Command: "/fixture/unbound -d -c /root/daemon/unbound.conf", Fstat: "USER CMD PID FD DEV INUM MODE R/W SZ|DV\n_unbound unbound 123 3 * internet stream tcp 0x123 127.0.0.1:15359\n_unbound unbound 123 4 * internet dgram udp 127.0.0.1:15359\n_unbound unbound 123 5 * internet6 stream tcp 0x124 [::1]:15359\n_unbound unbound 123 6 * internet6 dgram udp [::1]:15359"}
+	return startupObservation{Identity: "123 99 123 59 59 59 59 59 59 59 0 0 xx S", Command: "/fixture/unbound -d -c /root/daemon/unbound.conf", Fstat: "USER CMD PID FD DEV INUM MODE R/W SZ|DV\n_unbound unbound 123 3* internet stream tcp 0x123 127.0.0.1:15359\n_unbound unbound 123 4* internet dgram udp 127.0.0.1:15359\n_unbound unbound 123 5* internet6 stream tcp 0x124 [::1]:15359\n_unbound unbound 123 6* internet6 dgram udp [::1]:15359"}
 }
 func TestStartupObservationsRejectOwnershipAndListeners(t *testing.T) {
 	good := startupTestObservation()
@@ -60,8 +60,13 @@ func TestStartupObservationsRejectOwnershipAndListeners(t *testing.T) {
 		func(o *startupObservation) { o.Command += " --extra" },
 		func(o *startupObservation) { o.Fstat = strings.ReplaceAll(o.Fstat, "15359", "53") },
 		func(o *startupObservation) { o.Fstat = strings.Replace(o.Fstat, "unbound 123 3", "unbound 124 3", 1) },
+		func(o *startupObservation) { o.Fstat = strings.Replace(o.Fstat, "3* internet", "3 * internet", 1) },
+		func(o *startupObservation) { o.Fstat = strings.Replace(o.Fstat, "4* internet", "3* internet", 1) },
+		func(o *startupObservation) { o.Fstat = strings.Replace(o.Fstat, "internet6", "internet", 1) },
+		func(o *startupObservation) { o.Fstat = strings.Replace(o.Fstat, "stream tcp", "dgram tcp", 1) },
+
 		func(o *startupObservation) {
-			o.Fstat += "\n_unbound unbound 123 9 * internet dgram udp 127.0.0.1:15359"
+			o.Fstat += "\n_unbound unbound 123 9* internet dgram udp 127.0.0.1:15359"
 		},
 	} {
 		o := good
