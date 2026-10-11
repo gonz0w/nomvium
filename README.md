@@ -43,7 +43,9 @@ installs checksum-pinned development tools into ignored `.tools/`. Development-o
 fixtures cover toolchain smoke checks, synthetic signed zones,
 bounded native queries, confined user tracing, authenticated source preparation,
 private uninstrumented builds, synthetic native filesystem-copy cases and scoped
-portable UDP probe/patch/copy checks.
+portable UDP probe/patch/copy checks and a separately scoped native default-hook
+emitter driver. The driver exercises synthetic core lifetimes, not Unbound probe
+placement or native resolver acceptance.
 They do not install an operator service or adopt production daemon patches.
 
 The [native lab guide](docs/testing/native-lab.md) retains exact candidate receipts,

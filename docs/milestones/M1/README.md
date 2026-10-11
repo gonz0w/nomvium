@@ -15,6 +15,11 @@ dashboard or live-network deployment.
 
 ## Work sequence
 
+The [native emitter Test Design](EMITTER-NATIVE-TDD.md) separates
+[#89](https://github.com/gonz0w/nomvium/issues/89) default-hook core qualification
+from #55's six-target resolver placement and matched build controls. A standalone
+core result does not establish resolver or broader milestone acceptance.
+
 1. Review the proposed test profile/budgets and record approved spike scope.
 2. Create isolated OpenBSD and client/authority fixtures; verify teardown ownership.
 3. Capture exact release/patch/build/modules and test ordinary protocol behavior.

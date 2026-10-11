@@ -27,7 +27,7 @@ def tsv(lines):
     return result
 
 
-def decode(lines, pid):
+def decode(lines, pid, *, label='dns_lab'):
     if type(pid) is not int or pid < 1 or not lines or len('\n'.join(lines).encode()) >= 16777216:
         raise ValueError('invalid trace identity/size')
     records = []
@@ -93,7 +93,7 @@ def decode(lines, pid):
             calls.append(pending)
             pending = None
         elif kind == 'USER':
-            m = re.fullmatch(r'dns_lab: ([1-9][0-9]*) bytes', body)
+            m = re.fullmatch(re.escape(label)+r': ([1-9][0-9]*) bytes', body)
             if not m or not pending or pending['name'] != 'utrace' or int(m[1]) != len(r['payload']):
                 raise ValueError('mislabeled/truncated/orphan marker')
             pending['user'].append(r)

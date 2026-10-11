@@ -4,6 +4,22 @@ Status: M1 research spike authorized by the maintainer on 2026-10-08.
 Related: [M1 scope](../milestones/M1/README.md),
 [Test Design](../milestones/M1/TDD.md), [compatibility](../compatibility/matrix.md).
 
+## Native default-hook emitter controls
+
+Run `.tools/venv/bin/python3 tools/dns-lab.py --udp-emitter-cap` from a signed clean
+candidate after `make verify`. The [scoped Test Design](../milestones/M1/EMITTER-NATIVE-TDD.md)+and [#89](https://github.com/gonz0w/nomvium/issues/89) qualify the existing core's
+real OpenBSD clock/utrace hooks through a separate confined synthetic driver.
+One executable supplies five absent/off/on traced/untraced controls. The enabled
+trace must contain four exact `nv_udp` records and successful owned syscall pairs;
+the disabled trace must contain none. Untraced success is a separate observation.
+Retain framed logs/raw traces and verify source/tool/stock/child/path/VM integrity.
+
+This mode does not patch or compile Unbound, place its startup/shutdown summary,
+correlate DNS packets, diagnose historical errors or pass complete PROBE/M1 gates.
+Six-target placement and matched resolver controls remain in
+[#55](https://github.com/gonz0w/nomvium/issues/55). Candidate-specific results are
+recorded separately after execution; the existing native failures remain unchanged.
+
 ## Unsigned-child DNSSEC characterization
 
 Run `.tools/venv/bin/python3 tools/dns-lab.py --unsigned-diagnostic` from a clean
