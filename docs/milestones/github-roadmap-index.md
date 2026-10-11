@@ -101,6 +101,9 @@ Broad future planning is split into reviewed implementation slices at pickup.
 - [#53: review and freeze native qualification profiles and budgets](https://github.com/gonz0w/nomvium/issues/53)
 - [#54: integrate authenticated official source with private owned copying](https://github.com/gonz0w/nomvium/issues/54)
 - [#55: place six bounded probes and compile matched native controls](https://github.com/gonz0w/nomvium/issues/55)
+- [#109: specify native diagnostic resolver build and startup controls](https://github.com/gonz0w/nomvium/issues/109)
+  supplies the [implementation Test Design](M1/NATIVE-BUILD-CONTROL-TDD.md) and
+  full-tree audit; native execution remains #55, with collector/matrix #56/#57.
 - [#89: qualify native UDP emitter default hooks](https://github.com/gonz0w/nomvium/issues/89)
   supplies the standalone native core prerequisite for #55; resolver placement
   and matched resolver controls remain in #55.

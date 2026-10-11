@@ -15,6 +15,12 @@ dashboard or live-network deployment.
 
 ## Work sequence
 
+The [native build/control Test Design](NATIVE-BUILD-CONTROL-TDD.md) and
+[full-tree source audit](../../research/unbound-probe-build-readiness.md) scope
+[#109](https://github.com/gonz0w/nomvium/issues/109) as the implementation review
+packet for two matched native builds and bounded no-query startup/shutdown controls.
+The packet supplies no native execution result; #55 retains that acceptance.
+
 The [reply lookup Test Design](REPLY-LOOKUP-TDD.md) scopes
 [#103](https://github.com/gonz0w/nomvium/issues/103): receive identity and actual
 error/short/unmatched/wrong-point/accepted branch, with original cancellation,
