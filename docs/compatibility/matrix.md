@@ -47,6 +47,12 @@ paths, requirement IDs and source identities retain their recorded names.
 | Public authoritative hosting | Later independent scope | Deferred. |
 | Initial serviced-query timer probes | [Cumulative six-target research patch](../testing/initial-timer-placement.md) | Portable actual-source fixtures verify initial timer tagging, real library-return capture, generation/re-arm/cancellation, saved dispatch/initial callbacks and retirement/reuse/fault paths. The core and earlier service-only artifact remain unchanged. Response/delay/pending/socket/reply/action placement, native diagnostic compilation/emission, collector and complete matrix remain pending. No native support, runtime fix or broader acceptance. |
 
+The [pending-lifetime cumulative research patch](../testing/pending-lifetime-placement.md)
+adds portable actual-source constructor/destructor checks for fresh pending IDs,
+attempts, queued failures, retirement after service free, reuse and faults. Pending
+response/delay timers and complete native resolver/graph/collector/matrix remain
+unqualified. It does not establish native support or a runtime fix.
+
 Every native result records actual OS/patch/architecture, daemon build/digest,
 candidate source, fixture profile, test IDs, command results, resource measurements,
 teardown and limitations. A newer release or another architecture requires affected

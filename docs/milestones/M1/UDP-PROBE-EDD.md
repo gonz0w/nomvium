@@ -109,6 +109,13 @@ inside the emitter. Preserve `errno` around all probe-only work.
 
 ## Fixture record format
 
+The [pending lifetime slice](PENDING-LIFETIME-TDD.md) adds only creation/end records
+and a per-service attempt counter to the same cumulative six-target patch. Its
+[portable source/behavior evidence](../../testing/pending-lifetime-placement.md)
+retains queued-copy failure and cleanup after service retirement using copied
+ancestry. Pending timers remain untagged; send/socket/reply/action placement and
+all complete native probe gates remain unsatisfied.
+
 This format is private research evidence for this slice, not a product protocol.
 Use OpenBSD `utrace` label `nv_udp` with exactly 128 bytes per record. Encode fields
 explicitly into a zeroed byte array; do not emit C structs, padding or native
