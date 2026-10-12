@@ -117,7 +117,7 @@ zombie; the implementation then required an explicit independent terminal witnes
 for its narrow cleanup exception. Both working failures are retained as development
 findings, not native attempts, and no original native artifact was rewritten.
 Candidate-specific clean checks/signature/author-DCO and relevant race evidence are
-recorded below and in the open review PR after the implementation is frozen.
+recorded below; the review PR records its final documentation descendant separately.
 No untrusted parser or record schema is introduced; new parser fuzz is inapplicable
 to this component. Existing repository parser tests remain required by make verify.
 
@@ -130,3 +130,44 @@ unchanged. Full CONTROL-03/#55, packet/capability #56/#57, budgets #53, historic
 EOF/25/460 SERVFAIL, production confinement, backend adoption, pressure/load/soak,
 M1 #22 and explicit personal-use acceptance stay open. No runtime dependency,
 resolver patch, Actions workflow, installed service or live network change.
+
+## Clean portable candidate receipt
+
+- Implementation source: `d56e2f335440feb847eb3114811e24d12d3485b8`.
+- Implementation tree: `a503f0042cbdcd830f0bf2d652f35921137653be`.
+- Resolved main base: `64f586d7b25b4c5d840e10b1fa43e6d8474f3bd1` (merged design PR #130).
+- Actual PR title: `feat(lab): add single-owner stopped-child supervisor`.
+- Host: `Darwin 27.0.0 arm64`; `go version go1.27.1 darwin/arm64`.
+- Native OpenBSD execution: **not run**. OpenBSD/amd64 cross-builds only.
+
+On this clean signed implementation candidate, `make verify` passed repository
+content/license/link checks, ShellCheck, 305 Python behavioral/regression tests,
+Gitleaks, Go vet/tests and the configured OpenBSD/amd64 cross-builds. Contributor
+SSH signature and matching author DCO were verified separately. Focused
+`sh tools/go.sh test -count=1 -json -run '^TestStoppedChild' ./tools/unbound-build`
+passed 28 test/subtest entries, including the fixture helper, from
+`2026-10-12T11:42:32.319543-06:00` to `2026-10-12T11:42:33.305195-06:00`.
+Relevant existing startup and stopped-child tests also passed with
+`sh tools/go.sh test -count=1 -race -run '^(TestStoppedChild|TestStartup)' ./tools/unbound-build`
+from `2026-10-12T17:41:49.965017+00:00` to `2026-10-12T17:42:02.620777+00:00`.
+
+The initial ignored receipt assembler incorrectly expected at least 30 entries
+and rejected the count after all four commands passed. Corrected assembly checks
+the actual 28 passing entries and the package pass, with no failed events. Original
+logs remain unchanged; this was a receipt-script failure, not a test pass inferred
+from a failed test command. Private retained log SHA-256 values:
+
+| Log | SHA-256 |
+| --- | --- |
+| `preflight-signature.log` | `2468d55df8b2246797d490c93726c770cd0e07e51fbe383e1aabbd12d2f45844` |
+| `preflight-dco.log` | `d8131b63d1ce6fe7c920f51c239ff5f993b999fa60d5b9848376867583c2c3ab` |
+| `preflight-verify.log` | `c28a65a84fa0742c9e047ed2153dc5a43c9850ab581642ea7d42164818b5b256` |
+| `preflight-lifecycle.log` | `eaf593a4ab84f61bd6d973128d390082b6c4567a22b72013cfe09e179671b9da` |
+| `race.log` | `ebf7470a5a3d22902fa23e0c2913221d0c61e31107cbf837fe5917d59227f6fa` |
+
+These are portable development evidence, not native admission or resource-profile
+measurements. Real fixture cleanup/absence and rejection behavior are asserted by
+the focused tests. A subsequent documentation-only receipt commit changes no tool,
+test, dependency or execution input; final clean-head verification and identities
+are recorded in the PR. No staticcheck/govulncheck product gate is claimed for this
+unwired internal research primitive; product/native qualification remains separate.
