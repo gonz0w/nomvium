@@ -372,3 +372,8 @@ The [command-child receipt prerequisite](../../testing/command-ownership-records
 in [#145](https://github.com/gonz0w/nomvium/issues/145) fixes the terminal-witness/
 cleanup summary grammar and portable value checks. It supplies no wait/signal/
 probe operation, actual chronology/reservation or native ABI/owner qualification.
+
+The [inert metadata ABI prerequisite](../../testing/metadata-abi-producer.md)
+in [#147](https://github.com/gonz0w/nomvium/issues/147) supplies unwired compiled
+metadata layout/typedef/selector source and shared portable codecs only. Native
+compilation/full ABI/installed inputs/helper ownership/constructor remain pending.
