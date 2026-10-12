@@ -293,6 +293,12 @@ incomplete self-stop prefix separate from subsequent complete resource pairs.
 
 ## Implementation and qualification pickup
 
+The [metadata record prerequisite](../../testing/native-stop-metadata.md), tracked
+in [#141](https://github.com/gonz0w/nomvium/issues/141), fixes private grammar and
+supplies portable syntax/separate value checks only. It retains thread p_flag,
+process p_psflags and extra p_eflag independently; native layout/read/helper
+ownership and constructor qualification remain pending.
+
 Review/implement bounded helper ownership and authenticated metadata/ABI records
 first; qualify those owners in an isolated native prerequisite before allowing a
 privileged constructor to use them. Then implement constructor/namespace/snapshot
