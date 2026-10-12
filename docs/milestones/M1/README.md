@@ -15,6 +15,12 @@ dashboard or live-network deployment.
 
 ## Work sequence
 
+The [synthetic stopped-child C producer prerequisite](../../testing/native-stop-producer.md)
+under [#137](https://github.com/gonz0w/nomvium/issues/137) follows merged #135. Fixed
+native-only source and shared engine have portable actual-host-child sequencing
+tests; native compilation/constructor/input/FD/process/trace qualification remain
+separate. No native result or full resource-profile acceptance is supplied.
+
 The [synthetic stopped-child record prerequisite](../../testing/native-stop-records.md)
 scopes [#135](https://github.com/gonz0w/nomvium/issues/135): exact bounded syntax,
 lossless values and read errors using independently supplied ABI facts. This

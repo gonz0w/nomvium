@@ -11,8 +11,10 @@ Parents: [resource-profile Test Design](NATIVE-RESOURCE-PROFILE-TDD.md),
 [owned stopped-child contract](../../testing/owned-stop-supervisor.md).
 The [portable record prerequisite](../../testing/native-stop-records.md), tracked
 in [#135](https://github.com/gonz0w/nomvium/issues/135), fixes bounded syntax and
-lossless values only. Native constructor/probe/envelope implementation and fresh
-execution remain separate.
+lossless values only. The [fixed C producer prerequisite](../../testing/native-stop-producer.md),
+tracked in [#137](https://github.com/gonz0w/nomvium/issues/137), supplies native-only
+source/shared engine with portable evidence. Native compilation, constructor/guards/
+envelope implementation and fresh execution remain separate.
 
 ## Question and acceptance boundary
 

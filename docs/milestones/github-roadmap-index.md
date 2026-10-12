@@ -279,3 +279,12 @@ reviewed #133. Exact bounded records retain identities, read failures and lossle
 values/sentinel aliases. Parser success supplies no native authentication. C probe,
 constructor/input/FD/process guards, trace envelope and fresh native qualification
 remain later bounded #55 outcomes; read the live issue for status and dependencies.
+
+## Synthetic stopped-child C producer prerequisite
+
+[#137](https://github.com/gonz0w/nomvium/issues/137) owns the
+[fixed C source/shared engine and portable evidence](../testing/native-stop-producer.md)
+after merged #135. Host children exercise actual stop/write/terminal sequencing with
+synthetic confinement/ABI/read callbacks. Native compilation/execution, constructor/
+input/process/thread/FD guards and full trace/qualification remain later #55 slices.
+Read the live issue for status/dependencies; broad acceptance stays open.
