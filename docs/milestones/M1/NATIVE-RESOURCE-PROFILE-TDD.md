@@ -1,14 +1,19 @@
 # Native post-start resource-profile Test Design
 
-Status: Draft scoped research design; no implementation or new native evidence.
+Status: Reviewed scoped research design, merged in
+[PR #130](https://github.com/gonz0w/nomvium/pull/130) on 2026-10-12; this packet
+supplies no native evidence.
 Owner: Cam. Date: 2026-10-12. Tracking:
 [#129](https://github.com/gonz0w/nomvium/issues/129), under
 [#55](https://github.com/gonz0w/nomvium/issues/55). Parent requirements:
 [M1 PRD](PRD.md), [probe EDD](UDP-PROBE-EDD.md),
 [build/control Test Design](NATIVE-BUILD-CONTROL-TDD.md) and
 [fixed failure Test Design](NATIVE-CONTROL-FAILURE-TDD.md).
-Specifications fall within the authorized isolated M1 research scope. Merge and
-maintainer review of this packet precede separately scoped fixture implementation.
+Specifications fall within the authorized isolated M1 research scope. The
+[portable stopped-child prerequisite](../../testing/owned-stop-supervisor.md),
+tracked in [#131](https://github.com/gonz0w/nomvium/issues/131), implements only
+single-wait-owner stop/resume and cleanup. Synthetic native capability, observer
+implementation/admission and fresh resolver qualification remain separate.
 
 ## Question and evidence boundary
 
