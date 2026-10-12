@@ -15,6 +15,11 @@ dashboard or live-network deployment.
 
 ## Work sequence
 
+The [synthetic stopped-child record prerequisite](../../testing/native-stop-records.md)
+scopes [#135](https://github.com/gonz0w/nomvium/issues/135): exact bounded syntax,
+lossless values and read errors using independently supplied ABI facts. This
+portable reader adds no native producer/constructor/trace admission or result.
+
 The [native stopped-child capability Test Design](NATIVE-STOP-CAPABILITY-TDD.md)
 scopes [#133](https://github.com/gonz0w/nomvium/issues/133): reviewed synthetic
 OpenBSD stop/attach/read and cleanup before resolver integration. This packet adds

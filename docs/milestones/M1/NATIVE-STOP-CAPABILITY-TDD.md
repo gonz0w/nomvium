@@ -1,13 +1,18 @@
 # Native stopped-child capability Test Design
 
-Status: Draft scoped research review packet; no implementation or native result.
+Status: Reviewed scoped research packet, merged in
+[PR #134](https://github.com/gonz0w/nomvium/pull/134) on 2026-10-12; this packet
+supplies no native result.
 Owner: Cam. Date: 2026-10-12. Tracking:
 [#133](https://github.com/gonz0w/nomvium/issues/133), under
 [#55](https://github.com/gonz0w/nomvium/issues/55).
 Parents: [resource-profile Test Design](NATIVE-RESOURCE-PROFILE-TDD.md),
 [M1 requirements](PRD.md), [research authorization](README.md) and the merged
 [owned stopped-child contract](../../testing/owned-stop-supervisor.md).
-Review/merge precedes separately scoped implementation and fresh native execution.
+The [portable record prerequisite](../../testing/native-stop-records.md), tracked
+in [#135](https://github.com/gonz0w/nomvium/issues/135), fixes bounded syntax and
+lossless values only. Native constructor/probe/envelope implementation and fresh
+execution remain separate.
 
 ## Question and acceptance boundary
 
