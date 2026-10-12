@@ -317,3 +317,47 @@ supply it. Full LIMIT-01/CONTROL-03/#55/#22/#56/#57/#53, historical EOF/25/460
 SERVFAIL, backend/confinement/pressure/recovery/load/soak and explicit personal-use
 acceptance remain open. No base/resolver patch, new dependency/Actions/service,
 public hosting, deployment, upstream message or live-system change is supplied.
+
+## Source-bound repository receipt
+
+The clean signed design candidate was `83adb970f1d3acf803f6473baea2c93ca759517c`, tree
+`7dc2b2656ed84cf23aeac9ea5759f7e65405027c`, resolved main base
+`94f8610cb023541ad0e40dc7687f4dab5df0be8f`. Reviewed Conventional Commit title:
+`docs(lab): define native stopped-child constructor guards`. Host checks ran from
+`2026-10-12T21:00:46.390838+00:00` through `2026-10-12T21:02:01.757801+00:00` UTC.
+
+Executed commands were contributor `git verify-commit` with the trusted SSH signer
+list, `tools/check-dco.py` over the complete base..head range, the bounded read-only
+source audit and `make verify`. Verification passed repository content/license/links,
+ShellCheck/Gitleaks, 305 Python behavioral/regression tests, Go vet/tests and the
+configured OpenBSD/amd64 Go cross-builds. Every contributor signature and matching
+author DCO was checked separately. The later receipt-only descendant is checked
+again at its clean final head; exact final head/tree/base/title and log digests are
+retained in the review PR, avoiding a self-referential receipt hash.
+
+Private check-log SHA-256 values:
+
+| Check | SHA-256 |
+| --- | --- |
+| `signature-83adb970f1d3acf803f6473baea2c93ca759517c` | `2468d55df8b2246797d490c93726c770cd0e07e51fbe383e1aabbd12d2f45844` |
+| `dco` | `d8131b63d1ce6fe7c920f51c239ff5f993b999fa60d5b9848376867583c2c3ab` |
+| `source-audit` | `19b14a54d406f167f69c2e03280a77054d6fff55662038f1f242b8e3e241ab2d` |
+| `verify` | `631e615913e73d6c3c6ff7145831e62657fb7efaed2533b030fe1a17b53bf681` |
+
+The corrected source audit reproduced all twelve pinned userland file digests and
+checked the original archive metadata unchanged. The earlier wrong-archive audit
+failed when four kernel members were absent; it remains failed. Its partial selected
+userland output is separate from the corrected passing receipt. The retained failure
+summary is not reconstructed original stderr or a successful audit. No kernel/header
+layout, installed source/tool or native result is inferred from those host digests.
+
+Executed tool/build inputs are unchanged from the checked producer candidate
+`95d853289fa1f58d3a5090477d42c2e667d30de9`; this is five documentation files only.
+No new runtime parser, helper, ownership implementation or constructor was executed.
+Previously merged portable producer/reader/race/fuzz receipts remain evidence for
+their original candidates, not this packet's proposed native implementation. Native C
+compilation, helper ownership/ABI/process/descriptor qualification, the constructor,
+eight-arm native run, browser/performance/product security and full release/personal
+acceptance are not run or supplied. Product staticcheck/govulncheck is not claimed
+for a documentation-only research slice. No native fixture was launched, base file
+patched, service installed or live-system setting changed.
