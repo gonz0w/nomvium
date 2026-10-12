@@ -270,3 +270,12 @@ C child, authenticated post-resume reads/writes and separate failure/cleanup
 evidence. Native implementation and fresh execution are later bounded #55 slices;
 this packet establishes no native or resource-profile acceptance. Read the live
 issue for review state and subsequent dependencies.
+
+## Synthetic stopped-child record prerequisite
+
+[#135](https://github.com/gonz0w/nomvium/issues/135) owns the internal
+[record contract and portable evidence](../testing/native-stop-records.md) after
+reviewed #133. Exact bounded records retain identities, read failures and lossless
+values/sentinel aliases. Parser success supplies no native authentication. C probe,
+constructor/input/FD/process guards, trace envelope and fresh native qualification
+remain later bounded #55 outcomes; read the live issue for status and dependencies.
