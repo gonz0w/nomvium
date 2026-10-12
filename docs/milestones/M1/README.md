@@ -15,6 +15,11 @@ dashboard or live-network deployment.
 
 ## Work sequence
 
+The [native metadata record prerequisite](../../testing/native-stop-metadata.md)
+under [#141](https://github.com/gonz0w/nomvium/issues/141) follows merged #139.
+Bounded private syntax and separate profile-value checks use explicit synthetic
+facts; no native helper/ABI/ownership/constructor result is supplied.
+
 The [native constructor/guard implementation packet](NATIVE-STOP-CONSTRUCTOR-TDD.md)
 under [#139](https://github.com/gonz0w/nomvium/issues/139) follows merged #137. The
 pinned userland empty-group formatter finding requires independent kernel metadata

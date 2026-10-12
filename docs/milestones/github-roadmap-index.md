@@ -297,3 +297,11 @@ merged #137. It resolves the unsafe empty-group display assumption and reviews
 independent kernel metadata, helper wait ownership, installed inputs/ABI, namespace/
 process/FD guards and enclosing bounds. Implementation and native qualification
 remain subsequent bounded #55 outcomes; the live issue supplies review/dependencies.
+
+## Native stopped-child metadata record prerequisite
+
+[#141](https://github.com/gonz0w/nomvium/issues/141) owns the
+[bounded metadata reader and separate profile-value checks](../testing/native-stop-metadata.md)
+after merged #139. It preserves groups, all six IDs and independent flag families
+with synthetic portable evidence only. Native metadata/ABI/helper ownership and
+constructor qualification remain later #55 slices; consult the live issue for status.
