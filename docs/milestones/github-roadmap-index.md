@@ -313,3 +313,12 @@ constructor qualification remain later #55 slices; consult the live issue for st
 after merged #141. Owned host fixtures supply synthetic metadata and portable
 read/format/write checks only. Native compilation/read/ABI/helper ownership and
 constructor qualification remain later #55 outcomes; the live issue owns status.
+
+## Command-child ownership receipt prerequisite
+
+[#145](https://github.com/gonz0w/nomvium/issues/145) owns the
+[bounded private reader and completed-command value checks](../testing/command-ownership-records.md)
+after merged #143. Synthetic portable observations preserve failed/pending/foreign
+waits, full signed exits and independent cleanup probes. Actual native ownership,
+ABI/producer/bootstrap/constructor qualification remain later #55 outcomes;
+consult the live issue for review state and dependencies.

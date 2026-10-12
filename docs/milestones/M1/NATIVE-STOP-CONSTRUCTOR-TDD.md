@@ -367,3 +367,8 @@ eight-arm native run, browser/performance/product security and full release/pers
 acceptance are not run or supplied. Product staticcheck/govulncheck is not claimed
 for a documentation-only research slice. No native fixture was launched, base file
 patched, service installed or live-system setting changed.
+
+The [command-child receipt prerequisite](../../testing/command-ownership-records.md)
+in [#145](https://github.com/gonz0w/nomvium/issues/145) fixes the terminal-witness/
+cleanup summary grammar and portable value checks. It supplies no wait/signal/
+probe operation, actual chronology/reservation or native ABI/owner qualification.
