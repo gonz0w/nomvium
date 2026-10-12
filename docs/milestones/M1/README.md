@@ -15,6 +15,12 @@ dashboard or live-network deployment.
 
 ## Work sequence
 
+The [complete post-start resource-profile Test Design](NATIVE-RESOURCE-PROFILE-TDD.md)
+scopes [#129](https://github.com/gonz0w/nomvium/issues/129): all soft/hard limits
+inside matched private observer variants at worker entry/exit, with a fixed owned
+stop/attach/resume boundary and separate unmodified controls. This packet supplies
+no implementation or native result; complete #55/#22 acceptance stays open.
+
 The [fresh fixed failure qualification](../../testing/native-failure-qualification.md)
 scopes [#127](https://github.com/gonz0w/nomvium/issues/127): two independently
 admitted fresh failed runs, then a third fresh unchanged ten-control repeat.
