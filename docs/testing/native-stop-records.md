@@ -108,3 +108,51 @@ resource snapshot, support claim or new dependency/workflow/service is supplied.
 Full LIMIT-01/CONTROL-03/#55, packet/capability #56/#57, budgets #53, historical
 EOF/25/460 SERVFAIL, backend/confinement/recovery/load/soak, M1 #22 and explicit
 personal-use acceptance remain open. Original failed receipts remain unchanged.
+
+## Clean portable candidate receipt
+
+- Executed source: `955978ac0c366a0327f53897ae6790e4c8f11745`.
+- Executed tree: `a811c60fab04d7965cfb8d722534b9ad69e8008b`.
+- Resolved main base: `ca10d9934c50eec1daf55a36b5d006e665bb07bd` (merged design PR #134).
+- Actual PR title: `feat(lab): validate synthetic stopped-child read records`.
+- Host: `Darwin 27.0.0 arm64`; `go version go1.27.1 darwin/arm64`.
+- Native OpenBSD execution: **not run**. Configured OpenBSD/amd64 cross-builds only.
+
+Clean `make verify` passed repository content/license/link checks, ShellCheck,
+305 Python behavioral/regression tests, Gitleaks, Go vet/tests and configured
+OpenBSD cross-builds. Contributor SSH signature and matching author DCO were
+verified separately. Focused
+`sh tools/go.sh test -count=1 -json -run '^TestStopRecords' ./tools/unbound-build`
+passed 44 test/subtest entries. Verification window: `2026-10-12T19:31:20.368410+00:00`
+through `2026-10-12T19:32:04.681779+00:00`.
+
+Relevant parser/lifecycle/startup races passed
+`sh tools/go.sh test -count=1 -race -run '^(TestStopRecords|TestStoppedChild|TestStartup)' ./tools/unbound-build`
+from `2026-10-12T19:31:22.718072+00:00` through `2026-10-12T19:31:31.720893+00:00`.
+The parser fuzz target passed
+`sh tools/go.sh test -run '^$' -fuzz '^FuzzStopRecords$' -fuzztime=30s -parallel=2 ./tools/unbound-build`
+from `2026-10-12T19:31:22.727906+00:00` through `2026-10-12T19:31:54.216296+00:00`.
+Its accepted-input ceiling is 65,536 bytes; parser admission retains 256 bytes.
+
+Private retained original check log SHA-256 values:
+
+| Check | SHA-256 |
+| --- | --- |
+| `verify-signature` | `2468d55df8b2246797d490c93726c770cd0e07e51fbe383e1aabbd12d2f45844` |
+| `verify-dco` | `a70e65e078c115c1c17c997b27eaab8bf7e6065b54926a05eaac0c91ccd81186` |
+| `verify-repository` | `03503175163b42f9b4edd16d42736b828ff83e322d15e9bc0c6ae0d1dfde5769` |
+| `verify-records` | `9f3855b7842298ebb3fa84704cc5f27c7c88c799baa272c15761e89d7ce0edee` |
+| `race-tests` | `dd2e1895f9b5d311ab53b7b4dbe2b52945a53a8c4d2bdd7c819e08d9fb4242c7` |
+| `fuzz-target` | `b5b7bff887f2f87b72d75cc811473529182a5cc055f93a606b97e8eff6a6e4df` |
+
+The earlier clean implementation `263c30bd5fd5b0e2b37d2e57e84de031840370aa`
+passed its checks. Subsequent diff review added independent original-line binding
+and a regression for coordinated decoded-line/value changes, including concurrent
+readers. Those earlier receipts remain separate; all relevant checks above were
+rerun on the corrected source. No failed native receipt was rewritten or promoted.
+
+A later documentation-only receipt commit changes no execution input; final clean
+PR-head verification/signatures/DCO and identities are recorded separately in the
+PR. No product staticcheck/govulncheck, native input/trace authentication, producer,
+constructor or runtime/security/performance gate is claimed for this unwired
+internal research reader. Its synthetic ABI values remain explicit test data.
