@@ -4,6 +4,20 @@ Status: M1 research spike authorized by the maintainer on 2026-10-08.
 Related: [M1 scope](../milestones/M1/README.md),
 [Test Design](../milestones/M1/TDD.md), [compatibility](../compatibility/matrix.md).
 
+## Proposed startup interruption and guard qualification
+
+The [scoped failure Test Design](../milestones/M1/NATIVE-CONTROL-FAILURE-TDD.md)
+and [design #121](https://github.com/gonz0w/nomvium/issues/121) define post-attachment
+owned resolver interruption, fixed sampled raw-guard rejection, separate original
+failed reports and independent failure-postcondition analysis, followed by a fresh
+normal ten-control repeat. Both failures must prove their intended trigger and all
+owned cleanup; a nonzero command or failed report alone does not qualify them.
+
+This is a proposed review packet. No failure-profile CLI, implementation or native
+run is added. The [merged normal traced receipt](traced-startup-controls.md) and its
+original accidental failures remain unchanged. Complete post-start resource limits,
+packet/emission/capability, performance and broader acceptance remain open.
+
 ## Native default-hook emitter controls
 
 Run `.tools/venv/bin/python3 tools/dns-lab.py --udp-emitter-cap` from a signed clean

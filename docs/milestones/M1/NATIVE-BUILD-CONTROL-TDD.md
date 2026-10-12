@@ -165,6 +165,13 @@ timeout paths must qualify actual hooks separately in #56/#57.
 
 ## Bounds, failures and cleanup
 
+The proposed [native startup failure packet](NATIVE-CONTROL-FAILURE-TDD.md),
+[design #121](https://github.com/gonz0w/nomvium/issues/121), specifies the deterministic
+post-attachment interruption and small-guard experiments below. It requires separate
+original failed reports and independent failure-postcondition admission before a
+fresh clean ten-control repeat. Implementation/native qualification and complete
+post-start resource limits remain #55; this link supplies no failure result.
+
 Retain copy limits: 2,000 entries, 16 MiB/file, 32 MiB/tree. Retain builder limits
 per object root: 20,000 entries, 512 MiB total, 64 MiB/artifact, 8 MiB/command log,
 30-second metadata commands and 3,600-second build deadline. Builds run sequentially.

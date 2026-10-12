@@ -40,6 +40,7 @@ paths, requirement IDs and source identities retain their recorded names.
 
 | Capability | Target or candidate | Status |
 |---|---|---|
+| Native startup interruption / sampled guard qualification | Proposed [Test Design](../milestones/M1/NATIVE-CONTROL-FAILURE-TDD.md), [design #121](https://github.com/gonz0w/nomvium/issues/121) | Specifies fixed post-attachment failure triggers, independent failed-run/cleanup admission and a subsequent clean repeat. No implementation or new native evidence. Complete post-start resource limits and broader CONTROL-03/M1 acceptance remain open. |
 | Native traced no-query startup controls | Research component [#119](https://github.com/gonz0w/nomvium/issues/119); [contract/receipt](../testing/traced-startup-controls.md). Owned lifecycle, raw/decoder/stderr authentication and two traced off/on controls; clean signed OpenBSD 7.9 AMD64 run `d45bde76-ab15-4966-8b59-4984702b35e5` passed fresh matched builds, 27 stock cases, all ten controls, raw/decoder/summary authentication and independently verified owned path/VM cleanup. Original failures remain separate. | Does not close native injected-failure/resource-profile, packet/emission/serving/capability, historical stability or personal-use gates. |
 | Foundation development | macOS ARM64, Python 3.14.7 / Go 1.27.1 | Verification tracked in M0 status. |
 | Development toolchain smoke | OpenBSD AMD64 cross-build | Build gate only; no DNS runtime behavior. |
