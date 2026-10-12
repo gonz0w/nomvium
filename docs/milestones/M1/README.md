@@ -15,6 +15,12 @@ dashboard or live-network deployment.
 
 ## Work sequence
 
+The [native stopped-child capability Test Design](NATIVE-STOP-CAPABILITY-TDD.md)
+scopes [#133](https://github.com/gonz0w/nomvium/issues/133): reviewed synthetic
+OpenBSD stop/attach/read and cleanup before resolver integration. This packet adds
+no implementation or native result; later implementation and execution have
+separate bounded issues.
+
 The [owned stopped-child lifecycle prerequisite](../../testing/owned-stop-supervisor.md)
 scopes [#131](https://github.com/gonz0w/nomvium/issues/131): internal single-owner
 stop/resume and pre-reap cleanup with real disposable host-child evidence. Native

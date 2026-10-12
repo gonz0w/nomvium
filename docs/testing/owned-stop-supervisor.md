@@ -121,8 +121,10 @@ recorded below; the review PR records its final documentation descendant separat
 No untrusted parser or record schema is introduced; new parser fuzz is inapplicable
 to this component. Existing repository parser tests remain required by make verify.
 
-Synthetic native stop/attach/read capability, actual installed header/signal/wait
-semantics, fixed native constructor, collector/caller/export/admission, observer
+The [native capability Test Design](../milestones/M1/NATIVE-STOP-CAPABILITY-TDD.md)
+scopes [#133](https://github.com/gonz0w/nomvium/issues/133) after merged PR #132.
+That packet supplies no implementation or native result. Synthetic native
+stop/attach/read capability, actual installed header/signal/wait semantics, fixed native constructor, collector/caller/export/admission, observer
 source manifests and resolver resource-profile qualification remain separate
 reviewed outcomes. The current primitive is unwired and cannot qualify LIMIT-01
 or the complete resource profile. Existing #127 failures and the clean repeat remain

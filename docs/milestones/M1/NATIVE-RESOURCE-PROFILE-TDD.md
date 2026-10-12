@@ -12,7 +12,9 @@ Owner: Cam. Date: 2026-10-12. Tracking:
 Specifications fall within the authorized isolated M1 research scope. The
 [portable stopped-child prerequisite](../../testing/owned-stop-supervisor.md),
 tracked in [#131](https://github.com/gonz0w/nomvium/issues/131), implements only
-single-wait-owner stop/resume and cleanup. Synthetic native capability, observer
+single-wait-owner stop/resume and cleanup. The [native stopped-child capability packet](NATIVE-STOP-CAPABILITY-TDD.md),
+tracked in [#133](https://github.com/gonz0w/nomvium/issues/133), reviews that next
+synthetic prerequisite. Capability implementation/execution, observer
 implementation/admission and fresh resolver qualification remain separate.
 
 ## Question and evidence boundary
