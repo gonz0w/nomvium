@@ -39,7 +39,7 @@ def snapshots(tr, arm, receipt):
         child = [l.split() for l in s['Observation']['Fstat'].splitlines() if len(l.split())>=4 and l.split()[2:4]==[str(tr['PID']),'2']]
         if len(child)!=1 or len(child[0])!=9 or child[0][:3]!=['_unbound','unbound',str(tr['PID'])] or not re.fullmatch(r'[0-9]+,[0-9]+',child[0][4]) or not re.fullmatch(r'[1-9][0-9]*',child[0][5]) or child[0][6:8]!=['100600','w']:
             raise ValueError('native stderr FD2 shape')
-        parent = [l.split() for l in s['ParentFiles'].splitlines() if len(l.split())==9 and l.split()[2]==str(receipt['Parent']) and l.split()[4:8]==child[0][4:8]]
+        parent = [l.split() for l in s['ParentFiles'].splitlines() if len(l.split())==9 and l.split()[2]==str(receipt['Parent']) and l.split()[4:7]==child[0][4:7] and l.split()[7]=='we']
         if len(parent)!=1 or not re.fullmatch(r'[0-9]+',parent[0][3]):raise ValueError('native parent held capture route')
     a,b = before['Observation']['Identity'].split(),attached['Observation']['Identity'].split()
     b[11],b[13]=a[11],a[13]

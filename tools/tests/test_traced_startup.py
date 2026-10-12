@@ -36,7 +36,7 @@ class TracedStartupTests(unittest.TestCase):
             arm=copy.deepcopy(r['Arms'][3+i]);arm['Name']='traced-'+value;arm['PID']=pid
             for k in ('Identity','Fstat'):arm['Observation'][k]=arm['Observation'][k].replace(str(503+i),str(pid))
             arm['Observation']['Fstat']+=f'\n_unbound unbound {pid} 2 4,4 42 100600 w 123'
-            before={'Observation':copy.deepcopy(arm['Observation']),'Threads':f'{pid} 99 {tid}','ParentFiles':'root builder 99 11 4,4 42 100600 w 123'}
+            before={'Observation':copy.deepcopy(arm['Observation']),'Threads':f'{pid} 99 {tid}','ParentFiles':'root builder 99 11 4,4 42 100600 we 123'}
             attached=copy.deepcopy(before);fields=attached['Observation']['Identity'].split();fields[11]='80000216';attached['Observation']['Identity']=' '.join(fields)
             line=f'NV_UDP_SUMMARY 1 {mode} 0 0 0 0 0 0 0 0\n'.encode()
             h=lambda kind,body:f'  {pid}/{tid} unbound 1791600000.000001 {kind} {body}\n'
@@ -66,7 +66,7 @@ class TracedStartupTests(unittest.TestCase):
             with self.subTest(change=change),self.assertRaises(ValueError):self.analyze(self.mutate(change))
 
     def test_native_thread_identity_flags_and_fd_route_are_not_borrowed(self):
-        changes=[lambda r:r['Traces'][0]['Before'].update(Threads='700 99 800\n700 99 801'),lambda r:r['Traces'][0]['Attached'].update(Threads='700 99 801'),lambda r:r['Traces'][0]['Before'].update(ParentFiles='root builder 99 11 4,4 43 100600 w 123'),lambda r:r['Traces'][0]['Attached']['Observation'].update(Pledge='stdio')]
+        changes=[lambda r:r['Traces'][0]['Before'].update(ParentFiles='root builder 99 11 4,4 42 100600 w 123'),lambda r:r['Traces'][0]['Before'].update(Threads='700 99 800\n700 99 801'),lambda r:r['Traces'][0]['Attached'].update(Threads='700 99 801'),lambda r:r['Traces'][0]['Before'].update(ParentFiles='root builder 99 11 4,4 43 100600 we 123'),lambda r:r['Traces'][0]['Attached']['Observation'].update(Pledge='stdio')]
         for old,new in [('80000216','c0000216'),('59 59 59','0 59 59'),('xx S','changed S')]:
             changes.append(lambda r,a=old,b=new:r['Traces'][0]['Attached']['Observation'].update(Identity=r['Traces'][0]['Attached']['Observation']['Identity'].replace(a,b)))
         for change in changes:

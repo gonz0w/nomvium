@@ -79,7 +79,7 @@ func (f *traceFixture) snapshot(pid int) traceSnapshot {
 	ino := uint64(st.Sys().(*syscall.Stat_t).Ino)
 	child := fmt.Sprintf("_unbound unbound %d 2 4,4 %d 100600 w %d", pid, ino, st.Size())
 	o.Fstat += "\n" + child
-	parent := fmt.Sprintf("cam builder %d %d 4,4 %d 100600 w %d", os.Getpid(), f.log.Fd(), ino, st.Size())
+	parent := fmt.Sprintf("cam builder %d %d 4,4 %d 100600 we %d", os.Getpid(), f.log.Fd(), ino, st.Size())
 	return traceSnapshot{o, fmt.Sprintf("%d %d 456", pid, os.Getpid()), parent}
 }
 func (f *traceFixture) run(args []string) traceHelperReceipt {
@@ -192,6 +192,10 @@ func TestStartupTraceRejectsOwnershipThreadProfileAndStderrRouting(t *testing.T)
 		"missing fd2": func(s *traceSnapshot) {
 			lines := strings.Split(s.Observation.Fstat, "\n")
 			s.Observation.Fstat = strings.Join(lines[:len(lines)-1], "\n")
+		},
+		"parent lacks close-on-exec": func(s *traceSnapshot) { s.ParentFiles = strings.Replace(s.ParentFiles, "100600 we", "100600 w", 1) },
+		"child retained close-on-exec": func(s *traceSnapshot) {
+			s.Observation.Fstat = strings.Replace(s.Observation.Fstat, "100600 w", "100600 we", 1)
 		},
 		"parent fd absent": func(s *traceSnapshot) { s.ParentFiles = "" },
 		"duplicate fd2": func(s *traceSnapshot) {
@@ -493,7 +497,7 @@ func FuzzStartupTraceThreadAndRoute(f *testing.F) {
 		f.Fatal(e)
 	}
 	ino := uint64(st.Sys().(*syscall.Stat_t).Ino)
-	parent := fmt.Sprintf("root builder 99 %d 4,4 %d 100600 w 35", held.Fd(), ino)
+	parent := fmt.Sprintf("root builder 99 %d 4,4 %d 100600 we 35", held.Fd(), ino)
 	f.Add("123 99 456", fmt.Sprintf("_unbound unbound 123 2 4,4 %d 100600 w 35", ino))
 	f.Fuzz(func(t *testing.T, threads, rows string) {
 		if len(threads)+len(rows) > 65536 {

@@ -24,7 +24,9 @@ Before attachment, retain separate complete bounded `ps`, `ps -H` and parent/chi
 `fstat` snapshots. Check PID/parent/session, real/effective/saved IDs, groups,
 confinement/trace flags, full command, four expected loopback listeners and exactly
 one thread. Require trace flags zero. Match the child's regular writable FD 2 with
-the parent's held descriptor: device tuple, inode, mode and access must agree;
+the parent's held descriptor: device tuple, inode and mode must agree. The parent Go-held capture is writable
+with close-on-exec (`we`); the child's duplicated FD 2 is writable without that bit
+(`w`). Validate both access flags independently;
 `Stat` binds that inode to the held capture file. The native integration must still
 qualify these actual observations and their temporal limitations. No post-start
 FD-limit observation is inferred from `ps lim` or parent `Getrlimit`.

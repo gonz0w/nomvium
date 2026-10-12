@@ -221,6 +221,8 @@ func (t *startupTrace) owned() error {
 
 // Match the parent's held file with the child's FD 2. The parent fstat device
 // tuple avoids assuming platform-specific dev_t encodings. Stat binds its inode.
+// OpenBSD reports the parent's Go-held O_CLOEXEC file as we; exec duplicates
+// it into child FD 2 with close-on-exec removed (w). Validate both independently.
 func stderrRoute(snapshot traceSnapshot, child, parent int, held *os.File) error {
 	st, e := held.Stat()
 	if e != nil {
@@ -239,13 +241,13 @@ func stderrRoute(snapshot traceSnapshot, child, parent int, held *os.File) error
 		for _, line := range strings.Split(part.text, "\n") {
 			f := strings.Fields(line)
 			if len(f) >= 4 && f[2] == strconv.Itoa(part.pid) && f[3] == strconv.Itoa(part.fd) {
-				if *part.dst != nil || len(f) != 9 || !regexp.MustCompile(`^[0-9]+,[0-9]+$`).MatchString(f[4]) || f[6] != "100600" || f[7] != "w" || f[5] != strconv.FormatUint(uint64(s.Ino), 10) {
+				if *part.dst != nil || len(f) != 9 || !regexp.MustCompile(`^[0-9]+,[0-9]+$`).MatchString(f[4]) || f[6] != "100600" || f[7] != map[bool]string{true: "we", false: "w"}[part.pid == parent] || f[5] != strconv.FormatUint(uint64(s.Ino), 10) {
 					return errors.New("stderr descriptor shape/inode/mode/routing disagreement")
 				}
 				if part.pid == child && (f[0] != "_unbound" || f[1] != "unbound") {
 					return errors.New("stderr child credential/command row")
 				}
-				*part.dst = append([]string(nil), f[4:8]...)
+				*part.dst = append([]string(nil), f[4:7]...)
 			}
 		}
 	}

@@ -26,6 +26,9 @@ exit, resolver/helper reap and independent PID/group absence remain required.
 A collection error stays failed even if cleanup succeeds. The existing eight-arm
 receipt/analyzer remains separate and cannot acquire traced acceptance implicitly.
 
+Native `fstat` distinguishes the parent's Go-held writable close-on-exec capture
+(`we`) from the child's duplicated writable FD 2 (`w`). Validate those access flags
+separately, then match device/inode/mode; never discard the close-on-exec bit.
 Native `ps -H`, child/parent `fstat`, exact zero/attached trace flags and held
 stderr descriptor observations qualify the adapter's real input format. Native
 `ktrace`, `kdump` and installed `sys/ktrace.h` are hashed before/after the controls;
@@ -73,3 +76,32 @@ The complete post-start FD/resource profile, forced native interruption/small-gu
 runs, packet joins, actual emissions, diagnostic serving/capability matrix, historical
 EOF/25/460 SERVFAIL, recovery, backend selection, production confinement, load/soak
 and explicit personal-use stability acceptance remain open.
+
+## Original native descriptor admission failure
+
+The first run `83945720-a83a-4908-85b0-2d7e5ada8cf0` on signed source
+`e7e4ed085171b9db128c096fc27fe6f31d34bfcb`, tree
+`ca697052579cc7f57508561cc615933deb745574`, base
+`6cdd7b5e05f5bd10a425184d8fdb2d6bd5bad8de` ran
+`2026-10-12T00:29:52.408448+00:00` through
+`2026-10-12T01:16:43.836820+00:00` UTC. Both complete builds and all eight
+baseline arms passed, but traced-off PID 9503 was rejected before attachment:
+`stderr descriptor shape/inode/mode/routing disagreement`. No ktrace helper ran,
+no trace was attached, raw capture remained empty, and traced-on never ran.
+The started traced-off child was killed during owned cleanup (exit -1), reaped
+and independently absent. This supplies no passing traced-control evidence.
+
+The child FD 2 was `w`; parent PID 83796 held FD 3 as `we` for the same device
+`4,4`, inode `1658891`, mode `100600`. The collector incorrectly required identical
+access flags instead of validating the Go close-on-exec parent capture and its
+exec-duplicated child descriptor separately. The correction requires parent `we`
+and child `w`, preserving device/inode/mode/ownership and duplicate/namespace
+checks. Portable regressions reject a missing parent close-on-exec bit and a child
+that retains it. The native thread observation was TID 114082; no attached-thread
+or trace-flag qualification is borrowed from this failed attempt.
+
+The original report remains failed, with source/baseline unchanged and original
+JSON/log/artifacts retained. Owned control/source/object/input paths were removed;
+VM PID 11836 exited zero without escalation, independently verified absent together
+with its group. Report SHA-256 `385aa8de504f8e31414ff37600638a98b3c507635aa153e723b77e45f89045c9`.
+A fresh corrected candidate must repeat the complete native run.
