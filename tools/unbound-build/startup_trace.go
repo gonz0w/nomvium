@@ -365,7 +365,7 @@ func (t *startupTrace) Attach() error {
 	t.started = t.now()
 	t.lastPoll = t.started
 	t.receipt.Attempted = true
-	if e := t.invoke([]string{"/usr/bin/ktrace", "-t", "cui", "-f", t.raw, "-p", strconv.Itoa(t.receipt.PID)}); e != nil {
+	if e := t.invoke([]string{"/usr/bin/ktrace", "-a", "-t", "cui", "-f", t.raw, "-p", strconv.Itoa(t.receipt.PID)}); e != nil {
 		return t.fail(e)
 	}
 	if e := t.Guard(); e != nil {
@@ -379,8 +379,9 @@ func (t *startupTrace) Attach() error {
 	return t.fail(e)
 }
 
-// The enclosing owned-child supervisor must call Guard at least every 100 ms
-// through exit. It must Abort on any other failure, before reaping the child.
+// The owning supervisor samples Guard between bounded native commands and
+// through exit. Serial metadata can delay sampling; this is not a hard cadence.
+// Any other failure requires Abort before reaping the child.
 func (t *startupTrace) Guard() error {
 	if t.receipt.Error != "" {
 		return errors.New(t.receipt.Error)

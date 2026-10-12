@@ -105,3 +105,33 @@ JSON/log/artifacts retained. Owned control/source/object/input paths were remove
 VM PID 11836 exited zero without escalation, independently verified absent together
 with its group. Report SHA-256 `385aa8de504f8e31414ff37600638a98b3c507635aa153e723b77e45f89045c9`.
 A fresh corrected candidate must repeat the complete native run.
+
+## Original native capture replacement failure
+
+The second run `10e87c5f-f226-43d6-b6ff-be7debf98bc5` on signed source
+`22ac9dd967f3d0cb1796b878dc4088c453afb8cf`, tree
+`b30316d0b36cbfc4e6e2ff11e7579e6237716836`, base
+`6cdd7b5e05f5bd10a425184d8fdb2d6bd5bad8de` ran
+`2026-10-12T01:21:24.469822+00:00` through
+`2026-10-12T02:00:44.771090+00:00` UTC. Both complete builds, all eight baseline
+arms and traced-off PID 68889/TID 451592 passed. Traced-on PID 18318/TID 229591
+failed during attachment: the capture path temporarily disappeared. Its attachment
+helper was killed (exit -1), reaped and independently absent; file-scoped clear
+exited zero. The resolver was killed during owned cleanup (exit -1), reaped and
+independently absent. No passing traced-on or complete two-control acceptance is
+borrowed from this run.
+
+Default ktrace file creation unlinks the pre-created capture before reopening it.
+That breaks the collector's required capture identity and races with guards. The
+fixed attachment now uses `-a` on the already exclusive, empty owned file, preserving
+its inode. A behavioral regression exercises append versus replacement while the
+guard checks the original identity; nonempty-file and swapped-inode rejection
+remain required. The successful off arm cannot justify default file replacement: an
+inode may be reused when a replacement completes before sampling.
+
+The original failed report/logs/JSON/raw/decoded/stderr artifacts remain unchanged.
+Owned control/source/object/input paths were removed; VM PID 45243 exited zero
+without escalation and was independently absent with its group. Source and base
+image remained unchanged. Report SHA-256
+`f8b7041f2e1f90a7241065a4a1631d1aabbe4222665403a1e5853361f20a4d5c`.
+A fresh corrected candidate must repeat the entire native run.

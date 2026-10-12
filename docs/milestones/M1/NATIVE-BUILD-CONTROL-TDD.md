@@ -152,7 +152,7 @@ missing, duplicate, partial, malformed or nonzero output fails. Source order put
 the writer after `run_daemon` returns and before final logfile cleanup, but cannot
 establish a native write or completed cleanup by itself.
 
-Attach `ktrace -t cui -p` only to the owned traced child after startup, without
+Attach `ktrace -a -t cui -p` only to the owned traced child after startup, without
 inheritance/group tracing. Decode full `kdump -H -T -n -d -x -m 128 -t cui`.
 Join complete summary bytes to an owned native stderr write CALL and successful
 RET; PID/thread/FD/counts must agree. Require syscall/I/O coverage through orderly

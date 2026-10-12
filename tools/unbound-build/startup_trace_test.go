@@ -88,7 +88,7 @@ func (f *traceFixture) run(args []string) traceHelperReceipt {
 	switch {
 	case args[0] == "/usr/bin/kdump":
 		r.Stdout = f.trace()
-	case args[1] == "-t":
+	case args[1] == "-a":
 		f.attached = true
 		_ = os.WriteFile(f.collector.raw, []byte("synthetic raw trace"), 0600)
 	case args[1] == "-c":
@@ -158,7 +158,7 @@ func TestStartupTraceModesAttachJoinClearKeepOwnedChild(t *testing.T) {
 			if string(r.Raw) != "synthetic raw trace" || !bytes.Equal(r.Decoded, f.trace()) || r.RawSHA256 == "" || r.StderrSHA256 == "" {
 				t.Fatal("capture not preserved")
 			}
-			expected := [][]string{{"/usr/bin/ktrace", "-t", "cui", "-f", c.raw, "-p", strconv.Itoa(r.PID)}, {"/usr/bin/ktrace", "-c", "-f", c.raw}, {"/usr/bin/kdump", "-H", "-T", "-n", "-d", "-x", "-m", "128", "-t", "cui", "-f", c.raw}}
+			expected := [][]string{{"/usr/bin/ktrace", "-a", "-t", "cui", "-f", c.raw, "-p", strconv.Itoa(r.PID)}, {"/usr/bin/ktrace", "-c", "-f", c.raw}, {"/usr/bin/kdump", "-H", "-T", "-n", "-d", "-x", "-m", "128", "-t", "cui", "-f", c.raw}}
 			if fmt.Sprint(f.calls) != fmt.Sprint(expected) {
 				t.Fatal(f.calls)
 			}
@@ -305,7 +305,7 @@ func TestStartupTraceFailedHelpersCannotHideFailureOrLoseCleanup(t *testing.T) {
 			c := f.collector
 			c.run = func(args []string) traceHelperReceipt {
 				r := f.run(args)
-				if args[1] == "-t" && name == "attach failed" {
+				if args[1] == "-a" && name == "attach failed" {
 					r.Error = "retained attach failure"
 					r.Exit = 1
 				}
@@ -609,5 +609,46 @@ func TestStartupTraceHelperWindowGuardRunsDuringWaitAndFinalCheck(t *testing.T) 
 	})
 	if r.Error == "" || !strings.Contains(r.Error, "original collector window failure") || !r.Reaped || !r.GroupAbsent || calls < 2 {
 		t.Fatal("collector guard lost during helper wait", r, calls)
+	}
+}
+
+// Model the native utility's file behavior with an owned helper. Default
+// creation replaces the capture; append must retain the exclusive empty inode.
+func TestStartupTraceAttachmentRetainsExclusiveCapture(t *testing.T) {
+	for _, replace := range []bool{false, true} {
+		t.Run(fmt.Sprint("replace=", replace), func(t *testing.T) {
+			f := newTraceFixture(t, udpprobe.Disabled)
+			c := f.collector
+			c.run = func(args []string) traceHelperReceipt {
+				if args[1] != "-a" {
+					return f.run(args)
+				}
+				if len(args) != 8 || args[2] != "-t" || args[3] != "cui" || args[4] != "-f" || args[5] != c.raw {
+					t.Fatal("attachment did not select append on the owned capture", args)
+				}
+				behavior := "append"
+				if replace {
+					behavior = "replace"
+				}
+				cmd := exec.Command("/bin/sh", "-c", `if [ "$2" = replace ]; then mv "$1" "$1.original"; fi; printf 'synthetic raw trace' >> "$1"`, "fixture", c.raw, behavior)
+				r := runTraceHelper(cmd, filepath.Join(c.directory, "attachment.stderr"), time.Second, c.windowCheck)
+				r.Args = append([]string(nil), args...)
+				f.attached = true
+				return r
+			}
+			e := c.Attach()
+			if replace {
+				if e == nil || !strings.Contains(e.Error(), "trace namespace/type/mode changed") {
+					t.Fatal("replaced capture identity admitted", e)
+				}
+				return
+			}
+			if e != nil {
+				t.Fatal("append helper failed", e)
+			}
+			if e := samePrivateFile(c.raw, c.rawIdentity, 0600); e != nil {
+				t.Fatal("append replaced the capture", e)
+			}
+		})
 	}
 }

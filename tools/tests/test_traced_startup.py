@@ -43,7 +43,7 @@ class TracedStartupTests(unittest.TestCase):
             decoded=(h('RET','poll -1 errno 4')+h('CALL',f'write(2,1234,{len(line)})')+h('GIO',f'fd 2 wrote {len(line)} bytes')+'\t'+' '.join(f'{b:02x}'for b in line)+'\n'+h('RET',f'write {len(line)}')+h('CALL','exit(0)')).encode()
             directory=r['Root']+'/trace-'+value;path=directory+'/native.ktrace';native=b'synthetic raw trace'
             helpers=[]
-            args=[['/usr/bin/ktrace','-t','cui','-f',path,'-p',str(pid)],['/usr/bin/ktrace','-c','-f',path],['/usr/bin/kdump','-H','-T','-n','-d','-x','-m','128','-t','cui','-f',path]]
+            args=[['/usr/bin/ktrace','-a','-t','cui','-f',path,'-p',str(pid)],['/usr/bin/ktrace','-c','-f',path],['/usr/bin/kdump','-H','-T','-n','-d','-x','-m','128','-t','cui','-f',path]]
             for j,a in enumerate(args):helpers.append({'Args':a,'PID':900+i*3+j,'Exit':0,'Reaped':True,'GroupAbsent':True,'Stdout':base.encoded(decoded if j==2 else b''),'Stderr':None,'Error':''})
             tr={'PID':pid,'TID':tid,'Polls':1,'Mode':mode,'Directory':directory,'RawPath':path,'Before':before,'Attached':attached,'Attempted':True,'Cleared':True,'Passed':True,'Raw':base.encoded(native),'RawAfter':None,'Decoded':base.encoded(decoded),'RawSHA256':hashlib.sha256(native).hexdigest(),'DecodedSHA256':hashlib.sha256(decoded).hexdigest(),'StderrSHA256':hashlib.sha256(REPORT.BASE.binary(arm['Stderr'],2097152)).hexdigest(),'Helpers':helpers,'Error':''}
             r['Arms'].append(arm);r['Traces'].append(tr)

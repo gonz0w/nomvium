@@ -35,10 +35,15 @@ Create one exclusive `0700` trace directory per mode and a new empty regular `06
 raw trace. Admit only the fixed vectors:
 
 ```text
-/usr/bin/ktrace -t cui -f OWNED_FILE -p OWNED_PID
+/usr/bin/ktrace -a -t cui -f OWNED_FILE -p OWNED_PID
 /usr/bin/ktrace -c -f OWNED_FILE
 /usr/bin/kdump -H -T -n -d -x -m 128 -t cui -f OWNED_FILE
 ```
+
+Append mode preserves the exclusive empty capture inode. Default ktrace file
+creation unlinks its input path, which can race with the collector guards; it
+must not replace this owned file. Empty-file admission, private directory and
+continuous inode/owner/mode/link checks remain required.
 
 PID-only attachment excludes group/descendant/inheritance tracing. The
 [OpenBSD 7.9 ktrace manual](https://man.openbsd.org/OpenBSD-7.9/ktrace.1) documents

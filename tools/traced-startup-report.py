@@ -89,7 +89,7 @@ def analyze(text, *, replay, **kwargs):
         memory.append(snapshots(tr,arm,receipt))
         data=BASE.binary(tr['Raw'],8*1024*1024);decoded=BASE.binary(tr['Decoded'],16*1024*1024)
         if not data or not decoded or any(tr[k]!=hashlib.sha256(v).hexdigest() for k,v in (('RawSHA256',data),('DecodedSHA256',decoded),('StderrSHA256',stderr))):raise ValueError('trace original bytes/hash disagreement')
-        vectors=[['/usr/bin/ktrace','-t','cui','-f',path,'-p',str(tr['PID'])],['/usr/bin/ktrace','-c','-f',path],['/usr/bin/kdump','-H','-T','-n','-d','-x','-m','128','-t','cui','-f',path]]
+        vectors=[['/usr/bin/ktrace','-a','-t','cui','-f',path,'-p',str(tr['PID'])],['/usr/bin/ktrace','-c','-f',path],['/usr/bin/kdump','-H','-T','-n','-d','-x','-m','128','-t','cui','-f',path]]
         if not isinstance(tr['Helpers'],list) or len(tr['Helpers'])!=3:raise ValueError('trace helper count')
         for j,(h,args) in enumerate(zip(tr['Helpers'],vectors)):
             if set(h)!=HELPER_KEYS or h['Args']!=args or type(h['PID'])is not int or h['PID']<=0 or h['PID']in pids|helper_pids or type(h['Exit'])is not int or h['Exit']!=0 or h['Reaped']is not True or h['GroupAbsent']is not True or h['Error']!='' or h['Stderr']not in (None,'') or (BASE.binary(h['Stdout'],16*1024*1024) if h['Stdout']is not None else b'')!=(decoded if j==2 else b''):
