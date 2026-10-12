@@ -322,3 +322,12 @@ after merged #143. Synthetic portable observations preserve failed/pending/forei
 waits, full signed exits and independent cleanup probes. Actual native ownership,
 ABI/producer/bootstrap/constructor qualification remain later #55 outcomes;
 consult the live issue for review state and dependencies.
+
+## Inert metadata ABI producer prerequisite
+
+[#147](https://github.com/gonz0w/nomvium/issues/147) owns the
+[fixed source/shared C formatter/Go reader](../testing/metadata-abi-producer.md)
+after merged #145. Portable geometry/selectors/typedef facts are explicitly
+synthetic. Actual native source is uncompiled/unexecuted; installed/full ABI,
+independent helper owners/bootstrap and constructor qualification remain later
+#55 outcomes. Consult the live issue for status and dependencies.

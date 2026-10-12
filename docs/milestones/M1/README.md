@@ -15,6 +15,11 @@ dashboard or live-network deployment.
 
 ## Work sequence
 
+The [inert metadata ABI producer prerequisite](../../testing/metadata-abi-producer.md)
+under [#147](https://github.com/gonz0w/nomvium/issues/147) follows merged #145.
+Native-only layout/typedef/selector source and shared C/Go codecs have explicitly
+synthetic portable checks; full installed/native ABI/helper ownership stays separate.
+
 The [command-child ownership receipt prerequisite](../../testing/command-ownership-records.md)
 under [#145](https://github.com/gonz0w/nomvium/issues/145) follows merged #143.
 Pure syntax/diagnostic and completed-command value checks use explicitly synthetic
