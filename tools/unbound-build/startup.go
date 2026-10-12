@@ -86,6 +86,7 @@ type startupObservation struct {
 type startupResult struct {
 	Name                         string
 	PID, Exit, GroupSignalErrno  int
+	Signal                       int `json:",omitempty"` // Actual WaitStatus, never inferred from Exit == -1.
 	Present                      bool
 	Value, ExecutableSHA256      string
 	Started, Reaped, GroupAbsent bool
@@ -185,6 +186,13 @@ func startupChild(cmd *exec.Cmd, log string, invalid bool, budget time.Duration,
 		case err := <-wait:
 			out.Reaped = true
 			out.Exit = cmd.ProcessState.ExitCode()
+			if status, ok := cmd.ProcessState.Sys().(syscall.WaitStatus); ok {
+				if status.Signaled() {
+					out.Signal = int(status.Signal())
+				}
+			} else {
+				failure = errors.Join(failure, errors.New("missing actual child wait status"))
+			}
 			var exit *exec.ExitError
 			if err != nil && !errors.As(err, &exit) {
 				failure = errors.Join(failure, err)

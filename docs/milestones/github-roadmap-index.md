@@ -202,9 +202,19 @@ qualification remain [#56/#57/#22](https://github.com/gonz0w/nomvium/issues/22).
 
 ## Native startup failure design
 
-[#121](https://github.com/gonz0w/nomvium/issues/121) owns the proposed
+[#121](https://github.com/gonz0w/nomvium/issues/121) owns the merged scoped
 [interruption/guard Test Design](M1/NATIVE-CONTROL-FAILURE-TDD.md): fixed failure
 triggers, original failed evidence, independent cleanup admission and a fresh
 normal-control repeat. Parent [#55](https://github.com/gonz0w/nomvium/issues/55)
 retains execution and the separate complete post-start resource profile. Read the
 live issue for review state and native blockers; design completion adds no native pass.
+
+## Portable startup failure collector prerequisite
+
+[#123](https://github.com/gonz0w/nomvium/issues/123) owns fixed post-attachment
+owned interruption/raw rejection, actual wait signal status and failed
+raw/stderr/full decoder retention. Its [contract and portable receipt](../testing/native-failure-collector.md)
+use real disposable host children with synthetic OpenBSD metadata/helpers.
+Native caller/export/failure-admission analysis and the three fresh runs remain
+a subsequent bounded [#55](https://github.com/gonz0w/nomvium/issues/55) outcome;
+complete resource limits, packet/capability and broader stability gates stay open.

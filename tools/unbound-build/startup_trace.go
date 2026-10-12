@@ -69,6 +69,10 @@ type startupTrace struct {
 	observe                                                      func(int) (traceSnapshot, error)
 	run                                                          func([]string) traceHelperReceipt
 	now                                                          func() time.Time
+	attachedComplete                                             bool
+	failure                                                      *startupFailureTrigger
+	failureDecoding                                              bool
+	failureCapture                                               *startupFailureCapture
 }
 
 // The native startup lifecycle reserves the direct foreground child until
@@ -376,6 +380,7 @@ func (t *startupTrace) Attach() error {
 	if e == nil && after != tid {
 		e = errors.New("trace thread changed")
 	}
+	t.attachedComplete = e == nil
 	return t.fail(e)
 }
 
@@ -399,24 +404,37 @@ func (t *startupTrace) windowCheck() error {
 	if e := t.owned(); e != nil {
 		return t.fail(e)
 	}
+	if e := t.windowClockCheck(); e != nil {
+		return t.fail(e)
+	}
+	_, e := readStartupLog(t.stderr.Name())
+	if e != nil {
+		return t.fail(e)
+	}
+	raw, e := os.Lstat(t.raw)
+	if e != nil || raw.Size() >= traceRawCap {
+		return t.fail(errors.Join(e, errors.New("trace raw byte bound")))
+	}
+	if t.failure != nil && t.failure.Profile == failureRawGuard && raw.Size() >= failureRawThreshold {
+		t.failure.ObservedRawBytes = raw.Size()
+		t.failure.Triggered = true
+		t.failure.Cause = errFailureRawGuard.Error()
+		return t.fail(errFailureRawGuard)
+	}
+	return nil
+}
+
+func (t *startupTrace) windowClockCheck() error {
 	now := t.now()
 	if now.Before(t.lastPoll) || !now.Before(t.started.Add(traceBudget)) {
-		return t.fail(errors.New("trace deadline/clock disagreement"))
+		return errors.New("trace deadline/clock disagreement")
 	}
 	if now.Sub(t.lastPoll) >= 100*time.Millisecond {
 		t.receipt.Polls++
 		t.lastPoll = now
 	}
 	if t.receipt.Polls >= tracePollCap {
-		return t.fail(errors.New("trace poll bound"))
-	}
-	raw, e := os.Lstat(t.raw)
-	if e != nil || raw.Size() >= traceRawCap {
-		return t.fail(errors.Join(e, errors.New("trace raw byte bound")))
-	}
-	_, e = readStartupLog(t.stderr.Name())
-	if e != nil {
-		return t.fail(e)
+		return errors.New("trace poll bound")
 	}
 	return nil
 }
@@ -586,6 +604,9 @@ func (t *startupTrace) nativeHelper(args []string) traceHelperReceipt {
 	if args[0] == "/usr/bin/ktrace" && args[1] == "-c" {
 		check = t.owned
 	} // Bounded cleanup still runs after a window failure.
+	if args[0] == "/usr/bin/kdump" && t.failureDecoding {
+		check = t.failureRetentionCheck
+	} // Keep normal retention/deadline guards; do not replay the tripped tiny predicate.
 	return runTraceHelper(cmd, filepath.Join(t.directory, fmt.Sprintf("helper-%d.stderr", len(t.receipt.Helpers))), time.Second, check)
 }
 

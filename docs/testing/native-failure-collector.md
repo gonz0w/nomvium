@@ -1,0 +1,97 @@
+# Portable startup failure collector prerequisite
+
+Scope: [#123](https://github.com/gonz0w/nomvium/issues/123), under
+[#55](https://github.com/gonz0w/nomvium/issues/55). Requirements CONTROL-03 /
+PROBE-08 / M1-09; portable prerequisites for FAIL-01/FAIL-02/FAIL-04 in the merged
+[scoped failure Test Design](../milestones/M1/NATIVE-CONTROL-FAILURE-TDD.md).
+This authorized isolated research component exposes no new CLI. Native driver,
+transport/export, independent failure analysis and three fresh native runs remain
+a subsequent bounded outcome. No resolver patch or production dependency changes.
+
+## Fixed triggers and actual termination
+
+The [internal trigger implementation](../../tools/unbound-build/startup_failure.go)
+requires the collector's completed full post-attachment checkpoint. A successful
+attach helper or `Attempted` bit is insufficient. Before activation, run unchanged
+normal guards and recheck the live owned PID/session, native thread, credentials,
+profile, listeners and FD-2 routing. Metadata delay must still fit normal bounds.
+Reject unknown profile, wrong mode, early/repeated/terminal trigger, changed
+ownership/namespace, prior unrelated failure and expired window.
+
+The fixed `off` interruption sends exactly one SIGKILL to the direct unreaped
+child. Retain successful signal request, actual PID/TID/checkpoint, fixed signal
+and original interruption cause. Observe terminal state within ten seconds while
+reserving the leader and continuing normal window/namespace/retention guards.
+The owning Started callback returns failure, entering Abort
+before normal SIGTERM or Wait. A failed signal or terminal observation is a failed
+experiment, even when cleanup succeeds. These observations do not identify actual
+termination: [the supervisor](../../tools/unbound-build/startup.go) now records
+`Signal` from the real `syscall.WaitStatus` after Wait. Exit -1 alone cannot prove
+SIGKILL. Zero signal is omitted from JSON, preserving normal receipt shape and
+the unchanged strict normal analyzers.
+
+The fixed `on` raw rejection activates only after full attachment under normal
+guards. Sample the real owned file with a fixed 64-byte rejection predicate for
+at most one second, preserving normal clock/poll/namespace/stderr guards and the
+8-MiB raw retention bound. Retain the first actual rejecting size and specific
+cause; a below-threshold timeout or another guard failure is different evidence.
+The trigger records overshoot; 64 bytes is a sampled rejection threshold, not a
+physical growth ceiling or approved performance budget. No arbitrary PID, signal,
+threshold, path, command or operator fault text is accepted.
+
+## Failed capture before reaping
+
+`AbortFailure` uses separate trigger/capture observations. The trace stays failed
+and its first cause remains first when cleanup or decoding also fails. Clear only
+the original private file before Wait, then retain raw bytes, observed size and
+retained count, complete or bounded partial stderr, original helper receipts and
+hashes. `RawComplete` records bounded capture completion with matching observed
+size; it does not qualify native trace content. Preserve a separately changed raw
+snapshot after decoding rather than replacing the original bytes.
+
+After successful clear and complete raw capture, invoke only the full fixed vector:
+
+```text
+/usr/bin/kdump -H -T -n -d -x -m 128 -t cui -f OWNED_FILE
+```
+
+Failure-only decoding retains normal ownership/namespace, 30-second/300 sampled
+poll, 8-MiB raw, 2-MiB stderr and 16-MiB output guards. Its helper keeps the existing
+one-second command/output completion, five-second reap and two-second absence
+bounds, with 64-KiB helper stderr. It does not replay sticky failure or the tiny
+64-byte rejection predicate. Check raw stability and normal guards afterward.
+An explicit empty successful decoder output is distinct from a missing/failed
+decoder, with separate attempted/completed observations and the hash of empty
+bytes. Partial original decoder output remains when a helper fails.
+
+`DecodedComplete` means successful bounded helper completion, not accepted trace
+semantics. No failure collector calls the normal summary/envelope checker to
+manufacture acceptance. Original driver/outer failures, actual wait status and
+independent build/tool/export/process/path/VM lineage must still be checked by
+the future native caller/analyzer. Unknown cleanup, missing cause, namespace
+drift, cap trip or raw drift cannot qualify a native failure. Methods are serial;
+repeated failed capture returns the recorded failed observation without repeating
+helpers or claiming a new live observation. Files are never removed by this adapter.
+
+## Portable validation and remaining work
+
+[Behavioral regressions](../../tools/unbound-build/startup_failure_test.go) use
+real disposable host session leaders for interruption, actual SIGTERM/SIGKILL
+WaitStatus and independently observed child/group absence. Synthetic OpenBSD
+metadata and trace helpers test completed attachment ordering, wrong/early/failed
+signal rejection, real 63/64/65/4096-byte file boundaries, bounded below-threshold
+timeout, normal retention independence, full clear/decode order before reap,
+explicit empty output, decoder/clear failures, partial retention and raw drift.
+Unrelated stderr/retention/poll/clock failures cannot satisfy the tiny rejection.
+Normal controls and their JSON shape remain strict. Relevant race tests and bounded
+thread/FD-routing parser fuzz are required on the frozen clean signed candidate.
+Candidate-specific checks are recorded below after execution.
+
+This component does not execute OpenBSD resolver failures. Native CLI/receipt
+export, strict independent failure-admission regressions and the two fresh failure
+runs plus a third fresh clean ten-control run remain #55. Complete post-start
+resource limits remain a separate slice. Packet/emission/capability #56/#57,
+proposed profile/budget #53, historical EOF/25/460 SERVFAIL, production confinement,
+backend adoption, recovery/load/soak and explicit personal-use acceptance stay
+open. Existing native receipts and original failures are unchanged. Cross-builds
+and host children cannot establish native support or stability.

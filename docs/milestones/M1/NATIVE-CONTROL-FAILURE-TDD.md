@@ -1,7 +1,10 @@
 # Native startup interruption and guard Test Design
 
-Status: Proposed scoped research Test Design for review. Implementation and native
-execution pending. Owner: Cam. Date: 2026-10-12.
+Status: Merged scoped research fixture packet (PR #122). The
+[portable collector prerequisite](../../testing/native-failure-collector.md)
+implements only the bounded #123 slice; native caller/export/analyzer and execution
+remain pending. This is not broader design, budget or release approval.
+Owner: Cam. Date: 2026-10-12.
 Tracking: [design #121](https://github.com/gonz0w/nomvium/issues/121), under
 [native gate #55](https://github.com/gonz0w/nomvium/issues/55).
 Parents: [native build/control Test Design](NATIVE-BUILD-CONTROL-TDD.md),
