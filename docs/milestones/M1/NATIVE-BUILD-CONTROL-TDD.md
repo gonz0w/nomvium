@@ -2,7 +2,8 @@
 
 Status: Scoped research Test Design; matched compilation implemented and observed,
 eight untraced startup/shutdown controls observed in their component receipt;
-traced and native failure controls remain pending.
+two traced no-query controls observed in their separate receipt; native injected
+failure controls and complete post-start resource profile remain pending.
 Owner: Cam. Date: 2026-10-11. Tracking:
 [#109](https://github.com/gonz0w/nomvium/issues/109). Parent:
 [probe EDD](UDP-PROBE-EDD.md), [complete Test Design](UDP-PROBE-TDD.md) and
@@ -17,7 +18,8 @@ The [source audit](../../research/unbound-probe-build-readiness.md) supplies
 independent full-tree identities. This design supplies requirements; the separate
 [candidate-specific compilation receipt](../../testing/diagnostic-native-build.md)
 records BUILD-01/BUILD-02. The untraced receipt linked below qualifies only its
-eight planned controls; traced and native failure execution remains unqualified.
+eight planned controls; the later traced receipt qualifies its two no-query arms.
+Native injected-failure and complete resource-profile acceptance remain unqualified.
 
 The bounded [portable checker #113](https://github.com/gonz0w/nomvium/issues/113)
 implements CONTROL-02 text/trace consistency admission with CONTROL-03 parser
