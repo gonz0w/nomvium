@@ -101,6 +101,7 @@ type startupReceipt struct {
 	Config                   []byte
 	Executables              map[string]string
 	Arms                     []startupResult
+	Traces                   []startupTraceReceipt `json:",omitempty"`
 	DaemonPathAbsent         bool
 	Error                    string
 }
@@ -140,11 +141,27 @@ func startupObserve(pid int) (startupObservation, error) {
 	return out, err
 }
 
+// Callbacks run serially while the direct leader remains unreaped. Failed
+// callbacks abort collection before final group cleanup; none run after Wait.
+type startupLifecycle struct {
+	Started  func() error
+	Terminal func() error
+	Abort    func(error) error
+}
+
 // The observer must identify a zombie without reaping. No Wait goroutine starts
 // until the final group signal: the owned leader reserves its PID/session even
 // after exit. Post-Wait operations observe absence only and never send a signal.
-func startupChild(cmd *exec.Cmd, log string, invalid bool, budget time.Duration, guard func() error, state func(int) (string, error), ready func(int) (bool, startupObservation, error)) (out startupResult) {
+func startupChild(cmd *exec.Cmd, log string, invalid bool, budget time.Duration, guard func() error, state func(int) (string, error), ready func(int) (bool, startupObservation, error), lifecycle ...startupLifecycle) (out startupResult) {
 	out.Exit = -1
+	if len(lifecycle) > 1 {
+		out.Error = "ambiguous startup lifecycle"
+		return out
+	}
+	var hooks startupLifecycle
+	if len(lifecycle) == 1 {
+		hooks = lifecycle[0]
+	}
 	if err := cmd.Start(); err != nil {
 		out.Error = err.Error()
 		return out
@@ -153,6 +170,9 @@ func startupChild(cmd *exec.Cmd, log string, invalid bool, budget time.Duration,
 	var failure error
 	terminal := false
 	defer func() {
+		if failure != nil && hooks.Abort != nil {
+			failure = errors.Join(failure, hooks.Abort(failure))
+		}
 		// Always complete session cleanup while the leader is still unreaped.
 		e := syscall.Kill(-out.PID, syscall.SIGKILL)
 		var signalErr syscall.Errno
@@ -219,6 +239,9 @@ func startupChild(cmd *exec.Cmd, log string, invalid bool, budget time.Duration,
 			if !invalid && !out.Started {
 				failure = errors.New("exit before observed startup")
 			}
+			if failure == nil && hooks.Terminal != nil {
+				failure = hooks.Terminal()
+			}
 			return out
 		}
 		if !invalid && !out.Started {
@@ -234,6 +257,11 @@ func startupChild(cmd *exec.Cmd, log string, invalid bool, budget time.Duration,
 					return out
 				}
 				out.Started = true
+				if hooks.Started != nil {
+					if failure = hooks.Started(); failure != nil {
+						return out
+					}
+				}
 				// The child is still unreaped. Exact session/parent identity is
 				// checked by ready before this first and only orderly signal.
 				if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
@@ -328,7 +356,11 @@ func checkStartupListeners(snapshot string, pid int) error {
 	return nil
 }
 
-func runStartup(lab, root string) (receipt startupReceipt, failure error) {
+func runStartup(lab, root string) (startupReceipt, error) {
+	return runStartupProfile(lab, root, false)
+}
+
+func runStartupProfile(lab, root string, traced bool) (receipt startupReceipt, failure error) {
 	receipt = startupReceipt{Schema: 1, Parent: os.Getpid(), Lab: lab, Root: root, Executables: map[string]string{}}
 	defer func() {
 		if failure != nil {
@@ -444,7 +476,11 @@ func runStartup(lab, root string) (receipt startupReceipt, failure error) {
 	if e := os.WriteFile(config, receipt.Config, 0644); e != nil {
 		return receipt, e
 	}
-	for _, arm := range startupArms(lab) {
+	arms := startupArms(lab)
+	if traced {
+		arms = append(arms, tracedStartupArms(lab)...)
+	}
+	for _, arm := range arms {
 		if e := check(); e != nil {
 			return receipt, e
 		}
@@ -454,7 +490,15 @@ func runStartup(lab, root string) (receipt startupReceipt, failure error) {
 			return receipt, e
 		}
 		cmd := startupCommand(arm, root, f)
+		var collector *startupTrace
+		var traceReceipt startupTraceReceipt
+		collected := false
 		guard := func() error {
+			if collector != nil && !collected {
+				if e := collector.Guard(); e != nil {
+					return e
+				}
+			}
 			if _, e := readStartupLog(log); e != nil {
 				return e
 			}
@@ -475,7 +519,38 @@ func runStartup(lab, root string) (receipt startupReceipt, failure error) {
 			}
 			return e == nil, o, e
 		}
-		out := startupChild(cmd, log, arm.Invalid, 10*time.Second, guard, startupState, ready)
+		hooks := startupLifecycle{}
+		if strings.HasPrefix(arm.Name, "traced-") {
+			hooks.Started = func() error {
+				var e error
+				collector, e = nativeStartupTrace(cmd, arm, root, f)
+				if e != nil {
+					return e
+				}
+				return collector.Attach()
+			}
+			hooks.Terminal = func() error {
+				traceReceipt = collector.Finish()
+				collected = true
+				if !traceReceipt.Passed {
+					return errors.New(traceReceipt.Error)
+				}
+				return nil
+			}
+			hooks.Abort = func(cause error) error {
+				collected = true
+				if collector != nil {
+					traceReceipt = collector.Abort(cause)
+				} else {
+					traceReceipt = startupTraceReceipt{PID: cmd.Process.Pid, Mode: arm.Mode, Error: cause.Error()}
+				}
+				return errors.New(traceReceipt.Error)
+			}
+		}
+		out := startupChild(cmd, log, arm.Invalid, 10*time.Second, guard, startupState, ready, hooks)
+		if strings.HasPrefix(arm.Name, "traced-") {
+			receipt.Traces = append(receipt.Traces, traceReceipt)
+		}
 		if e := f.Close(); e != nil {
 			out.Error = errors.Join(errors.New(out.Error), e).Error()
 		}
@@ -509,5 +584,17 @@ func runStartup(lab, root string) (receipt startupReceipt, failure error) {
 
 func startupMain(lab, root string) error {
 	r, e := runStartup(lab, root)
+	return errors.Join(e, json.NewEncoder(os.Stdout).Encode(r))
+}
+
+func tracedStartupArms(lab string) []startupArm {
+	a := startupArms(lab)
+	off, on := a[3], a[4]
+	off.Name, on.Name = "traced-off", "traced-on"
+	return []startupArm{off, on}
+}
+
+func tracedStartupMain(lab, root string) error {
+	r, e := runStartupProfile(lab, root, true)
 	return errors.Join(e, json.NewEncoder(os.Stdout).Encode(r))
 }

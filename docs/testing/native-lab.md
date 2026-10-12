@@ -1814,3 +1814,14 @@ cleanup passed. The first ancestor-mode/file-limit fixture attempt remains faile
 A six-target comment-only patch creates a separate owned candidate; it supplies no
 actual resolver probes or candidate execution. The existing source/build/serving
 evidence and all historical failed/skipped findings remain authoritative.
+
+## Traced no-query startup component
+
+Run `.tools/venv/bin/python3 tools/dns-lab.py --traced-startup` only on the clean,
+signed candidate. This repeats fresh source authentication, unchanged/diagnostic
+builds and eight baseline arms before two traced off/on controls. Original raw
+trace/decoder/stderr files and failed attempts remain under the ignored run root;
+the [component contract/receipt](traced-startup-controls.md) records hashes and
+limits. Source-bound native collection and host replay must both pass, together
+with independent owned VM teardown. Native injected-failure/resource-profile,
+packet/emission/serving/capability and stability acceptance remain separate gates.

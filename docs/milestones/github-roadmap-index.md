@@ -191,3 +191,11 @@ Original failed native runs, separately corrected analyses and skipped/unmeasure
 capabilities remain in Git evidence. Open PR candidates require merge and scoped
 review before component closure. Native DNSSEC/continuity, browser, DHCP,
 performance/soak and release gates remain independent of fixture completion.
+
+## Native traced startup component
+
+[#119](https://github.com/gonz0w/nomvium/issues/119) owns the two traced off/on
+no-query startup controls and their [Git contract/receipts](../testing/traced-startup-controls.md).
+Parent [#55](https://github.com/gonz0w/nomvium/issues/55) retains native injected
+failures and complete post-start resource limits. Packet/capability and broad
+qualification remain [#56/#57/#22](https://github.com/gonz0w/nomvium/issues/22).

@@ -71,8 +71,8 @@ type startupTrace struct {
 	now                                                          func() time.Time
 }
 
-// There is deliberately no CLI caller yet. Native integration must reserve the
-// direct foreground child until Finish/Abort completes, then reap that child.
+// The native startup lifecycle reserves the direct foreground child until
+// Finish/Abort completes, then reaps it.
 func nativeStartupTrace(child *exec.Cmd, arm startupArm, root string, stderr *os.File) (*startupTrace, error) {
 	if runtime.GOOS != "openbsd" || runtime.GOARCH != "amd64" || os.Geteuid() != 0 {
 		return nil, errors.New("native OpenBSD root collector only")

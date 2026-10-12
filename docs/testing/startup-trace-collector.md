@@ -3,8 +3,9 @@
 Scope: [#117](https://github.com/gonz0w/nomvium/issues/117), an implementation
 prerequisite of [CONTROL-02/CONTROL-03](../milestones/M1/NATIVE-BUILD-CONTROL-TDD.md)
 and PROBE-07/PROBE-08/M1-09. Parent [#55](https://github.com/gonz0w/nomvium/issues/55)
-retains native execution. The adapter is internal development tooling, with no CLI
-caller, operator service or resolver integration yet. Tests supply synthetic native
+retains native execution. The adapter is internal development tooling. The later
+[native integration component](traced-startup-controls.md) adds a scoped research
+CLI caller through the owned startup lifecycle; its receipt is separate. Tests supply synthetic native
 metadata/trace-command results and exercise real disposable host helper supervision.
 They do not establish OpenBSD tracing behavior or native resolver acceptance.
 
@@ -55,7 +56,10 @@ until collection/clearing completes; never call the collector after `Wait`.
 
 ## Bounds and lifecycle
 
-The single owning controller calls `Guard` at least every 100 ms through exit.
+The single owning controller calls `Guard` between bounded native metadata
+commands and while waiting for owned helpers. The native integration records its
+actual sampling limitations; a 20-ms loop interval does not establish a hard
+100-ms cadence while serial metadata commands run.
 Methods are serial, not a concurrent interface. The attachment window is strictly
 less than 30 seconds/300 sampled polls, raw trace less than 8 MiB, decoded output
 less than 16 MiB, stderr less than 2 MiB and metadata less than 64 KiB per snapshot.

@@ -7,8 +7,8 @@ umask 077
 input=/var/dns-lab-source-input
 lab=$(mktemp -d /var/dns-lab-source.XXXXXXXX)
 chmod 700 "$lab"
-build=0 serving=0 serving_root='' official_copy=0 diagnostic_build=0 startup=0 startup_root=''
-case ${1:-} in '' ) ;; --build ) build=1 ;; --serve ) build=1 serving=1 ;; --copy ) build=1 official_copy=1 ;; --diagnostic-build ) build=1 diagnostic_build=1 ;; --untraced-startup ) build=1 diagnostic_build=1 startup=1 ;; * ) exit 1 ;; esac
+build=0 serving=0 serving_root='' official_copy=0 diagnostic_build=0 startup=0 startup_root='' traced=0
+case ${1:-} in '' ) ;; --build ) build=1 ;; --serve ) build=1 serving=1 ;; --copy ) build=1 official_copy=1 ;; --diagnostic-build ) build=1 diagnostic_build=1 ;; --untraced-startup ) build=1 diagnostic_build=1 startup=1 ;; --traced-startup ) build=1 diagnostic_build=1 startup=1 traced=1 ;; * ) exit 1 ;; esac
 files='profile.tsv authenticate.log tamper-manifest.log tamper-patch.log release.log extract-patched.log targets.log patch-check.log patch-apply.log patched.log release-after.log guard.log'
 export_bound=7340032
 if [[ $build = 1 ]]; then
@@ -83,6 +83,7 @@ cleanup() {
         if [[ $official_copy = 1 ]]; then printf 'RESULT\tofficial-copy-cleanup\tPASS\n'; fi
         if [[ $diagnostic_build = 1 ]]; then printf 'RESULT\tdiagnostic-build-cleanup\tPASS\n'; fi
         if [[ $startup = 1 ]]; then printf 'RESULT\tuntraced-startup-cleanup\tPASS\n'; fi
+        if [[ $traced = 1 ]]; then printf 'RESULT\ttraced-startup-cleanup\tPASS\n'; fi
     fi
     exit "$code"
 }
@@ -91,11 +92,17 @@ trap 'exit 1' HUP INT TERM
 # All operations are fixed commands. A native watchdog bounds each direct child;
 # failed or guarded logs are exported by cleanup before host rejection.
 bounded() {
-    typeset log=$1 child watcher result=0 file_limit=4096
+    typeset log=$1 child watcher result=0 file_limit=4096 log_limit=2097152
     shift
     # Budget rejection fixtures must exceed the adapter's 16-MiB file bound.
     # Only this test receives the reviewed 32-MiB limit; log cap stays 2 MiB.
     if [[ $official_copy = 1 && $log = official-copy.log ]]; then file_limit=65536; fi
+    # The traced JSON retains raw/decoded/helper originals, all inside the
+    # reviewed aggregate export bound. Do not truncate at the old 2-MiB log cap.
+    if [[ $traced = 1 && $log = startup-driver.json ]]; then
+        file_limit=245760
+        log_limit=125829120
+    fi
     (ulimit -f "$file_limit"; exec "$@") > "$lab/$log" 2>&1 &
     child=$!
     operation_pid=$child
@@ -103,7 +110,7 @@ bounded() {
         attempts=0
         while kill -0 "$child" 2>/dev/null; do
             attempts=$((attempts + 1))
-            if [[ $attempts -ge 300 || $(wc -c < "$lab/$log") -ge 2097152 ]]; then
+            if [[ $attempts -ge 300 || $(wc -c < "$lab/$log") -ge $log_limit ]]; then
                 printf 'operation deadline or log bound\n' >> "$lab/guard.log"
                 # Direct child remains owned until parent reaps it.
                 if ps -p "$child" -o pid=,ppid= | awk -v pid="$child" -v parent="$$" '$1 == pid && $2 == parent {found++} END {exit found != 1}'; then
@@ -120,7 +127,7 @@ bounded() {
     operation_pid=
     stop_owned "$watcher"
     watcher_pid=
-    [[ $(wc -c < "$lab/$log") -lt 2097152 && ! -s $lab/guard.log ]] || result=1
+    [[ $(wc -c < "$lab/$log") -lt $log_limit && ! -s $lab/guard.log ]] || result=1
     return "$result"
 }
 base_digest=$(sha256 -q /etc/signify/openbsd-79-base.pub)
@@ -197,7 +204,14 @@ if [[ $startup = 1 ]]; then
     for tool in /bin/ps /usr/bin/fstat /etc/login.conf; do
         printf '%s\t%s\n' "$tool" "$(sha256 -q "$tool")" >> "$lab/startup-tools-before.tsv"
     done
-    bounded startup-driver.json "$input/builder" --startup "$lab" "$startup_root"
+    if [[ $traced = 1 ]]; then
+        for tool in /usr/bin/ktrace /usr/bin/kdump /usr/include/sys/ktrace.h; do
+            printf '%s\t%s\n' "$tool" "$(sha256 -q "$tool")" >> "$lab/startup-tools-before.tsv"
+        done
+        bounded startup-driver.json "$input/builder" --traced-startup "$lab" "$startup_root"
+    else
+        bounded startup-driver.json "$input/builder" --startup "$lab" "$startup_root"
+    fi
     bounded startup-patched-after.log "$input/extractor" verify "$lab/patched" patched "$input/pins.json"
     bounded startup-release-after.log "$input/extractor" verify "$lab/release" release "$input/pins.json"
     for binary in unbound unbound-checkconf unbound-control unbound-host unbound-anchor; do
@@ -209,8 +223,14 @@ if [[ $startup = 1 ]]; then
     for tool in "$input/builder" "$input/extractor" /usr/bin/signify /usr/bin/patch /usr/sbin/unbound /usr/sbin/unbound-checkconf /usr/sbin/unbound-control /usr/bin/cc /usr/bin/ld /usr/bin/make /usr/bin/ar /usr/bin/ranlib /usr/bin/strip /usr/bin/yacc /usr/bin/lex /bin/ksh /bin/sh /usr/bin/ldd /bin/ps /usr/bin/fstat /etc/login.conf; do
         printf '%s\t%s\n' "$tool" "$(sha256 -q "$tool")" >> "$lab/startup-tools-after.tsv"
     done
+    if [[ $traced = 1 ]]; then
+        for tool in /usr/bin/ktrace /usr/bin/kdump /usr/include/sys/ktrace.h; do
+            printf '%s\t%s\n' "$tool" "$(sha256 -q "$tool")" >> "$lab/startup-tools-after.tsv"
+        done
+    fi
     cmp -s "$lab/startup-tools-before.tsv" "$lab/startup-tools-after.tsv"
     printf 'RESULT\tuntraced-startup-controls\tPASS\n'
+    if [[ $traced = 1 ]]; then printf 'RESULT\ttraced-startup-controls\tPASS\n'; fi
 fi
 
 if [[ $official_copy = 1 ]]; then
