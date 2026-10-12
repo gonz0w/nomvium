@@ -126,3 +126,63 @@ govulncheck, native/browser/performance/security/recovery/load/soak and personal
 acceptance are unrun or unsupplied. Full #55/#22 remain open; initial source-audit
 and historical EOF/SERVFAIL failures remain original. No dependency, Actions,
 resolver/base patch, installed service or live-system change is introduced.
+
+
+## Candidate-specific portable receipt
+
+Executed clean signed source `e562c2cca0764a32a2f20792e76e797260ff1f48`, tree `898acd37e176659e6710e33f73323103be42ab8a`, resolved main base
+`20285a22f19a4e1aa468b86eb282b6c29325202a`. Actual Conventional Commit title:
+`feat(lab): validate command-child ownership receipts`. Host `Darwin 27.0.0 arm64`, `go version go1.27.1 darwin/arm64`.
+Independent SSH signature and matching author DCO checks passed before execution.
+A subsequent signed receipt-only descendant must pass final clean-head verification;
+this receipt binds the executed source and cannot rebind native evidence.
+
+- `make verify` passed repository content/license/links, ShellCheck/Gitleaks,
+  305 Python behavioral/regression tests, Go fmt/vet/tests and configured
+  OpenBSD/amd64 Go cross-builds. Source-bound verification UTC `2026-10-12T22:41:47.713239+00:00`
+  through `2026-10-12T22:42:55.374286+00:00`.
+- `sh tools/go.sh test -count=1 -json -run '^TestCommandOwner' ./tools/unbound-build`
+  passed 93 test/subtest entries. This reader invokes no native or host
+  process operation; the full unchanged repository suite separately exercises
+  disposable host fixtures and its existing ownership/teardown checks.
+- `sh tools/go.sh test -count=1 -race -run '^(TestCommandOwner|TestStopRecords)' ./tools/unbound-build`
+  passed UTC `2026-10-12T22:40:33.355896+00:00` through `2026-10-12T22:40:43.167580+00:00`.
+- `sh tools/go.sh test -run '^$' -fuzz '^FuzzCommandOwner$' -fuzztime=30s -parallel=2 ./tools/unbound-build`
+  passed 1,585,386 executions, UTC `2026-10-12T22:40:33.355966+00:00` through
+  `2026-10-12T22:41:12.438784+00:00`. Fuzz fixture input <=65,536 bytes; parser <=4,096.
+
+The first source-bound `make verify` returned exit 2 under the restricted sandbox:
+existing fixtures could not bind loopback/Unix sockets or execute /bin/ps. Its
+complete original log remains failed, SHA-256 `f6c1a77c2cf67d4574bb5929a76dfd58ea75086574c6247f60354b3955c98ded`. No original
+was rewritten. The separate unchanged-source host-fixture repeat above passed with
+access to those disposable facilities. The earlier focused working check passed;
+it is not substituted for the clean signed candidate receipt.
+
+All command/ABI/PID/UID/signal/wait/probe observations in the new tests are explicitly
+synthetic. No actual ownership, waitid/WNOWAIT ABI, errno, chronology, deadline,
+source/compiler/held-route authentication or native absence is established.
+Native C compilation/execution, helper owners/bootstrap, constructor/FD/process/
+trace/eight-arm and broad native acceptance remain unrun/unsupplied. Product
+staticcheck/govulncheck, browser/performance/security/recovery/load/soak and
+personal-use acceptance are not claimed. No service/base/resolver/live change.
+
+Execution input SHA-256:
+
+| Input | SHA-256 |
+| --- | --- |
+| `tools/unbound-build/command_owner_records.go` | `7f73c14352f5d27fc625dd148b4a61e3cb83b6591c0f0b7ffe1d4663d74cbacb` |
+| `tools/unbound-build/command_owner_records_test.go` | `f89f00da48a886e3fcb4849bd750d1ef443adbf4b9f7a9d17f074b13f738c64f` |
+| `tools/unbound-build/stop_records.go` | `40787d1cc9ce0a4633128fbe52fd8fc85297847b585faccc5c10c5069be4d066` |
+
+Private original check-log SHA-256 (ignored paths, exact source above):
+
+| Check | SHA-256 |
+| --- | --- |
+| `verify/signature` | `2468d55df8b2246797d490c93726c770cd0e07e51fbe383e1aabbd12d2f45844` |
+| `verify/dco` | `d8131b63d1ce6fe7c920f51c239ff5f993b999fa60d5b9848376867583c2c3ab` |
+| `verify/repository` | `f1f743dfe5dea43ffe0438eb93c12fb23b128f5d42d7ba32b2d6a2cf4965b28f` |
+| `verify/records` | `59be79c8ce158811cf1ee1dd2faba9efeab3e82c733d5b1626aea2a59d71339e` |
+| `race/tests` | `e061c6f06ff14a0b11adc4893ef6d955a01563963b4c7e23e370a0c8836a3894` |
+| `fuzz/target` | `682de1a9b85f37c62ba19e94353ced46b9677ae8878c6954f74775f0a65fcf29` |
+| `checks.py` wrapper | `f7b17bc8abf99eb8777cc3649b8637fdb7607fd2f8c60b9e339f52c7e2243a96` |
+| `host-checks.py` wrapper | `10101b5dab9b67cbe98a0dc94103e2e7279f1ab4cf9ff0b08f6a3d699ab435a6` |
