@@ -15,6 +15,11 @@ dashboard or live-network deployment.
 
 ## Work sequence
 
+The [inert wait/signal ABI prerequisite](../../testing/wait-abi-producer.md)
+under [#149](https://github.com/gonz0w/nomvium/issues/149) follows merged #147.
+Native-only typedef/siginfo/constant/macro source and shared C/Go codec use synthetic
+portable facts; resource ABI, installed/native agreement and owners remain separate.
+
 The [inert metadata ABI producer prerequisite](../../testing/metadata-abi-producer.md)
 under [#147](https://github.com/gonz0w/nomvium/issues/147) follows merged #145.
 Native-only layout/typedef/selector source and shared C/Go codecs have explicitly

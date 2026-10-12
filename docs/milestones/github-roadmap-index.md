@@ -331,3 +331,12 @@ after merged #145. Portable geometry/selectors/typedef facts are explicitly
 synthetic. Actual native source is uncompiled/unexecuted; installed/full ABI,
 independent helper owners/bootstrap and constructor qualification remain later
 #55 outcomes. Consult the live issue for status and dependencies.
+
+## Inert wait and signal ABI producer prerequisite
+
+[#149](https://github.com/gonz0w/nomvium/issues/149) owns the
+[fixed native source/shared C formatter/Go reader](../testing/wait-abi-producer.md)
+under #55, following merged metadata ABI #147 and command receipt #145.
+Compiled typedef/siginfo/constants/local macro samples are separate from resource
+ABI/sentinels, installed kernel/actual Go agreement, helper ownership/bootstrap,
+constructor and complete native qualification. Portable facts are synthetic.

@@ -377,3 +377,9 @@ The [inert metadata ABI prerequisite](../../testing/metadata-abi-producer.md)
 in [#147](https://github.com/gonz0w/nomvium/issues/147) supplies unwired compiled
 metadata layout/typedef/selector source and shared portable codecs only. Native
 compilation/full ABI/installed inputs/helper ownership/constructor remain pending.
+
+The [inert wait/signal ABI prerequisite](../../testing/wait-abi-producer.md)
+in [#149](https://github.com/gonz0w/nomvium/issues/149) supplies unwired typedef/
+siginfo layout/constants and four local raw/decoded macro samples. Shared C/Go
+checks use synthetic facts. Installed/native actual Go status agreement, resource
+ABI/sentinels, state/profile meanings, owners/bootstrap and constructor remain open.
