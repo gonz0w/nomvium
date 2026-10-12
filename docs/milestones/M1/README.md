@@ -15,6 +15,12 @@ dashboard or live-network deployment.
 
 ## Work sequence
 
+The [native constructor/guard implementation packet](NATIVE-STOP-CONSTRUCTOR-TDD.md)
+under [#139](https://github.com/gonz0w/nomvium/issues/139) follows merged #137. The
+pinned userland empty-group formatter finding requires independent kernel metadata
+and separately reviewed helper ownership. This packet fixes guards/bounds and
+adds no implementation/native result; full resource-profile acceptance stays open.
+
 The [synthetic stopped-child C producer prerequisite](../../testing/native-stop-producer.md)
 under [#137](https://github.com/gonz0w/nomvium/issues/137) follows merged #135. Fixed
 native-only source and shared engine have portable actual-host-child sequencing

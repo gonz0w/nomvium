@@ -14,7 +14,11 @@ in [#135](https://github.com/gonz0w/nomvium/issues/135), fixes bounded syntax an
 lossless values only. The [fixed C producer prerequisite](../../testing/native-stop-producer.md),
 tracked in [#137](https://github.com/gonz0w/nomvium/issues/137), supplies native-only
 source/shared engine with portable evidence. Native compilation, constructor/guards/
-envelope implementation and fresh execution remain separate.
+envelope implementation and fresh execution remain separate. The
+[constructor/guard implementation packet](NATIVE-STOP-CONSTRUCTOR-TDD.md), tracked
+in [#139](https://github.com/gonz0w/nomvium/issues/139), resolves the pinned ps zero-
+group source problem with a fixed read-only kernel metadata helper and separately
+reviewed native helper ownership; ps supgid/supgrp cannot qualify that profile.
 
 ## Question and acceptance boundary
 
