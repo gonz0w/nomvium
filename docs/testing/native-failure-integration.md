@@ -125,3 +125,44 @@ historical accidental failure. Complete post-start resource limits remain anothe
 bounded slice. Packet/emission/capability #56/#57, budgets #53, historical
 EOF/25/460 SERVFAIL, production confinement, backend adoption, concurrent recovery,
 load/soak, M1 #22 and explicit personal-use acceptance remain open.
+
+
+## Candidate-specific portable receipt
+
+Executed source `d1ad03292de553a92556c64fa3238f10f42017bc`, tree `ddb9ebb4b75fac9a774a9958d28514488c69c9bb`, resolved base
+`939fe3f9d8fea44dc659e2b3e4a2f360dbadecda`; actual PR title `test(dns): integrate fixed startup failure admission`.
+Clean checks ran 2026-10-12T14:58:15.599959+00:00 through 2026-10-12T15:00:29.253137+00:00 UTC on
+Darwin 27.0.0 arm64, pinned Go 1.27.1 / Python 3.14.7.
+No native experiment was run.
+
+`make verify` passed content/link/license/configuration checks, ShellCheck,
+secret scanning, **305 Python tests**, Go tests/vet and OpenBSD AMD64 cross-builds.
+Focused startup/lifecycle/collector/failure regressions passed, including integrated
+real owned host-child callbacks and the ten Python failure/export/admission cases
+with their negative subcases and actual portable Go replay. Child/helper PID and
+group absence were independently required. OpenBSD metadata/helpers and positive
+outer receipts remain synthetic. Builder/summary-checker race tests passed.
+
+Both fuzz targets ran 30 seconds with two workers and a 65,536-byte input bound:
+`FuzzStartupFailureDecode` completed **1,797,026 executions**;
+`FuzzStartupTraceThreadAndRoute` completed **20,525 executions**.
+Neither failed. Trusted contributor SSH signature and matching author DCO were
+verified separately on the clean frozen implementation.
+
+| Executed check | Retained log SHA-256 |
+|---|---|
+| signature | `2468d55df8b2246797d490c93726c770cd0e07e51fbe383e1aabbd12d2f45844` |
+| dco | `d8131b63d1ce6fe7c920f51c239ff5f993b999fa60d5b9848376867583c2c3ab` |
+| verify | `5ea7a7d256702500458d634920ef9f28aea6ff05a2830676f769cfac3fd5f96d` |
+| failure-regressions | `6c52f3150b3e55cf2ac871c833bdc6ddc7970600bdbb8b5862c43decff867519` |
+| race | `51ac51f6f00f544279a7fcbc189a11ec8154cc3a79cede0961de465870795253` |
+| failure-fuzz | `ee6eff5c02cf7b38db2db48b13d0118819bcc2dee43866876753f5bd9816d478` |
+| collector-fuzz | `5488e394810f50511e51b0862d1155d6a9f7a1fc30bf679117ffda63d8a8dc2c` |
+
+The receipt-only descendant preserves all executed tool inputs. Final head/tree,
+resolved base, actual PR title, fresh clean make verify and both contributor
+signatures/author DCO are recorded in PR review evidence. This receipt supplies
+portable fixture evidence only. No native interruption/raw-rejection qualification,
+normal repeat, resource profile or stability acceptance is added. Existing normal
+native receipts and historical accidental failures remain unchanged; two fresh
+failure runs and a third fresh clean ten-arm repeat remain #55 after review.
