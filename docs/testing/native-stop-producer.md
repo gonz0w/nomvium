@@ -109,3 +109,57 @@ caller/validator is weakened or wired to this child. Full LIMIT-01/CONTROL-03/#5
 #22/#56/#57/#53, historical EOF/25/460 SERVFAIL, backend/confinement/pressure/recovery/
 load/soak and explicit personal-use acceptance remain open. No installed daemon/base
 patch, dependency, Actions, service, deployment or live-network change is supplied.
+
+## Clean portable candidate receipt
+
+- Executed source: `824d8a039b4eb487d186d9f75d011919ec8078d5`.
+- Executed tree: `5742a039c7edf3c935a93414f75f45529b2f4d1f`.
+- Resolved main base: `81bf439c787741bf622246ac2963d7809f68bac1` (merged record PR #136).
+- Actual PR title: `feat(lab): add fixed synthetic stopped-child C producer`.
+- Host: `Darwin 27.0.0 arm64`; `go version go1.27.1 darwin/arm64`.
+- Compiler: `Apple clang version 21.0.0 (clang-2100.3.20.102)`; host target arm64-apple-darwin27.0.0.
+- Native C compilation/execution: **not run**. Configured Go OpenBSD/amd64 cross-builds only.
+
+Clean `make verify` passed content/license/links, ShellCheck/Gitleaks, 305 Python
+behavioral/regression tests, Go vet/tests and configured OpenBSD cross-builds.
+Contributor SSH signature and matching author DCO were verified separately.
+Focused `sh tools/go.sh test -count=1 -json -run '^(TestStopProducer|TestStopRecords)' ./tools/unbound-build`
+passed 63 test/subtest entries (19 producer, 44 reader) from `2026-10-12T20:30:44.062915+00:00`
+through `2026-10-12T20:31:58.287339+00:00`. All compiler/fixture children were reaped and groups
+independently absent; the producer tests require distinct stdout/FD2 paths.
+
+Relevant `sh tools/go.sh test -count=1 -race -run '^(TestStopProducer|TestStopRecords|TestStoppedChild|TestStartup)' ./tools/unbound-build`
+passed from `2026-10-12T20:30:46.044874+00:00` through `2026-10-12T20:31:08.588282+00:00`.
+`sh tools/go.sh test -run '^$' -fuzz '^FuzzStopRecords$' -fuzztime=30s -parallel=2 ./tools/unbound-build`
+passed from `2026-10-12T20:30:47.226580+00:00` through `2026-10-12T20:31:25.715983+00:00` with 1,590,278 executions.
+Fuzz input is capped at 65,536 bytes; parser admission remains 256 bytes.
+This C engine formats trusted integer observations and has no untrusted text parser.
+
+Executed input SHA-256 (native source is retained source only):
+
+| Input | SHA-256 |
+| --- | --- |
+| `tools/native/stop-capability-records.h` | `f80b69f792e617f31721ec0c0828b2ee6f248397c785da4e4d39264aff039952` |
+| `tools/native/stop-capability-test.c` | `8220b7a769353cd5b92ec3da7c184fc3fb92e4300f593e01efa63f7de1d52a06` |
+| `tools/native/stop-capability-probe.c` | `4fe08d102a7fda819669772095a25b477db0461641ffd3bd58eb3659b993c75a` |
+| `tools/unbound-build/stop_producer_test.go` | `8be3447e2779ae5ed235bb410d6730361de89d81af530721a914eab327277219` |
+
+Private original check log SHA-256:
+
+| Check | SHA-256 |
+| --- | --- |
+| `verify-signature` | `2468d55df8b2246797d490c93726c770cd0e07e51fbe383e1aabbd12d2f45844` |
+| `verify-dco` | `d8131b63d1ce6fe7c920f51c239ff5f993b999fa60d5b9848376867583c2c3ab` |
+| `verify-repository` | `a601bd20c1e9ee20d8a93dbc37443fccbc6218017b6e9f4ce35862f385a1c2e8` |
+| `verify-records` | `ee9e85ecf32d5512b6a55de320f205549d9e38b6e2654a605505ad345ad9780a` |
+| `race-tests` | `23ef408f660e5fe63337fd98a7a7fc70dc0e2fa0221924964c41c0fc0e3626b2` |
+| `fuzz-target` | `e79176fb2f59f34a70bbdb9958abe8ba95b8052a4ab18a3d2328b1f73610dbd3` |
+
+Initial sandbox refusal was an uncommitted host attempt, retained as a failed
+inspection/ownership result rather than a source-bound passing receipt. Subsequent
+permitted host checks and the clean signed candidate above are separate. No native
+original was rewritten or promoted. A later documentation-only receipt commit
+changes no executed input; final clean-head signatures/DCO and make verify are
+recorded separately in the PR. No product staticcheck/govulncheck, native security,
+trace/ABI/process/FD authentication, constructor or runtime/performance result is
+claimed for this unwired development-only C producer prerequisite.
