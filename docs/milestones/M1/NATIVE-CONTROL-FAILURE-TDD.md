@@ -205,6 +205,10 @@ every original failed report and the separate failure-admission analyses. A
 documentation-only descendant must preserve all executed source inputs and record
 the final PR head/base/title without rebinding the original native candidates.
 
+The [resource-profile Test Design](NATIVE-RESOURCE-PROFILE-TDD.md), tracked in
+[#129](https://github.com/gonz0w/nomvium/issues/129), scopes the separate review packet.
+It supplies no implementation or native observation.
+
 The complete post-start FD/resource-limit profile remains a separate #55 slice:
 parent `Getrlimit`, explicit inherited limits, `ps lim` and these sampled file guards
 do not measure every limit inside the reduced resolver. Packet joins and successful

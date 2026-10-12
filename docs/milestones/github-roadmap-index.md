@@ -240,3 +240,13 @@ runs and a subsequent third fresh normal ten-arm repeat under the reviewed packe
 Its [frozen sequence and candidate receipts](../testing/native-failure-qualification.md)
 preserve failed originals and separate admission. Parent #55 retains complete
 post-start resource limits and broader control acceptance; #22/#56/#57 remain open.
+
+## Complete post-start resource-profile design
+
+[#129](https://github.com/gonz0w/nomvium/issues/129) owns the
+[scoped observer/control Test Design](M1/NATIVE-RESOURCE-PROFILE-TDD.md) under #55.
+It reviews complete soft/hard in-process observations, exact reduced-worker
+placement, matched private observer variants, owned stop/attach/resume, independent
+rejections and fresh native qualification. Design completion adds no implementation,
+resource measurement or CONTROL-03/M1 pass. Read the live issue for review state
+and subsequent bounded implementation/capability/qualification outcomes.
