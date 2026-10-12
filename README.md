@@ -49,6 +49,8 @@ a scoped [untraced startup driver](docs/testing/untraced-startup-controls.md),
 a [startup trace collector prerequisite](docs/testing/startup-trace-collector.md)
 with portable evidence, a scoped [native traced startup integration](docs/testing/traced-startup-controls.md),
 [portable failure collector prerequisites](docs/testing/native-failure-collector.md),
+a [fixed native failure caller and separate admission](docs/testing/native-failure-integration.md)
+with portable evidence,
 and a separately scoped native default-hook
 emitter driver. The driver exercises synthetic core lifetimes, not Unbound probe
 placement or native resolver acceptance.

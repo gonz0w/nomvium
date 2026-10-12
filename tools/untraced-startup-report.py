@@ -78,28 +78,20 @@ def observation(row, parent, uid, gid, path, root):
     return f[12]
 
 
-def analyze(text, **kwargs):
-    if len(text.encode())>=128*1024*1024:raise ValueError('startup transport bound')
-    raw=BUILD.BUILD.SOURCE.C.blocks(text, BUILD.BUILD.SOURCE.BLOCKS+BUILD.BUILD.BLOCKS+BUILD.BLOCKS+BLOCKS)
-    if [r for r in text.splitlines() if r.startswith('RESULT\t')]!=['RESULT\t'+n+'\tPASS' for n in RESULTS]:
-        raise ValueError('startup result/cleanup order')
+def admit_inputs(text, raw, r, *, trace_tools=(), **kwargs):
+    # Actual source/build PASS markers are retained, not synthesized. This helper
+    # validates immutable inputs/postconditions; it never accepts a failed run.
     names=BUILD.BUILD.SOURCE.BLOCKS+BUILD.BUILD.BLOCKS+BUILD.BLOCKS
     filtered='\n'.join(sum((['BEGIN\t'+n]+raw[n]+['END\t'+n]for n in names),[]))+'\n'
     filtered+='\n'.join(r for r in text.splitlines()if r.startswith('BUILDPATHS\t') or r in ['RESULT\t'+n+'\tPASS'for n in BUILD.RESULTS])+'\n'
     build=BUILD.analyze(filtered,**kwargs)
-    r=json.loads('\n'.join(raw['startup-driver.json']),object_pairs_hook=BUILD.BUILD.SOURCE.mapping)
-    keys={'Schema','Parent','UID','GID','Lab','Root','FDSoft','FDHard','Config','Executables','Arms','DaemonPathAbsent','Error'}
-    if set(r)!=keys or any(type(r[k])is not int or r[k]<=0 for k in ('Schema','Parent','UID','GID','FDSoft','FDHard')):
-        raise ValueError('startup receipt shape/types')
-    if r['Schema']!=1 or r['FDSoft']!=6144 or r['FDHard']!=6144 or r['Error']!='' or r['DaemonPathAbsent'] is not True:
-        raise ValueError('startup bounds/failure/path cleanup')
     lab=build['unchanged']['source']['profile']['lab'];root=r['Root']
     if r['Lab']!=lab or not isinstance(root,str) or not re.fullmatch(r'/var/dns-lab-startup\.[a-zA-Z0-9]{8}',root):
         raise ValueError('startup roots')
     if [line for line in text.splitlines() if line.startswith('STARTUPROOT\t')]!=['STARTUPROOT\t'+root+'\tABSENT']:
         raise ValueError('startup outer path remains')
     if binary(r['Config'],8192)!=config(root):raise ValueError('startup config mismatch')
-    before=BUILD.BUILD.pairs(raw['startup-tools-before.tsv']);after=BUILD.BUILD.pairs(raw['startup-tools-after.tsv'])
+    before={p:h for p,h in BUILD.BUILD.pairs(raw['startup-tools-before.tsv']).items() if p not in trace_tools};after={p:h for p,h in BUILD.BUILD.pairs(raw['startup-tools-after.tsv']).items() if p not in trace_tools}
     if (set(before)!=set(BUILD.BUILD.pairs(raw['diagnostic-tools-after.tsv']))|{'/bin/ps','/usr/bin/fstat','/etc/login.conf'} or after!=before
             or any(before[p]!=h for p,h in BUILD.BUILD.pairs(raw['diagnostic-tools-after.tsv']).items())
             or before['/var/dns-lab-source-input/builder']!=kwargs['builder_sha256'] or any(not re.fullmatch(r'[a-f0-9]{64}',h)for h in before.values())):
@@ -112,9 +104,16 @@ def analyze(text, **kwargs):
         hashes=kwargs['stock_binaries'] if block is None else {line.split('\t')[0]:line.split('\t')[2] for line in raw[block]}
         for name in ('unbound','unbound-checkconf','unbound-control'):executables[directory+'/'+name]=hashes[name]
     if r['Executables']!=executables:raise ValueError('startup executable lineage')
-    if not isinstance(r['Arms'],list) or len(r['Arms'])!=8:raise ValueError('missing startup arms')
+    return build
+
+
+def admit_baseline(r, arms):
+    # Exactly the eight successful baseline arms, with the original failed
+    # receipt's Error/trace/trigger left untouched by the separate caller.
+    if not isinstance(arms,list) or len(arms)!=8:raise ValueError('missing startup baseline arms')
+    executables=r['Executables'];lab=r['Lab'];root=r['Root']
     pids=set();memory=[];summaries={}
-    for name,row in zip(ARMS,r['Arms']):
+    for name,row in zip(ARMS,arms):
         keys={'Name','PID','Exit','GroupSignalErrno','Present','Value','ExecutableSHA256','Started','Reaped','GroupAbsent','Observation','Stderr','Error'}
         if set(row)!=keys or row['Name']!=name or type(row['PID'])is not int or row['PID']<=0 or row['PID']in pids or type(row['Exit'])is not int or type(row['GroupSignalErrno'])is not int or row['GroupSignalErrno']not in (0,1,3):
             raise ValueError('arm identity/duplicates/types')
@@ -140,6 +139,22 @@ def analyze(text, **kwargs):
             if row['Observation']!={k:'' for k in ('Identity','Command','Pledge','Fstat')} or not re.fullmatch(rb'\[[0-9]+\] unbound\['+str(row['PID']).encode()+rb':0\] fatal error: '+INVALID.encode()+rb'\n',stderr):
                 raise ValueError('invalid-mode early rejection')
     if len(set(memory))!=1:raise ValueError('matched observed memory limit')
+    return summaries, memory[0]
+
+
+def analyze(text, **kwargs):
+    if len(text.encode())>=128*1024*1024:raise ValueError('startup transport bound')
+    raw=BUILD.BUILD.SOURCE.C.blocks(text, BUILD.BUILD.SOURCE.BLOCKS+BUILD.BUILD.BLOCKS+BUILD.BLOCKS+BLOCKS)
+    if [r for r in text.splitlines() if r.startswith('RESULT\t')]!=['RESULT\t'+n+'\tPASS' for n in RESULTS]:
+        raise ValueError('startup result/cleanup order')
+    r=json.loads('\n'.join(raw['startup-driver.json']),object_pairs_hook=BUILD.BUILD.SOURCE.mapping)
+    keys={'Schema','Parent','UID','GID','Lab','Root','FDSoft','FDHard','Config','Executables','Arms','DaemonPathAbsent','Error'}
+    if set(r)!=keys or any(type(r[k])is not int or r[k]<=0 for k in ('Schema','Parent','UID','GID','FDSoft','FDHard')):
+        raise ValueError('startup receipt shape/types')
+    if r['Schema']!=1 or r['FDSoft']!=6144 or r['FDHard']!=6144 or r['Error']!='' or r['DaemonPathAbsent'] is not True:
+        raise ValueError('startup bounds/failure/path cleanup')
+    build=admit_inputs(text,raw,r,**kwargs)
+    summaries,_=admit_baseline(r,r['Arms'])
     return {**build,'resolver_executed':True,'untraced_controls_passed':True,'startup':r,'summaries':summaries,
             'startup_block_sha256':{n:hashlib.sha256(('\n'.join(raw[n])+'\n').encode()).hexdigest()for n in BLOCKS},
             'scope':'Eight untraced no-query arms only. Inherited FD limits and ps soft-memory observation; no post-start FD-limit inference. No traced-write/collector, native injected-failure, emission/serving matrix or broader acceptance.'}

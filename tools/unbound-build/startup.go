@@ -102,7 +102,8 @@ type startupReceipt struct {
 	Config                   []byte
 	Executables              map[string]string
 	Arms                     []startupResult
-	Traces                   []startupTraceReceipt `json:",omitempty"`
+	Traces                   []startupTraceReceipt      `json:",omitempty"`
+	Failure                  *startupFailureObservation `json:",omitempty"`
 	DaemonPathAbsent         bool
 	Error                    string
 }
@@ -369,6 +370,28 @@ func runStartup(lab, root string) (startupReceipt, error) {
 }
 
 func runStartupProfile(lab, root string, traced bool) (receipt startupReceipt, failure error) {
+	return runStartupControls(lab, root, traced, "")
+}
+
+func startupControlArms(lab string, traced bool, profile startupFailureProfile) ([]startupArm, error) {
+	arms := startupArms(lab)
+	if profile != "" {
+		if !traced || profile != failureInterruption && profile != failureRawGuard {
+			return nil, errors.New("fixed failure profile requires traced controls")
+		}
+		i := 0
+		if profile == failureRawGuard {
+			i = 1
+		}
+		return append(arms, tracedStartupArms(lab)[i]), nil
+	}
+	if traced {
+		arms = append(arms, tracedStartupArms(lab)...)
+	}
+	return arms, nil
+}
+
+func runStartupControls(lab, root string, traced bool, profile startupFailureProfile) (receipt startupReceipt, failure error) {
 	receipt = startupReceipt{Schema: 1, Parent: os.Getpid(), Lab: lab, Root: root, Executables: map[string]string{}}
 	defer func() {
 		if failure != nil {
@@ -484,9 +507,9 @@ func runStartupProfile(lab, root string, traced bool) (receipt startupReceipt, f
 	if e := os.WriteFile(config, receipt.Config, 0644); e != nil {
 		return receipt, e
 	}
-	arms := startupArms(lab)
-	if traced {
-		arms = append(arms, tracedStartupArms(lab)...)
+	arms, e := startupControlArms(lab, traced, profile)
+	if e != nil {
+		return receipt, e
 	}
 	for _, arm := range arms {
 		if e := check(); e != nil {
@@ -498,12 +521,10 @@ func runStartupProfile(lab, root string, traced bool) (receipt startupReceipt, f
 			return receipt, e
 		}
 		cmd := startupCommand(arm, root, f)
-		var collector *startupTrace
-		var traceReceipt startupTraceReceipt
-		collected := false
+		control := &startupTraceControl{Mode: arm.Mode}
 		guard := func() error {
-			if collector != nil && !collected {
-				if e := collector.Guard(); e != nil {
+			if control.collector != nil && !control.collected {
+				if e := control.collector.Guard(); e != nil {
 					return e
 				}
 			}
@@ -529,35 +550,12 @@ func runStartupProfile(lab, root string, traced bool) (receipt startupReceipt, f
 		}
 		hooks := startupLifecycle{}
 		if strings.HasPrefix(arm.Name, "traced-") {
-			hooks.Started = func() error {
-				var e error
-				collector, e = nativeStartupTrace(cmd, arm, root, f)
-				if e != nil {
-					return e
-				}
-				return collector.Attach()
-			}
-			hooks.Terminal = func() error {
-				traceReceipt = collector.Finish()
-				collected = true
-				if !traceReceipt.Passed {
-					return errors.New(traceReceipt.Error)
-				}
-				return nil
-			}
-			hooks.Abort = func(cause error) error {
-				collected = true
-				if collector != nil {
-					traceReceipt = collector.Abort(cause)
-				} else {
-					traceReceipt = startupTraceReceipt{PID: cmd.Process.Pid, Mode: arm.Mode, Error: cause.Error()}
-				}
-				return errors.New(traceReceipt.Error)
-			}
+			hooks = control.hooks(cmd, profile, func() (*startupTrace, error) { return nativeStartupTrace(cmd, arm, root, f) })
 		}
 		out := startupChild(cmd, log, arm.Invalid, 10*time.Second, guard, startupState, ready, hooks)
 		if strings.HasPrefix(arm.Name, "traced-") {
-			receipt.Traces = append(receipt.Traces, traceReceipt)
+			receipt.Traces = append(receipt.Traces, control.trace)
+			receipt.Failure = control.failure
 		}
 		if e := f.Close(); e != nil {
 			out.Error = errors.Join(errors.New(out.Error), e).Error()
@@ -581,6 +579,9 @@ func runStartupProfile(lab, root string, traced bool) (receipt startupReceipt, f
 		}
 		receipt.Arms = append(receipt.Arms, out)
 		if out.Error != "" {
+			if profile != "" {
+				return receipt, errors.Join(errors.New(out.Error), check())
+			}
 			return receipt, errors.New(out.Error)
 		}
 		if e := check(); e != nil {
@@ -605,4 +606,10 @@ func tracedStartupArms(lab string) []startupArm {
 func tracedStartupMain(lab, root string) error {
 	r, e := runStartupProfile(lab, root, true)
 	return errors.Join(e, json.NewEncoder(os.Stdout).Encode(r))
+}
+
+func failureStartupMain(lab, root string, profile startupFailureProfile) error {
+	r, e := runStartupControls(lab, root, true, profile)
+	// No intended or accidental failure can return success through this CLI.
+	return errors.Join(e, errors.New("startup failure fixture remains failed"), json.NewEncoder(os.Stdout).Encode(r))
 }

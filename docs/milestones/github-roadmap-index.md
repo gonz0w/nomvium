@@ -218,3 +218,13 @@ use real disposable host children with synthetic OpenBSD metadata/helpers.
 Native caller/export/failure-admission analysis and the three fresh runs remain
 a subsequent bounded [#55](https://github.com/gonz0w/nomvium/issues/55) outcome;
 complete resource limits, packet/capability and broader stability gates stay open.
+
+
+## Native startup failure caller and independent admission
+
+[#125](https://github.com/gonz0w/nomvium/issues/125) owns fixed native failure
+choices, original nonzero outcomes, full bounded exports and separate strict
+failed-run admission. Its [contract and portable receipt](../testing/native-failure-integration.md)
+add no native execution result. Parent [#55](https://github.com/gonz0w/nomvium/issues/55)
+retains two fresh failure runs, the third fresh normal repeat and a separate complete
+resource-limit slice; broader gates and historical failures remain open.

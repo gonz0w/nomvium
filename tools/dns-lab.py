@@ -72,6 +72,9 @@ STARTUP_SPEC.loader.exec_module(STARTUP)
 TRACED_SPEC = importlib.util.spec_from_file_location('traced_startup_report', ROOT / 'tools/traced-startup-report.py')
 TRACED = importlib.util.module_from_spec(TRACED_SPEC)
 TRACED_SPEC.loader.exec_module(TRACED)
+FAILURE_SPEC = importlib.util.spec_from_file_location('startup_failure_report', ROOT / 'tools/startup-failure-report.py')
+FAILURE = importlib.util.module_from_spec(FAILURE_SPEC)
+FAILURE_SPEC.loader.exec_module(FAILURE)
 SERVING_REPORT_SPEC = importlib.util.spec_from_file_location('unbound_serving_report', ROOT / 'tools/unbound-serving-report.py')
 SERVING_REPORT = importlib.util.module_from_spec(SERVING_REPORT_SPEC)
 SERVING_REPORT_SPEC.loader.exec_module(SERVING_REPORT)
@@ -446,7 +449,9 @@ def replay_startup_traces(receipt):
     return json.loads(tested.stdout)
 
 
-def unbound_source_guest(config, work, stock_sha256, *, build=False, serving=False, stock_binaries=None, official_copy=False, diagnostic_build=False, startup=False, traced=False):
+def unbound_source_guest(config, work, stock_sha256, *, build=False, serving=False, stock_binaries=None, official_copy=False, diagnostic_build=False, startup=False, traced=False, failure_profile=None):
+    if failure_profile is not None and (failure_profile not in FAILURE.PROFILES or not traced):
+        raise ValueError('fixed startup failure requires traced controls')
     if traced and not startup: raise ValueError("tracing requires startup controls")
     if startup and not diagnostic_build:
         raise ValueError('startup requires matched diagnostic builds')
@@ -491,16 +496,17 @@ def unbound_source_guest(config, work, stock_sha256, *, build=False, serving=Fal
     if transferred.returncode:
         raise RuntimeError('source input transfer failed')
     print('Native installed-key authentication, source reconstruction'+(' and stock/rebuilt serving' if serving else ' and private compilation' if build else '')+' started.', flush=True)
-    log = work / ('traced-startup.log' if traced else 'untraced-startup.log' if startup else 'diagnostic-build.log' if diagnostic_build else 'official-source-copy.log' if official_copy else 'unbound-serving.log' if serving else 'unbound-build.log' if build else 'unbound-source.log')
+    failure_mode = FAILURE.PROFILES[failure_profile][0] if failure_profile else None
+    log = work / (failure_mode+'.log' if failure_mode else 'traced-startup.log' if traced else 'untraced-startup.log' if startup else 'diagnostic-build.log' if diagnostic_build else 'official-source-copy.log' if official_copy else 'unbound-serving.log' if serving else 'unbound-build.log' if build else 'unbound-source.log')
     with log.open('wb') as output:
-        tested = subprocess.run(['ssh', '-F', str(config), 'fixture', 'ksh -s -- --traced-startup' if traced else 'ksh -s -- --untraced-startup' if startup else 'ksh -s -- --diagnostic-build' if diagnostic_build else 'ksh -s -- --copy' if official_copy else 'ksh -s -- --serve' if serving else 'ksh -s -- --build' if build else 'ksh -s'],
+        tested = subprocess.run(['ssh', '-F', str(config), 'fixture', 'ksh -s -- --'+failure_mode if failure_mode else 'ksh -s -- --traced-startup' if traced else 'ksh -s -- --untraced-startup' if startup else 'ksh -s -- --diagnostic-build' if diagnostic_build else 'ksh -s -- --copy' if official_copy else 'ksh -s -- --serve' if serving else 'ksh -s -- --build' if build else 'ksh -s'],
             input=(ROOT / 'tools/native/unbound-source-cap.sh').read_bytes(), stdout=output,
             stderr=subprocess.STDOUT, timeout=10800 if diagnostic_build else 7200 if build else 1500)
     if log.stat().st_size >= (128 if diagnostic_build else 32 if build else 8)*1024*1024:
         raise ValueError('source transport bound')
     text = log.read_text()
     raw = CONTINUITY.blocks(text, SOURCE_REPORT.BLOCKS + (BUILD_REPORT.BLOCKS if build else ()) + (SERVING_REPORT.BLOCKS if serving else ()) + (OFFICIAL.BLOCKS if official_copy else ()) + (DIAGNOSTIC_BUILD.BLOCKS if diagnostic_build else ()) + (STARTUP.BLOCKS if startup else ()))
-    retained = work / ('traced-startup-evidence' if traced else 'untraced-startup-evidence' if startup else 'diagnostic-build-evidence' if diagnostic_build else 'official-source-copy-evidence' if official_copy else 'unbound-serving-evidence' if serving else 'unbound-build-evidence' if build else 'unbound-source-evidence')
+    retained = work / (failure_mode+'-evidence' if failure_mode else 'traced-startup-evidence' if traced else 'untraced-startup-evidence' if startup else 'diagnostic-build-evidence' if diagnostic_build else 'official-source-copy-evidence' if official_copy else 'unbound-serving-evidence' if serving else 'unbound-build-evidence' if build else 'unbound-source-evidence')
     retained.mkdir(mode=0o700)
     for name, lines in raw.items():
         retained.joinpath(name).write_text('\n'.join(lines) + ('\n' if lines else ''))
@@ -509,15 +515,23 @@ def unbound_source_guest(config, work, stock_sha256, *, build=False, serving=Fal
         # JSON always remains retained even if individual binary decoding fails.
         try:
             captured = json.loads('\n'.join(raw['startup-driver.json']))
-            for i, tr in enumerate(captured.get('Traces', [])[:2]):
+            if failure_profile:
+                for name,data in FAILURE.artifact_bytes(captured).items():
+                    retained.joinpath(name).write_bytes(data)
+            for i, tr in enumerate(captured.get('Traces', [])[:0 if failure_profile else 2]):
                 for key, suffix, cap in [('Raw','native.ktrace',8<<20),('RawAfter','raw-after.ktrace',8<<20),('Decoded','kdump.log',16<<20)]:
                     if tr.get(key) is not None:
                         retained.joinpath(f'trace-{i}-'+suffix).write_bytes(STARTUP.binary(tr[key],cap))
-            for i, arm in enumerate(captured.get('Arms', [])[8:10]):
+            for i, arm in enumerate(captured.get('Arms', [])[8:8 if failure_profile else 10]):
                 if arm.get('Stderr') is not None:
                     retained.joinpath(f'trace-{i}-stderr.log').write_bytes(STARTUP.binary(arm['Stderr'],2<<20))
         except (ValueError, KeyError, TypeError) as error:
             retained.joinpath('partial-export-error.log').write_text(str(error)+'\n')
+    if failure_profile:
+        return {'Schema':1,'Profile':failure_profile,'Exit':tested.returncode,
+                'LogSHA256':digest(log),'InputArchiveSHA256':digest(archive),
+                'ExtractorSHA256':digest(extractor),'BuilderSHA256':digest(builder),
+                'Error':f'native startup failure fixture returned {tested.returncode}'}
     if tested.returncode:
         raise RuntimeError(f'native source/build capability failed ({tested.returncode}); see {log.name}')
     if diagnostic_build:
@@ -773,41 +787,9 @@ def retry_guest(config, work, probe, profile):
     return {'cases':parse_results(log.read_text(),RETRY.CASES),'retry_log_sha256':digest(log),'probe_sha256':digest(probe)}
 
 
-def run():
-    if sys.argv[1:] not in ([], ['--traced-startup'], ['--untraced-startup'], ['--diagnostic-build'], ['--udp-emitter-cap'], ['--official-source-copy'], ['--unsigned-diagnostic'], ['--authority-diagnostic'], ['--retry-diagnostic'], ['--udp-discard-diagnostic'], ['--authority-timing-diagnostic'], ['--logging-diagnostic'], ['--syscall-diagnostic'], ['--nsd-held'], ['--nsd-cap'], ['--nsd-drain'], ['--record-collisions'], ['--usertrace-cap'], ['--research-copy-cap'], ['--unbound-source-cap'], ['--unbound-build-cap'], ['--unbound-serving-cap']):
-        raise SystemExit('usage: dns-lab.py [--traced-startup | --untraced-startup | --diagnostic-build | --udp-emitter-cap | --official-source-copy | --unsigned-diagnostic | --authority-diagnostic | --retry-diagnostic | --udp-discard-diagnostic | --authority-timing-diagnostic | --logging-diagnostic | --syscall-diagnostic | --nsd-held | --nsd-cap | --nsd-drain | --record-collisions | --usertrace-cap | --research-copy-cap | --unbound-source-cap | --unbound-build-cap | --unbound-serving-cap]')
-    traced = sys.argv[1:] == ['--traced-startup']
-    startup = traced or sys.argv[1:] == ['--untraced-startup']
-    diagnostic_build = startup or sys.argv[1:] == ['--diagnostic-build']
-    emitter_cap = sys.argv[1:] == ['--udp-emitter-cap']
-    official_copy = sys.argv[1:] == ['--official-source-copy']
-    unsigned = sys.argv[1:] == ['--unsigned-diagnostic']
-    serving_cap = sys.argv[1:] == ['--unbound-serving-cap']
-    build_cap = sys.argv[1:] == ['--unbound-build-cap']
-    source_cap = sys.argv[1:] == ['--unbound-source-cap']
-    copy_cap = sys.argv[1:] == ['--research-copy-cap']
-    usertrace = sys.argv[1:] == ['--usertrace-cap']
-    records = sys.argv[1:] == ['--record-collisions']
-    nsd_cap = sys.argv[1:] == ['--nsd-cap']
-    nsd_drain = sys.argv[1:] == ['--nsd-drain']
-    nsd_held = sys.argv[1:] == ['--nsd-held']
-    timing = sys.argv[1:] == ['--authority-timing-diagnostic']
-    logging = sys.argv[1:] == ['--logging-diagnostic']
-    tracing = sys.argv[1:] == ['--syscall-diagnostic']
-    diagnostic = sys.argv[1:] == ['--authority-diagnostic'] or timing or logging or tracing
-    discard = sys.argv[1:] == ['--udp-discard-diagnostic']
-    retry = sys.argv[1:] == ['--retry-diagnostic'] or discard
-    retry_profiles = RETRY.DISCARD_PROFILES if discard else RETRY.PROFILES
-    os.umask(0o077)
-    cache = ROOT / '.tools/openbsd'
-    image = verify_image(cache)
-    PATCHES.verify()
-    if source_cap or build_cap or serving_cap or official_copy or diagnostic_build:
-        SOURCE.verify()
-    work = ROOT / '.tools/dns-lab-runs' / str(uuid.uuid4())
-    work.mkdir(parents=True, mode=0o700)
+def source_input_paths():
     inputs = [ROOT / 'tools' / name for name in
-              ('dns-lab.py', 'lab-supervisor.py', 'openbsd-image.json',
+              ('dns-lab.py', 'startup-failure-report.py', 'lab-supervisor.py', 'openbsd-image.json',
                'openbsd-patches.py', 'openbsd-patches.json', 'native/patch-openbsd.sh',
                'native/unbound-smoke.sh', 'native/dns-security.sh',
                'native/dns-unsigned-diagnostic.sh', 'unsigned-diagnostic-report.py',
@@ -838,9 +820,48 @@ def run():
                'dns-probe/retry.go', 'native/dns-retry.sh', 'retry-report.py', 'client-udp-capture.py')]
     inputs += [ROOT / name for name in ('go.mod', '.go-version', 'tools/go.sh', 'tools/go-artifacts.json')]
     inputs += sorted((ROOT / 'tools/udp-probe-record').glob('*.go'))
+    inputs += sorted(p for p in (ROOT / 'tools/unbound-build').glob('*.go') if not p.name.endswith('_test.go'))
+    return sorted(set(inputs))
+
+
+def run():
+    if sys.argv[1:] not in ([], ['--startup-interruption'], ['--startup-raw-guard'], ['--traced-startup'], ['--untraced-startup'], ['--diagnostic-build'], ['--udp-emitter-cap'], ['--official-source-copy'], ['--unsigned-diagnostic'], ['--authority-diagnostic'], ['--retry-diagnostic'], ['--udp-discard-diagnostic'], ['--authority-timing-diagnostic'], ['--logging-diagnostic'], ['--syscall-diagnostic'], ['--nsd-held'], ['--nsd-cap'], ['--nsd-drain'], ['--record-collisions'], ['--usertrace-cap'], ['--research-copy-cap'], ['--unbound-source-cap'], ['--unbound-build-cap'], ['--unbound-serving-cap']):
+        raise SystemExit('usage: dns-lab.py [--startup-interruption | --startup-raw-guard | --traced-startup | --untraced-startup | --diagnostic-build | --udp-emitter-cap | --official-source-copy | --unsigned-diagnostic | --authority-diagnostic | --retry-diagnostic | --udp-discard-diagnostic | --authority-timing-diagnostic | --logging-diagnostic | --syscall-diagnostic | --nsd-held | --nsd-cap | --nsd-drain | --record-collisions | --usertrace-cap | --research-copy-cap | --unbound-source-cap | --unbound-build-cap | --unbound-serving-cap]')
+    failure_profile = next((p for p,v in FAILURE.PROFILES.items() if sys.argv[1:]==['--'+v[0]]),None)
+    traced = bool(failure_profile) or sys.argv[1:] == ['--traced-startup']
+    startup = traced or sys.argv[1:] == ['--untraced-startup']
+    diagnostic_build = startup or sys.argv[1:] == ['--diagnostic-build']
+    emitter_cap = sys.argv[1:] == ['--udp-emitter-cap']
+    official_copy = sys.argv[1:] == ['--official-source-copy']
+    unsigned = sys.argv[1:] == ['--unsigned-diagnostic']
+    serving_cap = sys.argv[1:] == ['--unbound-serving-cap']
+    build_cap = sys.argv[1:] == ['--unbound-build-cap']
+    source_cap = sys.argv[1:] == ['--unbound-source-cap']
+    copy_cap = sys.argv[1:] == ['--research-copy-cap']
+    usertrace = sys.argv[1:] == ['--usertrace-cap']
+    records = sys.argv[1:] == ['--record-collisions']
+    nsd_cap = sys.argv[1:] == ['--nsd-cap']
+    nsd_drain = sys.argv[1:] == ['--nsd-drain']
+    nsd_held = sys.argv[1:] == ['--nsd-held']
+    timing = sys.argv[1:] == ['--authority-timing-diagnostic']
+    logging = sys.argv[1:] == ['--logging-diagnostic']
+    tracing = sys.argv[1:] == ['--syscall-diagnostic']
+    diagnostic = sys.argv[1:] == ['--authority-diagnostic'] or timing or logging or tracing
+    discard = sys.argv[1:] == ['--udp-discard-diagnostic']
+    retry = sys.argv[1:] == ['--retry-diagnostic'] or discard
+    retry_profiles = RETRY.DISCARD_PROFILES if discard else RETRY.PROFILES
+    os.umask(0o077)
+    cache = ROOT / '.tools/openbsd'
+    image = verify_image(cache)
+    PATCHES.verify()
+    if source_cap or build_cap or serving_cap or official_copy or diagnostic_build:
+        SOURCE.verify()
+    work = ROOT / '.tools/dns-lab-runs' / str(uuid.uuid4())
+    work.mkdir(parents=True, mode=0o700)
+    inputs = source_input_paths()
     source = {str(path.relative_to(ROOT)): digest(path) for path in inputs}
     report = {'schema': 1, 'started': datetime.now(timezone.utc).isoformat(),
-              'run_mode': 'traced-startup' if traced else 'untraced-startup' if startup else 'diagnostic-build' if diagnostic_build else 'udp-emitter-cap' if emitter_cap else 'official-source-copy' if official_copy else 'unsigned-diagnostic' if unsigned else 'research-copy-cap' if copy_cap else 'unbound-serving-cap' if serving_cap else 'unbound-build-cap' if build_cap else 'unbound-source-cap' if source_cap else 'usertrace-cap' if usertrace else 'nsd-drain' if nsd_drain else 'nsd-cap' if nsd_cap else 'record-collisions' if records else 'nsd-held' if nsd_held else 'syscall-diagnostic' if tracing else 'logging-diagnostic' if logging else 'authority-timing-diagnostic' if timing else 'udp-discard-diagnostic' if discard else 'retry-diagnostic' if retry else 'authority-diagnostic' if diagnostic else 'functional-subset',
+              'run_mode': FAILURE.PROFILES[failure_profile][0] if failure_profile else 'traced-startup' if traced else 'untraced-startup' if startup else 'diagnostic-build' if diagnostic_build else 'udp-emitter-cap' if emitter_cap else 'official-source-copy' if official_copy else 'unsigned-diagnostic' if unsigned else 'research-copy-cap' if copy_cap else 'unbound-serving-cap' if serving_cap else 'unbound-build-cap' if build_cap else 'unbound-source-cap' if source_cap else 'usertrace-cap' if usertrace else 'nsd-drain' if nsd_drain else 'nsd-cap' if nsd_cap else 'record-collisions' if records else 'nsd-held' if nsd_held else 'syscall-diagnostic' if tracing else 'logging-diagnostic' if logging else 'authority-timing-diagnostic' if timing else 'udp-discard-diagnostic' if discard else 'retry-diagnostic' if retry else 'authority-diagnostic' if diagnostic else 'functional-subset',
               'scope': 'isolated native functional subset; M1 incomplete',
               'source': source, 'image_sha256': PINS['qcow2_sha256'],
               'profile': {'cpu': 2, 'ram_mib': 2048, 'acceleration': 'TCG',
@@ -925,6 +946,12 @@ def run():
             report['udp_emitter'] = emitter_guest(config, work,
                 {b: report['receipts']['binaries']['/usr/sbin/'+b] for b in EMITTER.BINARIES})
             report['native_subset_passed'] = report['udp_emitter']['default_hooks_passed']
+        elif failure_profile:
+            report['startup_failure_command'] = unbound_source_guest(config, work, report['receipts']['binaries']['/usr/sbin/unbound'],
+                build=True, diagnostic_build=True, startup=True, traced=True, failure_profile=failure_profile,
+                stock_binaries={b:report['receipts']['binaries']['/usr/sbin/'+b] for b in BUILD_REPORT.BINARIES})
+            report['native_subset_passed'] = False
+            report['error'] = report['startup_failure_command']['Error']
         elif diagnostic_build:
             report['diagnostic_build'] = unbound_source_guest(config, work, report['receipts']['binaries']['/usr/sbin/unbound'],
                 build=True, diagnostic_build=True, startup=startup, traced=traced, stock_binaries={b:report['receipts']['binaries']['/usr/sbin/'+b] for b in BUILD_REPORT.BINARIES})
@@ -1017,7 +1044,7 @@ def run():
             report['held_tcp'] = flight_guest(config, work, probe)
             report['continuity'] = continuity_guest(config, work, probe)
             report['native_subset_passed'] = report['held_tcp']['continuity_passed'] and report['authority']['continuity_passed']
-        if not report['native_subset_passed']:
+        if not report['native_subset_passed'] and not failure_profile:
             report['error'] = ('unsigned-child target observations include retained failures; characterization is separate' if unsigned else
                               'NSD prompt publication/control admission or continuity is unqualified; retained delayed errors are separate' if nsd_drain else
                               'diagnostic queries include retained errors; not stability qualification' if diagnostic or retry else

@@ -130,3 +130,11 @@ fixture evidence only; it is not a native candidate or failure qualification.
 Existing resolver patch, native build/transport/normal analyzers, normal native
 receipts and historical failed runs are unchanged. Native integration, independent
 failure admission, both fresh failures and the subsequent clean repeat remain #55.
+
+
+## Separate caller integration
+
+The subsequent [#125 caller/admission component](native-failure-integration.md)
+uses these primitives without changing their scope or promoting portable tests
+to native evidence. It adds fixed CLI choices, bounded full exports and independent
+failed-run analysis. Two fresh failures and the third clean repeat remain #55.

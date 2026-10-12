@@ -51,6 +51,19 @@ def snapshots(tr, arm, receipt):
     return a[12]
 
 
+def trace_tools(raw):
+    before=BASE.BUILD.BUILD.pairs(raw['startup-tools-before.tsv']);after=BASE.BUILD.BUILD.pairs(raw['startup-tools-after.tsv'])
+    if before!=after or any(p not in before or not re.fullmatch(r'[a-f0-9]{64}',before[p]) for p in TOOLS):raise ValueError('trace tool/header drift')
+    inv=json.loads('\n'.join(raw['diagnostic-build-inputs.json']))
+    header=[x for x in inv if x['path']=='/usr/include/sys/ktrace.h']
+    if header!=[{'path':TOOLS[2],'kind':'file','value':before[TOOLS[2]]}]:raise ValueError('installed trace header lineage')
+    macros={'KTR_SYSCALL':'1','KTR_SYSRET':'2','KTR_GENIO':'4','KTR_USER':'9','KTRFAC_ROOT':'0x80000000U','KTRFAC_INHERIT':'0x40000000','KTRFAC_MASK':'0x00ffffff'}
+    for name,value in macros.items():
+        if [l.split()[2:] for l in raw['diagnostic-header-limits.log'] if len(l.split())>=2 and l.split()[1]==name]!=[[value]]:
+            raise ValueError('installed trace flag definitions')
+    return before
+
+
 def analyze(text, *, replay, **kwargs):
     if len(text.encode())>=128*1024*1024:raise ValueError('trace transport bound')
     raw=BASE.BUILD.BUILD.SOURCE.C.blocks(text,NAMES)
@@ -61,15 +74,7 @@ def analyze(text, *, replay, **kwargs):
         raise ValueError('traced receipt shape/counts')
     if [l for l in text.splitlines() if l.startswith('STARTUPROOT\t')]!=['STARTUPROOT\t'+receipt['Root']+'\tABSENT'] or [l for l in text.splitlines() if l.startswith('BUILDPATHS\t')]!=['BUILDPATHS\tABSENT']:
         raise ValueError('traced outer path cleanup')
-    before=BASE.BUILD.BUILD.pairs(raw['startup-tools-before.tsv']);after=BASE.BUILD.BUILD.pairs(raw['startup-tools-after.tsv'])
-    if before!=after or any(p not in before or not re.fullmatch(r'[a-f0-9]{64}',before[p]) for p in TOOLS):raise ValueError('trace tool/header drift')
-    inv=json.loads('\n'.join(raw['diagnostic-build-inputs.json']))
-    header=[x for x in inv if x['path']=='/usr/include/sys/ktrace.h']
-    if header!=[{'path':TOOLS[2],'kind':'file','value':before[TOOLS[2]]}]:raise ValueError('installed trace header lineage')
-    macros={'KTR_SYSCALL':'1','KTR_SYSRET':'2','KTR_GENIO':'4','KTR_USER':'9','KTRFAC_ROOT':'0x80000000U','KTRFAC_INHERIT':'0x40000000','KTRFAC_MASK':'0x00ffffff'}
-    for name,value in macros.items():
-        if [l.split()[2:] for l in raw['diagnostic-header-limits.log'] if len(l.split())>=2 and l.split()[1]==name]!=[[value]]:
-            raise ValueError('installed trace flag definitions')
+    trace_tools(raw)
     normalized=copy.deepcopy(raw);base_receipt=copy.deepcopy(receipt);del base_receipt['Traces'];base_receipt['Arms']=base_receipt['Arms'][:8]
     normalized['startup-driver.json']=[json.dumps(base_receipt)]
     for block in ('startup-tools-before.tsv','startup-tools-after.tsv'):
