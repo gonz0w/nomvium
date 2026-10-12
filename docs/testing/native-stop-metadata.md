@@ -112,6 +112,12 @@ A successful value check is necessary research syntax/profile consistency only.
 
 ## Behavioral design and remaining work
 
+The separate [fixed native metadata producer source/shared C engine](native-metadata-producer.md)
+is scoped in [#143](https://github.com/gonz0w/nomvium/issues/143). Its portable
+formatter evidence does not supply native compilation/read/ABI/helper ownership
+or constructor qualification. This reader's contract and original receipts remain
+unchanged; no native caller is connected.
+
 Synthetic regressions cover zero groups, explicit failed metadata, high unsigned
 bits/maximum values, group capacity and order/duplicates, count/list disagreement,
 all scalar domains, bad envelopes/numbers, all six ID drift, flags/state/trace/
