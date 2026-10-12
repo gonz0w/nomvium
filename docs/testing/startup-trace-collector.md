@@ -105,6 +105,12 @@ evidence. The enclosing driver exports originals before deleting its owned paths
 unknown collection or cleanup cannot pass. Repeated/reordered calls cannot turn a
 failed result into acceptance.
 
+The [portable failure prerequisite](native-failure-collector.md) adds separate
+fixed post-attachment triggers and `AbortFailure` capture. It retains full failed
+decoder output after clear under normal retention/window/helper guards. Ordinary
+`Abort`, normal `Finish` and the normal CLI/analyzers retain their existing scope;
+native failure integration and independent admission remain pending.
+
 ## Portable evidence and remaining native work
 
 Candidate-specific verification is recorded below after freezing the signed clean

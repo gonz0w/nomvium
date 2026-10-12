@@ -15,11 +15,17 @@ dashboard or live-network deployment.
 
 ## Work sequence
 
+The [portable failure collector prerequisite](../../testing/native-failure-collector.md)
+scopes [#123](https://github.com/gonz0w/nomvium/issues/123): fixed owned triggers,
+actual wait signal status and failed raw/stderr/full decoder capture. Host tests
+use synthetic native metadata/helpers. Native caller/export/analyzer, both fresh
+failure runs and the subsequent clean repeat remain a separate #55 outcome.
+
 The [native startup failure Test Design](NATIVE-CONTROL-FAILURE-TDD.md) scopes
 [design #121](https://github.com/gonz0w/nomvium/issues/121): fixed post-attachment
 child interruption and sampled raw-guard rejection, separate failed-run admission
-and a subsequent fresh clean repeat. This proposed packet supplies no implementation
-or native result. Complete post-start resource limits remain a separate #55 slice.
+and a subsequent fresh clean repeat. The merged packet supplies no native result.
+Complete post-start resource limits remain a separate #55 slice.
 
 The [native traced no-query component](../../testing/traced-startup-controls.md)
 scopes [#119](https://github.com/gonz0w/nomvium/issues/119): owned lifecycle
