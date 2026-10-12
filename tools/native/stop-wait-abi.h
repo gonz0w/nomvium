@@ -1,0 +1,234 @@
+/* SPDX-License-Identifier: BSD-3-Clause */
+/* Private inert research codec. Typed facts/writer are trusted internal code. */
+#ifndef NOMVIUM_STOP_WAIT_ABI_H
+#define NOMVIUM_STOP_WAIT_ABI_H
+#include <sys/types.h>
+#include <errno.h>
+#include <limits.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#define NV_WAIT_ABI_FACTS 84
+#define NV_WAIT_ABI_LINE_BYTES 128
+#define NV_WAIT_ABI_BATCH_BYTES 8192
+
+typedef char nv_wait_abi_uint_width[sizeof(unsigned int) * CHAR_BIT == 32 ? 1 : -1];
+enum nv_wait_abi_key {
+	NV_WAIT_ABI_CHAR_BITS,
+	NV_WAIT_ABI_INT_BITS,
+	NV_WAIT_ABI_INT_SIGNED,
+	NV_WAIT_ABI_PID_T_BITS,
+	NV_WAIT_ABI_PID_T_SIGNED,
+	NV_WAIT_ABI_UID_T_BITS,
+	NV_WAIT_ABI_UID_T_SIGNED,
+	NV_WAIT_ABI_ID_T_BITS,
+	NV_WAIT_ABI_ID_T_SIGNED,
+	NV_WAIT_ABI_IDTYPE_T_BITS,
+	NV_WAIT_ABI_IDTYPE_T_SIGNED,
+	NV_WAIT_ABI_SIGINFO_BYTES,
+	NV_WAIT_ABI_INFO_PID_OFFSET,
+	NV_WAIT_ABI_INFO_PID_BYTES,
+	NV_WAIT_ABI_INFO_PID_SIGNED,
+	NV_WAIT_ABI_INFO_SIGNO_OFFSET,
+	NV_WAIT_ABI_INFO_SIGNO_BYTES,
+	NV_WAIT_ABI_INFO_SIGNO_SIGNED,
+	NV_WAIT_ABI_INFO_UID_OFFSET,
+	NV_WAIT_ABI_INFO_UID_BYTES,
+	NV_WAIT_ABI_INFO_UID_SIGNED,
+	NV_WAIT_ABI_INFO_CODE_OFFSET,
+	NV_WAIT_ABI_INFO_CODE_BYTES,
+	NV_WAIT_ABI_INFO_CODE_SIGNED,
+	NV_WAIT_ABI_INFO_STATUS_OFFSET,
+	NV_WAIT_ABI_INFO_STATUS_BYTES,
+	NV_WAIT_ABI_INFO_STATUS_SIGNED,
+	NV_WAIT_ABI_P_PID,
+	NV_WAIT_ABI_CLD_EXITED,
+	NV_WAIT_ABI_CLD_KILLED,
+	NV_WAIT_ABI_CLD_DUMPED,
+	NV_WAIT_ABI_CLD_STOPPED,
+	NV_WAIT_ABI_CLD_TRAPPED,
+	NV_WAIT_ABI_CLD_CONTINUED,
+	NV_WAIT_ABI_SIGSTOP,
+	NV_WAIT_ABI_SIGCONT,
+	NV_WAIT_ABI_SIGKILL,
+	NV_WAIT_ABI_SIGCHLD,
+	NV_WAIT_ABI_WNOHANG,
+	NV_WAIT_ABI_WUNTRACED,
+	NV_WAIT_ABI_WCONTINUED,
+	NV_WAIT_ABI_WEXITED,
+	NV_WAIT_ABI_WNOWAIT,
+	NV_WAIT_ABI_WSTOPPED,
+	NV_WAIT_ABI_WTRAPPED,
+	NV_WAIT_ABI_ESRCH,
+	NV_WAIT_ABI_ECHILD,
+	NV_WAIT_ABI_EINTR,
+	NV_WAIT_ABI_STOP_RAW,
+	NV_WAIT_ABI_STOP_STOPPED,
+	NV_WAIT_ABI_STOP_STOPSIG,
+	NV_WAIT_ABI_STOP_EXITED,
+	NV_WAIT_ABI_STOP_EXITSTATUS,
+	NV_WAIT_ABI_STOP_SIGNALED,
+	NV_WAIT_ABI_STOP_TERMSIG,
+	NV_WAIT_ABI_STOP_CONTINUED,
+	NV_WAIT_ABI_STOP_COREDUMP,
+	NV_WAIT_ABI_EXIT_ZERO_RAW,
+	NV_WAIT_ABI_EXIT_ZERO_STOPPED,
+	NV_WAIT_ABI_EXIT_ZERO_STOPSIG,
+	NV_WAIT_ABI_EXIT_ZERO_EXITED,
+	NV_WAIT_ABI_EXIT_ZERO_EXITSTATUS,
+	NV_WAIT_ABI_EXIT_ZERO_SIGNALED,
+	NV_WAIT_ABI_EXIT_ZERO_TERMSIG,
+	NV_WAIT_ABI_EXIT_ZERO_CONTINUED,
+	NV_WAIT_ABI_EXIT_ZERO_COREDUMP,
+	NV_WAIT_ABI_EXIT_SEVENTEEN_RAW,
+	NV_WAIT_ABI_EXIT_SEVENTEEN_STOPPED,
+	NV_WAIT_ABI_EXIT_SEVENTEEN_STOPSIG,
+	NV_WAIT_ABI_EXIT_SEVENTEEN_EXITED,
+	NV_WAIT_ABI_EXIT_SEVENTEEN_EXITSTATUS,
+	NV_WAIT_ABI_EXIT_SEVENTEEN_SIGNALED,
+	NV_WAIT_ABI_EXIT_SEVENTEEN_TERMSIG,
+	NV_WAIT_ABI_EXIT_SEVENTEEN_CONTINUED,
+	NV_WAIT_ABI_EXIT_SEVENTEEN_COREDUMP,
+	NV_WAIT_ABI_KILL_RAW,
+	NV_WAIT_ABI_KILL_STOPPED,
+	NV_WAIT_ABI_KILL_STOPSIG,
+	NV_WAIT_ABI_KILL_EXITED,
+	NV_WAIT_ABI_KILL_EXITSTATUS,
+	NV_WAIT_ABI_KILL_SIGNALED,
+	NV_WAIT_ABI_KILL_TERMSIG,
+	NV_WAIT_ABI_KILL_CONTINUED,
+	NV_WAIT_ABI_KILL_COREDUMP,
+};
+static const char *const nv_wait_abi_keys[NV_WAIT_ABI_FACTS] = {
+	"CHAR_BITS",
+	"INT_BITS",
+	"INT_SIGNED",
+	"PID_T_BITS",
+	"PID_T_SIGNED",
+	"UID_T_BITS",
+	"UID_T_SIGNED",
+	"ID_T_BITS",
+	"ID_T_SIGNED",
+	"IDTYPE_T_BITS",
+	"IDTYPE_T_SIGNED",
+	"SIGINFO_BYTES",
+	"INFO_PID_OFFSET",
+	"INFO_PID_BYTES",
+	"INFO_PID_SIGNED",
+	"INFO_SIGNO_OFFSET",
+	"INFO_SIGNO_BYTES",
+	"INFO_SIGNO_SIGNED",
+	"INFO_UID_OFFSET",
+	"INFO_UID_BYTES",
+	"INFO_UID_SIGNED",
+	"INFO_CODE_OFFSET",
+	"INFO_CODE_BYTES",
+	"INFO_CODE_SIGNED",
+	"INFO_STATUS_OFFSET",
+	"INFO_STATUS_BYTES",
+	"INFO_STATUS_SIGNED",
+	"P_PID",
+	"CLD_EXITED",
+	"CLD_KILLED",
+	"CLD_DUMPED",
+	"CLD_STOPPED",
+	"CLD_TRAPPED",
+	"CLD_CONTINUED",
+	"SIGSTOP",
+	"SIGCONT",
+	"SIGKILL",
+	"SIGCHLD",
+	"WNOHANG",
+	"WUNTRACED",
+	"WCONTINUED",
+	"WEXITED",
+	"WNOWAIT",
+	"WSTOPPED",
+	"WTRAPPED",
+	"ESRCH",
+	"ECHILD",
+	"EINTR",
+	"STOP_RAW",
+	"STOP_STOPPED",
+	"STOP_STOPSIG",
+	"STOP_EXITED",
+	"STOP_EXITSTATUS",
+	"STOP_SIGNALED",
+	"STOP_TERMSIG",
+	"STOP_CONTINUED",
+	"STOP_COREDUMP",
+	"EXIT_ZERO_RAW",
+	"EXIT_ZERO_STOPPED",
+	"EXIT_ZERO_STOPSIG",
+	"EXIT_ZERO_EXITED",
+	"EXIT_ZERO_EXITSTATUS",
+	"EXIT_ZERO_SIGNALED",
+	"EXIT_ZERO_TERMSIG",
+	"EXIT_ZERO_CONTINUED",
+	"EXIT_ZERO_COREDUMP",
+	"EXIT_SEVENTEEN_RAW",
+	"EXIT_SEVENTEEN_STOPPED",
+	"EXIT_SEVENTEEN_STOPSIG",
+	"EXIT_SEVENTEEN_EXITED",
+	"EXIT_SEVENTEEN_EXITSTATUS",
+	"EXIT_SEVENTEEN_SIGNALED",
+	"EXIT_SEVENTEEN_TERMSIG",
+	"EXIT_SEVENTEEN_CONTINUED",
+	"EXIT_SEVENTEEN_COREDUMP",
+	"KILL_RAW",
+	"KILL_STOPPED",
+	"KILL_STOPSIG",
+	"KILL_EXITED",
+	"KILL_EXITSTATUS",
+	"KILL_SIGNALED",
+	"KILL_TERMSIG",
+	"KILL_CONTINUED",
+	"KILL_COREDUMP",
+};
+enum nv_wait_abi_fault { NV_WAIT_ABI_OK, NV_WAIT_ABI_INPUT, NV_WAIT_ABI_FORMAT, NV_WAIT_ABI_WRITE };
+struct nv_wait_abi_result {
+	enum nv_wait_abi_fault fault;
+	int write_attempted, write_errno;
+	size_t record_bytes;
+	ssize_t write_return;
+};
+typedef ssize_t (*nv_wait_abi_writer)(void *, const char *, size_t);
+/* Format the complete fixed batch, then at most one write. No retry or repair.
+	* An output vector describes reported facts only, never authenticated native ABI. */
+static int
+nv_wait_abi_run(const uint32_t facts[NV_WAIT_ABI_FACTS],
+				nv_wait_abi_writer writer, void *arg, struct nv_wait_abi_result *out)
+{
+	char record[NV_WAIT_ABI_BATCH_BYTES + 1];
+	size_t used = 0;
+	int i, n, ambient = errno, result = 1;
+	if (out == NULL)
+		goto done;
+	memset(out, 0, sizeof(*out));
+	out->fault = NV_WAIT_ABI_INPUT;
+	if (facts == NULL || writer == NULL)
+		goto done;
+	out->fault = NV_WAIT_ABI_FORMAT;
+	for (i = 0; i < NV_WAIT_ABI_FACTS; ++i) {
+		n = snprintf(record + used, sizeof(record) - used,
+						"NV_STOP_WAIT_ABI\t1\t%s\t%u\n", nv_wait_abi_keys[i],
+						(unsigned int)facts[i]);
+		if (n < 1 || n > NV_WAIT_ABI_LINE_BYTES ||
+						(size_t)n > NV_WAIT_ABI_BATCH_BYTES - used)
+			goto done;
+		used += (size_t)n;
+	}
+	out->record_bytes = used;
+	out->write_attempted = 1;
+	out->write_return = writer(arg, record, used);
+	out->write_errno = errno; /* Immediate actual errno, including ambient success errno. */
+	out->fault = NV_WAIT_ABI_WRITE;
+	if (out->write_return != (ssize_t)used)
+		goto done;
+	out->fault = NV_WAIT_ABI_OK;
+	result = 0;
+done:
+	errno = ambient;
+	return result;
+}
+#endif
