@@ -4,7 +4,7 @@ Status: M1 research spike authorized by the maintainer on 2026-10-08.
 Related: [M1 scope](../milestones/M1/README.md),
 [Test Design](../milestones/M1/TDD.md), [compatibility](../compatibility/matrix.md).
 
-## Proposed startup interruption and guard qualification
+## Fixed startup interruption and sampled guard qualification
 
 The [scoped failure Test Design](../milestones/M1/NATIVE-CONTROL-FAILURE-TDD.md)
 and [design #121](https://github.com/gonz0w/nomvium/issues/121) define post-attachment
@@ -14,9 +14,14 @@ normal ten-control repeat. Both failures must prove their intended trigger and a
 owned cleanup; a nonzero command or failed report alone does not qualify them.
 
 The [caller and separate admission component](native-failure-integration.md)
-adds fixed failure CLI choices and portable checks under #125. Two fresh failures
-and the subsequent normal repeat remain unexecuted #55 qualification work. The [merged normal traced receipt](traced-startup-controls.md) and its
-original accidental failures remain unchanged. Complete post-start resource limits,
+adds fixed failure CLI choices and portable checks under #125. The
+[candidate-specific native sequence](native-failure-qualification.md), tracked in
+[#127](https://github.com/gonz0w/nomvium/issues/127), separately admits two fresh
+fixed failures and a third fresh unchanged ten-control repeat. Each guest passed
+authenticated source/tamper checks, both matched builds and 27 stock cases; all
+owned path/process/VM postconditions were independently required. Both original
+failure reports stay failed. The [earlier normal traced receipt](traced-startup-controls.md)
+and its original accidental failures remain unchanged. Complete post-start resource limits,
 packet/emission/capability, performance and broader acceptance remain open.
 
 ## Native default-hook emitter controls

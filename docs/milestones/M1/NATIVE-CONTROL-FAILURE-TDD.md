@@ -2,8 +2,9 @@
 
 Status: Merged scoped research fixture packet (PR #122). The
 [portable collector prerequisite](../../testing/native-failure-collector.md)
-implements only the bounded #123 slice; native caller/export/analyzer and execution
-remain pending. This is not broader design, budget or release approval.
+implements the bounded #123 slice; [caller/admission #125](../../testing/native-failure-integration.md)
+is merged in PR #126. [Fresh native qualification #127](../../testing/native-failure-qualification.md)
+remains separate. This is not broader design, budget or release approval.
 Owner: Cam. Date: 2026-10-12.
 Tracking: [design #121](https://github.com/gonz0w/nomvium/issues/121), under
 [native gate #55](https://github.com/gonz0w/nomvium/issues/55).

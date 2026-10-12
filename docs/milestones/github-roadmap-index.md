@@ -196,8 +196,10 @@ performance/soak and release gates remain independent of fixture completion.
 
 [#119](https://github.com/gonz0w/nomvium/issues/119) owns the two traced off/on
 no-query startup controls and their [Git contract/receipts](../testing/traced-startup-controls.md).
-Parent [#55](https://github.com/gonz0w/nomvium/issues/55) retains native injected
-failures and complete post-start resource limits. Packet/capability and broad
+Fixed native failures and the subsequent normal repeat are recorded separately in
+[#127](https://github.com/gonz0w/nomvium/issues/127). Parent
+[#55](https://github.com/gonz0w/nomvium/issues/55) retains complete post-start resource
+limits. Packet/capability and broad
 qualification remain [#56/#57/#22](https://github.com/gonz0w/nomvium/issues/22).
 
 ## Native startup failure design
@@ -206,7 +208,7 @@ qualification remain [#56/#57/#22](https://github.com/gonz0w/nomvium/issues/22).
 [interruption/guard Test Design](M1/NATIVE-CONTROL-FAILURE-TDD.md): fixed failure
 triggers, original failed evidence, independent cleanup admission and a fresh
 normal-control repeat. Parent [#55](https://github.com/gonz0w/nomvium/issues/55)
-retains execution and the separate complete post-start resource profile. Read the
+tracks the separate #127 execution and complete post-start resource profile. Read the
 live issue for review state and native blockers; design completion adds no native pass.
 
 ## Portable startup failure collector prerequisite
@@ -215,8 +217,9 @@ live issue for review state and native blockers; design completion adds no nativ
 owned interruption/raw rejection, actual wait signal status and failed
 raw/stderr/full decoder retention. Its [contract and portable receipt](../testing/native-failure-collector.md)
 use real disposable host children with synthetic OpenBSD metadata/helpers.
-Native caller/export/failure-admission analysis and the three fresh runs remain
-a subsequent bounded [#55](https://github.com/gonz0w/nomvium/issues/55) outcome;
+Native caller/export/failure-admission analysis is scoped in
+[#125](https://github.com/gonz0w/nomvium/issues/125); the three fresh runs and separate
+admission have [#127](https://github.com/gonz0w/nomvium/issues/127) receipts under #55;
 complete resource limits, packet/capability and broader stability gates stay open.
 
 
@@ -226,5 +229,14 @@ complete resource limits, packet/capability and broader stability gates stay ope
 choices, original nonzero outcomes, full bounded exports and separate strict
 failed-run admission. Its [contract and portable receipt](../testing/native-failure-integration.md)
 add no native execution result. Parent [#55](https://github.com/gonz0w/nomvium/issues/55)
-retains two fresh failure runs, the third fresh normal repeat and a separate complete
+tracks the separate #127 fresh failure/normal sequence and the complete
 resource-limit slice; broader gates and historical failures remain open.
+
+
+## Fresh fixed startup failure qualification
+
+[#127](https://github.com/gonz0w/nomvium/issues/127) owns two fresh native failure
+runs and a subsequent third fresh normal ten-arm repeat under the reviewed packet.
+Its [frozen sequence and candidate receipts](../testing/native-failure-qualification.md)
+preserve failed originals and separate admission. Parent #55 retains complete
+post-start resource limits and broader control acceptance; #22/#56/#57 remain open.
