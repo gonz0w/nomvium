@@ -127,7 +127,7 @@ absence. Existing host test helpers bound compilation to ten seconds and each
 fixture to one second, with separate reap/absence/capped-output checks. They are
 portable test owners, not qualification of the different proposed native C/Go helper
 supervisor or bootstrap caller. Unsupported-host source compilation is an expected
-negative test with retained compiler stderr and no object; on an actual OpenBSD/
+negative test with checked compiler stderr and no object; on an actual OpenBSD/
 amd64 host that foreign-target check is explicitly skipped rather than claimed.
 
 Relevant producer/reader race and bounded existing reader fuzz checks accompany
@@ -142,3 +142,69 @@ patch, service, fixture launch or live-system change is supplied. Historical sou
 and native failures remain original. Full LIMIT-01/CONTROL-03/#55/#22/#56/#57/#53,
 security/recovery/load/soak/backend/stability and explicit personal-use acceptance
 remain open; source and portable checks do not satisfy them.
+
+## Clean portable candidate receipt
+
+- Executed source: `e798766f9759ac3ddefb36e3c0c0497621cf61ea`.
+- Executed tree: `0b684e14a2067f9eedec5dea4324c6da922c0928`.
+- Resolved main base: `ecc20a01fb96f640b616bb3e042d7c57480647ef` (merged reader PR #142).
+- Actual PR title: `feat(lab): add fixed native metadata producer source`.
+- Host: `Darwin 27.0.0 arm64`; `go version go1.27.1 darwin/arm64`.
+- Compiler: `Apple clang version 21.0.0 (clang-2100.3.20.102)`.
+- Native OpenBSD compilation/execution and metadata/helper/constructor qualification: **not run**.
+
+Clean make verify passed content/license/links, ShellCheck/Gitleaks, 305 Python
+behavioral/regression tests, Go vet/tests and configured OpenBSD/amd64 Go
+cross-builds. Contributor SSH signature and matching author DCO were separately
+verified. Focused
+`sh tools/go.sh test -count=1 -json -run '^(TestMetadataProducer|TestStopMetadata)' ./tools/unbound-build`
+passed 122 test/subtest entries. Check window `2026-10-12T22:14:25.050655+00:00`
+through `2026-10-12T22:15:43.990881+00:00` UTC.
+
+Producer/reader/shared-number-parser race checks passed
+`sh tools/go.sh test -count=1 -race -run '^(TestMetadataProducer|TestStopMetadata|TestStopRecords)' ./tools/unbound-build`
+from `2026-10-12T22:14:24.431041+00:00` through `2026-10-12T22:14:36.109317+00:00` UTC.
+The bounded target
+`sh tools/go.sh test -run '^$' -fuzz '^FuzzStopMetadata$' -fuzztime=30s -parallel=2 ./tools/unbound-build`
+passed from `2026-10-12T22:14:24.190127+00:00` through `2026-10-12T22:15:04.388936+00:00` UTC with
+1,280,700 executions. Fuzz inputs <=65,536 bytes; parser records <=4,096 bytes.
+All account/header/state/mask/layout facts remain explicitly synthetic. Shared C
+fixtures compile C99/O2/Wall/Wextra/Werror; actual host compiler/fixture exits and
+independent sampled PID/group absence are checked. Native source has not been
+compiled/executed on OpenBSD. The foreign-target compiler rejection is an expected
+negative case, not native compilation or a new failed native receipt.
+
+Checked input SHA-256 (native source is a foreign rejection input/source only):
+
+| Input | SHA-256 |
+| --- | --- |
+| `tools/native/stop-metadata-records.h` | `b5e752995f9f2424d72ee377e799ae5e182823b5382a3e1d8990ef7dfd3dfd6e` |
+| `tools/native/stop-metadata-native.c` | `2fbc65ffa3363a3e5059598efce654b168b91c3b6479b314782d56b393152841` |
+| `tools/native/stop-metadata-test.c` | `89b0a8e2bb4322352ebefcf2e8e94b443474ea340c3e9bb997130d39a4e03f6b` |
+| `tools/unbound-build/stop_metadata_producer_test.go` | `bf86e43e25c848e1248f210cb28d2a2bdc36e2ffe1c064770c0ba547b0e23e3c` |
+| `tools/unbound-build/stop_metadata.go` | `9ecfca0515f5ba0b21454c9848d1f060dc909d3390206de954db85ffe666ebbf` |
+| `tools/unbound-build/stop_metadata_test.go` | `865a484d35eebb21fa45f7f73c7b17d7dac92fff7eb88410e12e50df6d6541a6` |
+| `tools/unbound-build/stop_records.go` | `40787d1cc9ce0a4633128fbe52fd8fc85297847b585faccc5c10c5069be4d066` |
+
+Private retained check log SHA-256:
+
+| Check | SHA-256 |
+| --- | --- |
+| `verify-signature` | `2468d55df8b2246797d490c93726c770cd0e07e51fbe383e1aabbd12d2f45844` |
+| `verify-dco` | `d8131b63d1ce6fe7c920f51c239ff5f993b999fa60d5b9848376867583c2c3ab` |
+| `verify-repository` | `4486c092a0b900cc37ccf15d6403875bbe54b079b1629b6437182a4b110088aa` |
+| `verify-records` | `2545e7a0263500749b35c466bbf497ee9c4bc406169897b4835a840fd682ad97` |
+| `race-tests` | `6668f9cd622dc5bde075ebc52d1a85cd03bc91bb61822bc474379293c2cd3dbb` |
+| `fuzz-target` | `c89017e6f5f640040c3c477377e86867f94ef6d1ebea793f2ace2a0780d355e8` |
+
+The initial uncommitted focused tests passed; they are working-file checks, not
+this signed source-bound receipt. The shared-engine host run supplies no native original; the expected foreign
+compile rejection was checked separately. No native receipt was rewritten.
+Existing source-audit failures and native historical limitations remain bound to
+their original candidates. A later documentation-only receipt commit changes no
+executed input; final clean-head make verify, full contributor signatures/DCO and
+exact head/tree/base/title are separately retained in the PR. No product
+staticcheck/govulncheck, native security/ABI/process/FD/ownership, constructor,
+runtime/performance or broader acceptance is claimed for this unwired research
+producer source/shared engine. Removing it requires no runtime migration; no
+native caller/service is connected.
