@@ -165,3 +165,72 @@ explicit personal-use acceptance remain open. Product staticcheck/govulncheck,
 browser/performance and complete product security are unrun/unsupplied for this
 unwired research source. No dependency, Actions, base/resolver patch, service,
 deployment or live-system change; original failed/skipped evidence remains original.
+
+
+## Candidate-specific portable receipt
+
+Executed clean signed source `823081d2e619ad9eccfc6eaa5d3f3de588cefa5d`, tree `bcac5e3636f98322c0caa8b1325764c776cbe551`, resolved main base
+`f855d97037fb44a18e67a4dd318c4ed0173b53d2`. Actual Conventional Commit title:
+`feat(lab): add inert metadata ABI producer source`. Host `Darwin 27.0.0 arm64`, `go version go1.27.1 darwin/arm64`.
+Independent SSH signature and matching author DCO checks passed before execution.
+A subsequent signed receipt-only descendant must pass final clean-head verification;
+this receipt binds the executed source, not native installed inputs or kernel ABI.
+
+- `make verify` passed repository content/license/links, ShellCheck/Gitleaks,
+  305 Python behavioral/regression tests, Go fmt/vet/tests and configured
+  OpenBSD/amd64 Go cross-builds. Source-bound verification UTC `2026-10-12T23:26:52.717944+00:00`
+  through `2026-10-12T23:28:19.212959+00:00`.
+- `sh tools/go.sh test -count=1 -json -run '^TestMetadataABI' ./tools/unbound-build`
+  passed 61 test/subtest entries. Exact shared C fixture compiles
+  C99/O2/Wall/Wextra/Werror with synthetic layouts/typedef/selectors, actual host
+  exit statuses, capped separate outputs and independent PID/group absence.
+  These host owners do not qualify prospective native helper owners/bootstrap.
+- `sh tools/go.sh test -count=1 -race -run '^(TestMetadataABI|TestStopMetadata|TestStopRecords)' ./tools/unbound-build`
+  passed UTC `2026-10-12T23:26:50.646816+00:00` through `2026-10-12T23:27:02.245076+00:00`.
+- `sh tools/go.sh test -run '^$' -fuzz '^FuzzMetadataABI$' -fuzztime=30s -parallel=2 ./tools/unbound-build`
+  passed 71,991 executions, UTC `2026-10-12T23:26:49.263449+00:00` through
+  `2026-10-12T23:27:30.372549+00:00`. Fuzz fixture input <=65,536 bytes; batch <=8,192;
+  record <=128. Every test fact is synthetic, never an installed observation.
+
+The initial uncommitted working check failed exit 1 because the host C compiler
+rejected the duplicate PID_SIGNED enumerator. Actual compiler exit 1 and reaped/
+group-absent results were observed. The retained working summary (not reconstructed
+raw compiler output) has SHA-256 `3c65f604fd5d21a32f96ffc448cdb0cb76ebbe7cd5de1df1cddb2d96fe572220`; its original six source-file
+copies/hashes remain ignored. Raw temporary per-test files are not retained.
+The corrected working check passed before freeze; it is not substituted for the
+clean candidate receipt. The native source was never compiled or run on OpenBSD.
+Foreign-source rejection is a separate expected negative test with no object.
+
+The portable suite preserves complete/max/changed facts, supported independent
+layout changes, every key's malformed tokens/order/version/shape, missing rows,
+overlap/overflow/width/signedness/capacity failures, original and decoded binding,
+isolation/concurrency and one-write/ambient-errno/failure-prefix behavior. Actual
+native header/compiler/artifact/kernel agreement, helper ownership/bootstrap,
+wait/siginfo/signal/resource ABI and state/flag profiles remain unrun/unsupplied.
+Constructor/FD/process/trace/eight-arm and broad native/security/recovery/load/soak/
+personal acceptance stay open; product staticcheck/govulncheck and browser/
+performance are not claimed. No base/resolver/service/live-system change.
+
+Execution input SHA-256:
+
+| Input | SHA-256 |
+| --- | --- |
+| `tools/native/stop-metadata-abi.h` | `e7bc85d46aa5228c6ba95a2c4bd42f59b838bf0fc87f333d73a794271cacdc0c` |
+| `tools/native/stop-metadata-abi-native.c` | `e7e03e39ebb4a24726233fe638a8826a3b5fecb41299e34a63a6977022204562` |
+| `tools/native/stop-metadata-abi-test.c` | `5635bb1565192192f30ad1399f408fc21959313fc38a0ae07b337a5bf2dfd511` |
+| `tools/unbound-build/metadata_abi.go` | `5325b2fb0c45efa9f93c75f11b9bea114ddd159ddcae51a8395f2a102bf9c5f5` |
+| `tools/unbound-build/metadata_abi_test.go` | `a4dab444210bc844b2e68690997e008f887413b875a547c531c8cf3fe0ffb0b8` |
+| `tools/unbound-build/metadata_abi_producer_test.go` | `a5f5ca37664b73b546f4c23ae6f463c6b739f43afb2a76e7b8480c5fffc02771` |
+| `tools/unbound-build/stop_records.go` | `40787d1cc9ce0a4633128fbe52fd8fc85297847b585faccc5c10c5069be4d066` |
+
+Private original check-log SHA-256 (ignored paths, exact source above):
+
+| Check | SHA-256 |
+| --- | --- |
+| `verify/signature` | `2468d55df8b2246797d490c93726c770cd0e07e51fbe383e1aabbd12d2f45844` |
+| `verify/dco` | `d8131b63d1ce6fe7c920f51c239ff5f993b999fa60d5b9848376867583c2c3ab` |
+| `verify/repository` | `15bc5604e8525235fa210278326f88320c198b55c46ccc02957b856d7a36dbdb` |
+| `verify/records` | `75e9a18c3e146e4fa5b9476b307bc2c1ecf4324f7aad6da55bdfd65d30aff0e0` |
+| `race/tests` | `2050c3873e55b72b3e9eea4a7424320d9837dd82083e796b0faf7f52c8ec571d` |
+| `fuzz/target` | `ea3fd2a0428c195f289b16eb1188e4543a22881970992426320394bbc06c44b3` |
+| `checks.py` wrapper | `4672088e9c7d7b111d310091ba2fa2d0fd437c71984010dcce72e9d9c86b0db2` |
