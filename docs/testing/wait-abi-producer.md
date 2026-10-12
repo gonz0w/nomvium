@@ -86,3 +86,72 @@ trace/eight-arm, historical EOF/SERVFAIL, security/recovery/load/soak/backend an
 personal-use acceptance stay open. Product staticcheck/govulncheck/browser/native
 performance gates are not supplied. No dependency, Actions, base/resolver patch,
 installed service, deployment or live-system change; removal needs no migration.
+
+
+## Candidate-specific portable receipt
+
+Executed clean signed source `43b9995e8e0a09ded6e5990100140c764f6ef2d2`, tree `cc38eaa2f4e5438f26440c4eb5b26555f2d3ae0a`, resolved main base
+`80942d0ee67fe864fb884cef09c4ba99c12359fb`. Actual Conventional Commit title:
+`feat(lab): add inert wait and signal ABI source`. Host `Darwin 27.0.0 arm64`, `go version go1.27.1 darwin/arm64`.
+Independent SSH signature and matching author DCO checks passed before execution.
+A subsequent signed receipt-only descendant must pass final clean-head verification;
+this receipt binds the executed source, not native installed inputs or kernel ABI.
+
+- `make verify` passed repository content/license/links, ShellCheck/Gitleaks,
+  305 Python behavioral/regression tests, Go fmt/vet/tests and configured
+  OpenBSD/amd64 Go cross-builds. Source-bound verification UTC `2026-10-12T23:51:47.828996+00:00`
+  through `2026-10-12T23:53:04.748307+00:00`.
+- `sh tools/go.sh test -count=1 -json -run '^TestWaitABI' ./tools/unbound-build`
+  passed 80 test/subtest entries. Exact shared C fixture compiles
+  C99/O2/Wall/Wextra/Werror with synthetic types/layout/constants/status samples, actual host
+  exit statuses, capped separate outputs and independent PID/group absence.
+  These host owners do not qualify prospective native helper owners/bootstrap.
+- `sh tools/go.sh test -count=1 -race -run '^(TestWaitABI|TestMetadataABI|TestCommandOwner|TestStopRecords)' ./tools/unbound-build`
+  passed UTC `2026-10-12T23:51:50.730342+00:00` through `2026-10-12T23:52:03.101595+00:00`.
+- `sh tools/go.sh test -run '^$' -fuzz '^FuzzWaitABI$' -fuzztime=30s -parallel=2 ./tools/unbound-build`
+  passed 3,341 executions, UTC `2026-10-12T23:51:49.053448+00:00` through
+  `2026-10-12T23:52:29.712422+00:00`. Fuzz fixture input <=65,536 bytes; batch <=8,192;
+  record <=128. Every test fact is synthetic, never an installed observation.
+
+The focused working check passed before freeze and is not substituted for this
+clean candidate receipt. Native source was never compiled or run on OpenBSD.
+Foreign-source rejection is a separate expected negative test with no object.
+Canonical prerequisite merge was GitHub-verified valid with matching author DCO;
+initial local GPG verification lacked its public key. Separate local verification
+with GitHub's HTTPS-published web-flow key in an isolated ignored keyring passed
+with fingerprint `968479A1AFF927E37D1A566BB5690EEEBB952194`.
+This supplies no native input or installed ABI authentication.
+
+The portable suite preserves complete/max/changed facts, supported independent
+layout changes, every key's malformed tokens/order/version/shape, missing rows,
+overlap/overflow/width/signedness/constant/option/status failures, original and decoded binding,
+isolation/concurrency and one-write/ambient-errno/failure-prefix behavior. Actual
+native header/compiler/artifact/kernel agreement, helper ownership/bootstrap,
+installed wait/siginfo/signal agreement, resource ABI and state/flag profiles remain unrun/unsupplied.
+Constructor/FD/process/trace/eight-arm and broad native/security/recovery/load/soak/
+personal acceptance stay open; product staticcheck/govulncheck and browser/
+performance are not claimed. No base/resolver/service/live-system change.
+
+Execution input SHA-256:
+
+| Input | SHA-256 |
+| --- | --- |
+| `tools/native/stop-wait-abi.h` | `1d4ddbe6da45ec852a05f32a5f246403bab0c7fd4fe6bf1b1fea66fa101f2501` |
+| `tools/native/stop-wait-abi-native.c` | `d920a340867e0b32e585a830285ac3d8ed8a5c8ae618f1c95373a26087b3166b` |
+| `tools/native/stop-wait-abi-test.c` | `c8e7c180ed32620bd274f08afd6a68adeaa4fbc0ae73d164427133cb45ce532f` |
+| `tools/unbound-build/wait_abi.go` | `fa54a5bb2bcf0b62e44b88907b92af9ead294bcd159cdf6f03709a608a808669` |
+| `tools/unbound-build/wait_abi_test.go` | `beeb641154ec75a640cee206a4b065e4c9710896a92e61fc891d1eec334b3210` |
+| `tools/unbound-build/wait_abi_producer_test.go` | `2a3eb0a63d4bf7c36a3b84c3a031c7962f986c3c72504351e4d8888382818b2d` |
+| `tools/unbound-build/stop_records.go` | `40787d1cc9ce0a4633128fbe52fd8fc85297847b585faccc5c10c5069be4d066` |
+
+Private original check-log SHA-256 (ignored paths, exact source above):
+
+| Check | SHA-256 |
+| --- | --- |
+| `verify/signature` | `2468d55df8b2246797d490c93726c770cd0e07e51fbe383e1aabbd12d2f45844` |
+| `verify/dco` | `d8131b63d1ce6fe7c920f51c239ff5f993b999fa60d5b9848376867583c2c3ab` |
+| `verify/repository` | `93a879175bfdade43ec220f3a8fd33e0115c372274f3b59300272dd25ba7853e` |
+| `verify/records` | `3bbeb4b96a7c8afbc0462b3794660a4158dff2bfbcbae27a863b578aa053367d` |
+| `race/tests` | `b30a9e98bba146e61d7158f18ac8bbb269541fd3ff6b4ff35f86ccdbdcb011d8` |
+| `fuzz/target` | `7f64fa1c2a806946cbc427604583f78d65fbbb734c5ea0ccd464e1ceceb8b92b` |
+| `checks.py` wrapper | `4facd4ededf5fe6b7d97c1948284135856eae9ac99b55ca755c54da670c8b98e` |
