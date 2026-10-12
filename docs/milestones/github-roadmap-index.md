@@ -260,3 +260,13 @@ authorization and pre-reap cleanup; no native CLI, resource snapshot or resolver
 measurement is supplied. Native synthetic capability, fixed caller/collector and
 observer qualification remain later bounded #55 outcomes. Read the live issue for
 review state; complete CONTROL-03/#22 and stability gates remain open.
+
+## Native stopped-child capability design
+
+[#133](https://github.com/gonz0w/nomvium/issues/133) owns the
+[synthetic stop/attach/read Test Design](M1/NATIVE-STOP-CAPABILITY-TDD.md) after
+merged portable #131. It reviews installed input/wait identity, a reduced one-thread
+C child, authenticated post-resume reads/writes and separate failure/cleanup
+evidence. Native implementation and fresh execution are later bounded #55 slices;
+this packet establishes no native or resource-profile acceptance. Read the live
+issue for review state and subsequent dependencies.
