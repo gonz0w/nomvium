@@ -288,3 +288,12 @@ after merged #135. Host children exercise actual stop/write/terminal sequencing 
 synthetic confinement/ABI/read callbacks. Native compilation/execution, constructor/
 input/process/thread/FD guards and full trace/qualification remain later #55 slices.
 Read the live issue for status/dependencies; broad acceptance stays open.
+
+## Native stopped-child constructor and guard design
+
+[#139](https://github.com/gonz0w/nomvium/issues/139) owns the
+[source audit and implementation packet](M1/NATIVE-STOP-CONSTRUCTOR-TDD.md) after
+merged #137. It resolves the unsafe empty-group display assumption and reviews
+independent kernel metadata, helper wait ownership, installed inputs/ABI, namespace/
+process/FD guards and enclosing bounds. Implementation and native qualification
+remain subsequent bounded #55 outcomes; the live issue supplies review/dependencies.
