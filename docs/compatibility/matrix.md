@@ -1,5 +1,11 @@
 # Compatibility and evidence
 
+The [owned startup trace collector prerequisite](../testing/startup-trace-collector.md)
+supplies fixed PID-only attachment/file-scoped clear/full decode, owned helper
+supervision and portable rejection tests. It has no CLI/native resolver caller;
+synthetic metadata/trace results and host helper tests do not qualify native
+traced startup, actual descriptor/raw/decoder authentication or broader gates.
+
 The [untraced startup driver](../testing/untraced-startup-controls.md) implements
 eight bounded no-query controls using fresh matched builds. The candidate-specific
 receipt records all eight OpenBSD 7.9 AMD64 arms passing; traced collection, native injected failures,
