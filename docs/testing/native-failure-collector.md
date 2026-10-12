@@ -95,3 +95,38 @@ proposed profile/budget #53, historical EOF/25/460 SERVFAIL, production confinem
 backend adoption, recovery/load/soak and explicit personal-use acceptance stay
 open. Existing native receipts and original failures are unchanged. Cross-builds
 and host children cannot establish native support or stability.
+
+
+## Candidate-specific portable receipt
+
+Executed source `e4b14a77d97e15c17f8b47c87ec50edfc2e9e756`, tree `b37fd9f4a1a94472a8c3d6072376e44208eb2133`, resolved base
+`c8b5d3a0134edf7cd98e72c0d42a7f100ecc674e`; actual PR title
+`test(dns): add owned startup failure capture prerequisites`. Clean checks ran 2026-10-12T03:25:58.906921+00:00 through
+2026-10-12T03:27:26.653473+00:00 UTC on Darwin 27.0.0 arm64, pinned Go 1.27.1 /
+Python 3.14.7. No native experiment was run.
+
+`make verify` passed repository/link/license/configuration checks, ShellCheck,
+secret scanning, 295 Python regressions, Go tests/vet and OpenBSD AMD64 cross-builds.
+Focused startup/lifecycle/collector/failure regressions passed, including all eight
+failure tests and their negative subcases. Real owned host-child/helper PID and
+group absence were independently required. Builder and summary-checker race tests
+passed. `FuzzStartupTraceThreadAndRoute` ran 30 seconds with two workers and
+1,038,373 executions without failure, capped at 65,536 total input bytes.
+Trusted SSH contributor signature and matching author DCO were verified separately.
+
+| Executed check | Retained log SHA-256 |
+|---|---|
+| signature | `2468d55df8b2246797d490c93726c770cd0e07e51fbe383e1aabbd12d2f45844` |
+| dco | `d8131b63d1ce6fe7c920f51c239ff5f993b999fa60d5b9848376867583c2c3ab` |
+| verify | `109760b26f8eb9814e502b23f17d306c9f156bc0a0b0f2c6da6d888d6133d703` |
+| failure-regressions | `08eace9cb01f855b8bb89292a9be52434af295fa1da2649762cf0e8b56cd9b0e` |
+| race | `d863b7966f41e7b3e6117065e69ba6c0118671a222a647d90266ae24ffd1a76a` |
+| collector-fuzz | `e5d78800fc580622a5a18fef3696618d32ca495b4e8fd56d424a7aa893fbc6a7` |
+
+The following receipt-only descendant preserves all executed Go inputs. Final PR
+head/tree/base/title, fresh clean `make verify`, contributor signatures and author
+DCO are recorded in PR review evidence separately. The source above supplies host
+fixture evidence only; it is not a native candidate or failure qualification.
+Existing resolver patch, native build/transport/normal analyzers, normal native
+receipts and historical failed runs are unchanged. Native integration, independent
+failure admission, both fresh failures and the subsequent clean repeat remain #55.
