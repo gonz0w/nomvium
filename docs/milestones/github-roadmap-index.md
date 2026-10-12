@@ -305,3 +305,11 @@ remain subsequent bounded #55 outcomes; the live issue supplies review/dependenc
 after merged #139. It preserves groups, all six IDs and independent flag families
 with synthetic portable evidence only. Native metadata/ABI/helper ownership and
 constructor qualification remain later #55 slices; consult the live issue for status.
+
+## Fixed native stopped-child metadata producer prerequisite
+
+[#143](https://github.com/gonz0w/nomvium/issues/143) owns the
+[native read source/shared C record engine](../testing/native-metadata-producer.md)
+after merged #141. Owned host fixtures supply synthetic metadata and portable
+read/format/write checks only. Native compilation/read/ABI/helper ownership and
+constructor qualification remain later #55 outcomes; the live issue owns status.

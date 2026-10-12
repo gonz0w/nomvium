@@ -15,6 +15,11 @@ dashboard or live-network deployment.
 
 ## Work sequence
 
+The [fixed native metadata producer prerequisite](../../testing/native-metadata-producer.md)
+under [#143](https://github.com/gonz0w/nomvium/issues/143) follows merged #141.
+Native-only read source/shared C formatting have explicitly synthetic portable
+checks; native compilation/ABI/read/helper ownership/constructor remain separate.
+
 The [native metadata record prerequisite](../../testing/native-stop-metadata.md)
 under [#141](https://github.com/gonz0w/nomvium/issues/141) follows merged #139.
 Bounded private syntax and separate profile-value checks use explicit synthetic
