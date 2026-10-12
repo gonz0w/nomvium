@@ -15,6 +15,11 @@ dashboard or live-network deployment.
 
 ## Work sequence
 
+The [fresh fixed failure qualification](../../testing/native-failure-qualification.md)
+scopes [#127](https://github.com/gonz0w/nomvium/issues/127): two independently
+admitted fresh failed runs, then a third fresh unchanged ten-control repeat.
+The caller is merged; this component must retain actual native failures and cleanup.
+
 The [native failure caller/admission component](../../testing/native-failure-integration.md)
 scopes [#125](https://github.com/gonz0w/nomvium/issues/125). Fixed callers retain
 nonzero originals and separately validate complete failure postconditions. Portable

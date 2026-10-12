@@ -228,3 +228,12 @@ failed-run admission. Its [contract and portable receipt](../testing/native-fail
 add no native execution result. Parent [#55](https://github.com/gonz0w/nomvium/issues/55)
 retains two fresh failure runs, the third fresh normal repeat and a separate complete
 resource-limit slice; broader gates and historical failures remain open.
+
+
+## Fresh fixed startup failure qualification
+
+[#127](https://github.com/gonz0w/nomvium/issues/127) owns two fresh native failure
+runs and a subsequent third fresh normal ten-arm repeat under the reviewed packet.
+Its [frozen sequence and candidate receipts](../testing/native-failure-qualification.md)
+preserve failed originals and separate admission. Parent #55 retains complete
+post-start resource limits and broader control acceptance; #22/#56/#57 remain open.
