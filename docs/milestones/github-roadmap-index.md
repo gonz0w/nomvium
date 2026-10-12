@@ -199,3 +199,12 @@ no-query startup controls and their [Git contract/receipts](../testing/traced-st
 Parent [#55](https://github.com/gonz0w/nomvium/issues/55) retains native injected
 failures and complete post-start resource limits. Packet/capability and broad
 qualification remain [#56/#57/#22](https://github.com/gonz0w/nomvium/issues/22).
+
+## Native startup failure design
+
+[#121](https://github.com/gonz0w/nomvium/issues/121) owns the proposed
+[interruption/guard Test Design](M1/NATIVE-CONTROL-FAILURE-TDD.md): fixed failure
+triggers, original failed evidence, independent cleanup admission and a fresh
+normal-control repeat. Parent [#55](https://github.com/gonz0w/nomvium/issues/55)
+retains execution and the separate complete post-start resource profile. Read the
+live issue for review state and native blockers; design completion adds no native pass.
