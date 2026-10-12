@@ -27,6 +27,7 @@ type stopReadRecords struct {
 	Errno       uint32
 	Soft, Hard  *stopLimitValue // nil on a failed read; never substituted zero.
 	Begin, Read string          // Complete original lines, including LF.
+	original    string
 	abi         stopLimitABI
 	parsed      bool
 }
@@ -103,7 +104,7 @@ func parseStopRecords(data []byte, pid, tid int, abi stopLimitABI) (stopReadReco
 	if e != nil || errno > math.MaxInt32 {
 		return out, errors.New("invalid stop-record errno")
 	}
-	out = stopReadRecords{PID: pid, TID: tid, Errno: uint32(errno), Begin: lines[0] + "\n", Read: lines[1] + "\n", abi: abi}
+	out = stopReadRecords{PID: pid, TID: tid, Errno: uint32(errno), Begin: lines[0] + "\n", Read: lines[1] + "\n", original: string(data), abi: abi}
 	switch read[4] {
 	case "0":
 		if errno != 0 {
@@ -131,7 +132,7 @@ func parseStopRecords(data []byte, pid, tid int, abi stopLimitABI) (stopReadReco
 // Known values only, still no native acceptance. Reparse the retained originals
 // with the supplied facts so changing a parsed field/ABI cannot repair evidence.
 func checkStopRead(out stopReadRecords, abi stopLimitABI) error {
-	if !out.parsed || out.abi != abi {
+	if !out.parsed || out.abi != abi || out.Begin+out.Read != out.original {
 		return errors.New("stop read was not parsed with these ABI facts")
 	}
 	actual, e := parseStopRecords([]byte(out.Begin+out.Read), out.PID, out.TID, abi)

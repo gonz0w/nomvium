@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -164,6 +165,44 @@ func TestStopRecordsCannotRebindHeaderFacts(t *testing.T) {
 	}
 	if checkStopRead(r, stopLimitABI{64, 200, 201, 202}) == nil {
 		t.Fatal("changed header facts repaired failed values")
+	}
+}
+
+func TestStopRecordsConcurrentOriginals(t *testing.T) {
+	data := stopTestRecords("0", "0", "F:1", "F:2")
+	original := bytes.Clone(data)
+	var workers sync.WaitGroup
+	failures := make(chan error, 16)
+	for i := 0; i < 16; i++ {
+		workers.Add(1)
+		go func() {
+			defer workers.Done()
+			for j := 0; j < 16; j++ {
+				r, e := parseStopRecords(data, 123, 456, stopTestABI)
+				if e != nil {
+					failures <- e
+					return
+				}
+				if e = checkStopRead(r, stopTestABI); e != nil {
+					failures <- e
+					return
+				}
+				r.Soft.Value = 0
+				r.Read = strings.Replace(r.Read, "F:1", "F:0", 1)
+				if checkStopRead(r, stopTestABI) == nil {
+					failures <- fmt.Errorf("changed record/value repaired original")
+					return
+				}
+			}
+		}()
+	}
+	workers.Wait()
+	close(failures)
+	for e := range failures {
+		t.Error(e)
+	}
+	if !bytes.Equal(data, original) {
+		t.Fatal("shared original changed")
 	}
 }
 
