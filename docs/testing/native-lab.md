@@ -13,8 +13,9 @@ failed reports and independent failure-postcondition analysis, followed by a fre
 normal ten-control repeat. Both failures must prove their intended trigger and all
 owned cleanup; a nonzero command or failed report alone does not qualify them.
 
-This is a proposed review packet. No failure-profile CLI, implementation or native
-run is added. The [merged normal traced receipt](traced-startup-controls.md) and its
+The [caller and separate admission component](native-failure-integration.md)
+adds fixed failure CLI choices and portable checks under #125. Two fresh failures
+and the subsequent normal repeat remain unexecuted #55 qualification work. The [merged normal traced receipt](traced-startup-controls.md) and its
 original accidental failures remain unchanged. Complete post-start resource limits,
 packet/emission/capability, performance and broader acceptance remain open.
 

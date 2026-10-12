@@ -8,7 +8,9 @@ input=/var/dns-lab-source-input
 lab=$(mktemp -d /var/dns-lab-source.XXXXXXXX)
 chmod 700 "$lab"
 build=0 serving=0 serving_root='' official_copy=0 diagnostic_build=0 startup=0 startup_root='' traced=0
-case ${1:-} in '' ) ;; --build ) build=1 ;; --serve ) build=1 serving=1 ;; --copy ) build=1 official_copy=1 ;; --diagnostic-build ) build=1 diagnostic_build=1 ;; --untraced-startup ) build=1 diagnostic_build=1 startup=1 ;; --traced-startup ) build=1 diagnostic_build=1 startup=1 traced=1 ;; * ) exit 1 ;; esac
+failure_profile='' driver_status=0 failure_postconditions=0
+[[ $# -le 1 ]]
+case ${1:-} in '' ) ;; --build ) build=1 ;; --serve ) build=1 serving=1 ;; --copy ) build=1 official_copy=1 ;; --diagnostic-build ) build=1 diagnostic_build=1 ;; --untraced-startup ) build=1 diagnostic_build=1 startup=1 ;; --traced-startup ) build=1 diagnostic_build=1 startup=1 traced=1 ;; --startup-interruption ) build=1 diagnostic_build=1 startup=1 traced=1 failure_profile=owned-interruption ;; --startup-raw-guard ) build=1 diagnostic_build=1 startup=1 traced=1 failure_profile=sampled-raw-guard ;; * ) exit 1 ;; esac
 files='profile.tsv authenticate.log tamper-manifest.log tamper-patch.log release.log extract-patched.log targets.log patch-check.log patch-apply.log patched.log release-after.log guard.log'
 export_bound=7340032
 if [[ $build = 1 ]]; then
@@ -46,7 +48,7 @@ stop_owned() {
     fi
 }
 cleanup() {
-    typeset code=$? bytes=0 size
+    typeset code=$? bytes=0 size cleanup_ok=1
     trap - EXIT HUP INT TERM
     set +e
     stop_owned "$watcher_pid"
@@ -57,9 +59,9 @@ cleanup() {
         bytes=$((bytes + size))
         if [[ $bytes -ge $export_bound ]]; then
             printf 'artifact export bound exceeded\n'
-            code=1
+            code=1 cleanup_ok=0
         else
-            cat "$lab/$file" || code=1
+            cat "$lab/$file" || { code=1; cleanup_ok=0; }
         fi
         printf 'END\t%s\n' "$file"
     done
@@ -69,21 +71,26 @@ cleanup() {
         if [[ ! -e $serving_root ]]; then printf 'SERVINGROOT\t%s\tABSENT\n' "$serving_root"; fi
     fi
     if [[ $startup = 1 ]]; then
-        rm -rf "$startup_root"
-        [[ ! -e $startup_root ]] || code=1
+        rm -rf "$startup_root" || cleanup_ok=0
+        [[ ! -e $startup_root ]] || { code=1; cleanup_ok=0; }
         if [[ ! -e $startup_root ]]; then printf 'STARTUPROOT\t%s\tABSENT\n' "$startup_root"; fi
     fi
-    rm -rf "$lab" "$input"
-    [[ ! -e $lab && ! -e $input ]] || code=1
+    rm -rf "$lab" "$input" || cleanup_ok=0
+    [[ ! -e $lab && ! -e $input ]] || { code=1; cleanup_ok=0; }
     if [[ $build = 1 && ! -e $lab && ! -e $input ]]; then printf 'BUILDPATHS\tABSENT\n'; fi
-    if [[ $code -eq 0 ]]; then
+    [[ $cleanup_ok = 1 ]] || code=1
+    if [[ $code -eq 0 || ( -n $failure_profile && $driver_status = 1 && $failure_postconditions = 1 && $cleanup_ok = 1 ) ]]; then
         printf 'RESULT\tunbound-source-cleanup\tPASS\n'
         if [[ $build = 1 ]]; then printf 'RESULT\tunbound-build-cleanup\tPASS\n'; fi
         if [[ $serving = 1 ]]; then printf 'RESULT\tunbound-serving-cleanup\tPASS\n'; fi
         if [[ $official_copy = 1 ]]; then printf 'RESULT\tofficial-copy-cleanup\tPASS\n'; fi
         if [[ $diagnostic_build = 1 ]]; then printf 'RESULT\tdiagnostic-build-cleanup\tPASS\n'; fi
-        if [[ $startup = 1 ]]; then printf 'RESULT\tuntraced-startup-cleanup\tPASS\n'; fi
-        if [[ $traced = 1 ]]; then printf 'RESULT\ttraced-startup-cleanup\tPASS\n'; fi
+        if [[ -n $failure_profile ]]; then
+            printf 'RESULT\tstartup-failure-cleanup\tPASS\n'
+        else
+            if [[ $startup = 1 ]]; then printf 'RESULT\tuntraced-startup-cleanup\tPASS\n'; fi
+            if [[ $traced = 1 ]]; then printf 'RESULT\ttraced-startup-cleanup\tPASS\n'; fi
+        fi
     fi
     exit "$code"
 }
@@ -123,7 +130,7 @@ bounded() {
     ) &
     watcher=$!
     watcher_pid=$watcher
-    wait "$child" || result=1
+    wait "$child" || result=$?
     operation_pid=
     stop_owned "$watcher"
     watcher_pid=
@@ -208,7 +215,13 @@ if [[ $startup = 1 ]]; then
         for tool in /usr/bin/ktrace /usr/bin/kdump /usr/include/sys/ktrace.h; do
             printf '%s\t%s\n' "$tool" "$(sha256 -q "$tool")" >> "$lab/startup-tools-before.tsv"
         done
-        bounded startup-driver.json "$input/builder" --traced-startup "$lab" "$startup_root"
+        if [[ $failure_profile = owned-interruption ]]; then
+            bounded startup-driver.json "$input/builder" --startup-interruption "$lab" "$startup_root" || driver_status=$?
+        elif [[ $failure_profile = sampled-raw-guard ]]; then
+            bounded startup-driver.json "$input/builder" --startup-raw-guard "$lab" "$startup_root" || driver_status=$?
+        else
+            bounded startup-driver.json "$input/builder" --traced-startup "$lab" "$startup_root"
+        fi
     else
         bounded startup-driver.json "$input/builder" --startup "$lab" "$startup_root"
     fi
@@ -229,8 +242,17 @@ if [[ $startup = 1 ]]; then
         done
     fi
     cmp -s "$lab/startup-tools-before.tsv" "$lab/startup-tools-after.tsv"
-    printf 'RESULT\tuntraced-startup-controls\tPASS\n'
-    if [[ $traced = 1 ]]; then printf 'RESULT\ttraced-startup-controls\tPASS\n'; fi
+    if [[ -n $failure_profile ]]; then
+        printf 'FAILUREDRIVER\t%s\t%s\n' "$failure_profile" "$driver_status"
+        printf 'FAILUREPOSTCONDITIONS\t%s\tCHECKED\n' "$failure_profile"
+        failure_postconditions=1
+        # Even an unexpectedly successful driver cannot pass the failure fixture.
+        # Original nonzero status and all exports/postconditions remain separate.
+        exit 1
+    else
+        printf 'RESULT\tuntraced-startup-controls\tPASS\n'
+        if [[ $traced = 1 ]]; then printf 'RESULT\ttraced-startup-controls\tPASS\n'; fi
+    fi
 fi
 
 if [[ $official_copy = 1 ]]; then

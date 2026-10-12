@@ -15,11 +15,16 @@ dashboard or live-network deployment.
 
 ## Work sequence
 
+The [native failure caller/admission component](../../testing/native-failure-integration.md)
+scopes [#125](https://github.com/gonz0w/nomvium/issues/125). Fixed callers retain
+nonzero originals and separately validate complete failure postconditions. Portable
+checks add no native result; two fresh failures and a clean repeat remain #55.
+
 The [portable failure collector prerequisite](../../testing/native-failure-collector.md)
 scopes [#123](https://github.com/gonz0w/nomvium/issues/123): fixed owned triggers,
 actual wait signal status and failed raw/stderr/full decoder capture. Host tests
-use synthetic native metadata/helpers. Native caller/export/analyzer, both fresh
-failure runs and the subsequent clean repeat remain a separate #55 outcome.
+use synthetic native metadata/helpers. Caller/export/admission integration is
+scoped separately in #125; both fresh failures and the clean repeat remain #55.
 
 The [native startup failure Test Design](NATIVE-CONTROL-FAILURE-TDD.md) scopes
 [design #121](https://github.com/gonz0w/nomvium/issues/121): fixed post-attachment

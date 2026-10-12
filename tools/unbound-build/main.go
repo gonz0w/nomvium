@@ -452,6 +452,23 @@ func runBuild(lab string, diagnostic bool) error {
 	return nil
 }
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "--check-startup-failure" {
+		if e := startupFailureReplayMain(); e != nil {
+			fmt.Fprintln(os.Stderr, e)
+			os.Exit(1)
+		}
+		return
+	}
+	if len(os.Args) == 4 && (os.Args[1] == "--startup-interruption" || os.Args[1] == "--startup-raw-guard") {
+		profile := failureInterruption
+		if os.Args[1] == "--startup-raw-guard" {
+			profile = failureRawGuard
+		}
+		if e := failureStartupMain(os.Args[2], os.Args[3], profile); e != nil {
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) == 2 && os.Args[1] == "--check-startup-traces" {
 		if e := startupReplayMain(); e != nil {
 			fmt.Fprintln(os.Stderr, e)
