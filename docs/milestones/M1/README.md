@@ -15,6 +15,11 @@ dashboard or live-network deployment.
 
 ## Work sequence
 
+The [command-child ownership receipt prerequisite](../../testing/command-ownership-records.md)
+under [#145](https://github.com/gonz0w/nomvium/issues/145) follows merged #143.
+Pure syntax/diagnostic and completed-command value checks use explicitly synthetic
+facts; actual native ownership/ABI/bootstrap/constructor qualification stays separate.
+
 The [fixed native metadata producer prerequisite](../../testing/native-metadata-producer.md)
 under [#143](https://github.com/gonz0w/nomvium/issues/143) follows merged #141.
 Native-only read source/shared C formatting have explicitly synthetic portable
