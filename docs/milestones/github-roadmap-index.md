@@ -250,3 +250,13 @@ placement, matched private observer variants, owned stop/attach/resume, independ
 rejections and fresh native qualification. Design completion adds no implementation,
 resource measurement or CONTROL-03/M1 pass. Read the live issue for review state
 and subsequent bounded implementation/capability/qualification outcomes.
+
+## Owned stopped-child lifecycle prerequisite
+
+[#131](https://github.com/gonz0w/nomvium/issues/131) owns the internal single-wait-owner
+[contract and portable evidence](../testing/owned-stop-supervisor.md), following
+reviewed #129 resource-profile design. Real host children exercise stop/resume,
+authorization and pre-reap cleanup; no native CLI, resource snapshot or resolver
+measurement is supplied. Native synthetic capability, fixed caller/collector and
+observer qualification remain later bounded #55 outcomes. Read the live issue for
+review state; complete CONTROL-03/#22 and stability gates remain open.

@@ -15,6 +15,12 @@ dashboard or live-network deployment.
 
 ## Work sequence
 
+The [owned stopped-child lifecycle prerequisite](../../testing/owned-stop-supervisor.md)
+scopes [#131](https://github.com/gonz0w/nomvium/issues/131): internal single-owner
+stop/resume and pre-reap cleanup with real disposable host-child evidence. Native
+stop/attach/read capability, resource observer/caller integration and actual limit
+measurements remain separate reviewed outcomes.
+
 The [complete post-start resource-profile Test Design](NATIVE-RESOURCE-PROFILE-TDD.md)
 scopes [#129](https://github.com/gonz0w/nomvium/issues/129): all soft/hard limits
 inside matched private observer variants at worker entry/exit, with a fixed owned
