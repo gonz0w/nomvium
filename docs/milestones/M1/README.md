@@ -18,18 +18,20 @@ dashboard or live-network deployment.
 The [fresh fixed failure qualification](../../testing/native-failure-qualification.md)
 scopes [#127](https://github.com/gonz0w/nomvium/issues/127): two independently
 admitted fresh failed runs, then a third fresh unchanged ten-control repeat.
-The caller is merged; this component must retain actual native failures and cleanup.
+Its candidate-specific receipts retain actual failed originals, separate strict
+admissions and the subsequent unchanged normal repeat. Complete post-start resource
+limits and broader #55/#22 acceptance remain separate.
 
 The [native failure caller/admission component](../../testing/native-failure-integration.md)
 scopes [#125](https://github.com/gonz0w/nomvium/issues/125). Fixed callers retain
 nonzero originals and separately validate complete failure postconditions. Portable
-checks add no native result; two fresh failures and a clean repeat remain #55.
+checks add no native result; the separate fresh native sequence is recorded in #127.
 
 The [portable failure collector prerequisite](../../testing/native-failure-collector.md)
 scopes [#123](https://github.com/gonz0w/nomvium/issues/123): fixed owned triggers,
 actual wait signal status and failed raw/stderr/full decoder capture. Host tests
 use synthetic native metadata/helpers. Caller/export/admission integration is
-scoped separately in #125; both fresh failures and the clean repeat remain #55.
+scoped separately in #125; the fresh native sequence is recorded in #127.
 
 The [native startup failure Test Design](NATIVE-CONTROL-FAILURE-TDD.md) scopes
 [design #121](https://github.com/gonz0w/nomvium/issues/121): fixed post-attachment
@@ -39,18 +41,19 @@ Complete post-start resource limits remain a separate #55 slice.
 
 The [native traced no-query component](../../testing/traced-startup-controls.md)
 scopes [#119](https://github.com/gonz0w/nomvium/issues/119): owned lifecycle
-integration and two candidate-specific traced off/on controls. Native injected
-failures and complete post-start resource limits remain #55; broader gates stay open.
+integration and two candidate-specific traced off/on controls. Fixed native failures
+and the subsequent clean repeat have separate #127 receipts; complete post-start
+resource limits remain #55 and broader gates stay open.
 
 The [owned startup trace collector prerequisite](../../testing/startup-trace-collector.md)
 scopes [#117](https://github.com/gonz0w/nomvium/issues/117): adapter implementation
-and portable behavioral evidence only. Native integration and the two traced
-no-query controls remain #55; packet/capability acceptance remains #56/#57.
+and portable behavioral evidence only. Native integration and two traced no-query
+controls are recorded separately in #119; packet/capability acceptance remains #56/#57.
 
 The [untraced startup component](../../testing/untraced-startup-controls.md)
 scopes [#115](https://github.com/gonz0w/nomvium/issues/115): eight no-query
-mode/startup/shutdown arms only. Traced collection and native injected failures
-remain #55; serving/capability acceptance remains #56/#57.
+mode/startup/shutdown arms only. Traced collection and fixed native failures have
+separate #119/#127 receipts; serving/capability acceptance remains #56/#57.
 
 The [portable no-query summary/write checker](../../testing/startup-summary-checker.md)
 scopes [#113](https://github.com/gonz0w/nomvium/issues/113) as a CONTROL-02
