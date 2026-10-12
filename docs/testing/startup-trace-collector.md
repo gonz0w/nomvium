@@ -3,8 +3,9 @@
 Scope: [#117](https://github.com/gonz0w/nomvium/issues/117), an implementation
 prerequisite of [CONTROL-02/CONTROL-03](../milestones/M1/NATIVE-BUILD-CONTROL-TDD.md)
 and PROBE-07/PROBE-08/M1-09. Parent [#55](https://github.com/gonz0w/nomvium/issues/55)
-retains native execution. The adapter is internal development tooling, with no CLI
-caller, operator service or resolver integration yet. Tests supply synthetic native
+retains native execution. The adapter is internal development tooling. The later
+[native integration component](traced-startup-controls.md) adds a scoped research
+CLI caller through the owned startup lifecycle; its receipt is separate. Tests supply synthetic native
 metadata/trace-command results and exercise real disposable host helper supervision.
 They do not establish OpenBSD tracing behavior or native resolver acceptance.
 
@@ -23,7 +24,9 @@ Before attachment, retain separate complete bounded `ps`, `ps -H` and parent/chi
 `fstat` snapshots. Check PID/parent/session, real/effective/saved IDs, groups,
 confinement/trace flags, full command, four expected loopback listeners and exactly
 one thread. Require trace flags zero. Match the child's regular writable FD 2 with
-the parent's held descriptor: device tuple, inode, mode and access must agree;
+the parent's held descriptor: device tuple, inode and mode must agree. The parent Go-held capture is writable
+with close-on-exec (`we`); the child's duplicated FD 2 is writable without that bit
+(`w`). Validate both access flags independently;
 `Stat` binds that inode to the held capture file. The native integration must still
 qualify these actual observations and their temporal limitations. No post-start
 FD-limit observation is inferred from `ps lim` or parent `Getrlimit`.
@@ -32,10 +35,15 @@ Create one exclusive `0700` trace directory per mode and a new empty regular `06
 raw trace. Admit only the fixed vectors:
 
 ```text
-/usr/bin/ktrace -t cui -f OWNED_FILE -p OWNED_PID
+/usr/bin/ktrace -a -t cui -f OWNED_FILE -p OWNED_PID
 /usr/bin/ktrace -c -f OWNED_FILE
 /usr/bin/kdump -H -T -n -d -x -m 128 -t cui -f OWNED_FILE
 ```
+
+Append mode preserves the exclusive empty capture inode. Default ktrace file
+creation unlinks its input path, which can race with the collector guards; it
+must not replace this owned file. Empty-file admission, private directory and
+continuous inode/owner/mode/link checks remain required.
 
 PID-only attachment excludes group/descendant/inheritance tracing. The
 [OpenBSD 7.9 ktrace manual](https://man.openbsd.org/OpenBSD-7.9/ktrace.1) documents
@@ -55,7 +63,10 @@ until collection/clearing completes; never call the collector after `Wait`.
 
 ## Bounds and lifecycle
 
-The single owning controller calls `Guard` at least every 100 ms through exit.
+The single owning controller calls `Guard` between bounded native metadata
+commands and while waiting for owned helpers. The native integration records its
+actual sampling limitations; a 20-ms loop interval does not establish a hard
+100-ms cadence while serial metadata commands run.
 Methods are serial, not a concurrent interface. The attachment window is strictly
 less than 30 seconds/300 sampled polls, raw trace less than 8 MiB, decoded output
 less than 16 MiB, stderr less than 2 MiB and metadata less than 64 KiB per snapshot.

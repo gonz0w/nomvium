@@ -69,6 +69,9 @@ DIAGNOSTIC_BUILD_SPEC.loader.exec_module(DIAGNOSTIC_BUILD)
 STARTUP_SPEC = importlib.util.spec_from_file_location('startup_report', ROOT / 'tools/untraced-startup-report.py')
 STARTUP = importlib.util.module_from_spec(STARTUP_SPEC)
 STARTUP_SPEC.loader.exec_module(STARTUP)
+TRACED_SPEC = importlib.util.spec_from_file_location('traced_startup_report', ROOT / 'tools/traced-startup-report.py')
+TRACED = importlib.util.module_from_spec(TRACED_SPEC)
+TRACED_SPEC.loader.exec_module(TRACED)
 SERVING_REPORT_SPEC = importlib.util.spec_from_file_location('unbound_serving_report', ROOT / 'tools/unbound-serving-report.py')
 SERVING_REPORT = importlib.util.module_from_spec(SERVING_REPORT_SPEC)
 SERVING_REPORT_SPEC.loader.exec_module(SERVING_REPORT)
@@ -432,7 +435,19 @@ def nsd_held_guest(config, work, probe):
             'probe_sha256': digest(probe), **NSD_HELD.analyze(text)}
 
 
-def unbound_source_guest(config, work, stock_sha256, *, build=False, serving=False, stock_binaries=None, official_copy=False, diagnostic_build=False, startup=False):
+def replay_startup_traces(receipt):
+    # Same pinned checker re-admits complete native decoder/stderr bytes on the
+    # host. This consistency replay does not replace native tool/file provenance.
+    tested = subprocess.run(['sh', str(ROOT / 'tools/go.sh'), 'run', './tools/unbound-build', '--check-startup-traces'],
+        input=json.dumps(receipt).encode(), stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        cwd=ROOT, timeout=60)
+    if tested.returncode or len(tested.stdout) >= 65536 or len(tested.stderr) >= 65536:
+        raise ValueError('host startup trace replay failed: '+tested.stderr.decode(errors='replace')[:4096])
+    return json.loads(tested.stdout)
+
+
+def unbound_source_guest(config, work, stock_sha256, *, build=False, serving=False, stock_binaries=None, official_copy=False, diagnostic_build=False, startup=False, traced=False):
+    if traced and not startup: raise ValueError("tracing requires startup controls")
     if startup and not diagnostic_build:
         raise ValueError('startup requires matched diagnostic builds')
     if diagnostic_build and (not build or serving or official_copy):
@@ -476,25 +491,39 @@ def unbound_source_guest(config, work, stock_sha256, *, build=False, serving=Fal
     if transferred.returncode:
         raise RuntimeError('source input transfer failed')
     print('Native installed-key authentication, source reconstruction'+(' and stock/rebuilt serving' if serving else ' and private compilation' if build else '')+' started.', flush=True)
-    log = work / ('untraced-startup.log' if startup else 'diagnostic-build.log' if diagnostic_build else 'official-source-copy.log' if official_copy else 'unbound-serving.log' if serving else 'unbound-build.log' if build else 'unbound-source.log')
+    log = work / ('traced-startup.log' if traced else 'untraced-startup.log' if startup else 'diagnostic-build.log' if diagnostic_build else 'official-source-copy.log' if official_copy else 'unbound-serving.log' if serving else 'unbound-build.log' if build else 'unbound-source.log')
     with log.open('wb') as output:
-        tested = subprocess.run(['ssh', '-F', str(config), 'fixture', 'ksh -s -- --untraced-startup' if startup else 'ksh -s -- --diagnostic-build' if diagnostic_build else 'ksh -s -- --copy' if official_copy else 'ksh -s -- --serve' if serving else 'ksh -s -- --build' if build else 'ksh -s'],
+        tested = subprocess.run(['ssh', '-F', str(config), 'fixture', 'ksh -s -- --traced-startup' if traced else 'ksh -s -- --untraced-startup' if startup else 'ksh -s -- --diagnostic-build' if diagnostic_build else 'ksh -s -- --copy' if official_copy else 'ksh -s -- --serve' if serving else 'ksh -s -- --build' if build else 'ksh -s'],
             input=(ROOT / 'tools/native/unbound-source-cap.sh').read_bytes(), stdout=output,
             stderr=subprocess.STDOUT, timeout=10800 if diagnostic_build else 7200 if build else 1500)
     if log.stat().st_size >= (128 if diagnostic_build else 32 if build else 8)*1024*1024:
         raise ValueError('source transport bound')
     text = log.read_text()
     raw = CONTINUITY.blocks(text, SOURCE_REPORT.BLOCKS + (BUILD_REPORT.BLOCKS if build else ()) + (SERVING_REPORT.BLOCKS if serving else ()) + (OFFICIAL.BLOCKS if official_copy else ()) + (DIAGNOSTIC_BUILD.BLOCKS if diagnostic_build else ()) + (STARTUP.BLOCKS if startup else ()))
-    retained = work / ('untraced-startup-evidence' if startup else 'diagnostic-build-evidence' if diagnostic_build else 'official-source-copy-evidence' if official_copy else 'unbound-serving-evidence' if serving else 'unbound-build-evidence' if build else 'unbound-source-evidence')
+    retained = work / ('traced-startup-evidence' if traced else 'untraced-startup-evidence' if startup else 'diagnostic-build-evidence' if diagnostic_build else 'official-source-copy-evidence' if official_copy else 'unbound-serving-evidence' if serving else 'unbound-build-evidence' if build else 'unbound-source-evidence')
     retained.mkdir(mode=0o700)
     for name, lines in raw.items():
         retained.joinpath(name).write_text('\n'.join(lines) + ('\n' if lines else ''))
+    if traced:
+        # Preserve partial originals before any native/analyzer rejection. Receipt
+        # JSON always remains retained even if individual binary decoding fails.
+        try:
+            captured = json.loads('\n'.join(raw['startup-driver.json']))
+            for i, tr in enumerate(captured.get('Traces', [])[:2]):
+                for key, suffix, cap in [('Raw','native.ktrace',8<<20),('RawAfter','raw-after.ktrace',8<<20),('Decoded','kdump.log',16<<20)]:
+                    if tr.get(key) is not None:
+                        retained.joinpath(f'trace-{i}-'+suffix).write_bytes(STARTUP.binary(tr[key],cap))
+            for i, arm in enumerate(captured.get('Arms', [])[8:10]):
+                if arm.get('Stderr') is not None:
+                    retained.joinpath(f'trace-{i}-stderr.log').write_bytes(STARTUP.binary(arm['Stderr'],2<<20))
+        except (ValueError, KeyError, TypeError) as error:
+            retained.joinpath('partial-export-error.log').write_text(str(error)+'\n')
     if tested.returncode:
         raise RuntimeError(f'native source/build capability failed ({tested.returncode}); see {log.name}')
     if diagnostic_build:
         return {'log_sha256': digest(log), 'input_archive_sha256': digest(archive),
-                **(STARTUP.analyze if startup else DIAGNOSTIC_BUILD.analyze)(text, pins=SOURCE.PINS, pins_sha256=digest(ROOT / 'tools/openbsd-unbound-source.json'),
-                    extractor_sha256=digest(extractor), builder_sha256=digest(builder), stock_binaries=stock_binaries)}
+                **(TRACED.analyze if traced else STARTUP.analyze if startup else DIAGNOSTIC_BUILD.analyze)(text, pins=SOURCE.PINS, pins_sha256=digest(ROOT / 'tools/openbsd-unbound-source.json'),
+                    extractor_sha256=digest(extractor), builder_sha256=digest(builder), stock_binaries=stock_binaries, **({"replay": replay_startup_traces} if traced else {}))}
     if official_copy:
         return {'log_sha256': digest(log), 'input_archive_sha256': digest(archive),
                 **OFFICIAL.analyze(text, pins=SOURCE.PINS, fixture=json.loads((ROOT / 'tools/official-copy-fixture.json').read_text()),
@@ -745,9 +774,10 @@ def retry_guest(config, work, probe, profile):
 
 
 def run():
-    if sys.argv[1:] not in ([], ['--untraced-startup'], ['--diagnostic-build'], ['--udp-emitter-cap'], ['--official-source-copy'], ['--unsigned-diagnostic'], ['--authority-diagnostic'], ['--retry-diagnostic'], ['--udp-discard-diagnostic'], ['--authority-timing-diagnostic'], ['--logging-diagnostic'], ['--syscall-diagnostic'], ['--nsd-held'], ['--nsd-cap'], ['--nsd-drain'], ['--record-collisions'], ['--usertrace-cap'], ['--research-copy-cap'], ['--unbound-source-cap'], ['--unbound-build-cap'], ['--unbound-serving-cap']):
-        raise SystemExit('usage: dns-lab.py [--untraced-startup | --diagnostic-build | --udp-emitter-cap | --official-source-copy | --unsigned-diagnostic | --authority-diagnostic | --retry-diagnostic | --udp-discard-diagnostic | --authority-timing-diagnostic | --logging-diagnostic | --syscall-diagnostic | --nsd-held | --nsd-cap | --nsd-drain | --record-collisions | --usertrace-cap | --research-copy-cap | --unbound-source-cap | --unbound-build-cap | --unbound-serving-cap]')
-    startup = sys.argv[1:] == ['--untraced-startup']
+    if sys.argv[1:] not in ([], ['--traced-startup'], ['--untraced-startup'], ['--diagnostic-build'], ['--udp-emitter-cap'], ['--official-source-copy'], ['--unsigned-diagnostic'], ['--authority-diagnostic'], ['--retry-diagnostic'], ['--udp-discard-diagnostic'], ['--authority-timing-diagnostic'], ['--logging-diagnostic'], ['--syscall-diagnostic'], ['--nsd-held'], ['--nsd-cap'], ['--nsd-drain'], ['--record-collisions'], ['--usertrace-cap'], ['--research-copy-cap'], ['--unbound-source-cap'], ['--unbound-build-cap'], ['--unbound-serving-cap']):
+        raise SystemExit('usage: dns-lab.py [--traced-startup | --untraced-startup | --diagnostic-build | --udp-emitter-cap | --official-source-copy | --unsigned-diagnostic | --authority-diagnostic | --retry-diagnostic | --udp-discard-diagnostic | --authority-timing-diagnostic | --logging-diagnostic | --syscall-diagnostic | --nsd-held | --nsd-cap | --nsd-drain | --record-collisions | --usertrace-cap | --research-copy-cap | --unbound-source-cap | --unbound-build-cap | --unbound-serving-cap]')
+    traced = sys.argv[1:] == ['--traced-startup']
+    startup = traced or sys.argv[1:] == ['--untraced-startup']
     diagnostic_build = startup or sys.argv[1:] == ['--diagnostic-build']
     emitter_cap = sys.argv[1:] == ['--udp-emitter-cap']
     official_copy = sys.argv[1:] == ['--official-source-copy']
@@ -789,7 +819,7 @@ def run():
                'unbound-source/main.go', 'openbsd-unbound-source.py', 'openbsd-unbound-source.json',
                'native/unbound-source-cap.sh', 'unbound-source-report.py',
                'native/unbound-build-cap.sh', 'unbound-build/main.go', 'unbound-build/serving.go', 'unbound-build-report.py',
-               'unbound-build/diagnostic.go', 'diagnostic-build-report.py', 'unbound-build/startup.go', 'untraced-startup-report.py', 'research-patch/verify_tree.go',
+               'unbound-build/diagnostic.go', 'diagnostic-build-report.py', 'unbound-build/startup.go', 'unbound-build/startup_trace.go', 'unbound-build/startup_replay.go', 'traced-startup-report.py', 'untraced-startup-report.py', 'research-patch/verify_tree.go',
                'research-patch/callback.go', 'research-patch/reply.go', 'research-patch/send.go', 'research-patch/socket.go',
                'research-patch/response.go', 'research-patch/pending.go', 'research-patch/initial_timer.go', 'research-patch/service.go',
                'research-patch/fixtures/udp-callback.patch', 'research-patch/fixtures/udp-reply.patch', 'research-patch/fixtures/udp-send.patch',
@@ -810,7 +840,7 @@ def run():
     inputs += sorted((ROOT / 'tools/udp-probe-record').glob('*.go'))
     source = {str(path.relative_to(ROOT)): digest(path) for path in inputs}
     report = {'schema': 1, 'started': datetime.now(timezone.utc).isoformat(),
-              'run_mode': 'untraced-startup' if startup else 'diagnostic-build' if diagnostic_build else 'udp-emitter-cap' if emitter_cap else 'official-source-copy' if official_copy else 'unsigned-diagnostic' if unsigned else 'research-copy-cap' if copy_cap else 'unbound-serving-cap' if serving_cap else 'unbound-build-cap' if build_cap else 'unbound-source-cap' if source_cap else 'usertrace-cap' if usertrace else 'nsd-drain' if nsd_drain else 'nsd-cap' if nsd_cap else 'record-collisions' if records else 'nsd-held' if nsd_held else 'syscall-diagnostic' if tracing else 'logging-diagnostic' if logging else 'authority-timing-diagnostic' if timing else 'udp-discard-diagnostic' if discard else 'retry-diagnostic' if retry else 'authority-diagnostic' if diagnostic else 'functional-subset',
+              'run_mode': 'traced-startup' if traced else 'untraced-startup' if startup else 'diagnostic-build' if diagnostic_build else 'udp-emitter-cap' if emitter_cap else 'official-source-copy' if official_copy else 'unsigned-diagnostic' if unsigned else 'research-copy-cap' if copy_cap else 'unbound-serving-cap' if serving_cap else 'unbound-build-cap' if build_cap else 'unbound-source-cap' if source_cap else 'usertrace-cap' if usertrace else 'nsd-drain' if nsd_drain else 'nsd-cap' if nsd_cap else 'record-collisions' if records else 'nsd-held' if nsd_held else 'syscall-diagnostic' if tracing else 'logging-diagnostic' if logging else 'authority-timing-diagnostic' if timing else 'udp-discard-diagnostic' if discard else 'retry-diagnostic' if retry else 'authority-diagnostic' if diagnostic else 'functional-subset',
               'scope': 'isolated native functional subset; M1 incomplete',
               'source': source, 'image_sha256': PINS['qcow2_sha256'],
               'profile': {'cpu': 2, 'ram_mib': 2048, 'acceleration': 'TCG',
@@ -897,8 +927,8 @@ def run():
             report['native_subset_passed'] = report['udp_emitter']['default_hooks_passed']
         elif diagnostic_build:
             report['diagnostic_build'] = unbound_source_guest(config, work, report['receipts']['binaries']['/usr/sbin/unbound'],
-                build=True, diagnostic_build=True, startup=startup, stock_binaries={b:report['receipts']['binaries']['/usr/sbin/'+b] for b in BUILD_REPORT.BINARIES})
-            report['native_subset_passed'] = report['diagnostic_build']['untraced_controls_passed' if startup else 'matched_compilation_passed']
+                build=True, diagnostic_build=True, startup=startup, traced=traced, stock_binaries={b:report['receipts']['binaries']['/usr/sbin/'+b] for b in BUILD_REPORT.BINARIES})
+            report['native_subset_passed'] = report['diagnostic_build']['traced_controls_passed' if traced else 'untraced_controls_passed' if startup else 'matched_compilation_passed']
         elif official_copy:
             report['official_source_copy'] = unbound_source_guest(config, work, report['receipts']['binaries']['/usr/sbin/unbound'],
                 build=True, official_copy=True, stock_binaries={b:report['receipts']['binaries']['/usr/sbin/'+b] for b in BUILD_REPORT.BINARIES})

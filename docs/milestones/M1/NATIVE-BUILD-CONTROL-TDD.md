@@ -2,7 +2,8 @@
 
 Status: Scoped research Test Design; matched compilation implemented and observed,
 eight untraced startup/shutdown controls observed in their component receipt;
-traced and native failure controls remain pending.
+two traced no-query controls observed in their separate receipt; native injected
+failure controls and complete post-start resource profile remain pending.
 Owner: Cam. Date: 2026-10-11. Tracking:
 [#109](https://github.com/gonz0w/nomvium/issues/109). Parent:
 [probe EDD](UDP-PROBE-EDD.md), [complete Test Design](UDP-PROBE-TDD.md) and
@@ -17,7 +18,8 @@ The [source audit](../../research/unbound-probe-build-readiness.md) supplies
 independent full-tree identities. This design supplies requirements; the separate
 [candidate-specific compilation receipt](../../testing/diagnostic-native-build.md)
 records BUILD-01/BUILD-02. The untraced receipt linked below qualifies only its
-eight planned controls; traced and native failure execution remains unqualified.
+eight planned controls; the later traced receipt qualifies its two no-query arms.
+Native injected-failure and complete resource-profile acceptance remain unqualified.
 
 The bounded [portable checker #113](https://github.com/gonz0w/nomvium/issues/113)
 implements CONTROL-02 text/trace consistency admission with CONTROL-03 parser
@@ -104,8 +106,11 @@ Never run `make install` or replace base tools.
 
 The [collector implementation prerequisite #117](https://github.com/gonz0w/nomvium/issues/117)
 supplies the [owned adapter contract and portable evidence](../../testing/startup-trace-collector.md).
-It has no native resolver caller yet. Real descriptor/trace/tool authentication,
-the two traced controls and native failure execution remain #55.
+The [native integration component #119](https://github.com/gonz0w/nomvium/issues/119)
+uses it through the owned startup lifecycle for two traced off/on no-query controls;
+[its separate contract/receipt](../../testing/traced-startup-controls.md) retains
+candidate-specific authentication and cleanup. Native injected failures, complete
+post-start resource limits and broader acceptance remain #55.
 
 The bounded [untraced component #115](https://github.com/gonz0w/nomvium/issues/115)
 implements eight untraced arms below. Its [contract and receipts](../../testing/untraced-startup-controls.md)
@@ -149,7 +154,7 @@ missing, duplicate, partial, malformed or nonzero output fails. Source order put
 the writer after `run_daemon` returns and before final logfile cleanup, but cannot
 establish a native write or completed cleanup by itself.
 
-Attach `ktrace -t cui -p` only to the owned traced child after startup, without
+Attach `ktrace -a -t cui -p` only to the owned traced child after startup, without
 inheritance/group tracing. Decode full `kdump -H -T -n -d -x -m 128 -t cui`.
 Join complete summary bytes to an owned native stderr write CALL and successful
 RET; PID/thread/FD/counts must agree. Require syscall/I/O coverage through orderly

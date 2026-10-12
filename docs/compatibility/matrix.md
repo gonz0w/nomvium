@@ -2,9 +2,9 @@
 
 The [owned startup trace collector prerequisite](../testing/startup-trace-collector.md)
 supplies fixed PID-only attachment/file-scoped clear/full decode, owned helper
-supervision and portable rejection tests. It has no CLI/native resolver caller;
-synthetic metadata/trace results and host helper tests do not qualify native
-traced startup, actual descriptor/raw/decoder authentication or broader gates.
+supervision and portable rejection tests. The later [native traced component](../testing/traced-startup-controls.md) supplies
+a scoped research caller and separate candidate evidence. Synthetic adapter tests
+alone do not qualify native descriptor/raw/decoder authentication or broader gates.
 
 The [untraced startup driver](../testing/untraced-startup-controls.md) implements
 eight bounded no-query controls using fresh matched builds. The candidate-specific
@@ -40,6 +40,7 @@ paths, requirement IDs and source identities retain their recorded names.
 
 | Capability | Target or candidate | Status |
 |---|---|---|
+| Native traced no-query startup controls | Research component [#119](https://github.com/gonz0w/nomvium/issues/119); [contract/receipt](../testing/traced-startup-controls.md). Owned lifecycle, raw/decoder/stderr authentication and two traced off/on controls; clean signed OpenBSD 7.9 AMD64 run `d45bde76-ab15-4966-8b59-4984702b35e5` passed fresh matched builds, 27 stock cases, all ten controls, raw/decoder/summary authentication and independently verified owned path/VM cleanup. Original failures remain separate. | Does not close native injected-failure/resource-profile, packet/emission/serving/capability, historical stability or personal-use gates. |
 | Foundation development | macOS ARM64, Python 3.14.7 / Go 1.27.1 | Verification tracked in M0 status. |
 | Development toolchain smoke | OpenBSD AMD64 cross-build | Build gate only; no DNS runtime behavior. |
 | Matched diagnostic compilation | Authenticated OpenBSD 7.9 source/patch 023 plus the unchanged cumulative callback research patch | [Candidate-specific native receipt](../testing/diagnostic-native-build.md) passed both five-binary builds, default-hook/header admission, full original/candidate identities, 4,667 matched input entries, configuration/features/library comparison and owned command/path/VM teardown. Stock cases passed independently. Version/linker metadata commands ran; no diagnostic DNS server started. Startup/summary/emission/serving, collector/matrix, production patch adoption and broader gates remain open. |

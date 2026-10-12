@@ -15,6 +15,11 @@ dashboard or live-network deployment.
 
 ## Work sequence
 
+The [native traced no-query component](../../testing/traced-startup-controls.md)
+scopes [#119](https://github.com/gonz0w/nomvium/issues/119): owned lifecycle
+integration and two candidate-specific traced off/on controls. Native injected
+failures and complete post-start resource limits remain #55; broader gates stay open.
+
 The [owned startup trace collector prerequisite](../../testing/startup-trace-collector.md)
 scopes [#117](https://github.com/gonz0w/nomvium/issues/117): adapter implementation
 and portable behavioral evidence only. Native integration and the two traced

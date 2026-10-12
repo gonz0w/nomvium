@@ -71,8 +71,8 @@ type startupTrace struct {
 	now                                                          func() time.Time
 }
 
-// There is deliberately no CLI caller yet. Native integration must reserve the
-// direct foreground child until Finish/Abort completes, then reap that child.
+// The native startup lifecycle reserves the direct foreground child until
+// Finish/Abort completes, then reaps it.
 func nativeStartupTrace(child *exec.Cmd, arm startupArm, root string, stderr *os.File) (*startupTrace, error) {
 	if runtime.GOOS != "openbsd" || runtime.GOARCH != "amd64" || os.Geteuid() != 0 {
 		return nil, errors.New("native OpenBSD root collector only")
@@ -221,6 +221,8 @@ func (t *startupTrace) owned() error {
 
 // Match the parent's held file with the child's FD 2. The parent fstat device
 // tuple avoids assuming platform-specific dev_t encodings. Stat binds its inode.
+// OpenBSD reports the parent's Go-held O_CLOEXEC file as we; exec duplicates
+// it into child FD 2 with close-on-exec removed (w). Validate both independently.
 func stderrRoute(snapshot traceSnapshot, child, parent int, held *os.File) error {
 	st, e := held.Stat()
 	if e != nil {
@@ -239,13 +241,13 @@ func stderrRoute(snapshot traceSnapshot, child, parent int, held *os.File) error
 		for _, line := range strings.Split(part.text, "\n") {
 			f := strings.Fields(line)
 			if len(f) >= 4 && f[2] == strconv.Itoa(part.pid) && f[3] == strconv.Itoa(part.fd) {
-				if *part.dst != nil || len(f) != 9 || !regexp.MustCompile(`^[0-9]+,[0-9]+$`).MatchString(f[4]) || f[6] != "100600" || f[7] != "w" || f[5] != strconv.FormatUint(uint64(s.Ino), 10) {
+				if *part.dst != nil || len(f) != 9 || !regexp.MustCompile(`^[0-9]+,[0-9]+$`).MatchString(f[4]) || f[6] != "100600" || f[7] != map[bool]string{true: "we", false: "w"}[part.pid == parent] || f[5] != strconv.FormatUint(uint64(s.Ino), 10) {
 					return errors.New("stderr descriptor shape/inode/mode/routing disagreement")
 				}
 				if part.pid == child && (f[0] != "_unbound" || f[1] != "unbound") {
 					return errors.New("stderr child credential/command row")
 				}
-				*part.dst = append([]string(nil), f[4:8]...)
+				*part.dst = append([]string(nil), f[4:7]...)
 			}
 		}
 	}
@@ -363,7 +365,7 @@ func (t *startupTrace) Attach() error {
 	t.started = t.now()
 	t.lastPoll = t.started
 	t.receipt.Attempted = true
-	if e := t.invoke([]string{"/usr/bin/ktrace", "-t", "cui", "-f", t.raw, "-p", strconv.Itoa(t.receipt.PID)}); e != nil {
+	if e := t.invoke([]string{"/usr/bin/ktrace", "-a", "-t", "cui", "-f", t.raw, "-p", strconv.Itoa(t.receipt.PID)}); e != nil {
 		return t.fail(e)
 	}
 	if e := t.Guard(); e != nil {
@@ -377,8 +379,9 @@ func (t *startupTrace) Attach() error {
 	return t.fail(e)
 }
 
-// The enclosing owned-child supervisor must call Guard at least every 100 ms
-// through exit. It must Abort on any other failure, before reaping the child.
+// The owning supervisor samples Guard between bounded native commands and
+// through exit. Serial metadata can delay sampling; this is not a hard cadence.
+// Any other failure requires Abort before reaping the child.
 func (t *startupTrace) Guard() error {
 	if t.receipt.Error != "" {
 		return errors.New(t.receipt.Error)
