@@ -133,3 +133,58 @@ fixture or live-system change is supplied. Prior portable/race/fuzz evidence sta
 bound to original candidates. Full LIMIT-01/CONTROL-03/#55/#22/#56/#57/#53,
 historical EOF/25/460 SERVFAIL, security/recovery/load/soak, backend/stability and
 explicit personal-use acceptance remain open. This is not a native result.
+
+## Clean portable candidate receipt
+
+- Executed source: `0c21fd709d36d97980494ec813202d65f8894705`.
+- Executed tree: `da0f5181034c8cd0721232ccaf8f56fe608ba72c`.
+- Resolved main base: `ecffc89dcf5fac174f4a6dc24b4551e690058372` (merged design PR #140).
+- Actual PR title: `feat(lab): validate stopped-child native metadata records`.
+- Host: `Darwin 27.0.0 arm64`; `go version go1.27.1 darwin/arm64`.
+- Native OpenBSD execution and metadata/helper/constructor qualification: **not run**.
+
+Clean make verify passed content/license/links, ShellCheck/Gitleaks, 305 Python
+behavioral/regression tests, Go vet/tests and configured OpenBSD/amd64 Go
+cross-builds. Contributor SSH signature and matching author DCO were separately
+verified. Focused
+`sh tools/go.sh test -count=1 -json -run '^TestStopMetadata' ./tools/unbound-build`
+passed 87 test/subtest entries. Check window `2026-10-12T21:57:40.664935+00:00`
+through `2026-10-12T21:58:38.270222+00:00` UTC.
+
+Reader/shared-number-parser race checks passed
+`sh tools/go.sh test -count=1 -race -run '^(TestStopMetadata|TestStopRecords)' ./tools/unbound-build`
+from `2026-10-12T21:57:37.526780+00:00` through `2026-10-12T21:57:44.975281+00:00` UTC.
+The bounded target
+`sh tools/go.sh test -run '^$' -fuzz '^FuzzStopMetadata$' -fuzztime=30s -parallel=2 ./tools/unbound-build`
+passed from `2026-10-12T21:57:40.125291+00:00` through `2026-10-12T21:58:17.037362+00:00` UTC with
+1,756,075 executions. Fuzz inputs <=65,536 bytes; parser records <=4,096 bytes.
+All account/header/state/mask facts in these tests remain explicitly synthetic.
+
+Executed input SHA-256:
+
+| Input | SHA-256 |
+| --- | --- |
+| `tools/unbound-build/stop_metadata.go` | `9ecfca0515f5ba0b21454c9848d1f060dc909d3390206de954db85ffe666ebbf` |
+| `tools/unbound-build/stop_metadata_test.go` | `865a484d35eebb21fa45f7f73c7b17d7dac92fff7eb88410e12e50df6d6541a6` |
+| `tools/unbound-build/stop_records.go` | `40787d1cc9ce0a4633128fbe52fd8fc85297847b585faccc5c10c5069be4d066` |
+
+Private retained check log SHA-256:
+
+| Check | SHA-256 |
+| --- | --- |
+| `verify-signature` | `2468d55df8b2246797d490c93726c770cd0e07e51fbe383e1aabbd12d2f45844` |
+| `verify-dco` | `d8131b63d1ce6fe7c920f51c239ff5f993b999fa60d5b9848376867583c2c3ab` |
+| `verify-repository` | `313e3ba3a7000640657dbe8b4921b8fc09b885c316601394be35fb6953f42def` |
+| `verify-records` | `29b24ba18ac2995ad2389a5594c2cb230f27a183b708b523fe622cde5230adba` |
+| `race-tests` | `9b8ed306c67476831720b2ad3075ac1c5e763be8dfb41fbb570e626d9a5f6bbe` |
+| `fuzz-target` | `11d8052ff6bcab77d737a4fbab489ca5395a4574d43cf5c352bbdd1ef5fc2519` |
+
+The initial uncommitted focused tests passed; they are working-file checks, not
+this signed source-bound receipt. No new native original was produced or rewritten.
+Existing source-audit failures and native historical limitations remain bound to
+their original candidates. A later documentation-only receipt commit changes no
+executed input; final clean-head make verify, full contributor signatures/DCO and
+exact head/tree/base/title are separately retained in the PR. No product
+staticcheck/govulncheck, native security/ABI/process/FD/ownership, constructor,
+runtime/performance or broader acceptance is claimed for this unwired research
+reader. Removing it requires no runtime migration; no caller/service is connected.
