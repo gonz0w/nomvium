@@ -163,7 +163,11 @@ never flatten the two into a fictitious successful helper exit. Early helper exi
 partial completion, wrong stop, timeout or lost inner ownership fails the job.
 
 Authenticate the supervisor's fixed source/tool/command vector, every PID and each
-held output inode. Register every nested child before execution. Keep failed inner/
+held output inode. Register every harness-controlled nested child before its command execution.
+The [compiler bootstrap packet](NATIVE-COMPILER-BOOTSTRAP-TDD.md) proposes a
+separate Go pre-exec owner, quarantined builds and full-status replay before
+artifact admission. Compiler-internal descendants require qualified private-group
+containment; the harness does not claim to intercept each compiler fork. Keep failed inner/
 outer statuses and any unproven descendant separately; if a supervisor dies with
 uncertain inner ownership, Go does not adopt/signal that inner PID. Stop the sequence
 and require independent VM teardown. Complete helper ownership qualification is a
@@ -406,3 +410,9 @@ The [fixed terminal syscall adapters](../../testing/command-terminal-adapters.md
 in [#157](https://github.com/gonz0w/nomvium/issues/157) supply unwired native source
 and shared synthetic argument/mapping checks. Actual installed compilation/syscalls,
 private reservation/guards, helper/bootstrap and constructor qualification remain open.
+
+The [compiler bootstrap ownership packet](NATIVE-COMPILER-BOOTSTRAP-TDD.md),
+tracked in [#159](https://github.com/gonz0w/nomvium/issues/159), resolves the proposed
+preparation sequence for review. Its separate provisional event owner cannot
+supply full signed C command receipts; native implementation/qualification and
+artifact admission remain unrun.
