@@ -15,6 +15,11 @@ dashboard or live-network deployment.
 
 ## Work sequence
 
+The [command terminal cleanup step](../../testing/command-terminal-engine.md)
+under [#155](https://github.com/gonz0w/nomvium/issues/155) follows merged #145/#149.
+Shared C sequencing has synthetic callback evidence and actual owned host fixture
+checks; native adapters/guards/full helper/bootstrap qualification remain separate.
+
 The [stopped-profile meaning review](../../research/native-stopped-profile-meanings.md)
 under [#153](https://github.com/gonz0w/nomvium/issues/153) follows merged #151.
 It scopes reference-source meanings and future installed/native agreement before

@@ -396,3 +396,8 @@ boundary: separate flag families, consumed-stop bookkeeping, pledge/unveil lock,
 credential history and exact ps/trace presentation. Its immutable reference-source
 findings do not select installed masks or a state string; native source/read
 agreement and independently bounded owners remain prerequisites.
+
+The [terminal cleanup step](../../testing/command-terminal-engine.md) in
+[#155](https://github.com/gonz0w/nomvium/issues/155) implements fixed callback
+sequencing only. Synthetic observation/guard/cleanup tests supply no native adapter,
+reservation, deadlines, complete supervisor/bootstrap or constructor qualification.
