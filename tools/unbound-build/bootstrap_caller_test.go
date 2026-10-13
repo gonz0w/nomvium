@@ -277,7 +277,12 @@ func TestBootstrapQualificationCancellationInsideLaunchProof(t *testing.T) {
 	q, _ := bootstrapRouteFixture(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	q.proof = func(string) error { cancel(); return nil }
+	q.proof = func(stage string) error {
+		if stage == "launch" {
+			cancel()
+		}
+		return nil
+	}
 	model := bootstrapTestModel(t)
 	closed := false
 	model.c.ops.close = func() error { closed = true; return nil }

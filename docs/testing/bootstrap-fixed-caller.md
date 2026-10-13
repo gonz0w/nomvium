@@ -28,7 +28,9 @@ PID, signal, file path or numeric exit value. Other platforms reject this resear
 entry. There is no shell, cgo, unsafe trampoline or new dependency.
 
 The internal native parent always chooses the fixed executable/selector vector
-and existing native queue profile. It performs launch, prepare, authorize, resume,
+and existing native queue profile. It checks trusted proof, held routes, context
+and preparation reservation before allocating a queue, then repeats the ordinary
+guards inside the owner. It performs launch, prepare, authorize, resume,
 non-reaping observation and cleanup as one operation. A nonnil owner is always
 cleaned after failed birth/post-launch checks. No background waiter or compiler
 runs. The test-only adapter reexecutes the Go test binary and uses Darwin's distinct
@@ -90,6 +92,20 @@ this is a cap, not a receipt that every selector ran. Execution retains the even
 owner's 30-second/3,000-poll bound and independent bounded cleanup. Monotonic zero,
 rollback, expiration, concurrent jobs or insufficient remaining time fail.
 
+The internal diagnostic inventory orders zero, seventeen, alias256, negative,
+large, signal and pending against one fresh preparation. Used/active/expired
+preparation is rejected, and the caller lock spans the whole sequence so another
+run, inventory or close cannot interleave. Each fixed item retains whether its
+caller was attempted, its copied owner history and its unchanged error; attempted
+does not imply queue allocation or child birth. The first failure/cancellation
+stops all later calls without retry. Their items remain explicitly unattempted.
+History is copied before another callback can reuse storage and again on snapshot.
+Late cancellation retains raw cleanup facts but fails the item. Pending stays
+last and failed, including an unexpected terminal outcome; no special expected
+failure becomes success. This diagnostic record contains no accepted/qualified
+bit or admission token, and is not complete native qualification. The enclosing
+authenticated native driver and its acceptance policy remain unfinished.
+
 The budget object covers this qualification subset only. It does not reserve C
 qualification/compile/ABI/constructor work, all preparation source transfers or
 the guest/VM/eight-arm inventories. A future enclosing driver must reserve them
@@ -105,7 +121,11 @@ Behavioral tests cover fixed terminal action order, unknown/incomplete/denied st
 serial reservation/full cleanup allowance/expiration/job cap, real filesystem
 replacement/content/link/mode/access/inheritance/closed-FD/cap drift, initial
 symlink/nonfresh/missing inputs, digest offset independence, prebirth cancellation
-and reentrant caller rejection. Real disposable Darwin children demonstrate an
+and reentrant caller rejection. Ordered diagnostic tests reject reused preparation,
+preflight proof/cancellation/route failure before queue allocation, unexpected
+encodings/missing reap/pending completion, interleaved callers and callback history
+reuse. A real denied Darwin inventory child is reaped and independently absent;
+all later selectors remain unattempted. Real disposable Darwin children demonstrate an
 empty output before authorization, fixed status/signal/alias observations,
 registration/resume/event/reap agreement and independent PID/group absence.
 Denied proof/authorization, stopped-route replacement, expired reservation and

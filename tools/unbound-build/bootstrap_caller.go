@@ -353,6 +353,11 @@ func (q *bootstrapQualification) run(ctx context.Context, m bootstrapMode, facto
 		return result, errors.New("qualification busy")
 	}
 	defer q.mu.Unlock()
+	return q.runLocked(ctx, m, factory, args)
+}
+
+// q.mu must remain held, including across a complete fixed-mode inventory.
+func (q *bootstrapQualification) runLocked(ctx context.Context, m bootstrapMode, factory func() (bootstrapOps, error), args func(string, bootstrapMode) []string) (result bootstrapReceipt, err error) {
 	if _, ok := bootstrapModeStatus(m); !ok || ctx == nil || factory == nil {
 		return result, errors.New("invalid qualification invocation")
 	}
@@ -387,6 +392,11 @@ func (q *bootstrapQualification) run(ctx context.Context, m bootstrapMode, facto
 			return e
 		}
 		return q.preparation.guard()
+	}
+	// Do not even allocate a native queue before the enclosing proof/route/context
+	// and preparation preflight succeeds. The owner repeats checks after allocation.
+	if e := guard("preflight"); e != nil {
+		return result, e
 	}
 	argv := []string{q.executable.path, bootstrapChildFlag, string(m)}
 	if args != nil {
