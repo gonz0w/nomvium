@@ -37,7 +37,8 @@ support. The wrapper retains the complete event-owner receipt and joined caller
 failures. An intentionally nonzero/signal mode can provide ownership observations;
 that is not compiler success. The caller rejects a terminal encoding inconsistent
 with the fixed selector, including an unexpected pending-arm exit, and retains
-raw data. Ordinary eight-bit agreement cannot recover a full signed exit or
+raw data. The explicit low-eight-bit comparison (not Go BSD ExitStatus, which retains
+upper encoded bits) cannot recover a full signed exit or
 distinguish the zero/256 alias. EncodedZero remains provisional only.
 
 ## Routes and trust

@@ -442,7 +442,7 @@ func bootstrapQualificationStatus(m bootstrapMode, r bootstrapReceipt) error {
 		}
 		return nil
 	}
-	if !status.Exited() || status.ExitStatus() != n&255 {
+	if !status.Exited() || (uint32(status)>>8)&255 != uint32(n)&255 {
 		return errors.New("fixed qualification encoded exit mismatch")
 	}
 	return nil
