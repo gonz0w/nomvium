@@ -15,6 +15,7 @@ type bootstrapQueueProfile struct {
 	note          uint32
 	receiptFflags uint32
 	receiptFlags  uint16
+	receiptFlag   uint16
 	exitFlags     uint16
 }
 
@@ -60,7 +61,7 @@ func bootstrapQueueBindings(profile bootstrapQueueProfile) (bootstrapOps, error)
 			return p, uint32(s), e
 		},
 		register: func(pid int) (int, [2]bootstrapEvent, error) {
-			v := syscall.Kevent_t{Ident: uint64(pid), Filter: syscall.EVFILT_PROC, Flags: syscall.EV_ADD | syscall.EV_CLEAR | syscall.EV_RECEIPT, Fflags: profile.note, Udata: token}
+			v := syscall.Kevent_t{Ident: uint64(pid), Filter: syscall.EVFILT_PROC, Flags: syscall.EV_ADD | syscall.EV_CLEAR | profile.receiptFlag, Fflags: profile.note, Udata: token}
 			return read([]syscall.Kevent_t{v}, true, pid)
 		},
 		observe: func() (int, [2]bootstrapEvent, error) { return read(nil, false, 0) },

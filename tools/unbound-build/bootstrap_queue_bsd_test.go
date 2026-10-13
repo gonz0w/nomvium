@@ -9,7 +9,9 @@ import (
 )
 
 func TestBootstrapQueueValidation(t *testing.T) {
-	profile := bootstrapQueueProfile{note: syscall.NOTE_EXIT, receiptFflags: 0, receiptFlags: syscall.EV_ERROR, exitFlags: syscall.EV_ADD | syscall.EV_CLEAR | syscall.EV_RECEIPT | syscall.EV_EOF | syscall.EV_ONESHOT}
+	// Synthetic profile uses the reviewed OpenBSD header reference, not host adoption.
+	const receiptFlag uint16 = 0x0040
+	profile := bootstrapQueueProfile{note: syscall.NOTE_EXIT, receiptFflags: 0, receiptFlag: receiptFlag, receiptFlags: syscall.EV_ERROR, exitFlags: syscall.EV_ADD | syscall.EV_CLEAR | receiptFlag | syscall.EV_EOF | syscall.EV_ONESHOT}
 	reg := bootstrapEvent{Ident: 123, Filter: syscall.EVFILT_PROC, Flags: syscall.EV_ERROR, TokenMatches: true}
 	exit := bootstrapEvent{Ident: 123, Filter: syscall.EVFILT_PROC, Flags: profile.exitFlags, Fflags: profile.note, TokenMatches: true}
 	for _, receipt := range []bool{true, false} {

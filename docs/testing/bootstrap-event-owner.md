@@ -68,7 +68,12 @@ The [BSD queue adapter](../../tools/unbound-build/bootstrap_queue_bsd.go) uses o
 standard-library Kqueue/Kevent and finite zero-timeout sampled polling. It rejects
 wrong counts/filter/token, registration errors and unexpected exact flags. The
 [unwired OpenBSD/amd64 factory](../../tools/unbound-build/bootstrap_queue_openbsd.go)
-uses compiled NOTE_EXIT and the reviewed source's registration/exit shapes. Native
+uses compiled NOTE_EXIT and the reviewed source's registration/exit shapes.
+Pinned Go 1.27.1 omits OpenBSD EV_RECEIPT; a private 0x0040 reference comes from
+[immutable event.h](https://github.com/openbsd/src/blob/21612d574e55a35b18163a15163dd95c2f2db152/sys/sys/event.h),
+SHA-256 `0bcea5f4c0e52ae2b761d6842c742dcdd8be25d4e5f330d8e8e95f4a5351eab1`.
+It is not borrowed from Darwin or an adopted installed ABI constant. Independent
+installed header/value/registration/return agreement is required before use. Native
 source/layout/constant/return agreement must be independently qualified; a Go
 cross-build does not supply that. Other platforms refuse the native factory.
 Darwin uses a separate test-only profile including NOTE_EXITSTATUS; its observed
@@ -158,6 +163,14 @@ clean candidate or native qualification. Clean candidate evidence below supersed
 no failed original and claims no native result. New parser fuzzing is inapplicable:
 there is no parser/wire input here; relevant race and all required repository checks
 remain applicable.
+
+The first clean signed candidate `618c8178c97ac5bfb0fcd9cfa48f496ad5ffe5ad`,
+tree `46291f9fc45f855571922c4a00c9421734e2f094`, passed foundation/305 Python/host
+Go checks and relevant race, but make verify failed during the OpenBSD cross-build:
+pinned syscall lacked EV_RECEIPT. The corrected source uses the explicit reviewed
+header reference above and a separately supplied Darwin test constant. Original
+failed build log and first-candidate race remain bound to that candidate; fresh
+clean checks on the corrected candidate are required, not inherited.
 
 ## Remaining qualification
 

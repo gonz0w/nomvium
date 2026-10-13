@@ -79,7 +79,7 @@ func bootstrapHostStart(t *testing.T, mode string, guard func(string) error) (*b
 		t.Fatal(e)
 	}
 	factory := func() (bootstrapOps, error) {
-		return bootstrapQueueBindings(bootstrapQueueProfile{note: syscall.NOTE_EXIT | syscall.NOTE_EXITSTATUS, receiptFflags: syscall.NOTE_EXIT | syscall.NOTE_EXITSTATUS, receiptFlags: syscall.EV_ERROR | syscall.EV_ADD | syscall.EV_CLEAR | syscall.EV_RECEIPT, exitFlags: syscall.EV_ADD | syscall.EV_CLEAR | syscall.EV_RECEIPT | syscall.EV_EOF | syscall.EV_ONESHOT})
+		return bootstrapQueueBindings(bootstrapQueueProfile{note: syscall.NOTE_EXIT | syscall.NOTE_EXITSTATUS, receiptFflags: syscall.NOTE_EXIT | syscall.NOTE_EXITSTATUS, receiptFlag: syscall.EV_RECEIPT, receiptFlags: syscall.EV_ERROR | syscall.EV_ADD | syscall.EV_CLEAR | syscall.EV_RECEIPT, exitFlags: syscall.EV_ADD | syscall.EV_CLEAR | syscall.EV_RECEIPT | syscall.EV_EOF | syscall.EV_ONESHOT})
 	}
 	c, e := startBootstrapOwner(bootstrapLaunch{Path: exe, Dir: root, Args: []string{exe, "-test.run=^TestBootstrapHostFixture$", "--", "--bootstrap-fixture", mode}, Files: files, Guard: checked}, factory)
 	if c != nil {
