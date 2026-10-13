@@ -358,3 +358,11 @@ after merged #151/#147. Reference state/thread/process/extra/pledge/trace findin
 constrain future admission; installed profile masks, exact presentation, inert
 exporter, owners/bootstrap and native qualification remain separate. Live status
 and dependencies remain in GitHub.
+
+## Command terminal cleanup step prerequisite
+
+[#155](https://github.com/gonz0w/nomvium/issues/155) owns the bounded
+[shared-C sequencing component](../testing/command-terminal-engine.md), under #55
+following merged #145/#149. Synthetic callback facts and actual host harness cleanup
+remain distinct; native adapters, reservation/guards/deadlines, complete helper and
+bootstrap/constructor qualification stay separate. Live tracking remains in GitHub.
