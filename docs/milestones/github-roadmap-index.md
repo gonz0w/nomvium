@@ -1,5 +1,10 @@
 # GitHub roadmap index
 
+The consolidated fixed bootstrap caller is
+[#163](https://github.com/gonz0w/nomvium/issues/163), under its
+[contract/evidence](../testing/bootstrap-fixed-caller.md). Native qualification
+and compiler admission remain [#55](https://github.com/gonz0w/nomvium/issues/55).
+
 The outgoing UDP reply lookup component is
 [#103](https://github.com/gonz0w/nomvium/issues/103), under the
 [scoped Test Design](M1/REPLY-LOOKUP-TDD.md). Complete placement/native controls

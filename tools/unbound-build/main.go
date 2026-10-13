@@ -452,6 +452,17 @@ func runBuild(lab string, diagnostic bool) error {
 	return nil
 }
 func main() {
+	if len(os.Args) >= 2 && os.Args[1] == bootstrapChildFlag {
+		if len(os.Args) != 3 {
+			fmt.Fprintln(os.Stderr, "invalid fixed bootstrap child vector")
+			os.Exit(1)
+		}
+		if e := bootstrapSelfChildNative(bootstrapMode(os.Args[2])); e != nil {
+			fmt.Fprintln(os.Stderr, e)
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) == 2 && os.Args[1] == "--check-startup-failure" {
 		if e := startupFailureReplayMain(); e != nil {
 			fmt.Fprintln(os.Stderr, e)
