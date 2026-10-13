@@ -15,6 +15,11 @@ dashboard or live-network deployment.
 
 ## Work sequence
 
+The [stopped-profile meaning review](../../research/native-stopped-profile-meanings.md)
+under [#153](https://github.com/gonz0w/nomvium/issues/153) follows merged #151.
+It scopes reference-source meanings and future installed/native agreement before
+an inert meaning exporter or profile adapter. No native result or mask is adopted.
+
 The [inert resource ABI prerequisite](../../testing/resource-abi-producer.md)
 under [#151](https://github.com/gonz0w/nomvium/issues/151) follows merged #149.
 Native-only rlim_t/NOFILE/struct/sentinel source and shared lossless C/Go codec use

@@ -389,3 +389,10 @@ in [#151](https://github.com/gonz0w/nomvium/issues/151) supplies unwired compile
 rlim_t/NOFILE/struct/sentinel source and lossless shared C/Go codec checks only.
 Portable facts are synthetic; native compile/installed/kernel/read agreement,
 state/profile meanings, owners/bootstrap and constructor remain open.
+
+The [stopped-profile meaning review](../../research/native-stopped-profile-meanings.md)
+in [#153](https://github.com/gonz0w/nomvium/issues/153) qualifies the next design
+boundary: separate flag families, consumed-stop bookkeeping, pledge/unveil lock,
+credential history and exact ps/trace presentation. Its immutable reference-source
+findings do not select installed masks or a state string; native source/read
+agreement and independently bounded owners remain prerequisites.

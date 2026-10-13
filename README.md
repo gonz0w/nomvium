@@ -51,7 +51,9 @@ with portable evidence, a [command-child ownership receipt reader](docs/testing/
 with synthetic portable checks, an [inert metadata ABI prerequisite](docs/testing/metadata-abi-producer.md)
 with unwired native source and synthetic portable checks, an [inert wait/signal ABI prerequisite](docs/testing/wait-abi-producer.md)
 with synthetic portable checks and separate native qualification, an [inert resource ABI prerequisite](docs/testing/resource-abi-producer.md)
-with lossless sentinel/geometry checks and separate native qualification, a scoped [native traced startup integration](docs/testing/traced-startup-controls.md),
+with lossless sentinel/geometry checks and separate native qualification, a
+[stopped-profile meaning review](docs/research/native-stopped-profile-meanings.md)
+that scopes flag/presentation semantics before installed/native admission, a scoped [native traced startup integration](docs/testing/traced-startup-controls.md),
 [portable failure collector prerequisites](docs/testing/native-failure-collector.md),
 a [fixed native failure caller and separate admission](docs/testing/native-failure-integration.md)
 with portable evidence,
