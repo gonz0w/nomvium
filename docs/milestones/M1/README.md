@@ -15,6 +15,11 @@ dashboard or live-network deployment.
 
 ## Work sequence
 
+The [inert resource ABI prerequisite](../../testing/resource-abi-producer.md)
+under [#151](https://github.com/gonz0w/nomvium/issues/151) follows merged #149.
+Native-only rlim_t/NOFILE/struct/sentinel source and shared lossless C/Go codec use
+synthetic portable facts; installed/native agreement and owners remain separate.
+
 The [inert wait/signal ABI prerequisite](../../testing/wait-abi-producer.md)
 under [#149](https://github.com/gonz0w/nomvium/issues/149) follows merged #147.
 Native-only typedef/siginfo/constant/macro source and shared C/Go codec use synthetic
