@@ -190,3 +190,49 @@ Closure of #159 requires only merged reviewed findings/design and source-bound
 repository evidence. Full #55/#22, resource limits, historical EOF/25/460 SERVFAIL,
 security/recovery/load/soak/backend and personal-use gates remain unfinished. No
 base/resolver patch, new runtime dependency, Actions, service or live-system change.
+
+## Source-bound repository receipt
+
+The clean signed design candidate was `c3a584bb47e2940a1f57fc7d734733e495bba80d`, tree
+`59b2c9d7b75c3d70e67ff850426a92f382ba0bd0`, resolved main base `575e27f95c8767a246fd43de73b82381f1e94d68`. Reviewed title:
+`docs(lab): define quarantined compiler bootstrap ownership`. Checks ran from `2026-10-13T01:59:10.322807+00:00`
+through `2026-10-13T02:00:36.965701+00:00` UTC on `Darwin 27.0.0 arm64` with `go version go1.27.1 darwin/arm64`.
+
+Executed commands were full-range contributor `git verify-commit` with the trusted
+SSH signer list, `tools/check-dco.py` for matching author sign-offs, the bounded
+read-only source audit and `make verify`. All passed. Foundation verification
+covered repository content/license/links/pins, ShellCheck/Gitleaks, 305 Python
+behavioral/regression tests, Go fmt/vet/tests and configured OpenBSD/amd64 Go
+cross-builds. The later receipt-only descendant receives clean final repository
+verification and full-range signatures/DCO again; exact final identities and
+log hashes are attached to the review PR without self-referential receipt hashes.
+
+| Check | Private log SHA-256 |
+| --- | --- |
+| `signature-c3a584bb47e2940a1f57fc7d734733e495bba80d` | `2468d55df8b2246797d490c93726c770cd0e07e51fbe383e1aabbd12d2f45844` |
+| `dco` | `d8131b63d1ce6fe7c920f51c239ff5f993b999fa60d5b9848376867583c2c3ab` |
+| `source-audit` | `ea388d3535e15869e0a607449eae432004708252ffebe5a1d8e49f1df92c471d` |
+| `repository` | `82d8431c47f4afc691e9c3c6dc2f3ec4207bc3e6f5034c7df0f9e4b1aeb29a5b` |
+
+The audit checked eleven bounded inputs: five immutable later official OpenBSD
+source/header files and six locally checksum-pinned Go source files, their exact
+lengths/digests, documented hashes and reviewed source fragments. The audit script
+SHA-256 is `8845be2fec6a11322085e36a57f91350e370ca821b32e69293791d7446640681`;
+manifest SHA-256 is `c5a6c0cdd7f9cd58208d3cca6e0f4c1ff4f4299f3f026d57607a08ba21535481`.
+This is source-integrity/review evidence, not an executed lifecycle or native ABI.
+
+No unexpected working/candidate check failed. Initial web-tool cache misses for
+two raw reference URLs were followed by bounded successful reads of the immutable
+bytes; those lookup failures are not native test failures. Prior failed/skipped
+receipts remain unchanged at their original candidate identities. Canonical PR158
+was independently verified with GitHub's known official GPG public key in an
+isolated ignored keyring and with the remote valid verification/author DCO; its
+web-of-trust warning was retained separately from cryptographic verification.
+
+Six documentation files changed. No owner/receipt/parser/guard/runtime code was
+implemented or executed by this slice, so no new race/fuzz result or earlier
+component result is claimed for it. Native Go/C compiler/bootstrap/owner/ABI/source/
+status/descriptor/profile qualification, replay/artifact admission, privileged
+constructor, eight-arm run, product staticcheck/govulncheck, browser/performance/
+security/recovery and release/personal acceptance remain unrun. No native fixture
+was launched or live system changed.
