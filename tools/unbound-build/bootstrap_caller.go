@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"sync"
@@ -436,10 +437,21 @@ func (q *bootstrapQualification) runNative(ctx context.Context, m bootstrapMode)
 	return q.run(ctx, m, nativeBootstrapBindings, nil)
 }
 
-// Ordinary encoded comparison only. It does not recover the original signed exit.
+// Check copied owner facts before the ordinary encoded comparison. Consistency
+// cannot authenticate a caller, installed queue profile or original signed exit.
 func bootstrapQualificationStatus(m bootstrapMode, r bootstrapReceipt) error {
 	n, ok := bootstrapModeStatus(m)
-	if !ok || !r.Observed || !r.Reaped || !r.Absent || uint32(r.Event.Data) != r.TerminalRaw {
+	if r.Error != "" {
+		return errors.New(r.Error) // Keep the original owner failure despite a nil adapter error.
+	}
+	if !ok || r.PID <= 1 || r.PID == os.Getpid() || r.Group == syscall.Getpgrp() || r.Group != r.PID || r.Session != r.PID || r.OwnershipLost ||
+		!r.Stopped || !r.Registered || !r.Resumed || !r.Observed || !r.KillAttempted || !r.KillSent || !r.Reaped || !r.Absent ||
+		r.StopRaw != uint32(syscall.SIGSTOP)<<8|0x7f || r.Event.Ident != uint64(r.PID) || !r.Event.TokenMatches {
+		return errors.New("incomplete qualification ownership")
+	}
+	// Match the owner's checked signed/unsigned 32-bit representation window
+	// before conversion; otherwise wider values could alias a matching raw status.
+	if r.Event.Data < math.MinInt32 || r.Event.Data > math.MaxUint32 || uint32(r.Event.Data) != r.TerminalRaw || r.EncodedZero != (r.TerminalRaw == 0) {
 		return errors.New("incomplete qualification status")
 	}
 	status := syscall.WaitStatus(r.TerminalRaw)

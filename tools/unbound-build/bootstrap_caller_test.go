@@ -303,7 +303,8 @@ func TestBootstrapQualificationEncodedModeAgreement(t *testing.T) {
 		{"signal", "signal", uint32(syscall.SIGKILL), true}, {"wrong-value", "seventeen", 0, false}, {"wrong-signal", "signal", uint32(syscall.SIGTERM), false}, {"unexpected-pending-exit", "pending", 0, false}, {"unknown", "unknown", 0, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			r := bootstrapReceipt{Observed: true, Reaped: true, Absent: true, TerminalRaw: tc.raw, Event: bootstrapEvent{Data: int64(tc.raw)}}
+			r := bootstrapInventoryModelReceipt(tc.m)
+			r.TerminalRaw, r.Event.Data, r.EncodedZero = tc.raw, int64(tc.raw), tc.raw == 0
 			if (bootstrapQualificationStatus(tc.m, r) == nil) != tc.good {
 				t.Fatal("encoded mode agreement")
 			}
@@ -312,5 +313,15 @@ func TestBootstrapQualificationEncodedModeAgreement(t *testing.T) {
 				t.Fatal("raw mismatch accepted")
 			}
 		})
+	}
+}
+
+func TestBootstrapQualificationSignedEventRepresentation(t *testing.T) {
+	for _, data := range []int64{-256, 0xffffff00} {
+		r := bootstrapInventoryModelReceipt("negative")
+		r.TerminalRaw, r.Event.Data, r.EncodedZero = 0xffffff00, data, false
+		if e := bootstrapQualificationStatus("negative", r); e != nil || r.Event.Data != data {
+			t.Fatal("valid encoded representation lost", data, e)
+		}
 	}
 }

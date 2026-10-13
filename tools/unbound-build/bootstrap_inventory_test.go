@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"errors"
+	"os"
 	"reflect"
 	"syscall"
 	"testing"
@@ -16,7 +17,64 @@ func bootstrapInventoryModelReceipt(m bootstrapMode) bootstrapReceipt {
 	if m == "signal" {
 		raw = uint32(syscall.SIGKILL)
 	}
-	return bootstrapReceipt{PID: 123, Group: 123, Session: 123, Stopped: true, Registered: true, Resumed: true, Observed: true, KillAttempted: true, KillSent: true, Reaped: true, Absent: true, TerminalRaw: raw, Event: bootstrapEvent{Data: int64(raw)}, History: []bootstrapStep{{Stage: string(m)}}}
+	pid := os.Getpid() + 10000 // Synthetic facts; no real process is adopted.
+	return bootstrapReceipt{PID: pid, Group: pid, Session: pid, Stopped: true, Registered: true, Resumed: true, Observed: true, KillAttempted: true, KillSent: true, Reaped: true, Absent: true, StopRaw: uint32(syscall.SIGSTOP)<<8 | 0x7f, TerminalRaw: raw, Event: bootstrapEvent{Ident: uint64(pid), TokenMatches: true, Data: int64(raw)}, EncodedZero: raw == 0, History: []bootstrapStep{{Stage: string(m)}}}
+}
+
+func TestBootstrapInventoryRejectsIncompleteOwnership(t *testing.T) {
+	for name, change := range map[string]func(*bootstrapReceipt){
+		"missing-pid": func(r *bootstrapReceipt) { r.PID = 0 },
+		"own-pid":     func(r *bootstrapReceipt) { r.PID, r.Group, r.Session = os.Getpid(), os.Getpid(), os.Getpid() },
+		"own-group": func(r *bootstrapReceipt) {
+			r.PID, r.Group, r.Session = syscall.Getpgrp(), syscall.Getpgrp(), syscall.Getpgrp()
+		},
+		"foreign-group":        func(r *bootstrapReceipt) { r.Group++ },
+		"foreign-session":      func(r *bootstrapReceipt) { r.Session++ },
+		"missing-stop":         func(r *bootstrapReceipt) { r.Stopped = false },
+		"wrong-stop":           func(r *bootstrapReceipt) { r.StopRaw = uint32(syscall.SIGTERM)<<8 | 0x7f },
+		"wide-stop":            func(r *bootstrapReceipt) { r.StopRaw |= 1 << 24 },
+		"missing-registration": func(r *bootstrapReceipt) { r.Registered = false },
+		"missing-resume":       func(r *bootstrapReceipt) { r.Resumed = false },
+		"missing-observation":  func(r *bootstrapReceipt) { r.Observed = false },
+		"missing-kill-attempt": func(r *bootstrapReceipt) { r.KillAttempted = false },
+		"denied-kill":          func(r *bootstrapReceipt) { r.KillSent = false },
+		"missing-reap":         func(r *bootstrapReceipt) { r.Reaped = false },
+		"missing-absence":      func(r *bootstrapReceipt) { r.Absent = false },
+		"lost-ownership":       func(r *bootstrapReceipt) { r.OwnershipLost = true },
+		"retained-failure":     func(r *bootstrapReceipt) { r.Error = "original cleanup failure" },
+		"foreign-event":        func(r *bootstrapReceipt) { r.Event.Ident++ },
+		"foreign-token":        func(r *bootstrapReceipt) { r.Event.TokenMatches = false },
+		"overflow-event":       func(r *bootstrapReceipt) { r.Event.Data = 1 << 32 },
+		"underflow-event":      func(r *bootstrapReceipt) { r.Event.Data = -(1 << 32) },
+		"contradictory-zero":   func(r *bootstrapReceipt) { r.EncodedZero = false },
+	} {
+		t.Run(name, func(t *testing.T) {
+			bad := bootstrapInventoryModelReceipt("zero")
+			change(&bad)
+			calls := 0
+			r, e := collectBootstrapInventory(context.Background(), func(context.Context, bootstrapMode) (bootstrapReceipt, error) {
+				calls++
+				if calls > 1 {
+					return bootstrapReceipt{}, errors.New("unexpected later job")
+				}
+				return bad, nil // Missing error must not erase inconsistent owner facts.
+			})
+			if e == nil || calls != 1 || r.Attempts != 1 || r.Error == "" || r.Items[0].Error == "" {
+				t.Fatal("inconsistent receipt advanced inventory", calls, r.Attempts, e)
+			}
+			if !reflect.DeepEqual(r.Items[0].Receipt, bad) {
+				t.Fatal("rejection altered original receipt")
+			}
+			if bad.Error != "" && (r.Items[0].Error != bad.Error || e.Error() != bad.Error) {
+				t.Fatal("retained owner failure text replaced", e)
+			}
+			for _, next := range r.Items[1:] {
+				if next.Attempted {
+					t.Fatal("later mode attempted", next.Mode)
+				}
+			}
+		})
+	}
 }
 func TestBootstrapInventoryFixedOrderAndPartialFailure(t *testing.T) {
 	want := []bootstrapMode{"zero", "seventeen", "alias256", "negative", "large", "signal", "pending"}

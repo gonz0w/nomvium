@@ -21,7 +21,8 @@ modes, held route guards, preparation reservation and event ownership with share
 behavioral/host tests. The next consolidated
 [diagnostic inventory #165](https://github.com/gonz0w/nomvium/issues/165) adds trusted
 preflight before queue allocation and ordered attempted/skipped/raw failure facts
-without retry.
+without retry. Copied owner facts and raw widths must be internally consistent
+before the inventory advances; this does not authenticate native records.
 Native qualification and compiler admission remain open.
 
 The [bootstrap event ownership prerequisite](../../testing/bootstrap-event-owner.md)

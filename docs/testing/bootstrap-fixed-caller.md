@@ -43,6 +43,19 @@ raw data. The explicit low-eight-bit comparison (not Go BSD ExitStatus, which re
 upper encoded bits) cannot recover a full signed exit or
 distinguish the zero/256 alias. EncodedZero remains provisional only.
 
+Copied diagnostic records must also be internally consistent before the inventory
+advances: private PID/group/session, the exact narrow SIGSTOP observation, stop,
+registration, resume, event, attempted/sent group kill, reap and absence facts must
+all be present, without lost ownership or a retained owner failure. The event must
+bind to that PID/token. Check its signed/unsigned 32-bit representation window
+before conversion and compare the original raw event/reap value; values outside
+that window must not alias a matching status through truncation. EncodedZero must
+agree with the completed owner's raw-zero fact. A retained owner error still fails
+when an adapter returns nil, preserving its text and the original record rather
+than inventing a typed errno from text. Consistency checks cannot authenticate
+records, reconstruct chronology or qualify installed queue flags/ABI/provenance.
+Native observations and the trusted caller remain separate prerequisites.
+
 ## Routes and trust
 
 The caller receives a separately authenticated expected executable SHA-256 and
@@ -133,6 +146,13 @@ empty output before authorization, fixed status/signal/alias observations,
 registration/resume/event/reap agreement and independent PID/group absence.
 Denied proof/authorization, stopped-route replacement, expired reservation and
 pending interruption preserve failed results and cleanup. They are host receipts.
+
+Diagnostic integrity regressions return incomplete/contradictory owner records
+with a nil adapter error and prove cutoff at that item with no later calls. They
+retain the unmodified bad receipt and owner error text. Wide signed/unsigned event
+aliases, foreign identity/token, missing/denied phases and contradictory provisional
+zero are rejected; valid signed/unsigned negative encoded representations are
+preserved without recovering a full signed exit value.
 
 Required clean candidate evidence: full make verify, full-range contributor SSH
 signature/author DCO checks, focused behavioral/host tests, relevant race and
