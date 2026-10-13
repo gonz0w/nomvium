@@ -183,3 +183,69 @@ collector/envelope/export/failure/eight-arm and broader #55/#22 gates remain sep
 The original EOF/25/460 SERVFAIL, security/recovery/load/soak/backend/personal-use
 limitations remain unchanged. No C compilation/native guest, base/resolver patch,
 dependency/Actions/service/deployment/live-system change is supplied.
+
+## Clean corrected candidate receipt
+
+Executed signed source `eb96e6ea11e69d0e47ef511aeb03bad8457fa25f`, tree `94a784cd59d214a184ed2bd7553277b700135494`, main base
+`a21af86d144d51cf92310ef3c1487bd89bdef5f7`; actual reviewed title `feat(lab): add bootstrap pre-exec event owner`.
+Host: `Darwin 27.0.0 arm64`; `go version go1.27.1 darwin/arm64`. Foundation/focused/build checks ran
+from `2026-10-13T02:50:12.866347+00:00` through `2026-10-13T02:51:30.944786+00:00` UTC; race
+from `2026-10-13T02:50:10.160805+00:00` through `2026-10-13T02:50:18.867280+00:00` UTC.
+
+Full-range contributor SSH `git verify-commit` and author DCO via
+`tools/check-dco.py` passed separately for both implementation/correction commits.
+Clean `make verify` passed content/license/links/pins, ShellCheck/Gitleaks, 305 Python
+behavioral/regression tests, Go fmt/vet/tests and configured OpenBSD/amd64 builds.
+Fresh `sh tools/go.sh test -count=1 -json -run '^TestBootstrap' ./tools/unbound-build`
+passed 108 test/subtest entries without failures/skips. Relevant
+`sh tools/go.sh test -count=1 -race -run '^(TestBootstrap|TestStoppedChild)' ./tools/unbound-build`
+passed on the same corrected clean candidate. An additional GOOS=openbsd/GOARCH=amd64/
+CGO_ENABLED=0 `sh tools/go.sh test -c -o .tools/build/bootstrap-openbsd.test ./tools/unbound-build`
+passed; binary SHA-256 `e65ff03dd93648a0f3135a0691bb842ba3d174609d675cae24e8bb1c63e56139`. It was not executed.
+
+A read-only audit verified immutable later event.h SHA/value and the exact pinned
+Go zerrors omission against the source comment/private constant. Audit script
+SHA-256 `cef88eeb61811be1b6b4f602432285b020d45409a356c9f1f9d114ef626644ae`.
+This source-integrity/build evidence is not installed header/ABI or native runtime
+authentication. The receipt-only descendant is checked at its clean final head
+again; implementation/test hashes stay fixed. Exact final head/tree/base/title and
+final log digests accompany the review PR without self-referential receipt hashes.
+
+| Corrected check | Private log SHA-256 |
+| --- | --- |
+| `signature-eb96e6ea11e69d0e47ef511aeb03bad8457fa25f` | `2468d55df8b2246797d490c93726c770cd0e07e51fbe383e1aabbd12d2f45844` |
+| `signature-618c8178c97ac5bfb0fcd9cfa48f496ad5ffe5ad` | `2468d55df8b2246797d490c93726c770cd0e07e51fbe383e1aabbd12d2f45844` |
+| `dco` | `a70e65e078c115c1c17c997b27eaab8bf7e6065b54926a05eaac0c91ccd81186` |
+| `repository` | `09d655c274339be3223c4e6c2f3ff4ee56eb9c64eb68275b0b9dd5b7205aaf8d` |
+| `focused` | `f839d86be1bdf0a94e383fe45ab62115266c4310fc8fb21aefb976fb839e4875` |
+| `openbsd-test-build` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| `race` | `2127dd9a85a54da263c547adfbdc07cdf29d89a5562cbc5ae6a5cc0719b7fa57` |
+| `receipt-source-audit` | `b78d3896841d96c2511aeb9c043e1750b6bd2f72a5e085261bcbb8fe141054ec` |
+
+Original failed/superseded-development log SHA-256 values:
+
+| Original check | SHA-256 |
+| --- | --- |
+| `working-model-1.jsonl` | `03aae8a49549a7062f61186ac25c016df0314044308fca019ccdaeff54ffd9e0` |
+| `working-host-1.jsonl` | `f6afec406d9bbe372bc5356fe6099f0e4f5227664647eee5500c4bee4cc973de` |
+| `working-bootstrap-2.jsonl` | `3336d45e346f40d0574949c60049d51964b4dc9b169fa46625fc4d7137391162` |
+| `working-bootstrap-3.jsonl` | `aa3ea677a9c4a0b0b1161ec87b40080ded399223d138c00f002798b3e83c12d8` |
+| `working-bootstrap-4.jsonl` | `ebbd86cf7a3ff3bfedaee8e7d51a2a9586f1554f4cda60c1c917c0fff7fbe491` |
+| `working-bootstrap-5.jsonl` | `1dc5d907faa2e37ce6ef74cac17a515a0f6fe7e5b75b1e93104cc41a5f359c4a` |
+| `working-bootstrap-6.jsonl` | `0ea23a055d5ba2ad2a43789dd40eca1b96c47cf3636879a5ecda61f22795c2f2` |
+| `verify-618c8178c97a-repository.log` | `76f9fc195323ec7d58fc269929972d595fb85b15fa42fdd19edf09b83aa87ec9` |
+| `race-618c8178c97a-race.log` | `a241a9340a5af719b8c1ee1e94a29792ee77c73764219b53e8b9f6af3714a4c3` |
+
+The first-candidate OpenBSD build remains failed; its passing host/race results
+do not qualify corrected bytes. Working source snapshots and originals stay ignored
+and separate; no failed output was reconstructed or overwritten. Candidate-specific
+repository checks execute portable/synthetic fixtures only, not an OpenBSD guest.
+Actual Darwin fixture teardown/independent PID-group absence and raw ordering are
+asserted; a zombie-only group permission failure remains failed evidence.
+
+Native OpenBSD execution, fixed self-child/Exec caller, complete installed binding/
+source/tool/kernel/guard/FD/thread/descendant agreement, C helper/compiler/quarantine/
+full-status replay/artifact admission, constructor/eight-arm and product security/
+recovery/browser/performance/staticcheck/govulncheck/release/personal gates remain
+unrun. No new parser fuzz result is claimed for typed in-memory evidence. No new
+native VM, base/Go/resolver patch, dependency/Actions/service or live-system change.
