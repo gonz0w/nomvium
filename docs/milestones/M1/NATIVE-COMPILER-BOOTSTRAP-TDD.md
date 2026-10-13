@@ -236,3 +236,9 @@ status/descriptor/profile qualification, replay/artifact admission, privileged
 constructor, eight-arm run, product staticcheck/govulncheck, browser/performance/
 security/recovery and release/personal acceptance remain unrun. No native fixture
 was launched or live system changed.
+
+The [bootstrap event ownership prerequisite](../../testing/bootstrap-event-owner.md)
+in [#161](https://github.com/gonz0w/nomvium/issues/161) supplies a separate unwired
+Go primitive and typed in-memory evidence without a wire grammar. Portable/scripted
+and actual Darwin self-child checks add no fixed native self-child/Exec caller,
+installed authentication, native qualification or compiler/artifact admission.

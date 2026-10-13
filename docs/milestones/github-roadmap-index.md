@@ -380,3 +380,9 @@ guards/deadlines, full helpers/bootstrap and native acceptance remain separate.
 #55 following merged #157/#139. Source review and the proposed quarantined
 preparation/replay plan do not implement or qualify an owner. Native execution,
 full-status compiler replay/artifact admission and broader gates remain separate.
+
+[#161](https://github.com/gonz0w/nomvium/issues/161) owns the bounded
+[bootstrap event ownership prerequisite](../testing/bootstrap-event-owner.md) under
+#55 following merged #159/#131. Typed evidence, unwired native queue source and
+portable/model/Darwin self-child checks supply no installed OpenBSD owner/Exec/
+compiler qualification or artifact/constructor admission. Broader gates stay open.
