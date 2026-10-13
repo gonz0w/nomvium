@@ -366,3 +366,11 @@ and dependencies remain in GitHub.
 following merged #145/#149. Synthetic callback facts and actual host harness cleanup
 remain distinct; native adapters, reservation/guards/deadlines, complete helper and
 bootstrap/constructor qualification stay separate. Live tracking remains in GitHub.
+
+## Fixed command terminal adapter prerequisite
+
+[#157](https://github.com/gonz0w/nomvium/issues/157) owns the bounded
+[native source/shared mapping component](../testing/command-terminal-adapters.md),
+under #55 following merged #155/#149. Synthetic raw vectors and actual host fixture
+cleanup are distinct from uncompiled/unexecuted native source. Installed ABI/ownership/
+guards/deadlines, full helpers/bootstrap and native acceptance remain separate.
