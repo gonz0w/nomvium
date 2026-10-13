@@ -235,3 +235,76 @@ This was a manual diagnostic finding, not a failed original native run or an obs
 test failure. Fresh signed source-bound focused/race/fuzz/make verify and final-head
 checks are required below before this corrected component is reviewed. No old result
 is relabelled or original rewritten.
+
+
+## Corrected candidate-specific portable receipt
+
+Executed clean signed source `eadf1e5363d987948dfc810710b19b4597920505`, tree `5b23f55145806bd726e54881975bb2fa38d23dfe`, resolved main base
+`9b066fd7da0af9c34420aed534cf31956e860c8b`. Actual Conventional Commit title:
+`feat(lab): guard command terminal cleanup sequencing`. Host `Darwin 27.0.0 arm64`; `go version go1.27.1 darwin/arm64`.
+Contributor SSH signature and matching author DCO passed separately before execution.
+A later signed receipt-only descendant is separately checked at its clean final head;
+this receipt never rebinds native installed/kernel/owner evidence.
+
+- Clean `make verify` passed content/configuration/license/links/pins, ShellCheck/
+  Gitleaks, 305 Python behavioral/regression tests, Go fmt/vet/tests and configured
+  OpenBSD/amd64 Go cross-builds, UTC `2026-10-13T00:53:50.925052+00:00` through `2026-10-13T00:54:47.617124+00:00`.
+- `sh tools/go.sh test -count=1 -json -run '^TestCommandTerminalEngine' ./tools/unbound-build`
+  passed 64 entries. Exact shared-engine/fixture C99/O2/Wall/Wextra/Werror
+  compilation and bounded real host fixture processes retain actual exit/output/reap
+  and independent PID/group absence. Inner syscall/guard/identity/ABI observations
+  remain **synthetic**. No native adapter/owner or actual inner-child event is supplied.
+- `sh tools/go.sh test -count=1 -race -run '^(TestCommandTerminalEngine|TestCommandOwner|TestStopRecords)' ./tools/unbound-build`
+  passed, UTC `2026-10-13T00:53:50.463629+00:00` through `2026-10-13T00:53:53.961999+00:00`.
+- `sh tools/go.sh test -run '^$' -fuzz '^FuzzCommandOwner$' -fuzztime=30s -parallel=2 ./tools/unbound-build`
+  passed 1,484,535 executions, UTC `2026-10-13T00:53:51.321637+00:00` through
+  `2026-10-13T00:54:23.374009+00:00`. Existing reader fuzz inputs <=65,536 bytes, admitted
+  receipts <=4,096 bytes. This unchanged parser target does not fuzz native authority.
+
+The initial focused working-file run passed; it is not substituted for this frozen
+candidate evidence. Canonical prerequisite merge passed GitHub verification and
+matching author DCO; independent local GPG verification passed with the previously
+inspected official GitHub public key in an isolated ignored keyring, fingerprint
+`968479A1AFF927E37D1A566BB5690EEEBB952194`. Its unknown web-of-trust warning is
+retained; crypto checks and signer identity policy are distinct. No new failed native
+original exists or was rewritten. Earlier source-audit/sandbox-key-import failures,
+portable/native/skipped receipts and historical EOF/SERVFAIL limitations retain their
+original scope and identities. No native result is promoted from this host run.
+
+All guard boundaries, complete/damaged/pending/foreign witnesses, lossless signed
+exit/unsigned raw values, callback/input failures, cleanup/reap/absence prefixes,
+actual errno/ambient preservation, report reuse and final guard failure are exercised.
+That last failure retains a complete value-checkable summary while the shared engine
+fails; no native completion is inferred from it. Existing receipt reader and actual
+owners/callers are unchanged. Complete native callback/guard/reservation/deadline/
+supervisor/bootstrap/installed-input/constructor/FD/process/trace/resource/profile
+qualification and eight-arm admission remain unrun/unsupplied, as do broader security/
+recovery/load/soak/browser/performance/release/personal acceptance. Product staticcheck/
+govulncheck is not claimed for this unwired research component. No base/resolver patch,
+dependency, Actions, native fixture, service, deployment or live-system change.
+
+Execution input SHA-256:
+
+| Input | SHA-256 |
+| --- | --- |
+| `tools/native/command-terminal-engine.h` | `d564cce6b577ad7d4bdecc51c7adcb8f8618da2b64ead7e50f2a8d8e45f4838f` |
+| `tools/native/command-terminal-test.c` | `161ea1cc09e86f9faf36208847a540089964d3b060f518a8320f0315c9d12e7d` |
+| `tools/unbound-build/command_terminal_engine_test.go` | `e483179dc76e723501c05c3a2046b8b12dce4c9130e6f52fa35e0fba2c6fb534` |
+| `tools/unbound-build/command_owner_records.go` | `7f73c14352f5d27fc625dd148b4a61e3cb83b6591c0f0b7ffe1d4663d74cbacb` |
+| `tools/unbound-build/command_owner_records_test.go` | `f89f00da48a886e3fcb4849bd750d1ef443adbf4b9f7a9d17f074b13f738c64f` |
+| `tools/unbound-build/stop_records.go` | `40787d1cc9ce0a4633128fbe52fd8fc85297847b585faccc5c10c5069be4d066` |
+| `tools/unbound-build/startup_trace.go` | `7f484711f3040639eed4c7c53be320f988eded6f6b61a590fe66a341d7f9a910` |
+| `tools/unbound-build/metadata_abi_producer_test.go` | `a5f5ca37664b73b546f4c23ae6f463c6b739f43afb2a76e7b8480c5fffc02771` |
+
+Private original check-log SHA-256:
+
+| Check | SHA-256 |
+| --- | --- |
+| `verify/signature` | `2468d55df8b2246797d490c93726c770cd0e07e51fbe383e1aabbd12d2f45844` |
+| `verify/dco` | `e70439a19d6945a0e222a268622e0b65806bcff7f706e7fe797dc3724ec76695` |
+| `verify/repository` | `3a1e23900a0b5d664d448023c88361d992a392ed9d81b04583448324d349fd1c` |
+| `verify/records` | `4cf1b33ac82ed0200d0ef836a9c036526e9c46c3d6851ccd51d898f53bb91e50` |
+| `race/tests` | `2d19824b732bbec9a2003d02d578c8ef969dd011fd69fce82080c73ab684c081` |
+| `fuzz/target` | `046e6abee6dc763c8a970e4cda60d087e428afbeaf5cce6c17e44f501426ab73` |
+| `canonical-merge-verify` | `50414ba710940b31d50738fabd68f67809f44b757e499aca965f23210551f43b` |
+| `checks.py` wrapper | `7d8d734b3b1eefc9c263d59b63195437569a0e2f3a7fba99791769d686a45bf4` |
