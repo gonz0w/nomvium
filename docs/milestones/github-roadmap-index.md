@@ -1,5 +1,11 @@
 # GitHub roadmap index
 
+The consolidated bootstrap diagnostic inventory is
+[#165](https://github.com/gonz0w/nomvium/issues/165), following merged #163/#161.
+Its [authoritative contract/evidence](../testing/bootstrap-fixed-caller.md) keeps
+preflight, sequencing, typed failure records and shared tests in one review batch;
+installed native qualification and compiler admission remain #55.
+
 The consolidated fixed bootstrap caller is
 [#163](https://github.com/gonz0w/nomvium/issues/163), under its
 [contract/evidence](../testing/bootstrap-fixed-caller.md). Native qualification

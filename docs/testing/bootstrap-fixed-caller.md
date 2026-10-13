@@ -83,6 +83,9 @@ owner or permission to mutate a former child/group after reap.
 
 ## Preparation and failure boundaries
 
+The ordered diagnostic extension is scoped by
+[#165](https://github.com/gonz0w/nomvium/issues/165), following merged #163/#161.
+
 A serial reservation uses the existing 120-second preparation allocation. Every
 qualification job must have at least 47 seconds remaining before birth, covering
 the complete existing execution/cleanup allowance; it consumes actual elapsed
@@ -201,9 +204,15 @@ receipts remain original. No compiler, artifact, native execution or broader gat
 acceptance is supplied here.
 
 
-## Ordered diagnostic inventory receipt
+## Pre-merge preparation receipt for the diagnostic inventory
 
-This extension stays in PR164/#163; no new tracker or review batch is created.
+The diagnostic extension was prepared on the then-open PR164 branch. Its final
+freshness guard stopped before publication when the maintainer merged PR164 at
+`5e6898933979e837b2040e10fb06d1005d35a89a`. The canonical merge matches the reviewed
+tree and passed independent GitHub/known-key GPG signature and author DCO checks.
+The original #163 scope is Done; this extension is now the consolidated
+[diagnostic inventory outcome #165](https://github.com/gonz0w/nomvium/issues/165).
+All initial checks below remain historical, with fresh rebased evidence required.
 Executed signed candidate `696739573a1158aef000dc2447157ef636fb3178`, tree `1bae0c3f48213856b5da8acbab99bd5d63f818cb`, main base
 `31120e660b059c67d4cf8ffd30de48ab7e45db9f`; title `feat(lab): integrate fixed bootstrap qualification caller`. Checks ran from
 `2026-10-13T15:26:08.008808+00:00` through `2026-10-13T15:26:51.618118+00:00` UTC on
