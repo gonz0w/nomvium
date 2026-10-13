@@ -281,3 +281,45 @@ product security/recovery/release result is claimed.
 | `tools/unbound-build/bootstrap_queue_openbsd.go` | `49decbd121839b3b4a38a0d722ae495f33a55d745b8d0de69a137af351540403` |
 | `tools/unbound-build/bootstrap_queue_other.go` | `13fbdf4d104d5185386ba2c08fab3b1b0ba710cdb8c1e987d735c59f24f2562c` |
 | `tools/unbound-build/main.go` | `88925ddc69014d2a51d8b09250f8ab315d085cb11c8a6fb137550be3236e2f4a` |
+
+
+## Rebased diagnostic batch receipt
+
+Scoped outcome [#165](https://github.com/gonz0w/nomvium/issues/165) follows merged
+#163/#161. Executed signed candidate `40e38bb71743896e79101e871d67075795c35ce9`, tree
+`c932631df861e4fd205e914e32267295b5d1ccb8`, verified main base `5e6898933979e837b2040e10fb06d1005d35a89a`;
+title `feat(lab): sequence guarded bootstrap diagnostic inventory`. Fresh checks ran from
+`2026-10-13T15:30:19.349247+00:00` through `2026-10-13T15:31:01.948640+00:00` UTC on
+`Darwin 27.0.0 arm64`, `go version go1.27.1 darwin/arm64`. Relevant race binds to that exact
+candidate and all fifteen implementation/test hashes, which match the explicit
+input table in the preceding historical preparation receipt. All current checks
+were rerun after rebase; historical success is not used as current validation.
+
+Clean make verify passed foundation/license/links/pins, ShellCheck/Gitleaks,
+305 Python tests, Go fmt/vet/tests and configured OpenBSD builds. Full-range
+contributor SSH signatures and matching author DCO passed separately. All 203
+focused test/subtest entries passed without fail/skip; relevant bootstrap/stopped-child
+race passed. CGO-disabled OpenBSD/amd64 test cross-build passed, SHA-256
+`a8b8d8010d4cc8da05aa0d9e835302b48329d72f7632fbc25816e167f0112cdc`; the binary was not executed.
+
+The pre-merge final freshness check stopped immediately after fetching changed
+main, before any final checks or publication. It supplied no final receipt.
+The maintainer's canonical PR164 merge exactly matches the previous reviewed tree;
+GitHub/known-key local GPG verification and matching author DCO passed separately,
+with the key trust warning preserved. Only the extension was moved to that main;
+original #163 scope/acceptance was restored to Done, and #165 owns this new bounded
+outcome. Native/provenance/profile/compiler/admission and broad #55/#22 criteria
+remain unfinished. All earlier failures, skipped results and host limitations
+remain original; no native/public/personal-use approval is supplied.
+
+| Fresh rebased check log | SHA-256 |
+| --- | --- |
+| `inventory-rebased-verify-40e38bb71743-signature-40e38bb71743896e79101e871d67075795c35ce9.log` | `2468d55df8b2246797d490c93726c770cd0e07e51fbe383e1aabbd12d2f45844` |
+| `inventory-rebased-verify-40e38bb71743-signature-0053d8bd51dc2ea7a1b7a0c4d51ded4343eb12b2.log` | `2468d55df8b2246797d490c93726c770cd0e07e51fbe383e1aabbd12d2f45844` |
+| `inventory-rebased-verify-40e38bb71743-signature-6650eba3de3862e9cb9d915faa819c46dca362fb.log` | `2468d55df8b2246797d490c93726c770cd0e07e51fbe383e1aabbd12d2f45844` |
+| `inventory-rebased-verify-40e38bb71743-dco.log` | `e70439a19d6945a0e222a268622e0b65806bcff7f706e7fe797dc3724ec76695` |
+| `inventory-rebased-verify-40e38bb71743-repository.log` | `4e70c1adeae3aa6e14bbf3bb1e16930d84928f4fd8395fc7b1a4afca8637b108` |
+| `inventory-rebased-verify-40e38bb71743-focused.log` | `b018c45af62c29ecedbe69d6de5318eecc0f141cabb201eb87bfaa9e6c128b16` |
+| `inventory-rebased-verify-40e38bb71743-openbsd-test-build.log` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| `inventory-rebased-race-40e38bb71743-race.log` | `4cb92424889c091cbf4c0dd76db78a51a32d4c7c44e4f1f1edd27e282e442dc8` |
+| `inventory-canonical-merge-verify.log` | `fd53d405c9dc426605cd240035cad373e5ae3c19ae88d6ee34dfb613cde0e8e5` |
