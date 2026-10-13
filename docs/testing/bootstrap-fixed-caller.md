@@ -343,3 +343,61 @@ remain original; no native/public/personal-use approval is supplied.
 | `inventory-rebased-verify-40e38bb71743-openbsd-test-build.log` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
 | `inventory-rebased-race-40e38bb71743-race.log` | `4cb92424889c091cbf4c0dd76db78a51a32d4c7c44e4f1f1edd27e282e442dc8` |
 | `inventory-canonical-merge-verify.log` | `fd53d405c9dc426605cd240035cad373e5ae3c19ae88d6ee34dfb613cde0e8e5` |
+
+
+## Diagnostic integrity extension receipt
+
+This work extends PR166/#165 in place; no new issue or PR is created.
+Executed signed candidate `4a79d24ec2a3ac780c10170ef417b3fac19a43e7`, tree
+`91cbe43384ecef6b029e1c8e089a059554e52a87`, main base `5e6898933979e837b2040e10fb06d1005d35a89a`;
+title `feat(lab): sequence guarded bootstrap diagnostic inventory`. Fresh checks ran from
+`2026-10-13T15:45:27.723046+00:00` through `2026-10-13T15:46:13.231292+00:00` UTC on
+`Darwin 27.0.0 arm64`, `go version go1.27.1 darwin/arm64`. Relevant race binds to that exact
+candidate and all fifteen implementation/test hashes. Three changed inputs are
+listed below; the other twelve match the explicit table in the pre-merge
+preparation receipt and the independently checked rebased candidate above.
+
+Clean make verify passed foundation/license/links/pins, ShellCheck/Gitleaks,
+305 Python tests, Go fmt/vet/tests and configured OpenBSD builds. Full-range
+contributor SSH signatures and matching author DCO passed separately. All 227
+focused test/subtest entries passed without fail/skip; relevant bootstrap/stopped-child
+race passed. CGO-disabled OpenBSD/amd64 test cross-build passed, SHA-256
+`1e517714a7dcee2c33e87e73bbfad85949eedd3b3fc35cf42e12446cb40429fa`; the binary was not executed.
+
+The deliberately red working regression exposed 19 incomplete/contradictory
+receipt cases that advanced to a later callback when its adapter returned nil.
+Three already-defended leaf cases passed; the suite and package failed. The
+original failed JSON log remains unchanged. Corrected working runs 2 and 3 passed
+227 entries without fail/skip; run 3 includes the explicit owner error-text
+preservation assertion. They remain distinct from clean candidate evidence.
+
+The correction requires complete private identity/stop/event/kill/reap/absence
+facts, no lost ownership/retained failure, bound event PID/token, checked raw width
+before conversion and coherent provisional-zero data. Rejection keeps the original
+bad receipt and halts later callbacks without retry. Signed/unsigned negative raw
+representations remain lossless. This is consistency validation, not chronology,
+source/queue/provenance authentication or full signed exit recovery. No native
+execution, compiler/admission, constructor or broad #55/#22 acceptance is supplied.
+All earlier failed/skipped EOF/SERVFAIL and host cleanup limitations remain original.
+
+| Integrity check log | SHA-256 |
+| --- | --- |
+| `diagnostic-integrity-verify-4a79d24ec2a3-signature-4a79d24ec2a3ac780c10170ef417b3fac19a43e7.log` | `2468d55df8b2246797d490c93726c770cd0e07e51fbe383e1aabbd12d2f45844` |
+| `diagnostic-integrity-verify-4a79d24ec2a3-signature-7efd99c669d568984078f6e28a8a900da52f51af.log` | `2468d55df8b2246797d490c93726c770cd0e07e51fbe383e1aabbd12d2f45844` |
+| `diagnostic-integrity-verify-4a79d24ec2a3-signature-40e38bb71743896e79101e871d67075795c35ce9.log` | `2468d55df8b2246797d490c93726c770cd0e07e51fbe383e1aabbd12d2f45844` |
+| `diagnostic-integrity-verify-4a79d24ec2a3-signature-0053d8bd51dc2ea7a1b7a0c4d51ded4343eb12b2.log` | `2468d55df8b2246797d490c93726c770cd0e07e51fbe383e1aabbd12d2f45844` |
+| `diagnostic-integrity-verify-4a79d24ec2a3-signature-6650eba3de3862e9cb9d915faa819c46dca362fb.log` | `2468d55df8b2246797d490c93726c770cd0e07e51fbe383e1aabbd12d2f45844` |
+| `diagnostic-integrity-verify-4a79d24ec2a3-dco.log` | `9125c56e9a29ee4d10f55333936c8e50a0bd20a83dc4a44df0db3f51f7d6c151` |
+| `diagnostic-integrity-verify-4a79d24ec2a3-repository.log` | `bc63a12a7e844cd5c8103fc09378b00cfcaa3704cbdfaa9361e2b228f6701f6e` |
+| `diagnostic-integrity-verify-4a79d24ec2a3-focused.log` | `eea170734d95ad7c94b270d9984988fa2e0e133ee1e9e3895cc8303360dbc078` |
+| `diagnostic-integrity-verify-4a79d24ec2a3-openbsd-test-build.log` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| `diagnostic-integrity-race-4a79d24ec2a3-race.log` | `c6d3027bdd76dbb90f03b4db19c406235825a9d2089c7df0af067a7e2496c25c` |
+| `diagnostic-integrity-working-1.jsonl` | `213b25dfffa7c7a30b1a01a1a5b027ee7e601b2b4439dbb204c41befccd1aec0` |
+| `diagnostic-integrity-working-2.jsonl` | `9b530e8aca14b31c1173333e45959da966b8c2c081da0297cf8a624cced3c7ec` |
+| `diagnostic-integrity-working-3.jsonl` | `edec5c7b404773fbe9430ce6eaa331440b525f8aa3af5ffb40c99292aa1fad03` |
+
+| Changed executed input | SHA-256 |
+| --- | --- |
+| `tools/unbound-build/bootstrap_caller.go` | `5d32badb2d84e5ea8e4a4a9ca18aeacf594cb1a11f805293d1bfb7a6b7854b77` |
+| `tools/unbound-build/bootstrap_caller_test.go` | `0cad94b959943c0f6b957c90a60c258dd3807fd432b8e797da02f2a095da9f62` |
+| `tools/unbound-build/bootstrap_inventory_test.go` | `3380fdb0d656ef729b9c589055b4f4a9275b8904d0da7eb691db127f82ae806c` |
