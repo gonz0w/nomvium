@@ -286,3 +286,26 @@ func TestBootstrapQualificationCancellationInsideLaunchProof(t *testing.T) {
 		t.Fatalf("cancelled guard allowed birth: %+v %v closed=%t", r, e, closed)
 	}
 }
+
+func TestBootstrapQualificationEncodedModeAgreement(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		m    bootstrapMode
+		raw  uint32
+		good bool
+	}{
+		{"zero", "zero", 0, true}, {"nonzero", "seventeen", 17 << 8, true}, {"alias", "alias256", 0, true}, {"negative", "negative", 0xffffff00, true}, {"large", "large", 0xffffff00, true},
+		{"signal", "signal", uint32(syscall.SIGKILL), true}, {"wrong-value", "seventeen", 0, false}, {"wrong-signal", "signal", uint32(syscall.SIGTERM), false}, {"unexpected-pending-exit", "pending", 0, false}, {"unknown", "unknown", 0, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := bootstrapReceipt{Observed: true, Reaped: true, Absent: true, TerminalRaw: tc.raw, Event: bootstrapEvent{Data: int64(tc.raw)}}
+			if (bootstrapQualificationStatus(tc.m, r) == nil) != tc.good {
+				t.Fatal("encoded mode agreement")
+			}
+			r.Event.Data++
+			if bootstrapQualificationStatus(tc.m, r) == nil {
+				t.Fatal("raw mismatch accepted")
+			}
+		})
+	}
+}

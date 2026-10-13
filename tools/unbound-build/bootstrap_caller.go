@@ -417,11 +417,33 @@ func (q *bootstrapQualification) run(ctx context.Context, m bootstrapMode, facto
 	if !result.Reaped || !result.Absent {
 		return result, fmt.Errorf("incomplete qualification cleanup")
 	}
-	return result, nil
+	return result, bootstrapQualificationStatus(m, result)
 }
 
 // The production research path has no configurable argv or raw queue profile.
 // Installed input/binding qualification remains the trusted proof prerequisite.
 func (q *bootstrapQualification) runNative(ctx context.Context, m bootstrapMode) (bootstrapReceipt, error) {
 	return q.run(ctx, m, nativeBootstrapBindings, nil)
+}
+
+// Ordinary encoded comparison only. It does not recover the original signed exit.
+func bootstrapQualificationStatus(m bootstrapMode, r bootstrapReceipt) error {
+	n, ok := bootstrapModeStatus(m)
+	if !ok || !r.Observed || !r.Reaped || !r.Absent || uint32(r.Event.Data) != r.TerminalRaw {
+		return errors.New("incomplete qualification status")
+	}
+	status := syscall.WaitStatus(r.TerminalRaw)
+	if m == "pending" {
+		return errors.New("pending qualification terminated unexpectedly")
+	}
+	if m == "signal" {
+		if !status.Signaled() || status.Signal() != syscall.SIGKILL {
+			return errors.New("fixed qualification signal mismatch")
+		}
+		return nil
+	}
+	if !status.Exited() || status.ExitStatus() != n&255 {
+		return errors.New("fixed qualification encoded exit mismatch")
+	}
+	return nil
 }
