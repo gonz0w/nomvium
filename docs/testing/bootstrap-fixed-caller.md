@@ -199,3 +199,76 @@ syntax error during this batch was corrected before any write/API mutation; it
 is not a native/test outcome. All historical failed/skipped/native EOF/SERVFAIL
 receipts remain original. No compiler, artifact, native execution or broader gate
 acceptance is supplied here.
+
+
+## Ordered diagnostic inventory receipt
+
+This extension stays in PR164/#163; no new tracker or review batch is created.
+Executed signed candidate `696739573a1158aef000dc2447157ef636fb3178`, tree `1bae0c3f48213856b5da8acbab99bd5d63f818cb`, main base
+`31120e660b059c67d4cf8ffd30de48ab7e45db9f`; title `feat(lab): integrate fixed bootstrap qualification caller`. Checks ran from
+`2026-10-13T15:26:08.008808+00:00` through `2026-10-13T15:26:51.618118+00:00` UTC on
+`Darwin 27.0.0 arm64`, `go version go1.27.1 darwin/arm64`. Relevant race binds to the same candidate
+and all fifteen implementation/test hashes. Earlier receipts above remain historical
+and unchanged; they are not substituted for these fresh checks.
+
+Clean make verify passed foundation/license/links/pins, ShellCheck/Gitleaks,
+305 Python tests, Go fmt/vet/tests and configured OpenBSD builds. Full-range
+contributor SSH signatures and matching author DCO passed separately. All 203
+focused test/subtest entries passed without fail/skip. Relevant bootstrap/stopped-child
+race passed. CGO-disabled OpenBSD/amd64 test cross-build passed, SHA-256
+`a8b8d8010d4cc8da05aa0d9e835302b48329d72f7632fbc25816e167f0112cdc`; the binary was not executed.
+
+Regressions exercise exact fixed order and no retry after each failure point,
+explicit attempted/skipped/error records, callback backing reuse and snapshot
+copy independence, wrong encoding/missing reap/unexpected pending completion,
+late cancellation retaining owner facts, used/active/expired preparation,
+preflight denial/cancellation/route drift before queue allocation, exclusion of
+interleaved run/inventory/close and released lock/reservation after failure.
+The existing post-allocation launch-proof cancellation still closes its queue
+without birth. An actual denied Darwin child retains stop/registration/reap/absence,
+does not resume, and independently leaves no PID/group; later selectors are
+unattempted. This is failed host diagnostic evidence, never native acceptance.
+
+Working-source run 1 passed 201 entries, then run 2 passed 203 after adding
+interleaving and real denied-child regressions. Both had no failures/skips. They
+remain distinct from clean candidate checks and from the earlier wide-encoding
+failures above. Pending is not transformed into positive qualification. The
+trusted source/header/kernel/tool/release/patch proof callbacks, native driver,
+complete installed ABI/queue/profile/FD/thread/descendant observations, C/compiler
+qualification, quarantine/replay/artifact admission and complete VM/guest/preparation
+acceptance remain unfinished under #55/#22. No parser/fuzz/native/browser/performance/
+product security/recovery/release result is claimed.
+
+| Extension check log | SHA-256 |
+| --- | --- |
+| `inventory-verify-696739573a11-signature-696739573a1158aef000dc2447157ef636fb3178.log` | `2468d55df8b2246797d490c93726c770cd0e07e51fbe383e1aabbd12d2f45844` |
+| `inventory-verify-696739573a11-signature-0f07bb8e7e49e242ee7fc28eb96660182a4f0e54.log` | `2468d55df8b2246797d490c93726c770cd0e07e51fbe383e1aabbd12d2f45844` |
+| `inventory-verify-696739573a11-signature-6d685ae1783b876433d20b73479302ae6d9202e6.log` | `2468d55df8b2246797d490c93726c770cd0e07e51fbe383e1aabbd12d2f45844` |
+| `inventory-verify-696739573a11-signature-7989428d1515f8adccd5f037cf9535cc0c8f8e37.log` | `2468d55df8b2246797d490c93726c770cd0e07e51fbe383e1aabbd12d2f45844` |
+| `inventory-verify-696739573a11-signature-7bd24296238693a56fef1bc0abbc215dfc6028eb.log` | `2468d55df8b2246797d490c93726c770cd0e07e51fbe383e1aabbd12d2f45844` |
+| `inventory-verify-696739573a11-signature-034637acdb77cdf63e142bfa05ade909b2b10ad8.log` | `2468d55df8b2246797d490c93726c770cd0e07e51fbe383e1aabbd12d2f45844` |
+| `inventory-verify-696739573a11-dco.log` | `16cf6ebc5d0fff6d763f49fcc3b0eae82b3a4f3e06516984156cc9783726fbfb` |
+| `inventory-verify-696739573a11-repository.log` | `208cb4e7c1eb40488fc601b2ca58dac438ea586e9955a500f358ca9005ae2169` |
+| `inventory-verify-696739573a11-focused.log` | `08add4e2c97987d2f4906a0544d7d957e08e4b1bcf44e13c2f73451aee9d70a1` |
+| `inventory-verify-696739573a11-openbsd-test-build.log` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| `inventory-race-696739573a11-race.log` | `35f3aacd1996f9dff20223b6b47a486912b0ae71e96f70adeb298e155521adc0` |
+| `inventory-working-1.jsonl` | `9d774e09f1f37753346eccfc82fba3cb5660f33fd68d983e51326935904af22a` |
+| `inventory-working-2.jsonl` | `1b4c1acdadf4aa272130bf4a1cb0128b704b86a21583e38d486235e5c1d8d5d2` |
+
+| Executed implementation/test input | SHA-256 |
+| --- | --- |
+| `tools/unbound-build/bootstrap_caller.go` | `72cdef04b3cc07a4b132cc340dd0d588ec6911c536b5eeac8f052f1c0246e51b` |
+| `tools/unbound-build/bootstrap_caller_darwin_test.go` | `b8a7137293aee3651e064428701b42a8f40a3e20510ad435ff7d6deb9e76e16b` |
+| `tools/unbound-build/bootstrap_caller_test.go` | `bfbd08e8f012c525bed482fd29b347b52db61c64c41e3e5eba5108428b23bfef` |
+| `tools/unbound-build/bootstrap_child_openbsd.go` | `73fd6b614ee2dbf15440fd173568109bb9b642d5d0e3a4b7807a2cc4dc1f2d78` |
+| `tools/unbound-build/bootstrap_child_other.go` | `63c88f219b0bc3ba921e7a2f10f20c0b1bd43102bee5360b12d37558a89ca1a6` |
+| `tools/unbound-build/bootstrap_event.go` | `25a76237e0dfb72fcc2dd1995a6f72ab2a5de2d9e81bc3689b0d7ad1ad731612` |
+| `tools/unbound-build/bootstrap_event_test.go` | `0ee6c058fe4832da3303e50cdea666cf6571df07f740b8ec7c2e1c411f2dd5a2` |
+| `tools/unbound-build/bootstrap_host_darwin_test.go` | `f077db70b6cafa5eec5f86f1372848c0086f9043ca484b0ea673e452386bbffc` |
+| `tools/unbound-build/bootstrap_inventory.go` | `99f54980efd02e3692ade96b3443e47d6cb564c8c18ab30f3db1a7a4f9a196a3` |
+| `tools/unbound-build/bootstrap_inventory_test.go` | `d5ffb16808a1aa97636ee70260d1d81bf9d1d828f99d6c2ae16cef41fc0635dd` |
+| `tools/unbound-build/bootstrap_queue_bsd.go` | `5f8dfb3925a0f2e504bc09adc09119a839f17c1f642e28951326030bddfbd345` |
+| `tools/unbound-build/bootstrap_queue_bsd_test.go` | `b60d3253016391bce0809326f751467b74f66505f4b8f2bc6d7dde00e18cbe1b` |
+| `tools/unbound-build/bootstrap_queue_openbsd.go` | `49decbd121839b3b4a38a0d722ae495f33a55d745b8d0de69a137af351540403` |
+| `tools/unbound-build/bootstrap_queue_other.go` | `13fbdf4d104d5185386ba2c08fab3b1b0ba710cdb8c1e987d735c59f24f2562c` |
+| `tools/unbound-build/main.go` | `88925ddc69014d2a51d8b09250f8ab315d085cb11c8a6fb137550be3236e2f4a` |
