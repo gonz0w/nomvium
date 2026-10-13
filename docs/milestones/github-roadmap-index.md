@@ -349,3 +349,12 @@ under #55 after merged wait/signal ABI #149 and metadata ABI #147. Full unsigned
 sentinel values, including aliases, and compiled resource layout remain separate
 from native input/kernel/read agreement, state/profile meanings, helper ownership/
 bootstrap, constructor and full native acceptance. Portable facts are synthetic.
+
+## Native stopped-profile meaning review
+
+[#153](https://github.com/gonz0w/nomvium/issues/153) owns the bounded
+[source/design packet](../research/native-stopped-profile-meanings.md), under #55
+after merged #151/#147. Reference state/thread/process/extra/pledge/trace findings
+constrain future admission; installed profile masks, exact presentation, inert
+exporter, owners/bootstrap and native qualification remain separate. Live status
+and dependencies remain in GitHub.
