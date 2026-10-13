@@ -56,7 +56,10 @@ with a proposed quarantined preparation/replay sequence and an unwired
 [fixed bootstrap qualification caller](docs/testing/bootstrap-fixed-caller.md)
 with sealed self-child source, guarded routes/reservation and portable/host evidence, an unwired
 [bootstrap event ownership prerequisite](docs/testing/bootstrap-event-owner.md)
-with portable ordering/guard tests and actual Darwin self-child evidence, an [inert metadata ABI prerequisite](docs/testing/metadata-abi-producer.md)
+with portable ordering/guard tests and actual Darwin self-child evidence, an unwired
+[supervisor completion owner](docs/testing/supervisor-completion.md) with fixed
+ordinary/compile profiles, held output checks and separate outer/inner evidence,
+an [inert metadata ABI prerequisite](docs/testing/metadata-abi-producer.md)
 with unwired native source and synthetic portable checks, an [inert wait/signal ABI prerequisite](docs/testing/wait-abi-producer.md)
 with synthetic portable checks and separate native qualification, an [inert resource ABI prerequisite](docs/testing/resource-abi-producer.md)
 with lossless sentinel/geometry checks and separate native qualification, a

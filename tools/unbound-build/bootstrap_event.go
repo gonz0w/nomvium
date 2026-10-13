@@ -192,11 +192,10 @@ func (c *bootstrapOwner) identity() error {
 	c.result.Group, c.result.Session = g, s
 	return nil
 }
-func (c *bootstrapOwner) prepare(ctx context.Context) error {
-	if !c.mu.TryLock() {
-		return errBootstrapBusy
-	}
-	defer c.mu.Unlock()
+
+// Caller holds c.mu. Completion owners use only this stop/identity portion;
+// bootstrap owners additionally register their queue before authorized resume.
+func (c *bootstrapOwner) prepareStopLocked(ctx context.Context) error {
 	if c.finished {
 		return errors.New("bootstrap prepare after cleanup")
 	}
@@ -249,6 +248,16 @@ func (c *bootstrapOwner) prepare(ctx context.Context) error {
 	}
 	if e := c.checked(ctx, "identity-after"); e != nil {
 		return c.fail(e)
+	}
+	return nil
+}
+func (c *bootstrapOwner) prepare(ctx context.Context) error {
+	if !c.mu.TryLock() {
+		return errBootstrapBusy
+	}
+	defer c.mu.Unlock()
+	if e := c.prepareStopLocked(ctx); e != nil {
+		return e
 	}
 	if e := c.checked(ctx, "register-before"); e != nil {
 		return c.fail(e)

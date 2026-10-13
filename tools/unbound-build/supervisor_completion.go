@@ -1,0 +1,268 @@
+// SPDX-License-Identifier: BSD-3-Clause
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"sync"
+	"syscall"
+	"time"
+)
+
+// Fixed internal profiles, never a caller-selected duration or operator job API.
+type completionKind uint8
+
+const (
+	completionOrdinary completionKind = iota + 1
+	completionCompile
+)
+
+func (k completionKind) budget() (time.Duration, bool) {
+	switch k {
+	case completionOrdinary:
+		return 10 * time.Second, true
+	case completionCompile:
+		return 40 * time.Second, true
+	}
+	return 0, false
+}
+
+type completionSpec struct {
+	Launch      bootstrapLaunch    // Trusted fixed supervisor vector; native caller remains unwired.
+	Expected    [32]byte           // Independently authenticated executable bytes, not self-derived authority.
+	Reservation func(string) error // Separate positive sole-wait/group trust for cleanup only.
+}
+type completionReceipt struct {
+	Kind           completionKind
+	Outer          bootstrapReceipt
+	Output, Stderr []byte
+	Error          string
+}
+
+type completionRunner struct{ mu sync.Mutex }
+
+// Holds only additional root/executable references; caller owns FD0/1/2.
+type completionRoutes struct {
+	root     *os.File
+	rootInfo os.FileInfo
+	rootPath string
+	exe      bootstrapRoute
+	files    [3]bootstrapRoute
+	uid      uint32
+}
+
+func openCompletionRoutes(s completionSpec) (*completionRoutes, error) {
+	if s.Expected == ([32]byte{}) || s.Launch.Guard == nil || s.Reservation == nil || !filepath.IsAbs(s.Launch.Path) || !filepath.IsAbs(s.Launch.Dir) || len(s.Launch.Args) == 0 || s.Launch.Args[0] != s.Launch.Path {
+		return nil, errors.New("incomplete completion inputs")
+	}
+	for _, p := range []string{s.Launch.Path, s.Launch.Dir} {
+		canonical, e := filepath.EvalSymlinks(p)
+		if e != nil || canonical != p || filepath.Clean(p) != p {
+			return nil, errors.New("noncanonical completion input")
+		}
+	}
+	r := &completionRoutes{rootPath: s.Launch.Dir, uid: uint32(os.Getuid())}
+	fail := func(e error) (*completionRoutes, error) { return nil, errors.Join(e, r.close()) }
+	var e error
+	r.root, e = os.Open(s.Launch.Dir)
+	if e != nil {
+		return nil, e
+	}
+	r.rootInfo, e = r.root.Stat()
+	if e != nil {
+		return fail(e)
+	}
+	f, e := os.Open(s.Launch.Path)
+	if e != nil {
+		return fail(e)
+	}
+	r.exe = bootstrapRoute{file: f, path: s.Launch.Path, access: syscall.O_RDONLY, cap: 64 << 20, digest: &s.Expected}
+	r.exe.initial, e = f.Stat()
+	if e != nil {
+		return fail(e)
+	}
+	empty := sha256.Sum256(nil)
+	names := [3]string{"input", "output", "error"}
+	for i, f := range s.Launch.Files {
+		if f == nil {
+			return fail(errors.New("missing completion descriptor"))
+		}
+		st, e := f.Stat()
+		if e != nil || st.Size() != 0 {
+			return fail(errors.Join(errors.New("nonfresh completion descriptor"), e))
+		}
+		r.files[i] = bootstrapRoute{file: f, path: filepath.Join(s.Launch.Dir, names[i]), initial: st, access: syscall.O_RDWR, cap: 64 << 10}
+		if i == 0 {
+			r.files[i].access, r.files[i].digest = syscall.O_RDONLY, &empty
+		}
+	}
+	if e := r.verify(); e != nil {
+		return fail(e)
+	}
+	return r, nil
+}
+func (r *completionRoutes) close() error {
+	var e error
+	if r.exe.file != nil {
+		e = errors.Join(e, r.exe.file.Close())
+		r.exe.file = nil
+	}
+	if r.root != nil {
+		e = errors.Join(e, r.root.Close())
+		r.root = nil
+	}
+	return e
+}
+func (r *completionRoutes) verify() error {
+	st, e := r.root.Stat()
+	if e != nil {
+		return e
+	}
+	path, e := os.Lstat(r.rootPath)
+	m, ok := st.Sys().(*syscall.Stat_t)
+	a, ae := bootstrapAccess(r.root)
+	flags, fe := bootstrapDescriptorFlags(r.root)
+	if e != nil || !ok || st.Mode() != os.ModeDir|0700 || m.Uid != r.uid || !os.SameFile(st, r.rootInfo) || !os.SameFile(st, path) || ae != nil || fe != nil || a != syscall.O_RDONLY || flags != syscall.FD_CLOEXEC {
+		return errors.New("completion root drift")
+	}
+	if e := r.exe.verify(r.uid, true); e != nil {
+		return e
+	}
+	for i, f := range r.files {
+		if e := f.verify(r.uid, false); e != nil {
+			return e
+		}
+		for j := 0; j < i; j++ {
+			if os.SameFile(f.initial, r.files[j].initial) {
+				return errors.New("aliased completion descriptors")
+			}
+		}
+	}
+	return nil
+}
+func completionRead(f *os.File) ([]byte, error) {
+	b, e := io.ReadAll(io.NewSectionReader(f, 0, (64<<10)+1))
+	if len(b) > 64<<10 {
+		return b, errors.Join(e, errors.New("completion output cap"))
+	}
+	return b, e
+}
+
+// One serialized synchronous operation, no exposed owner/resume/adoption method.
+// Nil error is outer completion plus checker agreement, never inner/native admission.
+func (runner *completionRunner) run(ctx context.Context, kind completionKind, input completionSpec, check func(int, []byte, []byte) error) (out completionReceipt, err error) {
+	out.Kind = kind
+	defer func() {
+		if err != nil {
+			out.Error = err.Error()
+		}
+	}()
+	if !runner.mu.TryLock() {
+		return out, errors.New("completion runner busy")
+	}
+	defer runner.mu.Unlock()
+	budget, ok := kind.budget()
+	if !ok || ctx == nil || check == nil {
+		return out, errors.New("invalid completion invocation")
+	}
+	if e := ctx.Err(); e != nil {
+		return out, e
+	}
+	start := time.Now()
+	s := input
+	s.Launch.Args = append([]string(nil), input.Launch.Args...)
+	routes, e := openCompletionRoutes(s)
+	if e != nil {
+		return out, e
+	}
+	defer func() {
+		err = errors.Join(err, routes.close())
+	}()
+	guard := func(stage string) error {
+		if stage == "cleanup-reservation" || stage == "reap-reservation" {
+			return s.Reservation(stage)
+		}
+		if e := ctx.Err(); e != nil {
+			return e
+		}
+		if e := s.Launch.Guard(stage); e != nil {
+			return e
+		}
+		return routes.verify()
+	}
+	// The queue/registration/observation/resume path is intentionally unavailable.
+	ops := bootstrapOps{identity: func(pid int) (int, int, error) {
+		g, e := syscall.Getpgid(pid)
+		if e != nil {
+			return 0, 0, e
+		}
+		s, e := syscall.Getsid(pid)
+		return g, s, e
+	}, wait: func(pid, flags int) (int, uint32, error) {
+		var status syscall.WaitStatus
+		p, e := syscall.Wait4(pid, &status, flags, nil)
+		return p, uint32(status), e
+	}, signal: syscall.Kill, close: func() error { return nil }, now: time.Now, pause: func(time.Duration) { time.Sleep(20 * time.Millisecond) }}
+	c := &bootstrapOwner{ops: ops, guard: guard, deadline: start.Add(budget), last: start}
+	if e := c.checked(ctx, "completion-launch"); e != nil {
+		return out, e
+	}
+	p, e := os.StartProcess(s.Launch.Path, s.Launch.Args, &os.ProcAttr{Dir: s.Launch.Dir, Env: []string{"PATH=/bin:/usr/bin:/sbin:/usr/sbin", "LC_ALL=C"}, Files: s.Launch.Files[:], Sys: &syscall.SysProcAttr{Setsid: true}})
+	if e != nil {
+		return out, e
+	}
+	c.process, c.pid, c.result.PID = p, p.Pid, p.Pid
+	// Always clean a born owner, even a late launch/stop/check failure.
+	defer func() {
+		out.Outer, e = c.cleanup()
+		err = errors.Join(err, e)
+		if err == nil && (!out.Outer.Stopped || !out.Outer.KillSent || !out.Outer.Reaped || !out.Outer.Absent || out.Outer.OwnershipLost || out.Outer.Resumed || out.Outer.Registered || out.Outer.Observed || out.Outer.TerminalRaw != uint32(syscall.SIGKILL)) {
+			err = errors.New("incomplete supervisor completion cleanup")
+		}
+	}()
+	if e := c.checked(ctx, "completion-launched"); e != nil {
+		return out, c.fail(e)
+	}
+	c.mu.Lock()
+	e = c.prepareStopLocked(ctx)
+	c.mu.Unlock()
+	if e != nil {
+		return out, e
+	}
+	if e := c.checked(ctx, "completion-read-before"); e != nil {
+		return out, c.fail(e)
+	}
+	out.Output, e = completionRead(s.Launch.Files[1])
+	if e != nil {
+		return out, c.fail(e)
+	}
+	out.Stderr, e = completionRead(s.Launch.Files[2])
+	if e != nil {
+		return out, c.fail(e)
+	}
+	if e := c.checked(ctx, "completion-read-after"); e != nil {
+		return out, c.fail(e)
+	}
+	if len(out.Output) == 0 || len(out.Stderr) != 0 {
+		return out, c.fail(errors.New("missing completion output or nonempty stderr"))
+	}
+	if e := check(c.pid, append([]byte(nil), out.Output...), append([]byte(nil), out.Stderr...)); e != nil {
+		return out, c.fail(e)
+	}
+	if e := c.checked(ctx, "completion-check-after"); e != nil {
+		return out, c.fail(e)
+	}
+	// Even a same-size overwrite during a callback must not repair the first bytes.
+	for i, before := range [][]byte{out.Output, out.Stderr} {
+		after, e := completionRead(s.Launch.Files[i+1])
+		if e != nil || !bytes.Equal(before, after) {
+			return out, c.fail(errors.Join(errors.New("completion output changed after check"), e))
+		}
+	}
+	return out, c.fail(c.checked(ctx, "completion-output-after"))
+}

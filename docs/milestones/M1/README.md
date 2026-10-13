@@ -15,6 +15,12 @@ dashboard or live-network deployment.
 
 ## Work sequence
 
+The consolidated [supervisor completion owner](../../testing/supervisor-completion.md)
+under [#167](https://github.com/gonz0w/nomvium/issues/167) supplies fixed ordinary/
+compile completion profiles, held output checks and strict separate outer cleanup
+with shared tests/evidence. Native C/helper/authentication/bootstrap admission
+remains unfinished.
+
 The consolidated [fixed bootstrap caller](../../testing/bootstrap-fixed-caller.md)
 under [#163](https://github.com/gonz0w/nomvium/issues/163) connects sealed self-child
 modes, held route guards, preparation reservation and event ownership with shared

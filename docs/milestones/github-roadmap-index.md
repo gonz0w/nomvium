@@ -1,5 +1,11 @@
 # GitHub roadmap index
 
+The consolidated supervisor completion owner is
+[#167](https://github.com/gonz0w/nomvium/issues/167), following merged #165/#159.
+Its [contract/evidence](../testing/supervisor-completion.md) covers fixed profiles,
+held outputs, separate outer cleanup and shared tests. Native helper/bootstrap
+qualification remains #55.
+
 The consolidated bootstrap diagnostic inventory is
 [#165](https://github.com/gonz0w/nomvium/issues/165), following merged #163/#161.
 Its [authoritative contract/evidence](../testing/bootstrap-fixed-caller.md) keeps
