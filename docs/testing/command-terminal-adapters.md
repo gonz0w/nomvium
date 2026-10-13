@@ -138,3 +138,83 @@ Full #55/#22/#53/#56/#57, historical EOF/25/460 SERVFAIL, security/recovery/load
 browser/performance/backend/stability and explicit personal-use acceptance stay open.
 No dependency, Actions, base/resolver patch, native fixture, installed service,
 deployment/live-system change or runtime migration is introduced.
+
+
+## Candidate-specific portable receipt
+
+Executed clean signed source `cddb714f0c96f6fde548bc23b0db13d718e18aa6`, tree `0a70f3ef4a80108cd9a27319074fa3d8d80a3120`, resolved main base
+`1cd294f387b86f3a751a4b1365e2d34662144185`. Actual Conventional Commit title:
+`feat(lab): bind fixed command terminal syscall adapters`. Host `Darwin 27.0.0 arm64`; `go version go1.27.1 darwin/arm64`.
+Contributor SSH signature and matching author DCO passed independently before execution.
+A later signed receipt-only descendant is checked separately at its clean final head.
+This receipt binds portable source/checks, not installed/native ownership or ABI.
+
+- Clean `make verify` passed content/configuration/license/links/pins, ShellCheck/
+  Gitleaks, 305 Python behavioral/regression tests, Go fmt/vet/tests and configured
+  OpenBSD/amd64 Go cross-builds, UTC `2026-10-13T01:25:11.478273+00:00` through `2026-10-13T01:26:40.554678+00:00`.
+- `sh tools/go.sh test -count=1 -json -run '^TestCommandTerminalAdapter' ./tools/unbound-build`
+  passed 91 entries. The entire original sequencing suite executes
+  through the shared bridge with exact raw-vector assertions and original-byte
+  comparisons; additional binding/target/constant/mutation cases and expected
+  foreign-source rejection pass. Actual bounded host C99/O2/Wall/Wextra/Werror
+  compiler/fixture output/exits/reap and independent PID/group absence are retained.
+  Raw syscall/guard/identity/ABI data remains **synthetic**, with no actual inner child.
+- `sh tools/go.sh test -count=1 -race -run '^(TestCommandTerminalAdapter|TestCommandTerminalEngine|TestCommandOwner|TestStopRecords)' ./tools/unbound-build`
+  passed, UTC `2026-10-13T01:25:09.296294+00:00` through `2026-10-13T01:25:25.000510+00:00`.
+- `sh tools/go.sh test -run '^$' -fuzz '^FuzzCommandOwner$' -fuzztime=30s -parallel=2 ./tools/unbound-build`
+  passed 1,329,735 executions, UTC `2026-10-13T01:25:12.505087+00:00` through
+  `2026-10-13T01:25:53.636635+00:00`. Existing parser input fixture <=65,536 bytes; admitted
+  receipts <=4,096 bytes. This unchanged reader target supplies no syscall/owner fuzz proof.
+
+The initial working-file focused check passed and is not substituted for this frozen
+candidate evidence. The actual foreign compilation failure/no object is an expected
+negative; native source has not been compiled or executed on OpenBSD. No fake target
+defines or foreign native headers supplied a positive native compilation. Canonical
+prerequisite passed GitHub signature verification/matching author DCO and separate
+local GPG verification with the previously inspected official GitHub public key in
+an isolated ignored keyring, fingerprint `968479A1AFF927E37D1A566BB5690EEEBB952194`.
+The unknown web-of-trust warning remains; crypto and signer identity policy are distinct.
+
+Prior first/corrected terminal-engine diagnostics and their original receipts remain
+unchanged in Git. No new unexpected test/native failure occurred or original was
+rewritten. Historical failed/skipped source/native/EOF/SERVFAIL findings retain their
+scope. Existing engine semantics/receipt reader/owners/callers are unchanged; only the
+fixture execution seam and shared suite factorization exercise this new mapping.
+No actual private reservation/group/session, authorization/clock/deadline guard,
+launcher/poller/history/timeout cleanup, completion-stop owner or bootstrap is qualified.
+Native installed source/include/compiler/artifact/kernel/actual C-Go/status/metadata/
+resource/process/FD/thread/trace/profile, constructor and eight-arm qualification remain
+unrun/unsupplied. Full #55/#22, security/recovery/load/soak/browser/performance/backend/
+stability/personal acceptance remain open. Product staticcheck/govulncheck is not claimed
+for this unwired research source. No dependency/Actions/base or resolver patch/native
+fixture/service/deployment/live-system change or runtime migration is introduced.
+
+Bound execution/review input SHA-256 (native C source only for foreign rejection;
+no successful native compilation or execution):
+
+| Input | SHA-256 |
+| --- | --- |
+| `tools/native/command-terminal-adapters.h` | `68d83ffd4f39bde90516a544eac52070f2035e62f4f6b2e6933a035df99bb751` |
+| `tools/native/command-terminal-native.c` | `ac6f114259cc27be8382d535281a4b0e8b8af3ef44f91bf59ebd38caa7196b26` |
+| `tools/native/command-terminal-adapter-test.c` | `6c1927c8637189e7180925ed136b714e0ff82a04396ae78f76dbcec04bea032a` |
+| `tools/native/command-terminal-engine.h` | `d564cce6b577ad7d4bdecc51c7adcb8f8618da2b64ead7e50f2a8d8e45f4838f` |
+| `tools/native/command-terminal-test.c` | `2cc47dae0190e8cfdc1f835ffc9d33674d5b22db5da1ea6614f2f286b79138d9` |
+| `tools/unbound-build/command_terminal_adapters_test.go` | `bc13e7ba8ff9255111fe11d5aee7182c5cfb716c9924e12304efae12bf056474` |
+| `tools/unbound-build/command_terminal_engine_test.go` | `2cd9b868ec4a5f73a2c49205216719c7f1b674db74668799eca423d2aee7ed0c` |
+| `tools/unbound-build/command_owner_records.go` | `7f73c14352f5d27fc625dd148b4a61e3cb83b6591c0f0b7ffe1d4663d74cbacb` |
+| `tools/unbound-build/command_owner_records_test.go` | `f89f00da48a886e3fcb4849bd750d1ef443adbf4b9f7a9d17f074b13f738c64f` |
+| `tools/unbound-build/startup_trace.go` | `7f484711f3040639eed4c7c53be320f988eded6f6b61a590fe66a341d7f9a910` |
+| `tools/unbound-build/metadata_abi_producer_test.go` | `a5f5ca37664b73b546f4c23ae6f463c6b739f43afb2a76e7b8480c5fffc02771` |
+
+Private original check-log SHA-256:
+
+| Check | SHA-256 |
+| --- | --- |
+| `verify/signature` | `2468d55df8b2246797d490c93726c770cd0e07e51fbe383e1aabbd12d2f45844` |
+| `verify/dco` | `d8131b63d1ce6fe7c920f51c239ff5f993b999fa60d5b9848376867583c2c3ab` |
+| `verify/repository` | `c14b31499f925bfdb22dd85a15adf0a7bb849748dab1a9e7ffaad1330e9d1acf` |
+| `verify/records` | `3386bde447fa184608248dfa315bb52776d9999b93e919bc5821aa1bb6e12dbb` |
+| `race/tests` | `fe3cc0d10bd64a862ad0ca3774a4c53e023b59bb070bf8ab43e2e84f2a6ef9e9` |
+| `fuzz/target` | `ae7f1ea89b95d3baec486628506499254a6b02ca8394cc72162c76b940adf460` |
+| `canonical-merge-verify` | `98c4f02784fbeb0d1447ddb58c9f2e229c6a682a154ff0c69ae1480d1269ec74` |
+| `checks.py` wrapper | `c772593c5152680c36a4c4583419e6963220764f0243b63fd12da59eefd5f666` |
