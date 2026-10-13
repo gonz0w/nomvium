@@ -15,6 +15,11 @@ dashboard or live-network deployment.
 
 ## Work sequence
 
+The [bootstrap event ownership prerequisite](../../testing/bootstrap-event-owner.md)
+under [#161](https://github.com/gonz0w/nomvium/issues/161) follows merged #159/#131.
+It supplies an unwired separate Go owner, strict queue source and portable/model/
+Darwin self-child evidence. Native bindings/caller/compiler/admission stay separate.
+
 The [compiler bootstrap ownership packet](NATIVE-COMPILER-BOOTSTRAP-TDD.md)
 under [#159](https://github.com/gonz0w/nomvium/issues/159) follows merged #157/#139.
 It proposes a separate pre-exec Go owner, quarantined builds and qualified

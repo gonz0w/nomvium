@@ -52,7 +52,9 @@ with synthetic portable checks, a [command terminal cleanup step](docs/testing/c
 with synthetic guarded sequencing and separately owned host fixtures, [fixed terminal adapters](docs/testing/command-terminal-adapters.md)
 with unwired native source and synthetic mapping checks, a
 [compiler bootstrap ownership design](docs/milestones/M1/NATIVE-COMPILER-BOOTSTRAP-TDD.md)
-with a proposed quarantined preparation/replay sequence, an [inert metadata ABI prerequisite](docs/testing/metadata-abi-producer.md)
+with a proposed quarantined preparation/replay sequence and an unwired
+[bootstrap event ownership prerequisite](docs/testing/bootstrap-event-owner.md)
+with portable ordering/guard tests and actual Darwin self-child evidence, an [inert metadata ABI prerequisite](docs/testing/metadata-abi-producer.md)
 with unwired native source and synthetic portable checks, an [inert wait/signal ABI prerequisite](docs/testing/wait-abi-producer.md)
 with synthetic portable checks and separate native qualification, an [inert resource ABI prerequisite](docs/testing/resource-abi-producer.md)
 with lossless sentinel/geometry checks and separate native qualification, a
