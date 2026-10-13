@@ -50,7 +50,9 @@ a [startup trace collector prerequisite](docs/testing/startup-trace-collector.md
 with portable evidence, a [command-child ownership receipt reader](docs/testing/command-ownership-records.md)
 with synthetic portable checks, a [command terminal cleanup step](docs/testing/command-terminal-engine.md)
 with synthetic guarded sequencing and separately owned host fixtures, [fixed terminal adapters](docs/testing/command-terminal-adapters.md)
-with unwired native source and synthetic mapping checks, an [inert metadata ABI prerequisite](docs/testing/metadata-abi-producer.md)
+with unwired native source and synthetic mapping checks, a
+[compiler bootstrap ownership design](docs/milestones/M1/NATIVE-COMPILER-BOOTSTRAP-TDD.md)
+with a proposed quarantined preparation/replay sequence, an [inert metadata ABI prerequisite](docs/testing/metadata-abi-producer.md)
 with unwired native source and synthetic portable checks, an [inert wait/signal ABI prerequisite](docs/testing/wait-abi-producer.md)
 with synthetic portable checks and separate native qualification, an [inert resource ABI prerequisite](docs/testing/resource-abi-producer.md)
 with lossless sentinel/geometry checks and separate native qualification, a

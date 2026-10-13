@@ -15,6 +15,11 @@ dashboard or live-network deployment.
 
 ## Work sequence
 
+The [compiler bootstrap ownership packet](NATIVE-COMPILER-BOOTSTRAP-TDD.md)
+under [#159](https://github.com/gonz0w/nomvium/issues/159) follows merged #157/#139.
+It proposes a separate pre-exec Go owner, quarantined builds and qualified
+full-status replay. No native implementation, execution or admission is supplied.
+
 The [fixed command terminal adapters](../../testing/command-terminal-adapters.md)
 under [#157](https://github.com/gonz0w/nomvium/issues/157) follow merged #155/#149.
 Shared typed mapping uses synthetic raw backends; OpenBSD-only syscall source is

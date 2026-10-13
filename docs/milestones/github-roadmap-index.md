@@ -374,3 +374,9 @@ bootstrap/constructor qualification stay separate. Live tracking remains in GitH
 under #55 following merged #155/#149. Synthetic raw vectors and actual host fixture
 cleanup are distinct from uncompiled/unexecuted native source. Installed ABI/ownership/
 guards/deadlines, full helpers/bootstrap and native acceptance remain separate.
+
+[#159](https://github.com/gonz0w/nomvium/issues/159) owns the bounded
+[compiler bootstrap ownership design](M1/NATIVE-COMPILER-BOOTSTRAP-TDD.md) under
+#55 following merged #157/#139. Source review and the proposed quarantined
+preparation/replay plan do not implement or qualify an owner. Native execution,
+full-status compiler replay/artifact admission and broader gates remain separate.
