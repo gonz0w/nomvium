@@ -7,6 +7,10 @@ Describe the concrete problem and resulting behavior. Keep the change bounded.
 Refs OWNER/REPO#N (broader gate, related work or partial outcome).
 Closes OWNER/REPO#N only when merging satisfies every criterion of that issue.
 
+For a batch, list included issues, their prerequisite order and the shared
+observable result. Identify which outcomes close and which retain acceptance
+work. Related implementation, tests, documentation and evidence share this PR.
+
 Link requirement IDs, authoritative PRD/EDD/ADR/contracts/Test Design and approved
 scope or explicitly authorized research spike. Identify remaining acceptance.
 

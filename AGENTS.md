@@ -43,3 +43,8 @@
     milestone, native parent and blocked-by links manually. Use Refs for broader
     gates; Closes only for a fully satisfied scoped outcome. Never infer phase,
     native, browser, performance or release acceptance from a component merge.
+17. Batch related implementation, tests, documentation and evidence into coherent
+    reviewable PRs; multiple bounded issues may share one PR. Continue a suitable
+    open PR within authorized scope, preserving explicit approval boundaries,
+    individual issue criteria/blockers and fresh candidate evidence. Do not split
+    PRs merely at each helper, codec, fixture or evidence update.

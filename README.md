@@ -53,6 +53,8 @@ with synthetic guarded sequencing and separately owned host fixtures, [fixed ter
 with unwired native source and synthetic mapping checks, a
 [compiler bootstrap ownership design](docs/milestones/M1/NATIVE-COMPILER-BOOTSTRAP-TDD.md)
 with a proposed quarantined preparation/replay sequence and an unwired
+[fixed bootstrap qualification caller](docs/testing/bootstrap-fixed-caller.md)
+with sealed self-child source, guarded routes/reservation and portable/host evidence, an unwired
 [bootstrap event ownership prerequisite](docs/testing/bootstrap-event-owner.md)
 with portable ordering/guard tests and actual Darwin self-child evidence, an [inert metadata ABI prerequisite](docs/testing/metadata-abi-producer.md)
 with unwired native source and synthetic portable checks, an [inert wait/signal ABI prerequisite](docs/testing/wait-abi-producer.md)
