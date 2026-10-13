@@ -383,3 +383,9 @@ in [#149](https://github.com/gonz0w/nomvium/issues/149) supplies unwired typedef
 siginfo layout/constants and four local raw/decoded macro samples. Shared C/Go
 checks use synthetic facts. Installed/native actual Go status agreement, resource
 ABI/sentinels, state/profile meanings, owners/bootstrap and constructor remain open.
+
+The [inert resource ABI prerequisite](../../testing/resource-abi-producer.md)
+in [#151](https://github.com/gonz0w/nomvium/issues/151) supplies unwired compiled
+rlim_t/NOFILE/struct/sentinel source and lossless shared C/Go codec checks only.
+Portable facts are synthetic; native compile/installed/kernel/read agreement,
+state/profile meanings, owners/bootstrap and constructor remain open.

@@ -340,3 +340,12 @@ under #55, following merged metadata ABI #147 and command receipt #145.
 Compiled typedef/siginfo/constants/local macro samples are separate from resource
 ABI/sentinels, installed kernel/actual Go agreement, helper ownership/bootstrap,
 constructor and complete native qualification. Portable facts are synthetic.
+
+## Inert resource ABI producer prerequisite
+
+[#151](https://github.com/gonz0w/nomvium/issues/151) owns the
+[fixed native source/shared C formatter/Go reader](../testing/resource-abi-producer.md)
+under #55 after merged wait/signal ABI #149 and metadata ABI #147. Full unsigned64
+sentinel values, including aliases, and compiled resource layout remain separate
+from native input/kernel/read agreement, state/profile meanings, helper ownership/
+bootstrap, constructor and full native acceptance. Portable facts are synthetic.

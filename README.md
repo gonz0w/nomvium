@@ -50,7 +50,8 @@ a [startup trace collector prerequisite](docs/testing/startup-trace-collector.md
 with portable evidence, a [command-child ownership receipt reader](docs/testing/command-ownership-records.md)
 with synthetic portable checks, an [inert metadata ABI prerequisite](docs/testing/metadata-abi-producer.md)
 with unwired native source and synthetic portable checks, an [inert wait/signal ABI prerequisite](docs/testing/wait-abi-producer.md)
-with synthetic portable checks and separate native qualification, a scoped [native traced startup integration](docs/testing/traced-startup-controls.md),
+with synthetic portable checks and separate native qualification, an [inert resource ABI prerequisite](docs/testing/resource-abi-producer.md)
+with lossless sentinel/geometry checks and separate native qualification, a scoped [native traced startup integration](docs/testing/traced-startup-controls.md),
 [portable failure collector prerequisites](docs/testing/native-failure-collector.md),
 a [fixed native failure caller and separate admission](docs/testing/native-failure-integration.md)
 with portable evidence,
