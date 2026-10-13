@@ -123,6 +123,31 @@ func TestBootstrapQualificationHostLifecycle(t *testing.T) {
 		})
 	}
 }
+
+func TestBootstrapInventoryHostDenialStopsLaterJobs(t *testing.T) {
+	q := bootstrapQualificationHost(t)
+	authorizations := 0
+	q.authorize = func(int, bootstrapMode) error {
+		authorizations++
+		return syscall.EACCES
+	}
+	r, e := q.inventory(context.Background(), bootstrapQualificationHostQueue, bootstrapQualificationHostArgs)
+	if !errors.Is(e, syscall.EACCES) || r.Attempts != 1 || authorizations != 1 || r.Error == "" {
+		t.Fatalf("denied job advanced inventory: %+v %v", r, e)
+	}
+	first := r.Items[0]
+	if !first.Attempted || first.Error == "" || !first.Receipt.Stopped || !first.Receipt.Registered || first.Receipt.Resumed || !first.Receipt.Reaped || !first.Receipt.Absent || first.Receipt.OwnershipLost {
+		t.Fatalf("denied job lost cleanup facts: %+v", first)
+	}
+	for _, later := range r.Items[1:] {
+		if later.Attempted || later.Receipt.PID != 0 {
+			t.Fatal("later job attempted", later.Mode)
+		}
+	}
+	if !errors.Is(syscall.Kill(first.Receipt.PID, 0), syscall.ESRCH) || !errors.Is(syscall.Kill(-first.Receipt.PID, 0), syscall.ESRCH) {
+		t.Fatal("denied inventory child/group still present")
+	}
+}
 func TestBootstrapQualificationHostGuards(t *testing.T) {
 	for _, mode := range []string{"proof-launch", "proof-register", "deny-authorize", "replace-after-stop", "expire-after-stop", "cancelled", "pending", "invalid-selector"} {
 		t.Run(mode, func(t *testing.T) {

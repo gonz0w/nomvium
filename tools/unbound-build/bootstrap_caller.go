@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"sync"
@@ -353,6 +354,11 @@ func (q *bootstrapQualification) run(ctx context.Context, m bootstrapMode, facto
 		return result, errors.New("qualification busy")
 	}
 	defer q.mu.Unlock()
+	return q.runLocked(ctx, m, factory, args)
+}
+
+// q.mu must remain held, including across a complete fixed-mode inventory.
+func (q *bootstrapQualification) runLocked(ctx context.Context, m bootstrapMode, factory func() (bootstrapOps, error), args func(string, bootstrapMode) []string) (result bootstrapReceipt, err error) {
 	if _, ok := bootstrapModeStatus(m); !ok || ctx == nil || factory == nil {
 		return result, errors.New("invalid qualification invocation")
 	}
@@ -387,6 +393,11 @@ func (q *bootstrapQualification) run(ctx context.Context, m bootstrapMode, facto
 			return e
 		}
 		return q.preparation.guard()
+	}
+	// Do not even allocate a native queue before the enclosing proof/route/context
+	// and preparation preflight succeeds. The owner repeats checks after allocation.
+	if e := guard("preflight"); e != nil {
+		return result, e
 	}
 	argv := []string{q.executable.path, bootstrapChildFlag, string(m)}
 	if args != nil {
@@ -426,10 +437,21 @@ func (q *bootstrapQualification) runNative(ctx context.Context, m bootstrapMode)
 	return q.run(ctx, m, nativeBootstrapBindings, nil)
 }
 
-// Ordinary encoded comparison only. It does not recover the original signed exit.
+// Check copied owner facts before the ordinary encoded comparison. Consistency
+// cannot authenticate a caller, installed queue profile or original signed exit.
 func bootstrapQualificationStatus(m bootstrapMode, r bootstrapReceipt) error {
 	n, ok := bootstrapModeStatus(m)
-	if !ok || !r.Observed || !r.Reaped || !r.Absent || uint32(r.Event.Data) != r.TerminalRaw {
+	if r.Error != "" {
+		return errors.New(r.Error) // Keep the original owner failure despite a nil adapter error.
+	}
+	if !ok || r.PID <= 1 || r.PID == os.Getpid() || r.Group == syscall.Getpgrp() || r.Group != r.PID || r.Session != r.PID || r.OwnershipLost ||
+		!r.Stopped || !r.Registered || !r.Resumed || !r.Observed || !r.KillAttempted || !r.KillSent || !r.Reaped || !r.Absent ||
+		r.StopRaw != uint32(syscall.SIGSTOP)<<8|0x7f || r.Event.Ident != uint64(r.PID) || !r.Event.TokenMatches {
+		return errors.New("incomplete qualification ownership")
+	}
+	// Match the owner's checked signed/unsigned 32-bit representation window
+	// before conversion; otherwise wider values could alias a matching raw status.
+	if r.Event.Data < math.MinInt32 || r.Event.Data > math.MaxUint32 || uint32(r.Event.Data) != r.TerminalRaw || r.EncodedZero != (r.TerminalRaw == 0) {
 		return errors.New("incomplete qualification status")
 	}
 	status := syscall.WaitStatus(r.TerminalRaw)

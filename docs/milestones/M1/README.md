@@ -18,7 +18,12 @@ dashboard or live-network deployment.
 The consolidated [fixed bootstrap caller](../../testing/bootstrap-fixed-caller.md)
 under [#163](https://github.com/gonz0w/nomvium/issues/163) connects sealed self-child
 modes, held route guards, preparation reservation and event ownership with shared
-behavioral/host tests. Native qualification and compiler admission remain open.
+behavioral/host tests. The next consolidated
+[diagnostic inventory #165](https://github.com/gonz0w/nomvium/issues/165) adds trusted
+preflight before queue allocation and ordered attempted/skipped/raw failure facts
+without retry. Copied owner facts and raw widths must be internally consistent
+before the inventory advances; this does not authenticate native records.
+Native qualification and compiler admission remain open.
 
 The [bootstrap event ownership prerequisite](../../testing/bootstrap-event-owner.md)
 under [#161](https://github.com/gonz0w/nomvium/issues/161) follows merged #159/#131.
