@@ -401,3 +401,8 @@ The [terminal cleanup step](../../testing/command-terminal-engine.md) in
 [#155](https://github.com/gonz0w/nomvium/issues/155) implements fixed callback
 sequencing only. Synthetic observation/guard/cleanup tests supply no native adapter,
 reservation, deadlines, complete supervisor/bootstrap or constructor qualification.
+
+The [fixed terminal syscall adapters](../../testing/command-terminal-adapters.md)
+in [#157](https://github.com/gonz0w/nomvium/issues/157) supply unwired native source
+and shared synthetic argument/mapping checks. Actual installed compilation/syscalls,
+private reservation/guards, helper/bootstrap and constructor qualification remain open.

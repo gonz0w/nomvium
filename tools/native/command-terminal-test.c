@@ -4,6 +4,10 @@
 #include <stdlib.h>
 #include <inttypes.h>
 #include "command-terminal-engine.h"
+/* Fixture-only execution seam; default still executes the original engine. */
+#ifndef NV_CT_FIXTURE_RUN
+#define NV_CT_FIXTURE_RUN nv_command_terminal_run
+#endif
 struct model {
  struct nv_ct_info info;
  int observe, observe_errno, kill, kill_errno, reap, reap_errno;
@@ -126,11 +130,11 @@ int main(int argc, char **argv) {
  storage.left = UINT64_C(0x1122334455667788); storage.right = storage.left;
  memset(&storage.r, 0xff, sizeof(storage.r));
  errno = 67;
- result = nv_command_terminal_run(ep, op, &m, r);
+ result = NV_CT_FIXTURE_RUN(ep, op, &m, r);
  if (strcmp(mode,"reuse-failure") == 0) {
   if (result != 0 || strcmp(m.events,path) != 0 || errno != 67) return 99;
   m.length = 0; m.events[0] = '\0'; m.observe = -1; m.observe_errno = 10;
-  result = nv_command_terminal_run(ep, op, &m, r); path = "0w"; fault = NV_CT_WAITID;
+  result = NV_CT_FIXTURE_RUN(ep, op, &m, r); path = "0w"; fault = NV_CT_WAITID;
  }
  expected = fault == NV_CT_OK ? 0 : 1;
  if (result != expected || strcmp(m.events,path) != 0 || errno != 67 ||

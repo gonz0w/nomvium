@@ -13,13 +13,17 @@ import (
 )
 
 func commandTerminalFixture(t *testing.T) string {
+	return commandTerminalFixtureSource(t, "command-terminal-test.c")
+}
+
+func commandTerminalFixtureSource(t *testing.T, name string) string {
 	t.Helper()
 	cc, err := exec.LookPath("cc")
 	if err != nil {
 		t.Fatal("C compiler required:", err)
 	}
 	root := t.TempDir()
-	source, err := filepath.Abs("../native/command-terminal-test.c")
+	source, err := filepath.Abs(filepath.Join("../native", name))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -36,7 +40,11 @@ func commandTerminalFixture(t *testing.T) string {
 // These inner observations and all constants are synthetic. The existing host
 // harness owns only the real compiler and fixture process, not a native helper.
 func TestCommandTerminalEngine(t *testing.T) {
-	binary := commandTerminalFixture(t)
+	commandTerminalSuite(t, commandTerminalFixture(t))
+}
+
+func commandTerminalSuite(t *testing.T, binary string) {
+	t.Helper()
 	modes := []string{"normal", "uid-max", "pid-max", "observe-echild", "observe-eintr", "observe-invalid", "pending", "foreign", "uid-drift", "signo-drift", "pid-only", "signo-only", "stopped", "continued", "negative-code", "invalid-signal", "exit17", "exit256", "exit-min", "exit-max", "signal", "core", "raw-disagree", "kill-eperm", "kill-esrch", "reap-echild", "reap-eintr", "reap-pending", "reap-foreign", "reap-not-terminal", "reap-invalid-terminal", "pid-present", "pid-eperm", "group-present", "group-eperm", "reuse-failure"}
 	for i := 0; i < 10; i++ {
 		modes = append(modes, fmt.Sprintf("guard-%d", i))

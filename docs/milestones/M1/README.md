@@ -15,6 +15,11 @@ dashboard or live-network deployment.
 
 ## Work sequence
 
+The [fixed command terminal adapters](../../testing/command-terminal-adapters.md)
+under [#157](https://github.com/gonz0w/nomvium/issues/157) follow merged #155/#149.
+Shared typed mapping uses synthetic raw backends; OpenBSD-only syscall source is
+unwired and native-uncompiled. Actual guards/full helper/bootstrap stay separate.
+
 The [command terminal cleanup step](../../testing/command-terminal-engine.md)
 under [#155](https://github.com/gonz0w/nomvium/issues/155) follows merged #145/#149.
 Shared C sequencing has synthetic callback evidence and actual owned host fixture
