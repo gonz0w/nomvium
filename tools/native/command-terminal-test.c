@@ -39,7 +39,7 @@ static int group_probe(void *ctx) {
 }
 static void print_call(const struct nv_ct_call *c) {
  if (!c->attempted) printf("\t-\t-");
- else printf("\t%d\t%d", c->result, c->result == -1 ? c->actual_errno : 0);
+ else printf("\t%d\t%d", c->result, c->result < 0 ? c->actual_errno : 0);
 }
 /* Fixture serialization only, using the already reviewed command receipt.
  * It is not a native helper producer, and never repairs unsupported returns. */

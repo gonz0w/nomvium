@@ -218,3 +218,20 @@ Private original check-log SHA-256:
 | `fuzz/target` | `92cceef770542091d79eed55b24a09130423fe3a0b56fc6af636bf3fd5b7c009` |
 | `canonical-merge-verify` | `50414ba710940b31d50738fabd68f67809f44b757e499aca965f23210551f43b` |
 | `checks.py` wrapper | `7d8d734b3b1eefc9c263d59b63195437569a0e2f3a7fba99791769d686a45bf4` |
+
+## Separate diagnostic correction
+
+Final manual review found that the first fixture serializer mapped an unsupported
+negative callback return (-2) to normalized errno zero. The engine itself retained
+its actual errno and stopped immediately; the malformed fixture summary could not
+pass the reader. Its first test expectation matched that lossy fixture mapping.
+The corrected fixture preserves actual errno for every negative return, including
+unsupported diagnostics; the Go expectation now independently requires -2/10.
+The engine, owners, existing receipt reader and native scope are unchanged.
+
+The first executed/final receipts and ignored original logs remain historical at
+their exact source identities above. They do not qualify the corrected input bytes.
+This was a manual diagnostic finding, not a failed original native run or an observed
+test failure. Fresh signed source-bound focused/race/fuzz/make verify and final-head
+checks are required below before this corrected component is reviewed. No old result
+is relabelled or original rewritten.

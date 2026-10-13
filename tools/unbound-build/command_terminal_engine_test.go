@@ -68,7 +68,7 @@ func TestCommandTerminalEngine(t *testing.T) {
 					f[4] = "4"
 				}
 				if mode == "observe-invalid" {
-					f[3], f[4] = "-2", "0"
+					f[3], f[4] = "-2", "10"
 					syntax = false
 				}
 			case "pending":
