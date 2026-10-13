@@ -240,3 +240,65 @@ backend/stability and explicit personal-use acceptance remain open. No base/reso
 patch, dependency, Actions, native fixture, service or live-system change is made.
 Removing this packet requires no runtime migration. Previous failed/skipped originals
 and portable receipts remain bound to their original candidates.
+
+## Clean source-review candidate receipt
+
+- Executed clean signed packet: `c9f67064804fe53a543bfaee0dd877644b485b8e`.
+- Executed tree: `60275d03f2806ee5c250d1f17cf7a029f8b428a9`.
+- Resolved main base: `c6cb927dc739d43d89dae4d983b45a2d3164f37b` (merged resource ABI PR #152).
+- Actual PR title: `docs(lab): review native stopped-profile meanings`.
+- Host: `Darwin 27.0.0 arm64`; `go version go1.27.1 darwin/arm64`.
+- Check window: `2026-10-13T00:26:47.901968+00:00` through `2026-10-13T00:28:12.728084+00:00` UTC.
+- Native execution, installed-profile/ABI/ownership/constructor qualification: **not run**.
+
+The retained source audit
+`.tools/venv/bin/python3 .tools/source-audit.py` passed all fourteen bounded
+reference-file digests and the unchanged pinned userland archive, including the
+four streamed userland members. This reproduces reviewed source identity only;
+reference files are not installed release/patch/header/kernel authentication.
+No native helper, capability child, compiler artifact or new runtime was executed.
+
+Clean `make verify` passed repository content/configuration/license/links, pinned
+Actions checks, ShellCheck/Gitleaks, 305 Python behavioral/regression tests, Go
+fmt/vet/tests and configured OpenBSD/amd64 Go cross-builds. The existing host tests
+retain their own portable scope. No new behavioral/race/fuzz test is claimed for
+this documentation-only packet. Prior receipts remain bound to their original
+candidates; cross-builds do not establish native support or execute the C sources.
+Every contributor SSH signature and matching author DCO passed independently.
+The canonical prerequisite is GitHub-verified with matching author DCO; separate
+local GPG verification passed using the previously inspected official GitHub public
+key in an isolated ignored keyring. Its fingerprint is
+`968479A1AFF927E37D1A566BB5690EEEBB952194`, public-key-file SHA-256
+`6e8af687f60cf3f403151c8fb1b26e95e6f9e424ca60cc8f3787bd4466a3ef84`.
+The initial sandboxed public-key import exited 2 before local verification; the
+separate corrected import/verification passed with required execution permissions.
+The initial observed exception remains in tool history and an ignored summary;
+original captured import stderr was not retained, so that summary is not raw output.
+This was not a candidate test failure or native result. GPG's unknown web-of-trust
+warning is retained; cryptographic verification is distinct from identity policy.
+
+Executed audit inputs:
+
+| Input | SHA-256 |
+| --- | --- |
+| `.tools/source-audit.py` | `d4636c8f1c4a1cb2c4a02157920556ed1b1f890e18a0ec0e56590c6ab0e2ee3d` |
+| `.tools/source-review/manifest.json` | `667ca48d1ab0cf5e64b964bf9afffec3532da3ea299929f5cd9363a3b5383e4f` |
+
+Private retained check-log SHA-256:
+
+| Check | SHA-256 |
+| --- | --- |
+| `signature-c9f67064804fe53a543bfaee0dd877644b485b8e` | `2468d55df8b2246797d490c93726c770cd0e07e51fbe383e1aabbd12d2f45844` |
+| `dco` | `d8131b63d1ce6fe7c920f51c239ff5f993b999fa60d5b9848376867583c2c3ab` |
+| `source-audit` | `6a7382d2c7480f12c6db905138e2a1071282f9b7c715cd1f644dbcb025140386` |
+| `repository` | `1917c1af882852ffa7dc1a6635c9b2ce2ad33642bfae42008b2c724b7b37d54f` |
+| `canonical-merge-verify` | `516c07138d204f8ec8fbb46a3e19e38cdb186a7e0cc0f227d8a2c9e42f465557` |
+
+Only six documentation files changed from the merged prerequisite. A later signed
+receipt-only descendant changes this document; final clean-head make verify,
+full-range contributor signatures/DCO, unchanged audit-input hashes and exact final
+head/tree/base/title are separately retained in the review PR. No source byte,
+validator, process owner, helper/caller or original native artifact was changed.
+Product staticcheck/govulncheck, installed/native security/process/FD/trace/resource,
+load/soak/browser/recovery/release/personal acceptance remain unrun or incomplete.
+No patch, dependency, service, deployment or live-system change is supplied.
