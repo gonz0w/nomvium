@@ -106,6 +106,40 @@ ready. Keep PRs open for maintainer review; no automatic merge/deploy/publicatio
 After merge, review the issue's criteria: close only completed scoped work and
 set Done; otherwise keep it in Validation with explicit remaining work.
 
+## Review batches
+
+Use one PR for a coherent capability or research outcome, including its related
+implementation, tests, documentation and candidate evidence. Several bounded
+issues may share that PR; one issue per outcome does not mean one PR per issue.
+Do not create separate PRs solely for each adapter, record codec, test fixture or
+evidence update when they belong to the same reviewable result.
+
+At pickup, identify the batch's observable result, included issues, approved
+requirements/design, prerequisite order and validation boundary. Start from an
+unblocked authorized outcome. Related dependent components may follow in the same
+branch once their prerequisites are implemented and checked there, unless an
+explicit design or acceptance gate requires maintainer review/merge first.
+Preserve native blocked-by relationships and do not report those prerequisites
+Done before their own criteria and merged evidence justify closure. Unrelated
+work, unresolved architecture/authority decisions and independently accepted
+native or release gates remain distinct review boundaries.
+
+Continue a suitable open PR for related work within its authorized scope. Update
+its scope, title, description and candidate evidence when the batch changes; do
+not retain checks from an older candidate as if they exercised new code. A batch
+must remain understandable and independently verifiable. Split it when separate
+risk, approval, ownership or validation boundaries make review clearer, not merely
+because another file or internal prerequisite is complete. Avoid growing a PR
+into an entire milestone.
+
+List every included issue and its satisfied or remaining criteria in the PR.
+Use Closes independently for each fully satisfied outcome and Refs for partial
+outcomes and broader gates. Reconcile each issue's status and Project fields
+manually; sharing a PR does not make all included issues complete together.
+Preserve source-bound evidence and historical failures. A standalone design PR
+is appropriate when implementation needs a genuinely unresolved approval; routine
+supporting design clarification and evidence belong with the implementation.
+
 ## Project fields, views and manual triage
 
 Status has Backlog, Ready, In progress, Review, Validation, Done; Phase has M0–M5

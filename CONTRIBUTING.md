@@ -8,6 +8,10 @@ focused PRs with Conventional Commit titles. Follow the canonical
 and native blockers; pick an unblocked Ready issue, read its requirements and
 approved design or authorized research scope, and set issue/Project In progress.
 Split broad planning outcomes into reviewed implementation slices before coding.
+Batch related implementation slices, tests, documentation and evidence into one
+coherent PR under the workflow's review-batch guidance. Multiple bounded issues
+may share a PR; continue suitable open work instead of opening a PR per helper.
+Keep explicit approval boundaries and each issue's acceptance criteria intact.
 Sign canonical commits and annotated tags; include author DCO sign-off with
 `git commit -S -s`. Signatures and DCO trailers serve different purposes.
 
