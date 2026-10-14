@@ -42,6 +42,7 @@ def construction_passed(report):
             and report.get('installer_completed') is True and report.get('guest_halted') is True
             and report.get('installer_relink_completed') is True
             and report.get('media_unchanged') is True and report.get('source_unchanged') is True
+            and report.get('candidate_unchanged') is True
             and report.get('firmware_unchanged') is True and report.get('qemu_unchanged') is True
             and type(report.get('owner_returncode')) is int and report['owner_returncode'] == 0
             and t.get('bootstrap_bound') is True and t.get('expired') is False
@@ -125,8 +126,11 @@ class Serial(Channel):
         super().__init__(connection, deadline)
         self.log = log
 
-    def expect(self, needle):
+    def expect(self, needle, seconds=60):
+        self.check()
+        until = min(self.deadline, time.monotonic() + seconds)
         while needle not in self.buffer:
+            if time.monotonic() >= until: raise TimeoutError('fixed construction console stage bound')
             data = self.receive(65536)
             self.total += len(data)
             if self.total > MAX_CONSOLE_BYTES: raise ValueError('construction console bound')
@@ -134,6 +138,8 @@ class Serial(Channel):
             self.log.flush()
             self.buffer += data
             if len(self.buffer) > 256 << 10: self.buffer = self.buffer[-(128 << 10):]
+        self.check()
+        if time.monotonic() >= until: raise TimeoutError('fixed construction console stage bound')
         before, self.buffer = self.buffer.split(needle, 1)
         return before
 
@@ -212,6 +218,8 @@ def run():
         shutil.copyfile(Path('/opt/homebrew/share/qemu') / name, firmware / name)
         (firmware / name).chmod(0o400)
     firmware_hashes = {p.name: digest(p) for p in firmware.iterdir()}
+    if subprocess.check_output(['git', 'status', '--porcelain'], cwd=ROOT) or head != subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip():
+        raise ValueError('candidate changed during construction preflight')
     report = {'scope': 'official stock installation artifact only; no native bootstrap admission',
               'commit': head, 'tree': subprocess.check_output(['git', 'rev-parse', 'HEAD^{tree}'], cwd=ROOT, text=True).strip(),
               'started': datetime.datetime.now(datetime.timezone.utc).isoformat(), 'media': media,
@@ -243,21 +251,21 @@ def run():
                 serial.expect(b'\r\nNOMVIUM_MEDIA_MOUNTED\r\n')
                 serial.expect(b'# ')
                 serial.send(INSTALL_COMMAND)
-                serial.expect(b'CONGRATULATIONS! Your OpenBSD install has been successfully completed!')
-                report['installer_completed'] = True
-                report['installer_relink_completed'] = b'Relinking to create unique kernel... done.' in (work / 'console.log').read_bytes()
-                if not report['installer_relink_completed']:
-                    raise ValueError('stock installer kernel relink did not complete')
-                serial.expect(b'\r\nNOMVIUM_INSTALL_STATUS:')
+                serial.expect(b'\r\nNOMVIUM_INSTALL_STATUS:', seconds=1200)
                 status = serial.expect(b'\r\n')
                 report['install_status'] = status.decode('ascii')
                 if status != b'0': raise ValueError('stock installer returned failure')
+                observed = (work / 'console.log').read_bytes()
+                report['installer_completed'] = b'CONGRATULATIONS! Your OpenBSD install has been successfully completed!' in observed
+                report['installer_relink_completed'] = b'Relinking to create unique kernel... done.' in observed
+                if not report['installer_completed'] or not report['installer_relink_completed']:
+                    raise ValueError('stock installer completion/kernel relink missing')
                 serial.expect(b'# ')
                 serial.send(b'halt\n')
                 serial.expect(b'The operating system has halted.')
                 report['guest_halted'] = True
         except (Exception, KeyboardInterrupt) as error:
-            report['error'] = str(error)
+            report['error'] = type(error).__name__ + ': ' + str(error)
         finally:
             if owner is not None:
                 owner.communicate(timeout=25)
@@ -265,6 +273,7 @@ def run():
                 receipt = work / 'teardown.json'
                 report['teardown'] = json.loads(receipt.read_text()) if receipt.exists() else {}
             report['media_unchanged'] = media_hashes == {p.name: digest(p) for p in (work / 'media').iterdir()}
+            report['candidate_unchanged'] = not subprocess.check_output(['git', 'status', '--porcelain'], cwd=ROOT) and head == subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
             report['firmware_unchanged'] = firmware_hashes == {p.name: digest(p) for p in firmware.iterdir()}
             report['qemu_unchanged'] = report['qemu_sha256'] == digest(qemu)
             report['source_unchanged'] = all(digest(ROOT / p) == h for p, h in source.items())

@@ -29,7 +29,7 @@ original candidates and are not rewritten as 78-asset checks.
 asset and archive validation, it emits an exclusive private raw installer copy
 and a deterministic flat ISO-9660/Rock Ridge image. The image contains exactly
 base79.tgz, bsd, bsd.mp, comp79.tgz, the signed SHA256.sig and the fixed public
-install.conf. The Rock Ridge name preserves SHA256.sig case. No links, device
+install.conf. The Rock Ridge name preserves SHA256.sig case. Read-only POSIX file/directory attributes are explicit. No links, device
 nodes, continuation areas, host directory, additional config or executable site
 set enters the image. Lengths, extents and namespace derive only from the fixed
 allowlist, not from supplied media offsets. Held source hashes, full image bytes,
@@ -101,3 +101,41 @@ No compiler admission, constructor/eight-arm, DNS, performance, stability, relea
 or personal-use gate follows from this artifact. The general DNS lab image pin
 is unchanged. No base patch, ASLR disabling, copied/chmodded base tool, product
 service, new runtime dependency, Actions workflow or live-system change occurs.
+
+## Original failed native construction
+
+Candidate `355131283b0b77b81af419e9e79fb2e9994123b6`, tree
+`8638b60d6b046349ff57a3606157268bfc3aff2c`, run
+`7f116fde-5023-4ff2-b3b8-df7cdad26214`: clean make verify passed 339 Python tests,
+Go checks and configured cross-builds. All 78 official assets and their signatures
+passed host verification, and the fixed media passed readback. QEMU booted the
+unmodified signed miniroot, selected the expected 8-GiB sd0 and read-only sd1,
+and mounted the CD. OpenBSD reported `RRIP without PX field?`; reading install.conf
+failed and the stock installer returned 1. The controller was interrupted while
+waiting for its overly narrow success marker. Original error text was empty
+because KeyboardInterrupt has no message; no completion, halt or artifact seal
+was reported. Independent owner returned 0; QEMU SIGKILL/sole reap/group absence
+passed in 32.673406166 seconds, with no expiry/signal error and unchanged inputs.
+The run remains FAILED, with no disk digest or bootstrap admission.
+
+The corrected writer supplies required PX attributes for each directory/file and
+even-length directory records. The authoritative installed-reader source was
+reviewed from authenticated sys.tar.gz: sys/isofs/cd9660/cd9660_rrip.c, 19,441 bytes,
+SHA256 `f3d2151cb09e435910c0f2663f25b6424c2385d72cb571822fc0532d9b4ef22f`.
+The controller now reads the actual status marker first, retains typed exceptions,
+bounds individual console stages within its original epoch, and checks candidate
+cleanliness/head again before VM birth and after teardown. These fixes do not
+repair or reuse the failed VM. A later successful run requires a fresh signed
+candidate, new disk and independent owner.
+
+| Original retained file | SHA256 |
+| --- | --- |
+| report.json | `5346730cc95063b700c7c8797b4ed3a7b4687885efee947e4682ae44e5edede5` |
+| console.log | `598e7528913383cddf4b774db1a32dc00fa67d2035cd6ad4def4044f9e46f27d` |
+| teardown.json | `fc40b4a4db82f6262ddf0a1a53eb5b386f3b42e6e02cf5261f4c54564c7340ca` |
+| verify.log | `19f5028f9ea1798c53dbef8a0162d7539956459943cac2a6dc2abe58b246f954` |
+
+A separate earlier workspace make verify passed its 339 Python tests but failed
+existing UDP bind tests under the restrictive sandbox. The clean native runner's
+subsequent authorized preflight passed those same tests with loopback access.
+Neither result grants native admission or changes the original failed audit.

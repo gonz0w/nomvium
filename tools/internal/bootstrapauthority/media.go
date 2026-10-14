@@ -67,7 +67,11 @@ func record(name []byte, start, size uint32, directory bool, extra []byte) []byt
 	if n%2 != 0 {
 		n++
 	}
-	b := make([]byte, n+len(extra))
+	total := n + len(extra)
+	if total%2 != 0 {
+		total++
+	}
+	b := make([]byte, total)
 	b[0] = byte(len(b))
 	both32(b[2:], start)
 	both32(b[10:], size)
@@ -79,6 +83,17 @@ func record(name []byte, start, size uint32, directory bool, extra []byte) []byt
 	b[32] = byte(len(name))
 	copy(b[33:], name)
 	copy(b[n:], extra)
+	return b
+}
+func posix(directory bool) []byte {
+	b := make([]byte, 44)
+	copy(b, []byte{'P', 'X', 44, 1})
+	mode, links := uint32(0100444), uint32(1)
+	if directory {
+		mode, links = 0040555, 2
+	}
+	both32(b[4:], mode)
+	both32(b[12:], links)
 	return b
 }
 func newMediaLayout(files []mediaFile) (mediaLayout, error) {
@@ -135,10 +150,10 @@ func newMediaLayout(files []mediaFile) (mediaLayout, error) {
 	// SHA256.sig's case. No links, continuation areas, devices or other extensions.
 	susp := append([]byte{'S', 'P', 7, 1, 0xbe, 0xef, 0}, []byte{'E', 'R', 18, 1, 10, 0, 0, 1}...)
 	susp = append(susp, []byte("RRIP_1991A")...)
-	root := append(record([]byte{0}, 20, sector, true, susp), record([]byte{1}, 20, sector, true, nil)...)
+	root := append(record([]byte{0}, 20, sector, true, append(susp, posix(true)...)), record([]byte{1}, 20, sector, true, posix(true))...)
 	for i, f := range files {
 		nm := append([]byte{'N', 'M', byte(5 + len(f.name)), 1, 0}, []byte(f.name)...)
-		root = append(root, record([]byte(strings.ToUpper(f.name)+";1"), uint32(l.starts[i]/sector), uint32(f.size), false, nm)...)
+		root = append(root, record([]byte(strings.ToUpper(f.name)+";1"), uint32(l.starts[i]/sector), uint32(f.size), false, append(posix(false), nm...))...)
 	}
 	if len(root) > sector {
 		return mediaLayout{}, errors.New("installer root directory bound")

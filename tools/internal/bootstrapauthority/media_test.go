@@ -62,10 +62,14 @@ func TestFixedMediaReadbackAndRockRidgeNames(t *testing.T) {
 			}
 			continue
 		}
-		if len(extra) < 5 || string(extra[:2]) != "NM" || int(extra[2]) != len(extra) || extra[3] != 1 || extra[4] != 0 {
+		if len(r)%2 != 0 || len(extra) < 44 || string(extra[:2]) != "PX" || extra[2] != 44 || binary.LittleEndian.Uint32(extra[4:]) != 0100444 || binary.LittleEndian.Uint32(extra[12:]) != 1 {
+			t.Fatal("invalid POSIX file attributes")
+		}
+		extra = extra[44:]
+		if len(extra) < 5 || string(extra[:2]) != "NM" || int(extra[2]) > len(extra) || extra[3] != 1 || extra[4] != 0 {
 			t.Fatal("non-fixed RR extension")
 		}
-		nm := string(extra[5:])
+		nm := string(extra[5:extra[2]])
 		names = append(names, nm)
 		first := int(binary.LittleEndian.Uint32(r[2:])) * sector
 		size := int(binary.LittleEndian.Uint32(r[10:]))

@@ -32,13 +32,13 @@ class ConstructionTests(unittest.TestCase):
     def test_complete_result_requires_actual_control_and_teardown(self):
         complete = {'install_status': '0', 'installer_completed': True, 'guest_halted': True, 'installer_relink_completed': True,
                     'media_unchanged': True, 'source_unchanged': True, 'firmware_unchanged': True,
-                    'qemu_unchanged': True, 'owner_returncode': 0,
+                    'qemu_unchanged': True, 'candidate_unchanged': True, 'owner_returncode': 0,
                     'teardown': {'bootstrap_bound': True, 'expired': False, 'kill_error': None,
                                  'returncode': -9, 'teardown_verified': True}}
         self.assertTrue(LAB.construction_passed(complete))
         for key, value in [('install_status', '1'), ('install_status', 0), ('installer_completed', False),
                            ('guest_halted', False), ('installer_relink_completed', False), ('media_unchanged', False), ('source_unchanged', False),
-                           ('firmware_unchanged', False), ('qemu_unchanged', False), ('owner_returncode', False),
+                           ('firmware_unchanged', False), ('candidate_unchanged', False), ('qemu_unchanged', False), ('owner_returncode', False),
                            ('owner_returncode', None), ('owner_returncode', 1), ('error', 'cancelled')]:
             failed = copy.deepcopy(complete)
             failed[key] = value
