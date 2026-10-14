@@ -16,6 +16,11 @@ bundle after review, rather than separate helper PRs. New private history capaci
 and framing below were proposals at that reviewed source; #171 implements them
 within its research boundary. No broader runtime/profile acceptance is implied.
 
+The [integration review #175](NATIVE-BOOTSTRAP-INTEGRATION-TDD.md) proposes the
+required later fixed entries, root/child UID separation, installed-tool alias
+checks, absolute deadline/v2 history and native qualification. Those extensions
+remain unimplemented pending review; the original first registry remains bounded.
+
 ## Three owners and the source finding
 
 Go owns only its direct C supervisor. C owns only the positive PID returned by its

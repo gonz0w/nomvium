@@ -22,6 +22,12 @@ ordered policy with portable held-file/model evidence. It does not supply truste
 installed authentication, actual compiler/owner qualification, runtime wiring or
 native artifact admission. The original design/receipt limitations below remain.
 
+The proposed [complete integration packet](NATIVE-BOOTSTRAP-INTEGRATION-TDD.md)
+under [#175](https://github.com/gonz0w/nomvium/issues/175) reviews the concrete
+installed-source/tool-alias, image/registry, pre-C profile, credential/clock/v2
+and native qualification boundary. Native wiring/execution requires its review;
+the original packet and portable coordinator do not supply those missing proofs.
+
 ## Reviewed source boundary
 
 The [OpenBSD 7.9 kqueue manual](https://man.openbsd.org/OpenBSD-7.9/kqueue.2)

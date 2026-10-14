@@ -96,7 +96,7 @@ func newAdmissionModel(t *testing.T) *admissionModel {
 			r.Primary, r.Processes = 7, 7
 		}
 		if q.Stage == bootstrapQualifyC {
-			r.Primary, r.Processes = 6, 6
+			r.Primary, r.Processes = 3, 6
 		}
 		if q.Stage.compile() {
 			r.Source, r.Vector = m.b.SupervisorSource, m.b.SupervisorVector
@@ -110,7 +110,7 @@ func newAdmissionModel(t *testing.T) *admissionModel {
 				r.Primary, r.Processes = 1, 1
 				r.Bootstrap = bootstrapInventoryModelReceipt("zero")
 			} else {
-				r.Primary, r.Processes = 2, 2
+				r.Primary, r.Processes = 1, 2
 				r.InnerPID = 123
 				outer := bootstrapInventoryModelReceipt("signal")
 				outer.Registered, outer.Resumed, outer.Observed = false, false, false
@@ -179,7 +179,7 @@ func admissionStoppedAt(t *testing.T, m *admissionModel, r bootstrapAdmissionRec
 func TestBootstrapAdmissionCompleteSequence(t *testing.T) {
 	m := newAdmissionModel(t)
 	r, e := m.run(context.Background())
-	if e != nil || !r.PolicyAccepted || r.RequiresVMTeardown || !r.InventoryComplete || r.Compiles != 4 || r.Primary != 19 || r.Processes != 19 || r.Bytes != 7*1024 || r.PreparationUsed != 3*time.Second || r.CompileUsed != 4*time.Second {
+	if e != nil || !r.PolicyAccepted || r.RequiresVMTeardown || !r.InventoryComplete || r.Compiles != 4 || r.Primary != 14 || r.Processes != 19 || r.Bytes != 7*1024 || r.PreparationUsed != 3*time.Second || r.CompileUsed != 4*time.Second {
 		t.Fatalf("complete synthetic sequence rejected: %v", e)
 	}
 	want := bootstrapStages()
@@ -695,4 +695,38 @@ func TestBootstrapAdmissionCompleteStageReservations(t *testing.T) {
 			admissionStoppedAt(t, m, r, e, bootstrapQualifyGo, mode == "reported-zero")
 		})
 	}
+}
+
+func TestBootstrapAdmissionSeparatesLogicalJobsAndProcesses(t *testing.T) {
+	m := newAdmissionModel(t)
+	r, e := m.run(context.Background())
+	if e != nil || !r.PolicyAccepted || r.Primary != 14 || r.Processes != 19 {
+		t.Fatalf("honest native job/process inventory rejected: %v", e)
+	}
+	for _, item := range r.Items {
+		if item.Stage == bootstrapReplaySupervisor || item.Stage == bootstrapBuildProbe {
+			if item.Result.Primary != 1 || item.Result.Processes != 2 {
+				t.Fatal("one compiler job was inflated into two jobs")
+			}
+		}
+	}
+	m = newAdmissionModel(t)
+	m.change = func(q bootstrapStageRequest, r *bootstrapStageResult) error {
+		if q.Stage == bootstrapReplaySupervisor {
+			r.Processes = 1
+		}
+		return nil
+	}
+	r, e = m.run(context.Background())
+	admissionStoppedAt(t, m, r, e, bootstrapReplaySupervisor, true)
+	// Reserve each inventory independently before a full-status compiler starts.
+	m = newAdmissionModel(t)
+	m.change = func(q bootstrapStageRequest, r *bootstrapStageResult) error {
+		if q.Stage == bootstrapQualifyC {
+			r.Processes = 55
+		}
+		return nil
+	}
+	r, e = m.run(context.Background())
+	admissionStoppedAt(t, m, r, e, bootstrapReplaySupervisor, false)
 }

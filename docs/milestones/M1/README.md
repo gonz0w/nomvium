@@ -15,6 +15,12 @@ dashboard or live-network deployment.
 
 ## Work sequence
 
+The [complete native-bootstrap integration packet](NATIVE-BOOTSTRAP-INTEGRATION-TDD.md),
+[#175](https://github.com/gonz0w/nomvium/issues/175), reviews installed source/tool
+authentication, fixed image/entry/caller/credential/clock contracts and full native
+qualification as one batch, with host source review and corrected portable job/
+process accounting. Privileged native wiring awaits this explicit review boundary.
+
 The consolidated [bootstrap admission coordinator](../../testing/bootstrap-artifact-admission.md),
 [#173](https://github.com/gonz0w/nomvium/issues/173), implements the reviewed complete
 quarantine/replay/probe admission policy with shared artifact/inventory/behavioral
