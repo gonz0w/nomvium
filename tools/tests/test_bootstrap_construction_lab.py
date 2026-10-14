@@ -34,7 +34,8 @@ class ConstructionTests(unittest.TestCase):
                     'media_unchanged': True, 'source_unchanged': True, 'firmware_unchanged': True,
                     'qemu_unchanged': True, 'candidate_unchanged': True, 'owner_returncode': 0,
                     'teardown': {'bootstrap_bound': True, 'expired': False, 'kill_error': None,
-                                 'returncode': -9, 'teardown_verified': True}}
+                                 'returncode': -9, 'teardown_verified': True,
+                                 'created_monotonic': 1.0, 'finished_monotonic': 10.0}}
         self.assertTrue(LAB.construction_passed(complete))
         for key, value in [('install_status', '1'), ('install_status', 0), ('installer_completed', False),
                            ('guest_halted', False), ('installer_relink_completed', False), ('media_unchanged', False), ('source_unchanged', False),
@@ -44,7 +45,9 @@ class ConstructionTests(unittest.TestCase):
             failed[key] = value
             with self.subTest(key=key, value=value): self.assertFalse(LAB.construction_passed(failed))
         for key, value in [('bootstrap_bound', False), ('expired', True), ('kill_error', 3),
-                           ('returncode', 0), ('teardown_verified', False)]:
+                           ('returncode', 0), ('teardown_verified', False), ('finished_monotonic', 1801.1),
+                           ('created_monotonic', 11), ('created_monotonic', False),
+                           ('finished_monotonic', float('nan')), ('finished_monotonic', None)]:
             failed = copy.deepcopy(complete)
             failed['teardown'][key] = value
             with self.subTest(key=key): self.assertFalse(LAB.construction_passed(failed))

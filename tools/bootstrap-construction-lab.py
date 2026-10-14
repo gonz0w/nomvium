@@ -8,6 +8,7 @@ import datetime
 import hashlib
 import importlib.util
 import json
+import math
 import os
 from pathlib import Path
 import shutil
@@ -38,7 +39,11 @@ def digest(path):
 
 def construction_passed(report):
     t = report.get('teardown', {})
-    return (not report.get('error') and report.get('install_status') == '0'
+    created, finished = t.get('created_monotonic'), t.get('finished_monotonic')
+    measured = (type(created) in (int, float) and type(finished) in (int, float)
+                and math.isfinite(created) and math.isfinite(finished)
+                and 0 <= finished - created <= 1800)
+    return (measured and not report.get('error') and report.get('install_status') == '0'
             and report.get('installer_completed') is True and report.get('guest_halted') is True
             and report.get('installer_relink_completed') is True
             and report.get('media_unchanged') is True and report.get('source_unchanged') is True

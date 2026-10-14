@@ -194,3 +194,10 @@ The expanded-inventory working tests also caught the old fixed 78-name directory
 read ceiling before another VM existed. Both initial and subsequent namespace
 checks now read at most the exact frozen inventory plus one name, rejecting extras
 and late growth; a real private-file regression covers growth after authentication.
+
+Final review added an explicit finite, non-boolean, nonnegative measured owner
+lifetime at or below 1800 seconds to artifact eligibility, in addition to the
+owner's independently enforced expiry/cleanup fields. Boundary/reversed/missing/
+non-finite timing regressions cover rejection. The `4a9b799` construction attempt
+(run `323639ce-6400-48f7-bd2f-d9077cfbb4c3`) was interrupted during preflight to
+include this guard before VM birth; it established no native construction result.
