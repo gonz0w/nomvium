@@ -14,6 +14,12 @@ satisfied merely by the portable work described here.
 
 ## Implemented connected changes
 
+The follow-up [read-only input authority audit](bootstrap-input-authority.md)
+implements fixed signed asset verification and selected installed-file comparison,
+with an independently bounded disposable VM owner. This remains in the same #177
+implementation batch. It supplies no native bootstrap launch/permit/profile or
+running-kernel/source agreement and cannot close the outcome by itself.
+
 The C and Go capsule codecs use the exact ordered seventeen-line, 4 KiB ASCII
 contract. They reject extra, duplicated, reordered, ambiguous, overflowed or
 role/phase/credential-inconsistent fields. Canonical sorted file-manifest identity
