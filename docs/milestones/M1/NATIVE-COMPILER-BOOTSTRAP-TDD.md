@@ -16,6 +16,12 @@ It changes the proposed preparation sequence, not the admitted C command contrac
 No owner implementation, native execution, artifact admission or production decision
 is supplied. Review this packet before picking up its bounded implementation.
 
+Current implementation: [bootstrap artifact admission coordinator](../../testing/bootstrap-artifact-admission.md)
+under [#173](https://github.com/gonz0w/nomvium/issues/173) implements the complete
+ordered policy with portable held-file/model evidence. It does not supply trusted
+installed authentication, actual compiler/owner qualification, runtime wiring or
+native artifact admission. The original design/receipt limitations below remain.
+
 ## Reviewed source boundary
 
 The [OpenBSD 7.9 kqueue manual](https://man.openbsd.org/OpenBSD-7.9/kqueue.2)

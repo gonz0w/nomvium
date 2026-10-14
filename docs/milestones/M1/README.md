@@ -15,6 +15,12 @@ dashboard or live-network deployment.
 
 ## Work sequence
 
+The consolidated [bootstrap admission coordinator](../../testing/bootstrap-artifact-admission.md),
+[#173](https://github.com/gonz0w/nomvium/issues/173), implements the reviewed complete
+quarantine/replay/probe admission policy with shared artifact/inventory/behavioral
+checks. It remains unwired; native authentication, qualification and execution
+still require their independent prerequisites.
+
 The coherent [C supervisor capability](../../testing/c-supervisor-capability.md),
 [#171](https://github.com/gonz0w/nomvium/issues/171), implements the reviewed owner,
 fixed native source/registry, history/summary and Go handoff in one batch with

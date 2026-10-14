@@ -1,0 +1,536 @@
+// SPDX-License-Identifier: BSD-3-Clause
+package main
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"sync"
+	"syscall"
+	"time"
+)
+
+// Internal research policy, deliberately unwired. A trusted native producer must
+// authenticate installed inputs, qualify both owners, and validate its original
+// receipts. This coordinator is neither a process owner nor a native admission
+// capability. No caller-selected command, PID, signal, budget, or retry exists.
+type bootstrapStage uint8
+
+const (
+	bootstrapAuthenticate bootstrapStage = iota + 1
+	bootstrapQualifyGo
+	bootstrapBuildSupervisor
+	bootstrapBuildFixture
+	bootstrapQualifyC
+	bootstrapReplaySupervisor
+	bootstrapBuildProbe
+)
+
+func (s bootstrapStage) compile() bool {
+	return s == bootstrapBuildSupervisor || s == bootstrapBuildFixture || s == bootstrapReplaySupervisor || s == bootstrapBuildProbe
+}
+func (s bootstrapStage) provisional() bool {
+	return s == bootstrapBuildSupervisor || s == bootstrapBuildFixture
+}
+
+// Minimum controlled-process inventory: seven Go self-child modes; three C
+// fixtures at two owner levels; one provisional or two full-status compile owners.
+// The trusted native producer reserves its larger complete inventory if needed.
+func (s bootstrapStage) minimumProcesses() int {
+	switch s {
+	case bootstrapAuthenticate:
+		return 0
+	case bootstrapQualifyGo:
+		return 7
+	case bootstrapQualifyC:
+		return 6
+	}
+	if s.provisional() {
+		return 1
+	}
+	return 2
+}
+func bootstrapStages() [7]bootstrapStage {
+	return [7]bootstrapStage{bootstrapAuthenticate, bootstrapQualifyGo, bootstrapBuildSupervisor, bootstrapBuildFixture, bootstrapQualifyC, bootstrapReplaySupervisor, bootstrapBuildProbe}
+}
+
+// Independent authenticated identities; no identity is learned from a child
+// banner or compiled artifact. Native construction of these inputs is pending.
+type bootstrapAdmissionBinding struct {
+	Inputs, SupervisorSource, FixtureSource, ProbeSource [32]byte
+	SupervisorVector, FixtureVector, ProbeVector         [32]byte
+	ABI                                                  commandOwnerABI
+}
+
+func (b bootstrapAdmissionBinding) valid() bool {
+	return b.Inputs != ([32]byte{}) && b.SupervisorSource != ([32]byte{}) && b.FixtureSource != ([32]byte{}) && b.ProbeSource != ([32]byte{}) &&
+		b.SupervisorVector != ([32]byte{}) && b.FixtureVector != ([32]byte{}) && b.ProbeVector != ([32]byte{}) && b.ABI.valid()
+}
+
+// The native adapter must reserve these maxima inside its own stage before any
+// child starts, enforce each owner's finer caps, and report complete inventories.
+// Evidence is bounded retained diagnostic data, never self-authenticating proof.
+type bootstrapStageResult struct {
+	InnerPID           int
+	Truncated          bool
+	InventoryComplete  bool
+	Binding            bootstrapAdmissionBinding
+	Source, Vector     [32]byte
+	Bootstrap          bootstrapReceipt
+	Outer              completionReceipt
+	Command            []byte
+	Evidence, Stderr   []byte
+	Primary, Processes int
+	Bytes              int64
+	Error              string
+}
+
+func (r bootstrapStageResult) snapshot() bootstrapStageResult {
+	cut := func(b []byte, cap int) []byte {
+		if len(b) > cap {
+			r.Truncated = true
+		}
+		return bytes.Clone(b[:min(len(b), cap+1)])
+	}
+	if len(r.Bootstrap.History) > 4096 || len(r.Outer.Outer.History) > 4096 {
+		r.Truncated = true
+	}
+	r.Bootstrap.History = r.Bootstrap.History[:min(len(r.Bootstrap.History), 4097)]
+	r.Outer.Outer.History = r.Outer.Outer.History[:min(len(r.Outer.Outer.History), 4097)]
+	textCap := func(s string, cap int) string {
+		if len(s) > cap {
+			r.Truncated = true
+		}
+		return s[:min(len(s), cap+1)]
+	}
+	r.Error = textCap(r.Error, 4096)
+	r.Bootstrap.Error = textCap(r.Bootstrap.Error, 4096)
+	r.Outer.Error = textCap(r.Outer.Error, 4096)
+	r.Outer.Outer.Error = textCap(r.Outer.Outer.Error, 4096)
+	r.Bootstrap.History = append([]bootstrapStep(nil), r.Bootstrap.History...)
+	r.Outer.Outer.History = append([]bootstrapStep(nil), r.Outer.Outer.History...)
+	for _, history := range [][]bootstrapStep{r.Bootstrap.History, r.Outer.Outer.History} {
+		for i := range history {
+			history[i].Stage = textCap(history[i].Stage, 128)
+			history[i].Error = textCap(history[i].Error, 4096)
+		}
+	}
+	r.Outer.Output = cut(r.Outer.Output, 64<<10)
+	r.Outer.Stderr = cut(r.Outer.Stderr, 64<<10)
+	r.Command, r.Evidence, r.Stderr = cut(r.Command, 4096), cut(r.Evidence, cOwnerHistoryMax), cut(r.Stderr, 64<<10)
+	return r
+}
+
+type bootstrapStageRequest struct {
+	Stage                        bootstrapStage
+	Binding                      bootstrapAdmissionBinding
+	Supervisor, Fixture          [32]byte
+	PreparationLeft, CompileLeft time.Duration
+	GuestDeadline, VMDeadline    time.Time
+	PrimaryLeft, ProcessesLeft   int
+	BytesLeft                    int64
+}
+
+type bootstrapAdmissionOps struct {
+	Now func() time.Time
+	// Check independently revalidates installed authentication, authorization,
+	// held routes, profiles and VM ownership before/after every stage/read.
+	Check func(context.Context, bootstrapStageRequest) error
+	Run   func(context.Context, bootstrapStageRequest) (bootstrapStageResult, error)
+	// Validate checks the trusted producer's complete original qualification,
+	// queue/ABI/lineage/containment and budget evidence, including expected failed
+	// fixtures. A success banner or nil Run error cannot replace this check.
+	Validate func(context.Context, bootstrapStageRequest, bootstrapStageResult) error
+	// Hold returns a caller-owned read-only descriptor after owned compilation,
+	// output closure and independent validation. It must use the fixed authenticated
+	// namespace, never a path supplied by a child banner.
+	Hold func(context.Context, bootstrapStageRequest) (*os.File, error)
+}
+
+type bootstrapAdmissionItem struct {
+	Stage               bootstrapStage
+	Attempted, Accepted bool
+	Started, Finished   time.Time
+	Result              bootstrapStageResult
+	Artifact            [32]byte
+	Error               string
+}
+type bootstrapAdmissionReceipt struct {
+	InventoryComplete            bool
+	Items                        [7]bootstrapAdmissionItem
+	PolicyAccepted               bool // Not native qualification or constructor authority.
+	Supervisor, Probe            [32]byte
+	PreparationUsed, CompileUsed time.Duration
+	Primary, Processes, Compiles int
+	Bytes                        int64
+	RequiresVMTeardown           bool
+	Error                        string
+}
+
+func (r bootstrapAdmissionReceipt) snapshot() bootstrapAdmissionReceipt {
+	for i := range r.Items {
+		r.Items[i].Result = r.Items[i].Result.snapshot()
+	}
+	return r
+}
+
+// The trusted producer owns held artifact descriptors. Outputs start absent in
+// one private namespace; after owned compilation the coordinator captures inode
+// identity from the held descriptor and checks the independently fixed route.
+// Quarantine relocation preserves identical supervisor/replay compiler vectors.
+type bootstrapArtifact struct {
+	file    *os.File
+	path    string
+	initial os.FileInfo
+}
+
+func (a bootstrapArtifact) verify(uid uint32) error {
+	if a.file == nil || a.initial == nil || !filepath.IsAbs(a.path) || filepath.Clean(a.path) != a.path {
+		return errors.New("missing/noncanonical held bootstrap artifact")
+	}
+	canonical, e := filepath.EvalSymlinks(a.path)
+	if e != nil || canonical != a.path {
+		return errors.New("bootstrap artifact symlink")
+	}
+	held, e := a.file.Stat()
+	if e != nil {
+		return e
+	}
+	path, e := os.Lstat(a.path)
+	if e != nil {
+		return e
+	}
+	m, ok := held.Sys().(*syscall.Stat_t)
+	access, ae := bootstrapAccess(a.file)
+	flags, fe := bootstrapDescriptorFlags(a.file)
+	if !ok || !held.Mode().IsRegular() || held.Mode() != 0700 || m.Uid != uid || m.Nlink != 1 ||
+		!os.SameFile(held, a.initial) || !os.SameFile(held, path) || ae != nil || access != syscall.O_RDONLY || fe != nil || flags != syscall.FD_CLOEXEC ||
+		held.Size() <= 0 || held.Size() > 64<<20 {
+		return errors.New("bootstrap artifact identity/owner/mode/access/size drift")
+	}
+	return nil
+}
+
+// Equality is byte-for-byte over the held inodes, not just a hash comparison.
+// Independent Check/route/digest checks bracket this bounded read; native owners
+// must already have established output closure and compiler descendant absence.
+func bootstrapArtifactsEqual(a, b bootstrapArtifact) error {
+	x, e1 := a.file.Stat()
+	y, e2 := b.file.Stat()
+	if e1 != nil || e2 != nil || x.Size() != y.Size() || x.Size() <= 0 || x.Size() > 64<<20 {
+		return errors.Join(errors.New("bootstrap replay size mismatch"), e1, e2)
+	}
+	r, s := io.NewSectionReader(a.file, 0, x.Size()), io.NewSectionReader(b.file, 0, y.Size())
+	buf, other := make([]byte, 32<<10), make([]byte, 32<<10)
+	for remaining := x.Size(); remaining > 0; {
+		n := int(min(remaining, int64(len(buf))))
+		_, e1 = io.ReadFull(r, buf[:n])
+		_, e2 = io.ReadFull(s, other[:n])
+		if e1 != nil || e2 != nil || !bytes.Equal(buf[:n], other[:n]) {
+			return errors.Join(errors.New("bootstrap replay byte mismatch"), e1, e2)
+		}
+		remaining -= int64(n)
+	}
+	return nil
+}
+
+type bootstrapAdmission struct {
+	mu   sync.Mutex
+	used bool
+}
+
+// All callbacks are trusted bounded/cooperative native producer operations. No
+// unowned timeout goroutine is spawned. Late callbacks fail the stage after their
+// original result is retained; actual owners enforce execution/cleanup deadlines.
+func (c *bootstrapAdmission) run(ctx context.Context, b bootstrapAdmissionBinding, paths [4]string, vmDeadline time.Time, ops bootstrapAdmissionOps) (out bootstrapAdmissionReceipt, err error) {
+	for i, s := range bootstrapStages() {
+		out.Items[i].Stage = s
+	}
+	fail := func(e error) (bootstrapAdmissionReceipt, error) {
+		out.PolicyAccepted = false
+		out.RequiresVMTeardown = true
+		out.Error = e.Error()
+		return out.snapshot(), e
+	}
+	if !c.mu.TryLock() {
+		out.Error = "bootstrap admission busy"
+		return out, errors.New(out.Error)
+	}
+	defer c.mu.Unlock()
+	if c.used {
+		out.Error = "bootstrap admission already consumed"
+		return out, errors.New(out.Error)
+	}
+	c.used = true // Failed attempts cannot reset clocks, allowances, or history.
+	if ctx == nil || !b.valid() || ops.Now == nil || ops.Check == nil || ops.Run == nil || ops.Validate == nil || ops.Hold == nil {
+		return fail(errors.New("missing trusted admission inputs/operations"))
+	}
+	start := ops.Now()
+	if start.IsZero() || vmDeadline.IsZero() || vmDeadline.Sub(start) < 1080*time.Second || vmDeadline.Sub(start) > 1800*time.Second {
+		return fail(errors.New("independent VM deadline lacks guest allowance"))
+	}
+	guestDeadline, last := start.Add(1080*time.Second), start
+	observed := start
+	uid := uint32(os.Geteuid())
+	var artifacts [4]bootstrapArtifact
+	var digests [4][32]byte
+	var built [4]bool
+	rootPath := filepath.Dir(paths[0])
+	canonical, rootErr := filepath.EvalSymlinks(rootPath)
+	if rootErr != nil || canonical != rootPath || !filepath.IsAbs(rootPath) || filepath.Clean(rootPath) != rootPath {
+		return fail(errors.New("noncanonical bootstrap namespace"))
+	}
+	root, rootErr := os.Open(rootPath)
+	if rootErr != nil {
+		return fail(rootErr)
+	}
+	defer func() {
+		if e := root.Close(); e != nil {
+			err = errors.Join(err, e)
+			out.PolicyAccepted = false
+			out.RequiresVMTeardown = true
+			out.Error = err.Error()
+		}
+	}()
+	rootInfo, rootErr := root.Stat()
+	if rootErr != nil {
+		return fail(rootErr)
+	}
+	for i, p := range paths {
+		if !filepath.IsAbs(p) || filepath.Clean(p) != p || filepath.Dir(p) != rootPath {
+			return fail(errors.New("invalid fixed bootstrap output route"))
+		}
+		for j := 0; j < i; j++ {
+			if p == paths[j] {
+				return fail(errors.New("aliased bootstrap output paths"))
+			}
+		}
+		artifacts[i].path = p
+	}
+	request := func(s bootstrapStage) bootstrapStageRequest {
+		return bootstrapStageRequest{Stage: s, Binding: b, Supervisor: digests[0], Fixture: digests[1], PreparationLeft: 120*time.Second - out.PreparationUsed,
+			CompileLeft: 188*time.Second - out.CompileUsed, GuestDeadline: guestDeadline, VMDeadline: vmDeadline,
+			PrimaryLeft: 32 - out.Primary, ProcessesLeft: 64 - out.Processes, BytesLeft: (128 << 20) - out.Bytes}
+	}
+	clock := func() error {
+		t := ops.Now()
+		observed = t
+		if t.IsZero() || t.Before(last) || !t.Before(guestDeadline) || !t.Before(vmDeadline) {
+			return errors.New("bootstrap admission monotonic deadline")
+		}
+		last = t
+		return ctx.Err()
+	}
+	routes := func() error {
+		held, e := root.Stat()
+		if e != nil {
+			return e
+		}
+		route, e := os.Lstat(rootPath)
+		if e != nil {
+			return e
+		}
+		meta, ok := held.Sys().(*syscall.Stat_t)
+		access, ae := bootstrapAccess(root)
+		flags, fe := bootstrapDescriptorFlags(root)
+		if !ok || meta.Uid != uid || held.Mode() != os.ModeDir|0700 || !os.SameFile(held, rootInfo) || !os.SameFile(held, route) || ae != nil || access != syscall.O_RDONLY || fe != nil || flags != syscall.FD_CLOEXEC {
+			return errors.New("bootstrap namespace drift")
+		}
+		for i, a := range artifacts {
+			if !built[i] {
+				_, e := os.Lstat(a.path)
+				if !errors.Is(e, os.ErrNotExist) {
+					return errors.Join(errors.New("bootstrap output must start absent"), e)
+				}
+				continue
+			}
+			if e := a.verify(uid); e != nil {
+				return e
+			}
+			for j := 0; j < i; j++ {
+				if built[j] && os.SameFile(a.initial, artifacts[j].initial) {
+					return errors.New("aliased bootstrap artifacts")
+				}
+			}
+			h, e := bootstrapDigest(a.file, 64<<20)
+			if e != nil || h != digests[i] {
+				return errors.Join(errors.New("quarantined bootstrap artifact drift"), e)
+			}
+		}
+		return nil
+	}
+	check := func(q bootstrapStageRequest) error {
+		if e := clock(); e != nil {
+			return e
+		}
+		if e := ops.Check(ctx, q); e != nil {
+			return e
+		}
+		if e := routes(); e != nil {
+			return e
+		}
+		return clock()
+	}
+	if e := routes(); e != nil {
+		return fail(e)
+	}
+	artifactIndex := 0
+	for i := range out.Items {
+		item := &out.Items[i]
+		q := request(item.Stage)
+		finish := func(e error) (bootstrapAdmissionReceipt, error) {
+			item.Error = e.Error()
+			return fail(e)
+		}
+		if e := check(q); e != nil {
+			return finish(e)
+		}
+		// Preserve all eight arms (720s) and final export/teardown (52s).
+		// Preparation and compile allocations are accumulated separately; gaps and
+		// revalidation time count as preparation rather than creating new windows.
+		elapsed := last.Sub(start)
+		if elapsed < out.CompileUsed {
+			return finish(errors.New("bootstrap phase accounting"))
+		}
+		out.PreparationUsed = elapsed - out.CompileUsed
+		q = request(item.Stage)
+		reserve := time.Duration(4-out.Compiles)*47*time.Second + 772*time.Second
+		if !item.Stage.compile() && item.Stage != bootstrapAuthenticate {
+			reserve += 47 * time.Second
+		}
+		if out.PreparationUsed >= 120*time.Second || guestDeadline.Sub(last) < reserve ||
+			item.Stage.compile() && q.CompileLeft < 47*time.Second || !item.Stage.compile() && item.Stage != bootstrapAuthenticate && q.PreparationLeft < 47*time.Second ||
+			q.PrimaryLeft < item.Stage.minimumProcesses() || q.ProcessesLeft < item.Stage.minimumProcesses() || q.BytesLeft < cOwnerHistoryMax+4*(64<<10) {
+			return finish(errors.New("bootstrap complete stage/cleanup/constructor reservation"))
+		}
+		item.Attempted, item.Started = true, last
+		if item.Stage.compile() {
+			out.Compiles++
+		}
+		r, runErr := ops.Run(ctx, q)
+		// Capture callback-owned backing storage before validation or another job.
+		item.Result = r.snapshot()
+		r = item.Result.snapshot()
+		clockErr := clock()
+		item.Finished = observed
+		duration := item.Finished.Sub(item.Started)
+		if item.Stage.compile() && duration >= 0 {
+			out.CompileUsed += duration
+		}
+		out.PreparationUsed = last.Sub(start) - out.CompileUsed
+		retained := int64(len(r.Evidence) + len(r.Command) + len(r.Stderr) + len(r.Outer.Output) + len(r.Outer.Stderr))
+		inventoryOK := r.InventoryComplete && r.Primary >= 0 && r.Processes >= r.Primary && r.Primary <= q.PrimaryLeft && r.Processes <= q.ProcessesLeft && r.Bytes >= retained && r.Bytes <= q.BytesLeft
+		if inventoryOK {
+			out.Primary += r.Primary
+			out.Processes += r.Processes
+			out.Bytes += r.Bytes
+			out.InventoryComplete = true
+		} else {
+			out.InventoryComplete = false
+		}
+		if runErr != nil || clockErr != nil || r.Error != "" {
+			return finish(errors.Join(runErr, clockErr, admissionResultError(r.Error)))
+		}
+		if r.Truncated || !inventoryOK || r.Primary < item.Stage.minimumProcesses() || r.Binding != b || len(r.Evidence) == 0 || len(r.Evidence) > cOwnerHistoryMax || len(r.Command) > 4096 || len(r.Stderr) > 64<<10 ||
+			len(r.Outer.Output) > 64<<10 || len(r.Outer.Stderr) > 64<<10 || len(r.Bootstrap.History) > 4096 || len(r.Outer.Outer.History) > 4096 ||
+			out.PreparationUsed >= 120*time.Second || out.CompileUsed > 188*time.Second || item.Stage.compile() && duration > 47*time.Second {
+			return finish(errors.New("bootstrap stage identity/inventory/duration"))
+		}
+		if e := ops.Validate(ctx, q, item.Result.snapshot()); e != nil {
+			return finish(e)
+		}
+		if e := clock(); e != nil {
+			return finish(e)
+		}
+		if item.Stage.compile() {
+			source, vector := b.SupervisorSource, b.SupervisorVector
+			if item.Stage == bootstrapBuildFixture {
+				source, vector = b.FixtureSource, b.FixtureVector
+			}
+			if item.Stage == bootstrapBuildProbe {
+				source, vector = b.ProbeSource, b.ProbeVector
+			}
+			if r.Source != source || r.Vector != vector || r.Primary < 1 || r.Processes < 1 || len(r.Stderr) != 0 {
+				return finish(errors.New("bootstrap fixed compiler binding/stderr"))
+			}
+			if item.Stage.provisional() {
+				if r.InnerPID != 0 || len(r.Command) != 0 || r.Outer.Kind != 0 || r.Outer.Outer.PID != 0 || len(r.Outer.Output) != 0 || len(r.Outer.Stderr) != 0 || r.Outer.Error != "" {
+					return finish(errors.New("provisional compiler invented full status"))
+				}
+				if e := bootstrapQualificationStatus("zero", r.Bootstrap); e != nil {
+					return finish(e)
+				}
+			} else {
+				o := r.Outer.Outer
+				if r.InnerPID <= 1 || r.InnerPID == os.Getpid() || r.InnerPID == o.PID || o.PID <= 1 || o.PID == os.Getpid() || o.Group != o.PID || o.Session != o.PID || o.Group == syscall.Getpgrp() || !o.Stopped || o.StopRaw != uint32(syscall.SIGSTOP)<<8|0x7f || !o.KillAttempted || !o.KillSent || o.TerminalRaw != uint32(syscall.SIGKILL) || o.Registered || o.Resumed || o.Observed || r.Outer.Error != "" || r.Outer.Kind != completionCompile || !o.Reaped || !o.Absent || o.OwnershipLost ||
+					!bytes.Equal(r.Outer.Output, r.Command) || len(r.Outer.Stderr) != 0 || r.Outer.Outer.Error != "" {
+					return finish(errors.New("full compiler outer completion"))
+				}
+				owner, e := parseCommandOwner(r.Command, r.InnerPID, b.ABI)
+				if e != nil {
+					return finish(e)
+				}
+				if e := checkCommandOwner(owner, r.InnerPID, uid, b.ABI); e != nil {
+					return finish(e)
+				}
+			}
+			held, he := ops.Hold(ctx, q)
+			if he != nil {
+				return finish(he)
+			}
+			if held == nil {
+				return finish(errors.New("missing held compiler artifact"))
+			}
+			info, he := held.Stat()
+			if he != nil {
+				return finish(he)
+			}
+			artifacts[artifactIndex].file, artifacts[artifactIndex].initial = held, info
+			if e := clock(); e != nil {
+				return finish(e)
+			}
+			if e := artifacts[artifactIndex].verify(uid); e != nil {
+				return finish(e)
+			}
+			h, e := bootstrapDigest(artifacts[artifactIndex].file, 64<<20)
+			if e != nil {
+				return finish(e)
+			}
+			built[artifactIndex], digests[artifactIndex], item.Artifact = true, h, h
+			artifactIndex++
+		}
+		if e := check(request(item.Stage)); e != nil {
+			return finish(e)
+		}
+		if item.Stage == bootstrapReplaySupervisor {
+			if e := bootstrapArtifactsEqual(artifacts[0], artifacts[2]); e != nil {
+				return finish(e)
+			}
+			if e := check(request(item.Stage)); e != nil {
+				return finish(e)
+			}
+			out.Supervisor = digests[0]
+		}
+		// Validation, artifact reads and between-job checks consume preparation.
+		out.PreparationUsed = last.Sub(start) - out.CompileUsed
+		if out.PreparationUsed >= 120*time.Second || guestDeadline.Sub(last) < 772*time.Second || out.CompileUsed > 188*time.Second {
+			return finish(errors.New("bootstrap final phase/constructor reserve"))
+		}
+		item.Accepted = true
+	}
+	if out.Compiles != 4 || out.Supervisor == ([32]byte{}) || digests[3] == ([32]byte{}) {
+		return fail(errors.New("incomplete bootstrap stage sequence"))
+	}
+	out.PolicyAccepted, out.Probe = true, digests[3]
+	return out.snapshot(), nil
+}
+
+func admissionResultError(s string) error {
+	if s == "" {
+		return nil
+	}
+	return errors.New(s)
+}
