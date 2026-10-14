@@ -156,3 +156,16 @@ Original console.log SHA256: `82a4d35858855dfe7fe5b0f6f0a0cb35b33662d2d5cd608221
 Original teardown.json SHA256: `2a3f82b289211dcc487aacfe148125788bebc89679ce012d8bc43dffba09cec7`.
 
 Original verify.log SHA256: `d91c3c6834ae0395da79cfd0a50e4469affb20ab37c59b6e9a65c8a00d0c5583`.
+
+The authenticated installer source resolves the second failure: install.sub runs
+`umount -af` before copying AI_RESPFILE. Passing a path on the mounted CD therefore
+loses that source even when its namespace is readable. The fixed program now
+copies only the fixed public response to the RAM filesystem before calling the
+stock installer; a failed copy prevents installation. It does not modify signed
+media or skip set verification. The PX warning and the failed response read are
+distinct observations; neither failed run proved their causal equivalence.
+The fixed namespace listing remains useful evidence of the actual filesystem
+reader, rather than relying on a matching host writer/readback model.
+
+Reviewed distrib/miniroot/install.sub: 107,378 bytes, SHA256
+`517ff57809632e8106c267483d766f3901d98b2e9ae06fa95949f7e21a824df7`, from authenticated src.tar.gz.

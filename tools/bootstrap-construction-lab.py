@@ -25,7 +25,7 @@ INPUTS = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(INPUTS)
 DISK_BYTES = 8 << 30
 MAX_CONSOLE_BYTES = 16 << 20
-INSTALL_COMMAND = b'/install -af /mnt2/install.conf; echo NOMVIUM_INSTALL_STATUS:$?\n'
+INSTALL_COMMAND = b'cp /mnt2/install.conf /tmp/nomvium-install.conf && /install -af /tmp/nomvium-install.conf; echo NOMVIUM_INSTALL_STATUS:$?\n'
 MOUNT_COMMAND = b'mount -t cd9660 -o ro /dev/cd0c /mnt2 && ls -lan /mnt2 && echo NOMVIUM_MEDIA_MOUNTED\n'
 
 
