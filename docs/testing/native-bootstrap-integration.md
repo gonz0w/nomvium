@@ -88,3 +88,65 @@ Archive/member observations:
 Source-review report SHA256: `b68c67816c6373b8055def024da819a88c9d37077a785866bb5b11d6603cbec7`.
 The report contains public source names/digests only, with no host account or
 process inventory. Its source findings and native limitations are in the packet.
+
+## Candidate-specific implementation/review receipt
+
+Clean signed implementation/review `3bcd420170213eb30fe4c5ba042673b1c70f4f8b`, tree `fc74205674248264ccd0af150c74c21e27040cff`,
+resolved main base `0f2d6bc0aea945ab60c85adf1d45084ebca62999`, exact PR title
+`fix(lab): separate bootstrap jobs and define native integration`. Candidate checks ran
+`2026-10-14T19:01:43.455141+00:00`–`2026-10-14T19:03:43.526873+00:00` UTC on `Darwin 27.0.0 arm64`,
+using `go version go1.27.1 darwin/arm64`. Native C was not compiled, no OpenBSD VM/entry was started,
+and all proposed native wire/image/profile/credential changes remain unimplemented.
+
+Independent contributor SSH signature and author DCO checks passed. Clean
+`make verify` passed repository/license/links/pins, ShellCheck, Gitleaks, 318 Python
+tests including 13 source-review tests and the 256-case bounded mutated tar corpus,
+Go fmt/vet/tests and configured OpenBSD Go builds. Focused related C-owner/
+completion/bootstrap/stopped-child suite passed 500 entries (110 admission entries),
+no failures or skips. Related race and 15-second/two-worker FuzzCOwnerHistory passed.
+The public release-source audit reproduced its fixed selected hashes and explicit
+native-authentication/execution=false report. OpenBSD/amd64 CGO-disabled test
+cross-build SHA256 `acf92052f308ef96e9144cb63c41d072a85d9ee250ac6dcb99598dbe5f53c82b` establishes buildability only.
+
+| Implementation/review input | SHA256 |
+| --- | --- |
+| `tools/review-bootstrap-sources.py` | `33cff09ea929a6c781363fe3ce2bb80ff859d196f5537d8d669adf59ad81fd62` |
+| `tools/tests/test_bootstrap_source_review.py` | `346dd88320d91100011dca0bead60a808841ce9375582d94c825ecb87bbbd1e5` |
+| `tools/unbound-build/bootstrap_admission.go` | `c1b023f14deaaa4a408dc09462ff53967169e30a4cfae6e9647d34828d051a39` |
+| `tools/unbound-build/bootstrap_admission_test.go` | `6ee84e11773103354d7975796cbb61f4ebcd352d0db322dcb3eed16fe2f4059b` |
+
+| Candidate log | SHA256 |
+| --- | --- |
+| `signature-3bcd420170213eb30fe4c5ba042673b1c70f4f8b` | `2468d55df8b2246797d490c93726c770cd0e07e51fbe383e1aabbd12d2f45844` |
+| `dco` | `d8131b63d1ce6fe7c920f51c239ff5f993b999fa60d5b9848376867583c2c3ab` |
+| `verify` | `2ae549689ba29e21e3df6c1bf6ede08ec0f55e2b29dd890a8bcf7cf09c8912a7` |
+| `focused` | `80918f1d37eb002263224ba5ab69443d7cf8055746e61da38c3a72c9cc2f1a6d` |
+| `race` | `47b3e4af62d8e9aa6c9af73c211b5e2342dc2ee87e4af1c43a8df72a63fda4e6` |
+| `fuzz` | `ca2e46bb2147f771d38d77b67a6530cb77044d28e210e0537572ff31d565a4b2` |
+| `public-source-review` | `b68c67816c6373b8055def024da819a88c9d37077a785866bb5b11d6603cbec7` |
+| `openbsd-test-build` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+
+Original working1 retains the new process-floor regression: splitting the primary
+job minimum initially left a missing compiler process accepted. Working2 added
+independent reported-process validation and passed. Working3 source-review tests
+passed; working4 added bounded mutated tar/body/trailer checks and passed; working5
+race passed. All original logs remain distinct from the clean candidate above.
+Earlier wrong optional-manpage/cache-path read errors remain in the tool transcript;
+no native/source authentication success was claimed for those probes. The bounded
+review ultimately selected the actual SHA256Init.3/build recipe and sys.tar.gz.
+
+| Original working log | SHA256 |
+| --- | --- |
+| `integration-working1.log` | `efb79e3cae77bef2ac3aea25d8e9518a166a6e63689f37b7898c6586883716fb` |
+| `integration-working2.log` | `ad987229c32f801510efc3c644fb4be31ad7c70fb069337a7dfd256bb522492e` |
+| `integration-working3-python.log` | `a79a2ba83eaf4387cdc5eb8c66eea663f0ff4b5768a21f417d3cd1a968adfa92` |
+| `integration-working4-python.log` | `b427f9333f7edae30869d4df10d69821e3556d057545557bd28254278890c446` |
+| `integration-working5-race.log` | `57abf64c3fbb219d0ea89dd0e92d273ff101ddb1a5e3c7f1fc8248339875322e` |
+
+A receipt-only descendant must retain all four implementation/test hashes above,
+check every contributor signature/DCO and run clean make verify on the exact final
+head/base/title. The separate native packet remains a proposed contract requiring
+maintainer review before its privileged entry/registry/transport implementation.
+Only this scoped integration review and portable correction can complete on merge;
+#55/#22/#53, native bootstrap and constructor/eight-arm/stability remain open.
+Original failed/skipped native and PR174 model receipts are not rewritten.
