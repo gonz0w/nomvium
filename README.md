@@ -55,8 +55,9 @@ with unwired native source and synthetic mapping checks, a
 with a proposed quarantined preparation/replay sequence, the reviewed
 [C supervisor lifecycle/evidence contract](docs/milestones/M1/C-SUPERVISOR-TDD.md)
 and an unwired [C-supervisor capability](docs/testing/c-supervisor-capability.md)
-plus the internal [bootstrap admission coordinator](docs/testing/bootstrap-artifact-admission.md)
-with shared C model/Go handoff/parser evidence and native-only source, and an unwired
+with shared C model/Go handoff/parser evidence and native-only source, plus the
+internal [bootstrap admission coordinator](docs/testing/bootstrap-artifact-admission.md)
+with ordered quarantine/replay policy and synthetic stages over held host files, and an unwired
 [fixed bootstrap qualification caller](docs/testing/bootstrap-fixed-caller.md)
 with sealed self-child source, guarded routes/reservation and portable/host evidence, an unwired
 [bootstrap event ownership prerequisite](docs/testing/bootstrap-event-owner.md)

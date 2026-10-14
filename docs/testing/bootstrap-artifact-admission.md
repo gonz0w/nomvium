@@ -138,3 +138,78 @@ created by these tests; temporary files and test-owned descriptors are cleaned u
 Native authentication, actual compiler/Go/C qualification, byte-identical native
 replay, artifact handoff, constructor/eight-arm/collector and #55/#22 acceptance
 remain open.
+
+## Candidate-specific portable receipt
+
+Merged PR 172 base `c7e01b56574c2b0676b21cc9cacfdbcf9b5f6816`, tree
+`11ab02672ba148764803ddbb4f8ae9015d5bf6d4`, matches its reviewed final tree.
+GitHub reports valid verification; independent GPG verification used the existing
+isolated known GitHub key `968479A1AFF927E37D1A566BB5690EEEBB952194` and returned
+a good signature with the original unknown-trust warning retained. Canonical
+author Cam's DCO trailer matches separately. Only scoped #171 is reconciled Done;
+#55/#22 and the unfinished native criteria retain their existing status.
+
+Clean signed implementation `2ae53c8840f6d1f74d504af9c8f70bb7c5dd45e9`, tree `91b302a6b0c10896c705599a143b20697beaa572`,
+resolved main base `c7e01b56574c2b0676b21cc9cacfdbcf9b5f6816`, exact review title
+`feat(lab): coordinate quarantined compiler artifact admission`. Candidate checks ran
+`2026-10-14T03:00:27.127867+00:00`–`2026-10-14T03:01:49.394976+00:00` UTC on `Darwin 27.0.0 arm64`,
+using `go version go1.27.1 darwin/arm64`. Contributor SSH signature validation and independent author DCO
+checks passed. No native C compile or OpenBSD execution was attempted.
+
+Candidate `make verify` passed repository/license/links/pins, ShellCheck, Gitleaks,
+305 Python tests, Go fmt/vet/tests and configured OpenBSD Go builds. The focused
+COwner/completion/bootstrap/stopped-child JSON suite passed 499 entries, including
+109 admission entries, with no failures or skips; related race checks passed.
+`FuzzCommandOwner` exercised the existing original-record parser used for full
+compiler admission for 15 seconds/two workers:1,216,046 executions, six new inputs,
+no failure (15.184 s including setup/finish). CGO-disabled OpenBSD/amd64 test binary
+SHA-256 `6f95ea27d60440cb5a29fab26520d1d5492d72de244bb46bdb6f2de2ae2e8dd4` establishes cross-buildability only.
+
+| Implementation input | SHA-256 |
+| --- | --- |
+| `tools/unbound-build/bootstrap_admission.go` | `a75f6c0ed0a7f0f3af999e58d5b20cf2968e22824f9246aa926bfccf37dd5391` |
+| `tools/unbound-build/bootstrap_admission_test.go` | `a0bb85192522c773300e62aba9067c3137c819e7a283cb76fc05a9c976e8684a` |
+
+| Candidate log | SHA-256 |
+| --- | --- |
+| `signature-2ae53c8840f6d1f74d504af9c8f70bb7c5dd45e9` | `2468d55df8b2246797d490c93726c770cd0e07e51fbe383e1aabbd12d2f45844` |
+| `dco` | `d8131b63d1ce6fe7c920f51c239ff5f993b999fa60d5b9848376867583c2c3ab` |
+| `verify` | `08c347cf890d6130f7198826e21e469703986b8f05310a9ccc7a93da2e107ffe` |
+| `focused` | `d7fedbef30eea75311d0012460d8fcdcad25281c659c55867fe21f47cd7d3a78` |
+| `race` | `e2b9b1a10911360e6107add202e6d88ec411e6f0478fd3702464d283d6f28992` |
+| `fuzz` | `b026ea9094c2772f953ef886a9cc4590393a259400cde22216d0493bb1acfd36` |
+| `openbsd-test-build` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+
+Original working checks remain independent. Initial unused-import/parser-call and
+an accidental clock-variable compile diagnostic are preserved in the tool
+transcript; no original log file is claimed for them. Working 1 passed an earlier
+pre-created-artifact model. Review changed that contract so the native linker can
+create normal outputs before a held artifact is captured. Working 2 stalled in a
+test rendezvous before stage entry and produced an empty buffered log; only the
+identified disposable Go/test processes were terminated. Working 3 retains its
+actual five-second timeout stack. Working 4 retains namespace rejection because
+Go's temporary directory was not the required 0700. The test now sets the private
+mode explicitly and bounds its rendezvous. Corrected working 5–8, working 9 race and
+working 10 passed, separately from the clean final candidate checks. These are host
+working/test failures; they are not native compiler or DNS observations.
+
+| Original working log | SHA-256 |
+| --- | --- |
+| `admission-working1.log` | `a6a66815eee467d69d234494eb9e0f51b2308fb788252aebe9f05eb71fddcc29` |
+| `admission-working10.log` | `1502b15ae57ad7d03ebd591896b0ed006ba9655c8176a6f4bd18ba2ade1f7b36` |
+| `admission-working2.log` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| `admission-working3.log` | `ba8dce5dd0489746b1080f3aa9e0b24864f2b6aea0d4e786b13ff4df843572b0` |
+| `admission-working4.log` | `70ea310a5f5aa849a22b6761b0aafb07f438233f34f2ff2743d9779fb5110328` |
+| `admission-working5.log` | `a3fba336f7a65eca9ee106a4f530981909043291e46ac656d92365e4cdee46c8` |
+| `admission-working6.log` | `e86a21f7696e51e6f5a56efa40ff9bb4b0d120c4b33ff2ac70dea667220ae576` |
+| `admission-working7.log` | `3f93019c39a1684c670c26118be7f9fbc63e111802595098ea356d81a86294df` |
+| `admission-working8.log` | `06dbf91567ef241083ddf480b0b7ed08e9a32d3cd763fed7eb146933b7157f71` |
+| `admission-working9-race.log` | `e4714ab4e43918eded5c7f2ff27066f01bd413f2cb43d23d0d9b398691e1c57d` |
+
+A documentation-only descendant may record this receipt and clarify the README
+without rebinding the implementation result. It must retain both source/test
+hashes above, verify every contributor signature and DCO again, and run clean
+`make verify` on its exact final head/base/title before publication. No native
+input/owner/ABI/descriptor/containment/profile/deadline/replay qualification,
+constructor, native DNS/security/recovery/load/soak or personal-use result is
+supplied. Historical failed/skipped native evidence is unchanged.
