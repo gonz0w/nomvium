@@ -115,8 +115,11 @@ Before each stage the coordinator preserves outstanding complete compile allowan
 and the later eight-arm 720 s plus final export/teardown 52 s. Typed requests expose
 remaining primary/process/byte/time allowances; trusted producers must reserve their
 complete native inventory before any birth. The coordinator additionally checks
-minimum controlled counts: seven Go self-children, three C fixtures at two owner
-levels, one provisional compile owner or two full-status compile owner levels.
+minimum logical jobs separately from controlled processes: seven Go self-children
+are 7/7, three C fixture jobs are 3/6, a provisional compiler is 1/1 and a full C
+compiler job is 1/2. The [integration review/correction](native-bootstrap-integration.md)
+records the change; the original candidate receipt below remains bound to its old
+source and synthetic counters.
 Actual larger native qualification inventories must still fit 32 primary/64 processes.
 Complete reported export/output inventories fit 128 MiB and must cover retained byte
 streams. Stage evidence fits the existing 8,200,192-byte history cap; command records

@@ -1,5 +1,11 @@
 # GitHub roadmap index
 
+The [complete native bootstrap integration review](M1/NATIVE-BOOTSTRAP-INTEGRATION-TDD.md),
+[#175](https://github.com/gonz0w/nomvium/issues/175), follows merged #173/#169/#159.
+One batch combines the missing fixed-entry/input/credential/clock/Test Design,
+reproducible host source audit and portable job/process correction. It is the
+explicit review boundary before native wiring, not a native acceptance result.
+
 The consolidated [bootstrap artifact admission coordinator](../testing/bootstrap-artifact-admission.md),
 [#173](https://github.com/gonz0w/nomvium/issues/173), follows merged #171/#159/#157.
 One outcome/PR covers stage order, quarantine/replay, held artifacts, reservations,

@@ -53,6 +53,20 @@ func (s bootstrapStage) minimumProcesses() int {
 	}
 	return 2
 }
+
+// A primary job may contain one supervisor plus its direct command child.
+// Count logical jobs independently from the controlled processes they create.
+func (s bootstrapStage) minimumJobs() int {
+	switch s {
+	case bootstrapAuthenticate:
+		return 0
+	case bootstrapQualifyGo:
+		return 7
+	case bootstrapQualifyC:
+		return 3
+	}
+	return 1
+}
 func bootstrapStages() [7]bootstrapStage {
 	return [7]bootstrapStage{bootstrapAuthenticate, bootstrapQualifyGo, bootstrapBuildSupervisor, bootstrapBuildFixture, bootstrapQualifyC, bootstrapReplaySupervisor, bootstrapBuildProbe}
 }
@@ -403,7 +417,7 @@ func (c *bootstrapAdmission) run(ctx context.Context, b bootstrapAdmissionBindin
 		}
 		if out.PreparationUsed >= 120*time.Second || guestDeadline.Sub(last) < reserve ||
 			item.Stage.compile() && q.CompileLeft < 47*time.Second || !item.Stage.compile() && item.Stage != bootstrapAuthenticate && q.PreparationLeft < 47*time.Second ||
-			q.PrimaryLeft < item.Stage.minimumProcesses() || q.ProcessesLeft < item.Stage.minimumProcesses() || q.BytesLeft < cOwnerHistoryMax+4*(64<<10) {
+			q.PrimaryLeft < item.Stage.minimumJobs() || q.ProcessesLeft < item.Stage.minimumProcesses() || q.BytesLeft < cOwnerHistoryMax+4*(64<<10) {
 			return finish(errors.New("bootstrap complete stage/cleanup/constructor reservation"))
 		}
 		item.Attempted, item.Started = true, last
@@ -434,7 +448,7 @@ func (c *bootstrapAdmission) run(ctx context.Context, b bootstrapAdmissionBindin
 		if runErr != nil || clockErr != nil || r.Error != "" {
 			return finish(errors.Join(runErr, clockErr, admissionResultError(r.Error)))
 		}
-		if r.Truncated || !inventoryOK || r.Primary < item.Stage.minimumProcesses() || r.Binding != b || len(r.Evidence) == 0 || len(r.Evidence) > cOwnerHistoryMax || len(r.Command) > 4096 || len(r.Stderr) > 64<<10 ||
+		if r.Truncated || !inventoryOK || r.Primary < item.Stage.minimumJobs() || r.Processes < item.Stage.minimumProcesses() || r.Binding != b || len(r.Evidence) == 0 || len(r.Evidence) > cOwnerHistoryMax || len(r.Command) > 4096 || len(r.Stderr) > 64<<10 ||
 			len(r.Outer.Output) > 64<<10 || len(r.Outer.Stderr) > 64<<10 || len(r.Bootstrap.History) > 4096 || len(r.Outer.Outer.History) > 4096 ||
 			out.PreparationUsed >= 120*time.Second || out.CompileUsed > 188*time.Second || item.Stage.compile() && duration > 47*time.Second {
 			return finish(errors.New("bootstrap stage identity/inventory/duration"))
