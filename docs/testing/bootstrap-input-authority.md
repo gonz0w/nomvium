@@ -307,3 +307,52 @@ included the SIGCHLD/selector/result guards but preceded the acquisition tool an
 installed-key Close-error propagation. Its proposed unused installer digest had
 a transcription error, corrected against the authenticated release manifest before
 publication; installer media was never downloaded or used by these runs.
+
+
+### Final native implementation candidate
+
+Candidate `92e77f27130620b8a71abdfda2847b1592090980`, tree
+`d962aa6709b46a3839066b72bec17c1b0da3ea51`, run
+`dfb7d236-3bbe-4ad7-a47b-c12b503005be`, passed fresh clean make verify with 333
+Python tests, Go fmt/vet/tests and configured OpenBSD cross-builds. It includes
+versioned acquisition and installed-key Close-error propagation. Both key reads
+completed successfully; all 76 assets/989,317,582 bytes and 37 signatures verified.
+The 5,052-object index completed in 100,597,468,952 ns; merge 34,354,087 ns; installed
+comparison 16,739,124,945 ns; whole audit 117,453,458,191 ns, within the unchanged 120s.
+
+The libc rejection has expected/observed length 4,062,696, held_stable=true and
+route_stable=true. Expected signed source SHA256 remains
+`16efa1a1193ddb1b185af72af38365feb2a269224aae71a93cd0e4ae57b0ba7b`;
+this fresh candidate's observed SHA256 is
+`5ecb7772d4f98592156c67bdeadc3dc332651c61d60ac8a90fcba2edbd0a7e63`.
+That identifies stable different content, not its generation cause. The first
+mismatch still aborts; subsequent installed objects are unqualified. Overall audit
+passed=false, installed_compared=false and native_admission=false stay original.
+
+The host owner returned 0, QEMU returned -9, and SIGKILL/sole reap/absence verified
+without expiry or signal error in 507.978468666s. Source and base image remained
+unchanged. The original failed receipt is retained; it cannot authorize a compiler
+or transfer a kernel/profile/permit into a later VM. The variable 67–117s standalone
+results do not establish complete preparation fit or performance acceptance.
+
+| Original final-native artifact | SHA256 |
+| --- | --- |
+| report.json | `aabed373f45349a1eb437f7271635e924733e0bff71297b8ffefe6040fd9e935` |
+| audit.json | `28691a96ed9d3e6e7fabd9ac8e247941f6bf4ca694ddd27205497f4a9c8f1231` |
+| audit.stderr | `52ce232297c6a1bdb3d1027efdb686403c314c4c4cc84096488dde4116b29798` |
+| verify.log | `fdee40098a788cdae777aaa3f7b4465c109217fd42122deb1b1c390781f12254` |
+| patch.log | `25a886097a8498241452b3ddd827bbc20b70af755cca0b9ee8b67c5fb2a187dd` |
+| teardown.json | `a8700e0dc789f4297bb695d88d40ab9fe19541c36d67f298ba2bb36d390aa29f` |
+
+The repository-only reproduction commands also passed: make lab-sources
+lab-patches lab-bootstrap-inputs; acquisition verify/fetch over the real 76-asset
+cache; and the documented host Go review (76 assets, 5,052 objects, installed flags
+false). A separate real HTTPS acquisition fetched the pinned release manifest into
+an isolated private cache and verified exclusive publication. Eight actual-cache
+regressions and related Go race checks passed; they confer no native authority.
+
+The final receipt-only descendant changes documentation/compatibility and retains
+all implementation input hashes from the native candidate above. Its fresh
+repository checks are recorded with the PR's exact final source/tree/base/title;
+the native receipt remains bound to 92e77f2, not that descendant. All source-only,
+failed/skipped and broader native/stability limitations remain explicit.
