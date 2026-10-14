@@ -7,6 +7,36 @@ input bytes and compares a selected installed-file inventory; it cannot authoriz
 a compiler or native bootstrap admission. Kernel/source-patch agreement, process
 profiles, caller/permit authority and connected runtime qualification remain open.
 
+## Reproduction from versioned tooling
+
+Prepare the existing pinned Go/Python, QEMU/zstd/OpenSSH and public-key caches as
+specified in the [native lab guide](native-lab.md). Acquire the public bytes with:
+
+```sh
+make lab-sources lab-patches lab-bootstrap-inputs
+.tools/venv/bin/python3 tools/bootstrap-authority-inputs.py verify
+sh tools/go.sh run ./tools/bootstrap-authority-review --review .tools/bootstrap-authority-inputs/bundle .tools/openbsd-unbound-source/openbsd-79-base.pub .tools/openbsd-patches/openbsd-79-syspatch.pub
+.tools/venv/bin/python3 tools/bootstrap-authority-lab.py
+```
+
+The [acquisition tool](../../tools/bootstrap-authority-inputs.py) uses only Python's
+existing host standard library and the same fixed 76 pin file. It restricts HTTPS
+origins and redirects to the reviewed OpenBSD hosts, uses 128 KiB chunks, a
+1800-second cooperative acquisition deadline and 30-second socket timeout, and
+publishes only complete matching files through exclusive hard-link publication.
+The strict bundle namespace stays 0700, its 76 assets 0600/single-link. Root/file
+identity and bounded namespace scans are rechecked; FIFO/symlink/alias/unknown
+members fail. Bad existing entries are preserved and cause failure. Interrupted
+downloads remain outside the bundle in the private downloads directory; reruns
+skip valid published assets and never consume those leftovers or overwrite a
+concurrent entry. No manual ignored download script is required.
+
+These are host acquisition bounds, not another native preparation window. The
+host verifier checks the signed inputs independently; native installed-key and
+installed-file observations remain separate. The native fixture intentionally
+returns nonzero on an unqualified generated library; that original failed result
+must not be changed into a successful bootstrap receipt.
+
 ## Authority and interpretation
 
 The embedded [fixed input pins](../../tools/internal/bootstrapauthority/inputs.json)
@@ -177,7 +207,8 @@ passed. These host checks do not establish generated-library or kernel provenanc
 ## Remaining generated-object provenance
 
 The [proposed generated-input amendment](../milestones/M1/NATIVE-GENERATED-INPUTS-TDD.md)
-places the newly evidenced trust decision in this same review batch. It proposes
+and [proposed ADR](../adr/0002-native-bootstrap-input-provenance.md)
+place the newly evidenced trust decision in this same review batch. It proposes
 an official-media-rooted construction and fresh VM-bound generation chain. Current
 code does not implement or adopt that chain; release-byte mismatches stay failed.
 
@@ -252,3 +283,27 @@ native/host evidence and the proposed input-root design. It must use Refs for #1
 #55 and #22. It cannot close #177 or adopt the missing native factory by implication.
 The new image/generation trust decision is an explicit review boundary; subsequent
 implementation and complete native qualification remain under the same outcome.
+
+
+### First precise native content rejection
+
+Candidate `f131bd7fbcf83d75fac33105ed8a38950fb54395`, tree
+`12217c5fc6ad5f6cdaf9aecc7d573e17cce35b35`, run
+`5511b3b3-af20-4e98-98a4-775ace6ae690`, passed clean make verify and verified all
+76 assets/989,317,582 bytes and the 37 signed manifests/source patches. Its 5,052-object
+index completed in 88,825,774,225ns; whole audit 102,220,821,920ns, within 120s.
+The installed libc comparison rejected same-length different content with both
+held-file and route stability true. The expected 4,062,696-byte libc came from
+syspatch79-030_uidrange.tgz, SHA256
+`16efa1a1193ddb1b185af72af38365feb2a269224aae71a93cd0e4ae57b0ba7b`;
+observed SHA256
+`a9a5ec31fd49e9660dd4ad7b1404ceef3c29dd4c57dbaef8ca3f7e04a6bb032f`
+is only this disposable candidate's identity. It does not establish its generation
+provenance. Installed comparison and native admission remained false.
+
+The independent owner returned 0 with QEMU SIGKILL/sole reap/absence, no signal
+error/expiry, in 595.424837167s. Source/base image stayed unchanged. This candidate
+included the SIGCHLD/selector/result guards but preceded the acquisition tool and
+installed-key Close-error propagation. Its proposed unused installer digest had
+a transcription error, corrected against the authenticated release manifest before
+publication; installer media was never downloaded or used by these runs.

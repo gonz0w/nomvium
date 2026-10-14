@@ -52,7 +52,7 @@ def run():
     image = LAB.verify_image(ROOT / '.tools/openbsd')
     LAB.PATCHES.verify()
     inputs = LAB.source_input_paths() + list((ROOT / 'tools/internal/bootstrapauthority').glob('*.go'))
-    inputs += [ROOT / p for p in ('tools/bootstrap-authority-lab.py',
+    inputs += [ROOT / p for p in ('tools/bootstrap-authority-lab.py', 'tools/bootstrap-authority-inputs.py',
                'tools/bootstrap-authority-review/main.go', 'tools/internal/bootstrapauthority/inputs.json')]
     source = {str(p.relative_to(ROOT)): LAB.digest(p) for p in sorted(set(inputs))}
     binary = work / 'authority-audit-openbsd'

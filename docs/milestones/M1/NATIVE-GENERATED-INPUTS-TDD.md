@@ -5,6 +5,7 @@ Owner: Cam. Date: 2026-10-14. Refs [#177](https://github.com/gonz0w/nomvium/issu
 [#55](https://github.com/gonz0w/nomvium/issues/55) and
 [#22](https://github.com/gonz0w/nomvium/issues/22).
 Requirements: LIMIT-02, LIMIT-04–LIMIT-05, CONTROL-03, PROBE-08, M1-01 and M1-09.
+Decision: [proposed provenance ADR](../../adr/0002-native-bootstrap-input-provenance.md).
 This amends the input-provenance portion of the
 [reviewed integration Test Design](NATIVE-BOOTSTRAP-INTEGRATION-TDD.md).
 The [read-only implementation and original evidence](../../testing/bootstrap-input-authority.md)
@@ -57,7 +58,7 @@ This exception cannot become a blanket writable-parent or build-account exemptio
 | Stage | Required authority and observations | Rejection boundary |
 | --- | --- | --- |
 | Official input acquisition | Verify the existing independently pinned release key, exact signed release/source/syspatch manifests and complete selected asset bytes. Add any installer/media pins explicitly, with upstream manifest membership and measured length. | No key learned from the third-party image, mutable mirror selection or arbitrary supplied catalog. |
-| Installer root | Use the signed miniroot79.img as the proposed boot source; its reviewed release-manifest digest is `7f0ba80ce491008cce01bbefe34f1ecf820b93eb32565c3c708f5c4d5e89b6e8`. Recheck downloaded bytes and length before adoption. Install only the reviewed sets/kernel and fixed disposable configuration. | No image construction from an unverified installed guest. A manifest row alone does not approve or authenticate an undownloaded artifact. |
+| Installer root | Use the signed miniroot79.img as the proposed boot source; its reviewed release-manifest digest is `7f0ba80ce491008cce01bbefe34f1ecf820b93eb32565c3c708f5c50ea619b75`. Recheck downloaded bytes and length before adoption. Install only the reviewed sets/kernel and fixed disposable configuration. | No image construction from an unverified installed guest. A manifest row alone does not approve or authenticate an undownloaded artifact. |
 | Controlled construction | Independently own the construction VM, its exact input media, QEMU image/tool identities, fixed configuration and complete terminal/teardown records. Serve installation assets through a sealed read-only media image containing only allowlisted public bytes. | No host directory passthrough, host mount, bridge, general guest egress, arbitrary installer command or unbounded media parser. Media construction/validation needs behavioral tests before use. |
 | Patch and generation inputs | Verify the entire reviewed official patch set and exact source-patch footprint; authenticate stock boot/relink/patch scripts and every executable, configuration, startup object, archive and linker/loader input they use. Preserve version-selection and dependency rules. | Signed input archives alone do not establish their extraction, actual use or source/binary agreement. Unknown inputs/writers abort. |
 | Construction artifact | Seal the resulting disk identity with its input/build/configuration lineage after verified shutdown. Record actual generated candidates separately from upstream release hashes. Treat this as an input artifact, not a profile/clock/process qualification. | An old VM's kernel, process, PID, permit, clock or qualification receipt cannot authorize a new VM. Do not reuse writable snapshots or retain general credentials. |
@@ -82,7 +83,7 @@ implementation diff, without changing the unrelated general lab by implication.
 
 Keep the existing 120-second preparation, four project compiler invocations/188s,
 1080-second guest sequence, 1800-second independently owned VM lifetime and its
-reserved cleanup. The standalone 67–78s read-only measurements establish neither
+reserved cleanup. The standalone 67–102s read-only measurements establish neither
 full input-chain completion nor remaining qualification fit. Do not reset an epoch,
 borrow time, retry a failed VM or raise these limits to make a receipt pass.
 
