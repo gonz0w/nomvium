@@ -1,5 +1,12 @@
 # GitHub roadmap index
 
+The connected native bootstrap implementation is
+[#177](https://github.com/gonz0w/nomvium/issues/177), following reviewed #175.
+Its [implementation/evidence](../testing/native-bootstrap-runtime.md) stays in one
+branch and review batch through connected installed authority and native
+qualification. Supporting caller/clock/history/fixture work is internal; no
+helper PRs or native acceptance are inferred from portable checks.
+
 The [complete native bootstrap integration review](M1/NATIVE-BOOTSTRAP-INTEGRATION-TDD.md),
 [#175](https://github.com/gonz0w/nomvium/issues/175), follows merged #173/#169/#159.
 One batch combines the missing fixed-entry/input/credential/clock/Test Design,

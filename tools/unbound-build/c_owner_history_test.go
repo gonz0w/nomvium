@@ -67,7 +67,7 @@ func coTestSeed() ([]byte, []byte) {
 }
 func TestCOwnerModelLifecycle(t *testing.T) {
 	binary := commandTerminalFixtureSource(t, "c-supervisor-owner-test.c")
-	modes := []string{"normal", "fork-fail", "alias", "echild", "foreign", "exec-error", "pending-cap", "kill-error", "reservation", "compile-normal", "compile-cap", "missing-exec", "foreign-event", "wrong-uid", "early-reap", "eintr", "late-reap", "reap-echild", "pid-pending", "group-eperm", "two-events", "exit-min", "self-pid", "pid-one", "clock-backward"}
+	modes := []string{"normal", "fork-fail", "alias", "echild", "foreign", "exec-error", "pending-cap", "kill-error", "reservation", "compile-normal", "compile-cap", "missing-exec", "foreign-event", "wrong-uid", "early-reap", "eintr", "late-reap", "reap-echild", "pid-pending", "group-eperm", "two-events", "exit-min", "self-pid", "pid-one", "clock-backward", "v2-normal", "v2-late", "negative-event", "signed-min-event", "unsigned-max-event", "too-negative-event", "too-wide-event", "distinct-uid"}
 	for op := 1; op <= 9; op++ {
 		modes = append(modes, fmt.Sprint("guard-", op), fmt.Sprint("after-", op))
 	}
@@ -77,7 +77,7 @@ func TestCOwnerModelLifecycle(t *testing.T) {
 			cmd.Env = []string{"PATH=/bin:/usr/bin:/sbin:/usr/sbin", "LC_ALL=C"}
 			r := runTraceHelper(cmd, filepath.Join(t.TempDir(), "stderr"), time.Second)
 			want := 1
-			if mode == "normal" || mode == "compile-normal" || mode == "eintr" || mode == "late-reap" || mode == "pid-pending" || mode == "two-events" {
+			if mode == "normal" || mode == "compile-normal" || mode == "eintr" || mode == "late-reap" || mode == "pid-pending" || mode == "two-events" || mode == "v2-normal" || mode == "distinct-uid" {
 				want = 0
 			}
 			if r.Error != "" || r.Exit != want || !r.Reaped || !r.GroupAbsent || !metadataProducerAbsent(r.PID) {
@@ -91,12 +91,26 @@ func TestCOwnerModelLifecycle(t *testing.T) {
 				binding.Job = 4
 				binding.Kind = completionCompile
 			}
+			if strings.HasPrefix(mode, "v2-") || mode == "distinct-uid" {
+				binding.Version = 2
+				binding.ExecEnd = 900000000
+				if mode == "v2-late" {
+					binding.ExecEnd = 2000000
+				}
+				if mode == "distinct-uid" {
+					binding.Job = 8
+					binding.UID = 77
+				}
+			}
 			h, e := parseCOwnerHistory(r.Stdout, binding)
 			if e != nil {
 				t.Fatalf("original history: %s %v", r.Stdout, e)
 			}
 			if (checkCOwnerHistory(h, r.Stderr, binding, coTestABI) == nil) != (want == 0) {
 				t.Fatalf("wrong full lifecycle acceptance: %+v", h)
+			}
+			if mode == "negative-event" && (!h.Failed || !h.Clean || h.VM || !bytes.Contains(r.Stdout, []byte("\t-256\t1\n")) || !bytes.Contains(r.Stderr, []byte("\t-1\t"))) {
+				t.Fatal("signed original repaired/discarded")
 			}
 			if mode == "normal" {
 				history, summary := coTestSeed()
@@ -164,7 +178,7 @@ func TestCOwnerHistoryRejectsInvalidFrames(t *testing.T) {
 	}
 }
 func TestCOwnerFixedVectors(t *testing.T) {
-	for job := 1; job <= 4; job++ {
+	for job := 1; job <= 12; job++ {
 		v, ok := cOwnerVector(job)
 		if !ok || len(v) == 0 {
 			t.Fatal("missing registry")
@@ -179,13 +193,18 @@ func TestCOwnerFixedVectors(t *testing.T) {
 			t.Fatal("mutable registry")
 		}
 	}
-	if _, ok := cOwnerVector(5); ok {
+	if _, ok := cOwnerVector(13); ok {
 		t.Fatal("arbitrary registry job")
 	}
 	source, e := os.ReadFile("../native/c-supervisor-native.c")
 	if e != nil {
 		t.Fatal(e)
 	}
+	registry, e := os.ReadFile("../native/bootstrap-registry.h")
+	if e != nil {
+		t.Fatal(e)
+	}
+	source = append(source, registry...)
 	for _, s := range []string{"#error Authenticated native OpenBSD amd64", "WEXITED|WNOHANG|WNOWAIT", "EV_ADD|EV_ENABLE|EV_CLEAR|EV_RECEIPT", "NOTE_EXEC|NOTE_EXIT", "closefrom(4)", "kill(-pid,SIGKILL)", "/usr/bin/cc", "supervisor-replay"} {
 		if !bytes.Contains(source, []byte(s)) {
 			t.Fatal("lost native fixed mapping", s)
@@ -255,5 +274,36 @@ func TestCOwnerHistoryRejectsPlausibleRepairs(t *testing.T) {
 				t.Fatal("accepted plausible repair", mode)
 			}
 		})
+	}
+}
+
+func TestCOwnerV2DeadlineBinding(t *testing.T) {
+	data, summary := coTestSeed()
+	b := coTestBinding()
+	b.Version = 2
+	b.ExecEnd = 900000000
+	data = bytes.Replace(data, []byte("NV_C_OWNER_BEGIN\t1\t"), []byte("NV_C_OWNER_BEGIN\t2\t"), 1)
+	data = bytes.Replace(data, []byte("\t1001000000\n"), []byte("\t900000000\n"), 1)
+	h, e := parseCOwnerHistory(data, b)
+	if e != nil || checkCOwnerHistory(h, summary, b, coTestABI) != nil {
+		t.Fatal("v2 original end", e)
+	}
+	for _, deadline := range []uint64{1, 1000000, 2000000, 899999999, 900000001, 1001000001, 18446744073709551615} {
+		changed := bytes.Replace(data, []byte("\t900000000\n"), []byte(fmt.Sprintf("\t%d\n", deadline)), 1)
+		if h, e := parseCOwnerHistory(changed, b); e == nil && checkCOwnerHistory(h, summary, b, coTestABI) == nil {
+			t.Fatal("changed/unusable original deadline")
+		}
+	}
+	legacy := b
+	legacy.Version = 0
+	legacy.ExecEnd = 0
+	if _, e := parseCOwnerHistory(data, legacy); e == nil {
+		t.Fatal("v2 accepted as legacy")
+	}
+	// A late step inside the old one-second model limit must still fail the
+	// independently sealed shorter absolute end.
+	late := bytes.Replace(data, []byte("\t3000000\t0\t99\t"), []byte("\t900000000\t0\t99\t"), 1)
+	if h, e := parseCOwnerHistory(late, b); e == nil && checkCOwnerHistory(h, summary, b, coTestABI) == nil {
+		t.Fatal("v2 step borrowed legacy time")
 	}
 }

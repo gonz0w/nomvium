@@ -15,7 +15,9 @@
 enum nv_co_op { NV_CO_PREFLIGHT=1, NV_CO_FORK, NV_CO_STOP, NV_CO_IDENTITY,
  NV_CO_REGISTER, NV_CO_RESUME, NV_CO_EVENT, NV_CO_CHANNEL, NV_CO_OBSERVE,
  NV_CO_KILL, NV_CO_REAP, NV_CO_PID, NV_CO_GROUP };
-enum nv_co_job { NV_CO_ZERO=1, NV_CO_NONZERO, NV_CO_ALIAS, NV_CO_COMPILE };
+enum nv_co_job { NV_CO_ZERO=1, NV_CO_NONZERO, NV_CO_ALIAS, NV_CO_COMPILE,
+ NV_CO_NEGATIVE, NV_CO_MINIMUM, NV_CO_MAXIMUM, NV_CO_UID, NV_CO_SIGNAL,
+ NV_CO_PENDING, NV_CO_COMPILE_PENDING, NV_CO_PROBE };
 struct nv_co_event { uint64_t ident; int filter; unsigned flags, fflags; int64_t data; int token; };
 struct nv_co_value {
  int attempted, result, error, raw_present, terminal, info_present, pid, signo, code, status;
@@ -27,6 +29,8 @@ struct nv_co_value {
 struct nv_co_input {
  int outer, ordinal, job, kind;
  uint32_t uid;
+ int version; /* Zero/1: historical exact-span models; 2: sealed absolute end. */
+ uint64_t exec_end_ns;
  uint64_t start_ns; /* Native entry captures actual job start before setup. */
  int chld, exited, killed, dumped, stop_signal, eintr, eagain, echild, esrch;
  int filter; unsigned receipt_flags, event_flags, exec_flags, exit_flags, exec_note, exit_note;
@@ -173,21 +177,25 @@ static void nv_co_cleanup(const struct nv_co_input *in,const struct nv_co_ops *o
 static int nv_co_run(const struct nv_co_input *input,const struct nv_co_ops *ops,
  void *ctx,struct nv_co_report *r) {
  struct nv_co_input in;struct nv_co_ops o;struct nv_co_value v;
- unsigned cap;int ambient=errno,exec_seen=0,exit_seen=0,eof=0,terminal=0,bad;uint32_t exit_raw=0;
+ unsigned cap;int version;uint64_t span;int ambient=errno,exec_seen=0,exit_seen=0,eof=0,terminal=0,bad;uint32_t exit_raw=0;
  char b[4097],child[32];int n;
  if(r==NULL)return 1;memset(r,0,sizeof(*r));r->failed=1;
  if(input==NULL||ops==NULL)goto done;in=*input;o=*ops;
- if(in.outer<2||in.ordinal<1||in.ordinal>32||in.job<1||in.job>4||
-  in.kind!=(in.job==NV_CO_COMPILE?2:1)||in.chld<1||in.stop_signal<1||
+ if(in.outer<2||in.ordinal<1||in.ordinal>32||in.job<1||in.job>12||
+  in.kind!=((in.job==NV_CO_COMPILE||in.job==NV_CO_COMPILE_PENDING||in.job==NV_CO_PROBE)?2:1)||in.chld<1||in.stop_signal<1||
   in.exited<1||in.killed<1||in.dumped<1||in.exited==in.killed||in.exited==in.dumped||in.killed==in.dumped||
   in.eintr<1||in.eagain<1||in.echild<1||in.esrch<1||in.filter>=0||in.exec_note==0||in.exit_note==0||(in.exec_note&in.exit_note)!=0||
   !nv_co_hex(in.artifact)||!nv_co_hex(in.vector)||!nv_co_hex(in.input)||
   o.now==NULL||o.guard==NULL||o.call==NULL||o.write==NULL||o.pause==NULL)goto done;
+ version=in.version?in.version:1;
+ if((version!=1&&version!=2)||(version==1&&(in.job>4||in.exec_end_ns!=0)))goto done;
  r->failed=0;cap=in.kind==1?100:3000;
  r->last=in.start_ns?in.start_ns:o.now(ctx);
- if(r->last==0||r->last>UINT64_MAX-(in.kind==1?NV_CO_NS:30*NV_CO_NS)){r->lost=r->failed=1;goto done;}
- r->deadline=r->last+(in.kind==1?NV_CO_NS:30*NV_CO_NS);
- n=snprintf(b,sizeof(b),"NV_C_OWNER_BEGIN\t1\t%d\t%d\t%d\t%d\t%" PRIu32 "\t%s\t%s\t%s\t%" PRIu64 "\t%" PRIu64 "\n",in.outer,in.ordinal,in.job,in.kind,in.uid,in.artifact,in.vector,in.input,r->last,r->deadline);
+ span=in.kind==1?NV_CO_NS:30*NV_CO_NS;
+ if(r->last==0||(version==1&&r->last>UINT64_MAX-span)||
+  (version==2&&(in.exec_end_ns<=r->last||in.exec_end_ns-r->last>span))){r->lost=r->failed=1;goto done;}
+ r->deadline=version==2?in.exec_end_ns:r->last+span;
+ n=snprintf(b,sizeof(b),"NV_C_OWNER_BEGIN\t%d\t%d\t%d\t%d\t%d\t%" PRIu32 "\t%s\t%s\t%s\t%" PRIu64 "\t%" PRIu64 "\n",version,in.outer,in.ordinal,in.job,in.kind,in.uid,in.artifact,in.vector,in.input,r->last,r->deadline);
  if(nv_co_write(&o,ctx,r,b,n))goto done;
  if(nv_co_do(&o,ctx,r,NV_CO_PREFLIGHT,0,&v)||v.result!=0){r->failed=1;goto end;}
  bad=nv_co_do(&o,ctx,r,NV_CO_FORK,0,&v);
@@ -202,7 +210,7 @@ static int nv_co_run(const struct nv_co_input *input,const struct nv_co_ops *ops
   if(v.result!=0&&!(v.result==-1&&v.error==in.eintr)){r->lost=r->failed=1;goto cleanup;}
   o.pause(ctx);
  }
- if(nv_co_do(&o,ctx,r,NV_CO_IDENTITY,0,&v)||v.result!=0||v.parent!=in.outer||v.group!=r->pid||v.session!=r->pid||v.uid!=in.uid){r->failed=1;goto cleanup;}
+ if(nv_co_do(&o,ctx,r,NV_CO_IDENTITY,0,&v)||v.result!=0||v.parent!=in.outer||v.group!=r->pid||v.session!=r->pid||(v.uid!=in.uid&&!(in.job==NV_CO_UID&&v.uid==0))){r->failed=1;goto cleanup;}
  if(nv_co_poll(&o,ctx,r,NV_CO_REGISTER,cap,&v)||v.result!=1||v.events!=1||v.event[0].ident!=(uint64_t)r->pid||v.event[0].filter!=in.filter||v.event[0].flags!=in.receipt_flags||v.event[0].fflags!=0||v.event[0].data!=0||v.event[0].token!=1){r->failed=1;goto cleanup;}
  if(nv_co_do(&o,ctx,r,NV_CO_RESUME,0,&v)||v.result!=0){r->failed=1;goto cleanup;}
  while(!terminal||!exit_seen||!eof) {
@@ -214,7 +222,7 @@ static int nv_co_run(const struct nv_co_input *input,const struct nv_co_ops *ops
    if(e->ident!=(uint64_t)r->pid||e->filter!=in.filter||e->token!=1||
     (e->flags&~in.event_flags)!=0||e->flags!=((e->fflags&in.exit_note)?in.exit_flags:in.exec_flags)||e->fflags==0||(e->fflags&~(in.exec_note|in.exit_note))!=0){r->failed=1;goto cleanup;}
    if(e->fflags&in.exec_note){if(exec_seen){r->failed=1;goto cleanup;}exec_seen=1;}
-   if(e->fflags&in.exit_note){if(!exec_seen||exit_seen||e->data<0||(uint64_t)e->data>UINT32_MAX){r->failed=1;goto cleanup;}exit_seen=1;exit_raw=(uint32_t)e->data;}
+   if(e->fflags&in.exit_note){if(!exec_seen||exit_seen||e->data<INT32_MIN||e->data>(int64_t)UINT32_MAX){r->failed=1;goto cleanup;}exit_seen=1;exit_raw=(uint32_t)e->data;}
   }
   if(!eof) {
    if(nv_co_poll(&o,ctx,r,NV_CO_CHANNEL,cap,&v))goto cleanup;

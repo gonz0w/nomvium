@@ -93,7 +93,7 @@ func openCOwnerRoutes(s cOwnerCompletionSpec) (*cOwnerRoutes, error) {
 			return fail(errors.New("nonfresh C owner file"))
 		}
 		route := filepath.Join(path, names[i])
-		if i == 4 && s.Binding.Job == 4 {
+		if i == 4 && (s.Binding.Job == 4 || s.Binding.Job == 12) {
 			route = "/usr/bin/cc"
 		}
 		cap, access := int64(64<<10), syscall.O_RDWR

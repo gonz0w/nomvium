@@ -71,6 +71,7 @@ func newAdmissionModel(t *testing.T) *admissionModel {
 		m.a[index].initial, e = f.Stat()
 		return f, e
 	}
+	m.ops.Entry = m.now
 	m.ops.Now = func() time.Time { return m.now }
 	m.ops.Check = func(ctx context.Context, q bootstrapStageRequest) error {
 		if q.Binding != m.b || q.VMDeadline != m.vm || q.GuestDeadline != time.Unix(1000, 0).Add(1080*time.Second) {
@@ -96,7 +97,7 @@ func newAdmissionModel(t *testing.T) *admissionModel {
 			r.Primary, r.Processes = 7, 7
 		}
 		if q.Stage == bootstrapQualifyC {
-			r.Primary, r.Processes = 3, 6
+			r.Primary, r.Processes = 11, 21
 		}
 		if q.Stage.compile() {
 			r.Source, r.Vector = m.b.SupervisorSource, m.b.SupervisorVector
@@ -179,7 +180,7 @@ func admissionStoppedAt(t *testing.T, m *admissionModel, r bootstrapAdmissionRec
 func TestBootstrapAdmissionCompleteSequence(t *testing.T) {
 	m := newAdmissionModel(t)
 	r, e := m.run(context.Background())
-	if e != nil || !r.PolicyAccepted || r.RequiresVMTeardown || !r.InventoryComplete || r.Compiles != 4 || r.Primary != 14 || r.Processes != 19 || r.Bytes != 7*1024 || r.PreparationUsed != 3*time.Second || r.CompileUsed != 4*time.Second {
+	if e != nil || !r.PolicyAccepted || r.RequiresVMTeardown || !r.InventoryComplete || r.Compiles != 4 || r.Primary != 22 || r.Processes != 34 || r.Bytes != 7*1024 || r.PreparationUsed != 3*time.Second || r.CompileUsed != 4*time.Second {
 		t.Fatalf("complete synthetic sequence rejected: %v", e)
 	}
 	want := bootstrapStages()
@@ -700,7 +701,7 @@ func TestBootstrapAdmissionCompleteStageReservations(t *testing.T) {
 func TestBootstrapAdmissionSeparatesLogicalJobsAndProcesses(t *testing.T) {
 	m := newAdmissionModel(t)
 	r, e := m.run(context.Background())
-	if e != nil || !r.PolicyAccepted || r.Primary != 14 || r.Processes != 19 {
+	if e != nil || !r.PolicyAccepted || r.Primary != 22 || r.Processes != 34 {
 		t.Fatalf("honest native job/process inventory rejected: %v", e)
 	}
 	for _, item := range r.Items {
@@ -729,4 +730,35 @@ func TestBootstrapAdmissionSeparatesLogicalJobsAndProcesses(t *testing.T) {
 	}
 	r, e = m.run(context.Background())
 	admissionStoppedAt(t, m, r, e, bootstrapReplaySupervisor, false)
+}
+
+func TestBootstrapAdmissionInheritsEntryEpoch(t *testing.T) {
+	m := newAdmissionModel(t)
+	m.now = m.now.Add(30 * time.Second)
+	receipt, e := m.run(context.Background())
+	if e != nil || !receipt.PolicyAccepted || receipt.PreparationUsed != 33*time.Second {
+		t.Fatalf("entry time renewed/lost: %+v %v", receipt, e)
+	}
+	if len(m.requests) == 0 || m.requests[0].PreparationLeft != 90*time.Second || m.requests[0].GuestDeadline != m.ops.Entry.Add(1080*time.Second) {
+		t.Fatal("pickup granted a fresh guest/preparation window")
+	}
+}
+func TestBootstrapAdmissionRejectsInvalidEntryEpoch(t *testing.T) {
+	for _, mode := range []string{"absent", "future", "spent"} {
+		t.Run(mode, func(t *testing.T) {
+			m := newAdmissionModel(t)
+			switch mode {
+			case "absent":
+				m.ops.Entry = time.Time{}
+			case "future":
+				m.ops.Entry = m.now.Add(time.Nanosecond)
+			case "spent":
+				m.now = m.now.Add(120 * time.Second)
+			}
+			r, e := m.run(context.Background())
+			if e == nil || r.PolicyAccepted || !r.RequiresVMTeardown || len(m.called) != 0 {
+				t.Fatal("invalid epoch reached a stage")
+			}
+		})
+	}
 }

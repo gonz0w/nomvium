@@ -17,22 +17,32 @@ const cOwnerRowsMax = 16000
 
 // Independent authenticated bindings. Syntax alone grants no process authority.
 type cOwnerBinding struct {
-	Outer, Ordinal, Job     int
+	Outer, Ordinal, Job int
+	// Zero preserves historical v1 models. V2 binds the caller's original end.
+	Version                 int
+	ExecEnd                 uint64
 	Kind                    completionKind
 	UID                     uint32
 	Artifact, Vector, Input [32]byte
 }
 
+func cOwnerKind(job int) completionKind {
+	if job == 4 || job == 11 || job == 12 {
+		return completionCompile
+	}
+	return completionOrdinary
+}
 func cOwnerVector(job int) ([]string, bool) {
-	switch job {
-	case 1:
-		return []string{"./fixture", "zero"}, true
-	case 2:
-		return []string{"./fixture", "nonzero"}, true
-	case 3:
-		return []string{"./fixture", "alias"}, true
-	case 4:
-		return []string{"/usr/bin/cc", "-std=c99", "-O2", "-Wall", "-Wextra", "-Werror", "supervisor.c", "-o", "supervisor-replay"}, true
+	modes := map[int]string{1: "zero", 2: "nonzero", 3: "alias", 5: "negative", 6: "minimum", 7: "maximum", 8: "effective-uid", 9: "signal", 10: "pending", 11: "pending"}
+	if mode, ok := modes[job]; ok {
+		return []string{"./fixture", mode}, true
+	}
+	if job == 4 || job == 12 {
+		source, dep, output := "supervisor.c", "supervisor.d", "supervisor-replay"
+		if job == 12 {
+			source, dep, output = "probe.c", "probe.d", "probe"
+		}
+		return []string{"/usr/bin/cc", "-std=c99", "-O2", "-Wall", "-Wextra", "-Werror", "-MD", "-MF", dep, source, "-o", output}, true
 	}
 	return nil, false
 }
@@ -44,16 +54,21 @@ func cOwnerVectorDigest(job int) ([32]byte, error) {
 	return sha256.Sum256([]byte(strings.Join(append(v, "PATH=/bin:/usr/bin:/sbin:/usr/sbin", "LC_ALL=C"), "\x00") + "\x00")), nil
 }
 func (b cOwnerBinding) valid() bool {
-	return b.Outer > 1 && b.Outer <= math.MaxInt32 && b.Ordinal > 0 && b.Ordinal <= 32 && b.Job >= 1 && b.Job <= 4 && b.Kind == completionKind(1+boolInt(b.Job == 4)) && b.Artifact != ([32]byte{}) && b.Vector != ([32]byte{}) && b.Input != ([32]byte{})
-}
-func boolInt(b bool) int {
-	if b {
-		return 1
+	version := b.Version
+	if version == 0 {
+		version = 1
 	}
-	return 0
+	if version != 1 && version != 2 || version == 1 && (b.Job > 4 || b.ExecEnd != 0) || version == 2 && b.ExecEnd == 0 {
+		return false
+	}
+	return b.Outer > 1 && b.Outer <= math.MaxInt32 && b.Ordinal > 0 && b.Ordinal <= 32 && b.Job >= 1 && b.Job <= 12 && b.Kind == cOwnerKind(b.Job) && b.Artifact != ([32]byte{}) && b.Vector != ([32]byte{}) && b.Input != ([32]byte{})
 }
 func (b cOwnerBinding) header() string {
-	return fmt.Sprintf("NV_C_OWNER_BEGIN\t1\t%d\t%d\t%d\t%d\t%d\t%x\t%x\t%x", b.Outer, b.Ordinal, b.Job, b.Kind, b.UID, b.Artifact, b.Vector, b.Input)
+	version := b.Version
+	if version == 0 {
+		version = 1
+	}
+	return fmt.Sprintf("NV_C_OWNER_BEGIN\t%d\t%d\t%d\t%d\t%d\t%d\t%x\t%x\t%x", version, b.Outer, b.Ordinal, b.Job, b.Kind, b.UID, b.Artifact, b.Vector, b.Input)
 }
 
 type cOwnerStep struct {
@@ -117,8 +132,8 @@ func parseCOwnerHistory(data []byte, b cOwnerBinding) (cOwnerHistory, error) {
 	if b.Kind == completionCompile {
 		span *= 30
 	}
-	if e1 != nil || e2 != nil || start == 0 || start > math.MaxUint64-span || deadline != start+span {
-		return zero, errors.New("C BEGIN exact execution clock")
+	if e1 != nil || e2 != nil || start == 0 || deadline <= start || deadline-start > span || b.Version != 2 && deadline-start != span || b.Version == 2 && deadline != b.ExecEnd {
+		return zero, errors.New("C BEGIN execution deadline binding")
 	}
 	h := cOwnerHistory{Binding: b, Start: start, Deadline: deadline, original: bytes.Clone(data)}
 	seq, event, calls := 0, -1, 0
@@ -362,7 +377,7 @@ func checkCOwnerHistory(h cOwnerHistory, summary []byte, b cOwnerBinding, a cOwn
 			origin, seconds = absenceStart, 2
 		}
 		span := seconds * 1000000000
-		if origin > math.MaxUint64-span || after >= origin+span {
+		if origin > math.MaxUint64-span || after >= origin+span || s.Op < 10 && after >= h.Deadline {
 			return errors.New("C recorded phase time ceiling")
 		}
 		if s.Op == 11 {
@@ -445,7 +460,7 @@ func checkCOwnerHistory(h cOwnerHistory, summary []byte, b cOwnerBinding, a cOwn
 					execSeen = true
 				}
 				if notes&a.ExitNote != 0 {
-					if !execSeen || exitSeen || coValue(f[26]) < 0 || coValue(f[26]) > math.MaxUint32 {
+					if !execSeen || exitSeen || coValue(f[26]) < math.MinInt32 || coValue(f[26]) > math.MaxUint32 {
 						return errors.New("C exit raw")
 					}
 					exitSeen = true
