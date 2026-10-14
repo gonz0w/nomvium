@@ -36,6 +36,12 @@ inner full-status zero. Unexpected C resume is failed, without another job.
 
 ## Fixed native registry and guards
 
+The table/v1 scope below records the original PR172 component. Subsequent
+[connected bootstrap work](native-bootstrap-runtime.md), under reviewed PR176,
+extends the current source to twelve fixed entries, dependency-emitting compiler
+recipes, distinct child EUID and v2 deadlines. The original receipt below remains
+bound to its candidate; the native adapter is still unwired/unqualified.
+
 Only these internal vectors exist, with PATH=/bin:/usr/bin:/sbin:/usr/sbin and
 LC_ALL=C; no shell, additional flags or environment entries:
 

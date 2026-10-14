@@ -15,11 +15,19 @@ dashboard or live-network deployment.
 
 ## Work sequence
 
+The connected [native bootstrap implementation](../../testing/native-bootstrap-runtime.md),
+[#177](https://github.com/gonz0w/nomvium/issues/177), follows maintainer adoption
+of the complete integration packet in PR176. Caller/clock/history/credential and
+registry work stays in the same implementation branch/PR through real installed
+input authority, native wiring and qualification. Internal steps are not PRs.
+The batch remains incomplete; host/model checks do not satisfy its native criteria.
+
 The [complete native-bootstrap integration packet](NATIVE-BOOTSTRAP-INTEGRATION-TDD.md),
 [#175](https://github.com/gonz0w/nomvium/issues/175), reviews installed source/tool
 authentication, fixed image/entry/caller/credential/clock contracts and full native
 qualification as one batch, with host source review and corrected portable job/
-process accounting. Privileged native wiring awaits this explicit review boundary.
+process accounting. PR176 completes that design review boundary; actual native
+wiring and qualification remain in #177.
 
 The consolidated [bootstrap admission coordinator](../../testing/bootstrap-artifact-admission.md),
 [#173](https://github.com/gonz0w/nomvium/issues/173), implements the reviewed complete

@@ -36,8 +36,8 @@ func (s bootstrapStage) provisional() bool {
 	return s == bootstrapBuildSupervisor || s == bootstrapBuildFixture
 }
 
-// Minimum controlled-process inventory: seven Go self-child modes; three C
-// fixtures at two owner levels; one provisional or two full-status compile owners.
+// Reviewed minimum: seven Go self-child modes; ten C command qualifications
+// (two owner levels each) plus one inert ABI/clock job; provisional/full compiles.
 // The trusted native producer reserves its larger complete inventory if needed.
 func (s bootstrapStage) minimumProcesses() int {
 	switch s {
@@ -46,7 +46,7 @@ func (s bootstrapStage) minimumProcesses() int {
 	case bootstrapQualifyGo:
 		return 7
 	case bootstrapQualifyC:
-		return 6
+		return 21
 	}
 	if s.provisional() {
 		return 1
@@ -63,7 +63,7 @@ func (s bootstrapStage) minimumJobs() int {
 	case bootstrapQualifyGo:
 		return 7
 	case bootstrapQualifyC:
-		return 3
+		return 11
 	}
 	return 1
 }
@@ -149,7 +149,8 @@ type bootstrapStageRequest struct {
 }
 
 type bootstrapAdmissionOps struct {
-	Now func() time.Time
+	Entry time.Time // Immutable guest-entry epoch, captured before authentication.
+	Now   func() time.Time
 	// Check independently revalidates installed authentication, authorization,
 	// held routes, profiles and VM ownership before/after every stage/read.
 	Check func(context.Context, bootstrapStageRequest) error
@@ -282,12 +283,13 @@ func (c *bootstrapAdmission) run(ctx context.Context, b bootstrapAdmissionBindin
 	if ctx == nil || !b.valid() || ops.Now == nil || ops.Check == nil || ops.Run == nil || ops.Validate == nil || ops.Hold == nil {
 		return fail(errors.New("missing trusted admission inputs/operations"))
 	}
-	start := ops.Now()
-	if start.IsZero() || vmDeadline.IsZero() || vmDeadline.Sub(start) < 1080*time.Second || vmDeadline.Sub(start) > 1800*time.Second {
+	start, pickup := ops.Entry, ops.Now()
+	if start.IsZero() || pickup.IsZero() || pickup.Before(start) || pickup.Sub(start) >= 120*time.Second || vmDeadline.IsZero() || vmDeadline.Sub(start) < 1080*time.Second || vmDeadline.Sub(start) > 1800*time.Second {
 		return fail(errors.New("independent VM deadline lacks guest allowance"))
 	}
-	guestDeadline, last := start.Add(1080*time.Second), start
-	observed := start
+	guestDeadline, last := start.Add(1080*time.Second), pickup
+	observed := pickup
+	out.PreparationUsed = pickup.Sub(start)
 	uid := uint32(os.Geteuid())
 	var artifacts [4]bootstrapArtifact
 	var digests [4][32]byte

@@ -1,18 +1,21 @@
 # Complete cold native-bootstrap integration packet
 
-Status: Proposed integration contract for maintainer review; native wiring and
-execution are not authorized by this draft alone. Outcome
-[#175](https://github.com/gonz 0 w/nomvium/issues/175), under #55/#22. Owner: Cam.
+Status: Reviewed for scoped disposable implementation by maintainer merge of
+[PR176](https://github.com/gonz0w/nomvium/pull/176) at
+`89a4e3ad92c68bd9ca3b6a511dd50fdb40f2d2fe` on 2026-10-14.
+Design/source-review outcome [#175](https://github.com/gonz0w/nomvium/issues/175)
+is complete. Connected implementation/native qualification remains
+[#177](https://github.com/gonz0w/nomvium/issues/177), under #55/#22. Owner: Cam.
 Date: 2026-10-14. Requirements: LIMIT-02, LIMIT-04–LIMIT-05, CONTROL-03, PROBE-08,
 M1-01 and M1-09. Inputs: [bootstrap design](NATIVE-COMPILER-BOOTSTRAP-TDD.md),
 [C supervisor contract](C-SUPERVISOR-TDD.md),
 [constructor packet](NATIVE-STOP-CONSTRUCTOR-TDD.md) and
 [authorized isolated research](README.md). Broader profile review #53 is unchanged.
 
-This packet proposes the complete missing native integration boundary in one
+This packet specifies the complete native integration boundary in one
 review batch. Source review, fixed image/job/credential/authority contracts,
 qualification/clock/inventory semantics, supporting portable accounting correction
-and Test Design belong together. After review, implement the connected native
+and Test Design belong together. Implement the connected native
 capability in one batch; helpers, codecs, fixtures and receipts are checklist steps.
 No constructor, DNS daemon, public hosting, base patch or personal-use decision is
 adopted. Approval of this packet permits only the scoped disposable bootstrap
@@ -38,8 +41,8 @@ The existing native C source has no main or transport for its trusted callbacks.
 | Initial Go qualification precedes the first C metadata/ABI image. | Explicitly review the narrow pre-C source-attested bootstrap profile below, then require compiled/kernel agreement before C command qualification. |
 
 The job/process correction is implemented with regression checks under the already
-reviewed 32-job/64-process semantics. Other rows are proposed native changes and
-remain unimplemented. This draft does not make current native source usable.
+reviewed 32-job/64-process semantics. Other rows are the reviewed native changes. The [implementation receipt](../../testing/native-bootstrap-runtime.md)
+identifies current work and missing wiring; native admission remains unfinished.
 
 ## Release-source review and installed authentication
 
@@ -109,7 +112,7 @@ compilation. Include source+all project headers in the supervisor closure digest
 
 ## Explicit pre-C qualification trust boundary
 
-Proposed narrow research premise requiring this review: before a C image exists,
+Reviewed narrow research premise: before a C image exists,
 the fixed Go bootstrap uses the authenticated Go/base/kernel/header source and
 standard-library bindings, parent-held root/FD mapping, child pre-stop validation,
 actual parent's selected Wait 4 stop, Getpgid/Getsid and raw bounded queue observations.
@@ -137,7 +140,7 @@ SSH entry may remain after the general bootstrap shell key is replaced/revoked.
 Its immutable root-owned forced command, restricted options, consumed run permit
 and candidate namespace/source bind the sole research entry. No original client
 command, supplied executable/environment, operator PID or arbitrary shell is used.
-This is a proposed distinction between revoked general bootstrap access and one
+This is the reviewed distinction between revoked general bootstrap access and one
 explicit authenticated run capability; setup/runtime policy must be reviewed and
 tested before use. No key, authorized_keys or live SSH configuration is changed here.
 
@@ -241,8 +244,8 @@ abi\tqualified ABI SHA256 or - only for initial ABI
 vm\tfresh independent VM instance/permit identity SHA256
 ```
 
-This is the proposed exact field order/type set for review, not an implemented
-protocol or product API. Literal arrows/ranges/enum alternatives above describe
+This is the reviewed exact internal field order/type set; the codec alone
+does not authorize native use or create a product API. Literal arrows/ranges/enum alternatives above describe
 values; actual records contain one value per field and real tab/LF bytes. Parent
 PID is checked against getppid; the C outer PID is always actual getpid, never a
 predicted/capsule-supplied process ID. Source/route/ABI/VM digests bind independently
@@ -325,7 +328,7 @@ captures its actual start before capsule parsing/preparation; its exec deadline 
 the separately sealed end, not start+renewed allowance. All setup/auth/polls consume
 that same absolute execution budget and unchanged 100/3000 poll inventory.
 
-Proposed history BEGIN v2 retains v1 columns and actual start/deadline but requires
+Reviewed history BEGIN v2 retains v1 columns and actual start/deadline but requires
 `0 < deadline-start <= fixed profile maximum`, exact capsule deadline and parent/
 job/source/ABI/image/route agreement. STEP/END layouts, row/byte caps and unchanged
 nineteen-column command summary remain. Existing v1 model receipts retain their
@@ -403,7 +406,7 @@ No old kernel/artifact/clock/PID/profile receipt is rebound to a new instance.
 
 ## One implementation batch and observable Test Design
 
-After maintainer review, connect native installed-input admission, deterministic
+Connect native installed-input admission, deterministic
 complete images/fixed entries, Go pre-exec compiler self-child, inert/typed profile/
 clock reads, real C guards/credential separation, v2 binding/diagnostic qualification
 and the coordinator in one batch with shared tests/docs/evidence. Supporting helper

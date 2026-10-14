@@ -120,7 +120,11 @@ are 7/7, three C fixture jobs are 3/6, a provisional compiler is 1/1 and a full 
 compiler job is 1/2. The [integration review/correction](native-bootstrap-integration.md)
 records the change; the original candidate receipt below remains bound to its old
 source and synthetic counters.
-Actual larger native qualification inventories must still fit 32 primary/64 processes.
+The subsequent [connected implementation](native-bootstrap-runtime.md) adopts the
+reviewed ten C command qualifications plus one inert ABI/clock job (11/21), raising
+the complete floor to 22/34 and requiring the original guest-entry epoch. The prior
+14/19 synthetic receipt is historical. Actual larger native qualification inventories
+must still fit 32 primary/64 processes.
 Complete reported export/output inventories fit 128 MiB and must cover retained byte
 streams. Stage evidence fits the existing 8,200,192-byte history cap; command records
 fit 4 KiB; each metadata/stderr/output stream fits 64 KiB. Native producers must also

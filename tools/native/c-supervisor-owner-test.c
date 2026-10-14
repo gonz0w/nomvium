@@ -21,6 +21,7 @@ static void call(void *ctx,enum nv_co_op op,int pid,struct nv_co_value *v){
  case NV_CO_RESUME:m->resumes++;break;
  case NV_CO_EVENT:
   if(m->count[op]==1){v->result=1;v->events=1;v->event[0]=(struct nv_co_event){123,-5,0,3,0,1};}
+  if(m->count[op]==1&&m->mode>=26&&m->mode<=30)v->event[0].data=m->mode==26?-256:m->mode==27?INT32_MIN:m->mode==28?(int64_t)UINT32_MAX:m->mode==29?(int64_t)INT32_MIN-1:(int64_t)UINT32_MAX+1;
   if(m->count[op]==1&&m->mode==8)v->event[0].fflags=2;
   if(m->count[op]==1&&m->mode==9)v->event[0].token=0;
   if(m->count[op]==1&&m->mode==21){v->result=2;v->events=2;v->event[0].fflags=1;v->event[1]=v->event[0];v->event[1].fflags=2;}
@@ -34,9 +35,13 @@ static void call(void *ctx,enum nv_co_op op,int pid,struct nv_co_value *v){
   if(m->mode==10)v->uid=1;
   if(m->mode==16&&m->count[op]==1){v->result=-1;v->error=4;v->info_present=0;}
   if(m->mode==23)v->status=INT_MIN;
+  if(m->mode==26)v->status=-1;
+  if(m->mode==27)v->status=8388608;
+  if(m->mode==28)v->status=INT_MAX;
+  if(m->mode==31)v->uid=77;
   break;
  case NV_CO_KILL:m->mutations++;if(m->mode==7){v->result=-1;v->error=1;}break;
- case NV_CO_REAP:v->result=pid;v->raw_present=1;v->terminal=1;if(m->mode==17&&m->count[op]<4){v->result=0;v->raw_present=0;}if(m->mode==18){v->result=-1;v->error=10;v->raw_present=0;}break;
+ case NV_CO_REAP:if(m->mode==26)v->raw=UINT32_MAX-255;if(m->mode==27)v->raw=UINT32_C(2147483648);if(m->mode==28)v->raw=UINT32_MAX;v->result=pid;v->raw_present=1;v->terminal=1;if(m->mode==17&&m->count[op]<4){v->result=0;v->raw_present=0;}if(m->mode==18){v->result=-1;v->error=10;v->raw_present=0;}break;
  case NV_CO_PID:case NV_CO_GROUP:v->result=-1;v->error=3;if(m->mode==19&&op==NV_CO_PID&&m->count[op]==1)v->result=0;if(m->mode==20&&op==NV_CO_GROUP)v->error=1;break;
  }
 }
@@ -74,6 +79,14 @@ int main(int argc,char **argv){
  else if(strcmp(argv[1],"exit-min")==0){m.mode=23;expected=1;}
  else if(strcmp(argv[1],"self-pid")==0){m.mode=24;expected=1;}
  else if(strcmp(argv[1],"pid-one")==0){m.mode=25;expected=1;}
+ else if(strcmp(argv[1],"v2-normal")==0){in.version=2;in.start_ns=1000000;in.exec_end_ns=900000000;}
+ else if(strcmp(argv[1],"v2-late")==0){in.version=2;in.start_ns=1000000;in.exec_end_ns=2000000;expected=1;}
+ else if(strcmp(argv[1],"negative-event")==0){m.mode=26;expected=1;}
+ else if(strcmp(argv[1],"signed-min-event")==0){m.mode=27;expected=1;}
+ else if(strcmp(argv[1],"unsigned-max-event")==0){m.mode=28;expected=1;}
+ else if(strcmp(argv[1],"too-negative-event")==0){m.mode=29;expected=1;}
+ else if(strcmp(argv[1],"too-wide-event")==0){m.mode=30;expected=1;}
+ else if(strcmp(argv[1],"distinct-uid")==0){m.mode=31;in.version=2;in.start_ns=1000000;in.exec_end_ns=900000000;in.job=NV_CO_UID;in.uid=77;}
  else if(strcmp(argv[1],"reservation")==0){m.reservation=1;expected=1;}
  else if(strncmp(argv[1],"guard-",6)==0){m.fail_op=atoi(argv[1]+6);m.fail_after=0;expected=1;}
  else if(strncmp(argv[1],"after-",6)==0){m.fail_op=atoi(argv[1]+6);m.fail_after=1;expected=1;}
@@ -82,6 +95,8 @@ int main(int argc,char **argv){
  if(errno!=88||result!=expected||m.resumes>1||m.mutations>1)return 98;
  if((m.mode==3||m.mode==4||m.mode==10||m.mode==12||m.mode==13||m.reservation)&&m.mutations!=0)return 97;
  if(m.mode==6&&r.polls!=(in.kind==1?100U:3000U))return 96;
+ if(m.mode>=26&&m.mode<=28&&(!r.observed||!r.clean||r.lost))return 93;
+ if(m.mode>=29&&m.mode<=30&&r.observed)return 92;
  if(m.mode==2&&(!r.clean||r.observe.status!=256||r.reap.raw!=0))return 95;
  if(!result&&(!r.clean||r.lost||r.polls>(in.kind==1?100U:3000U)||!r.summary))return 94;
  if(m.mode!=6)summary(&r);
