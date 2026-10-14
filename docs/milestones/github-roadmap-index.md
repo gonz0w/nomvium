@@ -1,5 +1,11 @@
 # GitHub roadmap index
 
+The consolidated [bootstrap artifact admission coordinator](../testing/bootstrap-artifact-admission.md),
+[#173](https://github.com/gonz0w/nomvium/issues/173), follows merged #171/#159/#157.
+One outcome/PR covers stage order, quarantine/replay, held artifacts, reservations,
+failed/skipped inventories and shared tests/evidence. Native authentication and
+execution remain under open #55/#22; internal steps are not separate trackers.
+
 The C supervisor implementation is
 [#171](https://github.com/gonz0w/nomvium/issues/171), following merged #169/#159/#157.
 Its [authoritative contract/evidence](../testing/c-supervisor-capability.md) batches
