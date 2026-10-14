@@ -15,6 +15,12 @@ dashboard or live-network deployment.
 
 ## Work sequence
 
+The coherent [C supervisor capability](../../testing/c-supervisor-capability.md),
+[#171](https://github.com/gonz0w/nomvium/issues/171), implements the reviewed owner,
+fixed native source/registry, history/summary and Go handoff in one batch with
+shared tests/evidence. Native source is unwired/uncompiled; installed authentication
+and complete bootstrap/constructor admission remain separate.
+
 The [C supervisor lifecycle/evidence contract](C-SUPERVISOR-TDD.md),
 [#169](https://github.com/gonz0w/nomvium/issues/169), scopes the next coherent C
 launch/poll/guard/cleanup/history/handoff bundle. Registration/credential findings,

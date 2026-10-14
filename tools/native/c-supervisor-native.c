@@ -1,0 +1,245 @@
+/* SPDX-License-Identifier: BSD-3-Clause */
+/* Unwired fixed native entry. No main/CLI and no installed/native qualification. */
+#if !defined(__OpenBSD__) || !defined(__amd64__)
+#error Authenticated native OpenBSD amd64 headers and inputs are required
+#endif
+#include <sys/types.h>
+#include <sys/event.h>
+#include <sys/stat.h>
+#include <sys/sysctl.h>
+#include <sys/wait.h>
+#include <fcntl.h>
+#include <signal.h>
+#include <time.h>
+#include <unistd.h>
+#include "c-supervisor-owner.h"
+typedef char nv_co_pid_width[sizeof(pid_t)*CHAR_BIT==32&&(pid_t)-1<0?1:-1];
+typedef char nv_co_uid_width[sizeof(uid_t)*CHAR_BIT==32&&(uid_t)-1>0?1:-1];
+typedef char nv_co_int_width[sizeof(int)*CHAR_BIT==32?1:-1];
+#define NV_CO_INFO_WIDTH(field) typedef char nv_co_##field[sizeof(((siginfo_t *)0)->field)*CHAR_BIT==32?1:-1]
+NV_CO_INFO_WIDTH(si_pid);NV_CO_INFO_WIDTH(si_signo);NV_CO_INFO_WIDTH(si_uid);NV_CO_INFO_WIDTH(si_code);NV_CO_INFO_WIDTH(si_status);
+#undef NV_CO_INFO_WIDTH
+#define NV_CO_PROC_WIDTH(field) typedef char nv_co_##field[sizeof(((struct kinfo_proc *)0)->field)*CHAR_BIT==32?1:-1]
+NV_CO_PROC_WIDTH(p_pid);NV_CO_PROC_WIDTH(p_ppid);NV_CO_PROC_WIDTH(p__pgid);NV_CO_PROC_WIDTH(p_sid);NV_CO_PROC_WIDTH(p_uid);
+#undef NV_CO_PROC_WIDTH
+/* Fixed private names and vectors in the exclusive held job directory. The
+ * native driver must authenticate bytes/installed ABI/profile/namespace/phase
+ * budgets independently before connecting this internal API. No supplied argv. */
+static const char *const nv_co_vectors[4][10] = {
+ {"./fixture","zero",NULL}, {"./fixture","nonzero",NULL},
+ {"./fixture","alias",NULL},
+ {"/usr/bin/cc","-std=c99","-O2","-Wall","-Wextra","-Werror","supervisor.c","-o","supervisor-replay",NULL}
+};
+struct nv_co_native_input {
+ struct nv_co_input binding;
+ /* root, empty input, command stdout/stderr, history, executable, source.
+  * All descriptors >=4, distinct; parent routes remain CLOEXEC. */
+ int files[7];
+ int (*qualified)(void *,enum nv_co_op,int,int);
+ int (*reserved)(void *,enum nv_co_op,int,int);
+ void *authority;
+};
+struct nv_co_native {
+ struct nv_co_native_input in;struct stat initial[7],outer[3];
+ int child,kq,channel,channel_write,reaped,identified,local_error;char token;
+};
+static uint64_t nv_co_native_now(void *ctx) {
+ struct timespec t;(void)ctx;
+ if(clock_gettime(CLOCK_MONOTONIC,&t)!=0||t.tv_sec<0||t.tv_nsec<0||t.tv_nsec>=1000000000||
+  (uint64_t)t.tv_sec>(UINT64_MAX-(uint64_t)t.tv_nsec)/NV_CO_NS)return 0;
+ return (uint64_t)t.tv_sec*NV_CO_NS+(uint64_t)t.tv_nsec;
+}
+static int nv_co_native_metadata(struct nv_co_native *c,struct nv_co_value *v) {
+ struct kinfo_proc p;size_t n=sizeof(p);int mib[6]={CTL_KERN,KERN_PROC,KERN_PROC_PID,c->child,(int)sizeof(p),1};
+ memset(&p,0,sizeof(p));
+ if(sysctl(mib,6,&p,&n,NULL,0)!=0)return -1;
+ if(n!=sizeof(p)||p.p_pid!=c->child||p.p_ppid!=c->in.binding.outer||p.p_uid!=c->in.binding.uid){errno=ECHILD;return -1;}
+ if(v!=NULL){v->parent=p.p_ppid;v->group=p.p__pgid;v->session=p.p_sid;v->uid=p.p_uid;}
+ if(c->identified&&(p.p__pgid!=c->child||p.p_sid!=c->child)){errno=ECHILD;return -1;}
+ return 0;
+}
+static int nv_co_native_routes(struct nv_co_native *c) {
+ for(int fd=0;fd<3;fd++) {
+  struct stat st;int access=fcntl(fd,F_GETFL);
+  if(fstat(fd,&st)!=0||!S_ISREG(st.st_mode)||st.st_uid!=c->in.binding.uid||st.st_nlink!=1||
+   (st.st_mode&07777)!=0600||st.st_dev!=c->outer[fd].st_dev||st.st_ino!=c->outer[fd].st_ino||
+   st.st_size<0||st.st_size>65536||fcntl(fd,F_GETFD)!=0||access<0||
+   (access&O_ACCMODE)!=(fd==0?O_RDONLY:O_RDWR)||(fd==0&&st.st_size!=0)){errno=EPERM;return -1;}
+ }
+
+ static const char *const names[7]={NULL,"command-input","command-output","command-error","history",NULL,"supervisor.c"};
+ for(unsigned i=0;i<7;i++) {
+  struct stat st,path;int fd=c->in.files[i],flags,access;
+  if(fstat(fd,&st)!=0)return -1;
+  flags=fcntl(fd,F_GETFD);access=fcntl(fd,F_GETFL);
+  if(flags!=FD_CLOEXEC||access<0||st.st_uid!=c->in.binding.uid||
+   st.st_dev!=c->initial[i].st_dev||st.st_ino!=c->initial[i].st_ino||st.st_mode!=c->initial[i].st_mode||
+   (i==0&&(!S_ISDIR(st.st_mode)||(st.st_mode&07777)!=0700))||
+   (i!=0&&(!S_ISREG(st.st_mode)||st.st_nlink!=1||st.st_size<0))){errno=EPERM;return -1;}
+  if(i==1&&(access&O_ACCMODE)!=O_RDONLY){errno=EPERM;return -1;}
+  if(i>=2&&i<=4&&((access&O_ACCMODE)!=O_RDWR||(st.st_mode&07777)!=0600)){errno=EPERM;return -1;}
+  if((i==1&&st.st_size!=0)||((i==2||i==3)&&st.st_size>65536)||(i==4&&st.st_size>=8*1024*1024)||(i>=5&&st.st_size>64*1024*1024)){errno=EFBIG;return -1;}
+  if(i==5){const char *exe=c->in.binding.job==NV_CO_COMPILE?"/usr/bin/cc":"fixture";
+   if(fstatat(c->in.files[0],exe,&path,AT_SYMLINK_NOFOLLOW)!=0||path.st_dev!=st.st_dev||path.st_ino!=st.st_ino){errno=EPERM;return -1;}
+  }
+  if(names[i]!=NULL&&(fstatat(c->in.files[0],names[i],&path,AT_SYMLINK_NOFOLLOW)!=0||path.st_dev!=st.st_dev||path.st_ino!=st.st_ino)){errno=EPERM;return -1;}
+  if(i>=5&&(access&O_ACCMODE)!=O_RDONLY){errno=EPERM;return -1;}
+ }
+ return 0;
+}
+static int nv_co_native_guard(void *ctx,enum nv_co_op op,int after,int reserve,int pid) {
+ struct nv_co_native *c=ctx;
+ if(getpid()!=c->in.binding.outer||geteuid()!=c->in.binding.uid||pid!=c->child){errno=EPERM;return -1;}
+ if(reserve) {
+  /* After sole terminal reap: never query or mutate a recycled target. Only
+   * positive PID/group signal-zero absence probes remain permitted. */
+  if(c->reaped) {
+   if(op!=NV_CO_REAP||!after)if(op!=NV_CO_PID&&op!=NV_CO_GROUP){errno=ECHILD;return -1;}
+  } else {
+   struct nv_co_value v;memset(&v,0,sizeof(v));
+   if(nv_co_native_metadata(c,&v)!=0||v.group!=c->child||v.session!=c->child){errno=ECHILD;return -1;}
+  }
+  return c->in.reserved(c->in.authority,op,after,pid);
+ }
+ if(c->local_error){errno=c->local_error;return -1;}
+ if(nv_co_native_routes(c)!=0)return -1;
+ if(c->child>0&&!c->reaped&&nv_co_native_metadata(c,NULL)!=0)return -1;
+ return c->in.qualified(c->in.authority,op,after,pid);
+}
+static void nv_co_child(struct nv_co_native *c,int channel) {
+ int saved;char *const env[]={"PATH=/bin:/usr/bin:/sbin:/usr/sbin","LC_ALL=C",NULL};
+ if(fchdir(c->in.files[0])!=0||dup2(c->in.files[1],0)<0||dup2(c->in.files[2],1)<0||
+  dup2(c->in.files[3],2)<0||dup2(channel,3)<0||fcntl(3,F_SETFD,FD_CLOEXEC)<0)goto failed;
+ closefrom(4);
+ if(setsid()<0||kill(getpid(),SIGSTOP)!=0)goto failed;
+ execve(nv_co_vectors[c->in.binding.job-1][0],(char *const *)nv_co_vectors[c->in.binding.job-1],env);
+failed:
+ saved=errno;
+ /* Atomic <=PIPE_BUF nonblocking write, exactly one attempt. EOF without
+  * NOTE_EXEC is never exec proof, including when this error write itself fails. */
+ (void)write(3,&saved,sizeof(saved));_exit(127);
+}
+static void nv_co_native_events(struct nv_co_native *c,struct nv_co_value *v,
+ struct kevent *events,int n) {
+ v->events=n>=0&&n<=2?(unsigned)n:0;
+ for(unsigned i=0;i<v->events;i++) {
+  v->event[i].ident=events[i].ident;v->event[i].filter=events[i].filter;
+  v->event[i].flags=events[i].flags;v->event[i].fflags=events[i].fflags;
+  v->event[i].data=events[i].data;v->event[i].token=events[i].udata==&c->token;
+ }
+}
+static void nv_co_native_call(void *ctx,enum nv_co_op op,int pid,struct nv_co_value *v) {
+ struct nv_co_native *c=ctx;int raw=0,saved;pid_t p;
+ struct timespec zero={0,0};struct kevent events[2];siginfo_t info;
+ v->result=-1;
+ switch(op) {
+ case NV_CO_PREFLIGHT: {
+  struct sigaction action;sigset_t mask;
+  if(sigaction(SIGCHLD,NULL,&action)!=0||sigprocmask(SIG_BLOCK,NULL,&mask)!=0)break;
+  if(action.sa_handler!=SIG_DFL||(action.sa_flags&SA_NOCLDWAIT)!=0){errno=EPERM;break;}
+  for(int sig=1;sig<NSIG;sig++)if(sigismember(&mask,sig)==1){errno=EPERM;goto finish;}
+  v->result=0;break;
+ }
+ case NV_CO_FORK: {
+  p=fork();saved=errno;
+  if(p==0)nv_co_child(c,c->channel_write);
+  if(p>0)c->child=p;
+  if(close(c->channel_write)!=0)c->local_error=errno;
+  c->channel_write=-1;
+  errno=saved;v->result=p;break;
+ }
+ case NV_CO_STOP: case NV_CO_REAP:
+  p=waitpid(pid,&raw,WNOHANG|(op==NV_CO_STOP?WUNTRACED:0));saved=errno;v->result=p;
+  if(p>0){v->raw_present=1;v->raw=(uint32_t)(unsigned)raw;v->terminal=WIFEXITED(raw)||WIFSIGNALED(raw);if(WIFSTOPPED(raw))v->status=WSTOPSIG(raw);if(v->terminal)c->reaped=1;}
+  errno=saved;break;
+ case NV_CO_IDENTITY:
+  v->result=nv_co_native_metadata(c,v);saved=errno;
+  if(v->result==0&&v->group==pid&&v->session==pid)c->identified=1;
+  errno=saved;break;
+ case NV_CO_REGISTER:
+  EV_SET(&events[0],pid,EVFILT_PROC,EV_ADD|EV_ENABLE|EV_CLEAR|EV_RECEIPT,NOTE_EXEC|NOTE_EXIT,0,&c->token);
+  v->result=kevent(c->kq,events,1,&events[1],1,&zero);saved=errno;
+  nv_co_native_events(c,v,&events[1],v->result);errno=saved;break;
+ case NV_CO_EVENT:
+  memset(events,0,sizeof(events));v->result=kevent(c->kq,NULL,0,events,2,&zero);saved=errno;
+  nv_co_native_events(c,v,events,v->result);errno=saved;break;
+ case NV_CO_RESUME:v->result=kill(pid,SIGCONT);break;
+ case NV_CO_KILL:v->result=kill(-pid,SIGKILL);break;
+ case NV_CO_PID:v->result=kill(pid,0);break;
+ case NV_CO_GROUP:v->result=kill(-pid,0);break;
+ case NV_CO_CHANNEL: {
+  int payload=0;ssize_t count=read(c->channel,&payload,sizeof(payload));saved=errno;
+  v->result=(int)count;
+  if(count==(ssize_t)sizeof(payload)){v->raw_present=1;v->raw=(uint32_t)(unsigned)payload;}
+  if(count>0){
+   char b[128];unsigned n=(unsigned)snprintf(b,sizeof(b),"exec-error channel bytes=%zd:",count);
+   const unsigned char *bytes=(const unsigned char *)&payload;
+   for(ssize_t i=0;i<count&&n+3<sizeof(b);i++)n+=(unsigned)snprintf(b+n,sizeof(b)-n,"%02x",bytes[i]);
+   if(n+1<sizeof(b)){b[n++]='\n';(void)write(2,b,n);}
+  }
+  errno=saved;break;
+ }
+ case NV_CO_OBSERVE:
+  memset(&info,0,sizeof(info));v->result=waitid(P_PID,(id_t)pid,&info,WEXITED|WNOHANG|WNOWAIT);saved=errno;
+  if(v->result==0){v->info_present=1;v->pid=info.si_pid;v->signo=info.si_signo;if(info.si_pid!=0||info.si_signo!=0){v->uid=info.si_uid;v->code=info.si_code;v->status=info.si_status;}}
+  errno=saved;break;
+ }
+finish:v->error=errno;
+}
+static ssize_t nv_co_native_write(void *ctx,const char *b,size_t n) {
+ struct nv_co_native *c=ctx;return write(c->in.files[4],b,n);
+}
+static void nv_co_native_pause(void *ctx) {struct timespec t={0,10000000};(void)ctx;(void)nanosleep(&t,NULL);}
+/* Typed internal entry, no target/argv/duration/authority learned from receipts.
+ * Native driver authentication of fixed executable/source/vector digests is
+ * mandatory and deliberately external, not silently inferred from fstat. */
+int nv_c_supervisor_native(const struct nv_co_native_input *input,struct nv_co_report *r) {
+ struct nv_co_native c;struct nv_co_ops ops={nv_co_native_now,nv_co_native_guard,nv_co_native_call,nv_co_native_write,nv_co_native_pause};
+ int result=1,ambient=errno;
+ if(input==NULL||r==NULL)return 1;
+ memset(&c,0,sizeof(c));c.in=*input;c.kq=c.channel=c.channel_write=-1;
+ memset(r,0,sizeof(*r));r->failed=1;
+ c.in.binding.start_ns=nv_co_native_now(&c);if(c.in.binding.start_ns==0)goto done;
+ if(c.in.binding.outer!=getpid()||c.in.binding.uid!=0||geteuid()!=0||c.in.qualified==NULL||c.in.reserved==NULL)goto done;
+ if(c.in.qualified(c.in.authority,NV_CO_PREFLIGHT,0,0)!=0)goto done;
+ /* Refuse supplied ABI constants; actual compiled values are independently
+  * authenticated by the native driver before this function can be connected. */
+ c.in.binding.chld=SIGCHLD;c.in.binding.exited=CLD_EXITED;c.in.binding.killed=CLD_KILLED;c.in.binding.dumped=CLD_DUMPED;
+ c.in.binding.stop_signal=SIGSTOP;c.in.binding.eintr=EINTR;c.in.binding.eagain=EAGAIN;c.in.binding.echild=ECHILD;c.in.binding.esrch=ESRCH;
+ c.in.binding.filter=EVFILT_PROC;c.in.binding.receipt_flags=EV_ERROR;c.in.binding.exec_flags=EV_ADD|EV_ENABLE|EV_CLEAR|EV_RECEIPT;
+ c.in.binding.exit_flags=c.in.binding.exec_flags|EV_EOF|EV_ONESHOT;
+ c.in.binding.event_flags=c.in.binding.exit_flags;
+ c.in.binding.exec_note=NOTE_EXEC;c.in.binding.exit_note=NOTE_EXIT;
+ for(int fd=0;fd<3;fd++){
+  if(fstat(fd,&c.outer[fd])!=0||c.outer[fd].st_size!=0)goto done;
+  for(int prior=0;prior<fd;prior++)if(c.outer[fd].st_dev==c.outer[prior].st_dev&&c.outer[fd].st_ino==c.outer[prior].st_ino)goto done;
+ }
+ for(unsigned i=0;i<7;i++) {
+  if(c.in.files[i]!=(int)i+4||fcntl(c.in.files[i],F_GETFD)!=0||fcntl(c.in.files[i],F_SETFD,FD_CLOEXEC)!=0||fstat(c.in.files[i],&c.initial[i])!=0)goto done;
+  for(unsigned j=0;j<i;j++)if(c.in.files[i]==c.in.files[j]||(c.initial[i].st_dev==c.initial[j].st_dev&&c.initial[i].st_ino==c.initial[j].st_ino))goto done;
+  if(i>=1&&i<=4&&c.initial[i].st_size!=0)goto done;
+  for(int fd=0;fd<3;fd++)if(c.initial[i].st_dev==c.outer[fd].st_dev&&c.initial[i].st_ino==c.outer[fd].st_ino)goto done;
+ }
+ if(nv_co_native_routes(&c)!=0||c.in.qualified(c.in.authority,NV_CO_PREFLIGHT,0,0)!=0)goto done;
+ c.kq=kqueue1(O_CLOEXEC);if(c.kq<0)goto done;
+ {int p[2];if(pipe2(p,O_NONBLOCK|O_CLOEXEC)!=0)goto done;c.channel=p[0];c.channel_write=p[1];}
+ result=nv_co_run(&c.in.binding,&ops,&c,r);
+done:
+ if(c.channel_write>=0&&close(c.channel_write)!=0){c.local_error=errno;result=1;}
+ if(c.channel>=0&&close(c.channel)!=0){c.local_error=errno;result=1;}
+ if(c.kq>=0&&close(c.kq)!=0){c.local_error=errno;result=1;}
+ if(c.local_error){char b[128];int n=snprintf(b,sizeof(b),"native local descriptor failure errno=%d\n",c.local_error);(void)write(2,b,(size_t)n);r->failed=r->history_failed=1;}
+ errno=ambient;return result;
+}
+
+/* Caller keeps the fixed native image alive only at a completion stop after
+ * proven inner cleanup and complete records. No resume or service entry exists. */
+int nv_c_supervisor_complete(const struct nv_co_native_input *input) {
+ struct nv_co_report report={0};char summary[4096];int n;
+ (void)nv_c_supervisor_native(input,&report);
+ if(!report.clean||report.lost||report.history_failed)return 1;
+ n=nv_co_summary(summary,sizeof(summary),&report);
+ if(n<1||write(1,summary,(size_t)n)!=n)return 1;
+ if(kill(getpid(),SIGSTOP)!=0)return 1;
+ return 1; /* Unexpected resume stays failed, never a second job. */
+}

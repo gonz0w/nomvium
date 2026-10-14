@@ -52,9 +52,10 @@ with synthetic portable checks, a [command terminal cleanup step](docs/testing/c
 with synthetic guarded sequencing and separately owned host fixtures, [fixed terminal adapters](docs/testing/command-terminal-adapters.md)
 with unwired native source and synthetic mapping checks, a
 [compiler bootstrap ownership design](docs/milestones/M1/NATIVE-COMPILER-BOOTSTRAP-TDD.md)
-with a proposed quarantined preparation/replay sequence, a proposed
+with a proposed quarantined preparation/replay sequence, the reviewed
 [C supervisor lifecycle/evidence contract](docs/milestones/M1/C-SUPERVISOR-TDD.md)
-covering the next coherent implementation bundle, and an unwired
+and an unwired [C-supervisor capability](docs/testing/c-supervisor-capability.md)
+with shared C model/Go handoff/parser evidence and native-only source, and an unwired
 [fixed bootstrap qualification caller](docs/testing/bootstrap-fixed-caller.md)
 with sealed self-child source, guarded routes/reservation and portable/host evidence, an unwired
 [bootstrap event ownership prerequisite](docs/testing/bootstrap-event-owner.md)

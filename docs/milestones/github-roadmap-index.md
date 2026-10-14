@@ -1,5 +1,12 @@
 # GitHub roadmap index
 
+The C supervisor implementation is
+[#171](https://github.com/gonz0w/nomvium/issues/171), following merged #169/#159/#157.
+Its [authoritative contract/evidence](../testing/c-supervisor-capability.md) batches
+owner/launch/poll/guards/cleanup/history/native source/Go handoff and tests together.
+Installed/native/bootstrap acceptance remains under open #55/#22; internal steps
+are checklists rather than new helper issues.
+
 The C supervisor contract review is
 [#169](https://github.com/gonz0w/nomvium/issues/169), following merged #167/#159/#157.
 Its [authoritative packet](M1/C-SUPERVISOR-TDD.md) keeps launch, polling, guards,
