@@ -184,3 +184,90 @@ security/recovery/load/soak/browser/performance or broad #55/#22/#53 acceptance 
 established. Historical failed/skipped EOF/25/460 SERVFAIL and earlier host/native
 receipts remain unchanged. No base/resolver patch, dependency, Actions, product
 CLI, service, deployment, public hosting or live-system mutation.
+
+## Candidate implementation receipt
+
+Clean signed implementation `4005770b190bbd5954f54ea4cf1a17ed3e81239c`, tree `0d6d46a84c74c39282a1d87426f0f9f33508d9c7`, main base
+`8a77310a8fed5f9e7301a040d0091c3128af8558`; Conventional Commit/PR title `feat(lab): implement fixed C supervisor capability`.
+Checks ran 2026-10-14T02:06:42.850384+00:00 through 2026-10-14T02:08:05.980368+00:00 on
+`Darwin 27.0.0 arm64` with `go version go1.27.1 darwin/arm64`. Subsequent receipt-only
+signed documentation is checked again in the PR; it does not rebind native receipts.
+
+Fresh make verify passed repository/license/links/pins, ShellCheck/Gitleaks,
+305 Python tests, Go fmt/vet/tests and configured OpenBSD builds. Contributor SSH
+signatures and author DCO were separately verified. All 390 focused C-owner/
+completion/bootstrap/stopped-child entries passed without failure or skip; related
+race passed. FuzzCOwnerHistory ran fifteen seconds with two workers, 10,225
+executions and no failure (16.153 seconds total including setup/finish). No claim
+of exhaustive fuzzing, native grammar provenance or performance follows.
+
+CGO-disabled OpenBSD/amd64 test cross-build passed, SHA-256
+`39161825d8afecdfb73e9026de2da1235cb0eac2292ae3b0da665e0e12645591`. This builds Go wiring only;
+native C source was not compiled or executed. Host C compilation executes the
+portable synthetic owner/model, not substituted OpenBSD headers/macros. Actual
+Darwin outer handoff and host compiler/model cleanup are separate from synthetic
+inner ownership/UID/full status/clock/guards. The original C/native gaps and
+COWN-01–12 native/installed/VM/bootstrap/constructor requirements stay open.
+
+| Ignored original command log | SHA-256 |
+| --- | --- |
+| .tools/cowner-candidate-4005770b190b-signature-4005770b190bbd5954f54ea4cf1a17ed3e81239c.log | `2468d55df8b2246797d490c93726c770cd0e07e51fbe383e1aabbd12d2f45844` |
+| .tools/cowner-candidate-4005770b190b-dco.log | `d8131b63d1ce6fe7c920f51c239ff5f993b999fa60d5b9848376867583c2c3ab` |
+| .tools/cowner-candidate-4005770b190b-verify.log | `93086d03056bdc4e08b9adc2026f6382ccba83ac35c692a71ff148f562e60bc0` |
+| .tools/cowner-candidate-4005770b190b-focused.log | `ec9db067e2c6d6d421cb198961d8f5fff0b02d337f7aa19deeacaca220bce3c0` |
+| .tools/cowner-candidate-4005770b190b-race.log | `3d1107ea25b35723833cd79d87b2c8ddf76ccbbf39892b444db9b31a2bda5964` |
+| .tools/cowner-candidate-4005770b190b-fuzz.log | `e139d48b9deb54be2130737a8d0d6d60219b75a7281839c6a367d74f48b3f363` |
+| .tools/cowner-candidate-4005770b190b-openbsd-test-build.log | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+
+| Frozen implementation/test input | SHA-256 |
+| --- | --- |
+| tools/native/c-supervisor-fixture.c | `931fc9d2602494dc9cdd3afd9b834ba2258bd94038ae679627375d6df5619c19` |
+| tools/native/c-supervisor-native.c | `b9149f5ef3cd8612eb9183715082c33412949f16df0e2533af5c5f8e2b64ed55` |
+| tools/native/c-supervisor-owner-test.c | `a8138998c0e5ad0f923bec9a8ffecd2e09ebf201eab2a00ca5b21cbd3bf017b9` |
+| tools/native/c-supervisor-owner.h | `50ee3de14801579196afe40e74d53fb83c88a55e3f99a009e6f4648cb5a8f239` |
+| tools/unbound-build/c_owner_completion.go | `a98621aebeb584e3c78e8910ffafbfd5ff7a35f6cc352e31cf8ac0f9110a25e9` |
+| tools/unbound-build/c_owner_completion_test.go | `b121faad0cde24e00c7935a0f3ad72b2032b18cfac90b66ded718c453ab8b2d4` |
+| tools/unbound-build/c_owner_history.go | `7eb931ff5316c616283d142d4ca9bb787af5cfd0b8954571e0c631203925ecfb` |
+| tools/unbound-build/c_owner_history_test.go | `28189af81ce2b5ec77dd48a7c79b234943008ea33921d5bfc8a7c5b7b10eaefb` |
+| tools/unbound-build/supervisor_completion.go | `228a856fa0baa8a7786d8204c0b27f9fda7d2d68d5b0816ff5781507ec96bcf0` |
+
+Working checks are distinct from clean signed-candidate evidence. Initial Go
+format/compile diagnosed misplaced else lines; those original diagnostics remain
+in the tool transcript, without claiming an original ignored log. Working1
+failed the owned compiler under sandbox process observation (ps operation denied)
+and one raw-value rejection regression. Corrected parser and approved host
+process observation passed working2. Working3/4 failed three synthetic handoff
+leaves because the fixture correction overwrote the artifact digest argument
+rather than the mode (original outer exit92); changing the correct fixed slot
+passed working5. Working6–12 passed after added regressions for coalesced events,
+clocks, serialization, complete poll inventories, exact histories and deadlines.
+Original failed logs remain; none is rewritten as a native result.
+
+| Original working log | SHA-256 |
+| --- | --- |
+| .tools/cowner-working-1.log | `22e20c448a6e34b6bef03f0fecc51ff294e9d68609e6a0f3bdfe65111636b4d7` |
+| .tools/cowner-working-2.log | `1013e55c3a61220af49d49e95eaad29bd23deeac90deead593841acb65094cdd` |
+| .tools/cowner-working-3.log | `7df3b903ac1e45edcabde8ceba4f5ba00fa557bc4935690d581062bd319dfbaf` |
+| .tools/cowner-working-4.log | `d23181305da4eb6542915d64dc9553367ee899697d829f1540cb92bb69b8e4a0` |
+| .tools/cowner-working-5.log | `4222a67038914dfd7cf2947e7e7e8e3b6aaf6794df09e5014ec710f0c1062a1f` |
+| .tools/cowner-working-6.log | `f130f2c857cdce36889cca1a721353ced382664c2961c73e43abc9c0c7fc6942` |
+| .tools/cowner-working-7.log | `1c3ff3749f951e803640f800d7f96bbe41bef92c9587f1805430b89972d5339e` |
+| .tools/cowner-working-8.log | `6fb5caddd39ea478831b0b7569ccfd88eeb30acb79f97ce352f68180ba53a387` |
+| .tools/cowner-working-9.log | `b4817018a102034b6a421c173336f51cfe8bc8e1b94e06a5daadf8c1aad2c502` |
+| .tools/cowner-working-10.log | `1dc03ccdbbbab6977518cba9940002e9c310ca14166f9a8fb3a3960100243e63` |
+| .tools/cowner-working-11.log | `c055a10087dc4b7e9fd9ccb926ccfd0201951c55d120cb9f7c8c612013efe37e` |
+| .tools/cowner-working-12.log | `09e9f121b89c6b200917ee7cee6541ca27c44033a5f76191c9c376310263ae5b` |
+
+Canonical PR170 `8a77310a8fed5f9e7301a040d0091c3128af8558` matches the reviewed tree
+`2c03836a1e2fb204d098c4049409e070a225d283`; GitHub valid signature, known-key local GPG
+and author DCO verified separately. GPG key-trust warning retained. Original
+verification log SHA-256 `b131c337cf86c31ade9e67a772db7ee77761be6d345e2d63a486e53edd2c5259`.
+That reconciles #169's design review only. Header clock columns and explicit
+fixed registry/FD/cleanup inventories are implementation clarifications of that
+reviewed packet, not wider runtime budgets or native artifact acceptance.
+
+Full native compilation, installed source/ABI/credential/queue/FD/thread/descendant
+authentication, full-duration native timers, C image/caller/source bindings,
+quarantine/qualification/replay/artifact admission, constructor/eight-arm and
+broader stability remain unfinished. Primary user edits and all earlier
+failed/skipped EOF/SERVFAIL/host/native evidence are untouched.
