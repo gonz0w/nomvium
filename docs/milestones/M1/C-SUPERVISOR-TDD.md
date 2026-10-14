@@ -235,3 +235,52 @@ supplied here. C/helper/bootstrap/ABI/constructor/eight-arm, broad #55/#22/#53,
 historical EOF/25/460 SERVFAIL, security/recovery/load/soak/backend and explicit
 personal-use gates stay open. No dependency, Actions, base/resolver patch, service,
 deployment, public hosting or live-system change.
+
+## Candidate documentation receipt
+
+Clean signed documentation source `53e5f64a775c32e29f4c2a64fe4a297b9d5269e3`, tree `2b8ab0eadd64ee29efbcc6aab3defe234a3936fd`, main base
+`b97c94e71339455cb0410f6ab6baf55164cdca1f`; Conventional Commit/PR title `docs(lab): define fixed C supervisor ownership contract`.
+Checks ran 2026-10-14T00:29:13.767265+00:00 through 2026-10-14T00:29:58.900459+00:00 on
+`Darwin 27.0.0 arm64` using `go version go1.27.1 darwin/arm64`. A subsequent receipt-only
+signed descendant changes this document; the PR records its own fresh final
+make verify/signature/DCO/audit result rather than rebinding native evidence.
+
+Commands: contributor `git verify-commit` with the configured trusted SSH signer,
+`tools/check-dco.py BASE HEAD`, the bounded read-only source audit and
+`make verify`. All passed. Foundation/content/license/link/action-pin,
+ShellCheck/Gitleaks, 305 Python tests, Go fmt/vet/tests and configured OpenBSD
+builds passed. Source audit checked the immutable reference hashes, four kernel
+effective-UID assignments, native adapter copying, one-observation engine, fixed
+Go ten/forty-second profiles, all twelve Test Design IDs and capacity arithmetic.
+
+| Ignored original command log | SHA-256 |
+| --- | --- |
+| .tools/cdesign-candidate-53e5f64a775c-signature-53e5f64a775c32e29f4c2a64fe4a297b9d5269e3.log | `2468d55df8b2246797d490c93726c770cd0e07e51fbe383e1aabbd12d2f45844` |
+| .tools/cdesign-candidate-53e5f64a775c-dco.log | `d8131b63d1ce6fe7c920f51c239ff5f993b999fa60d5b9848376867583c2c3ab` |
+| .tools/cdesign-candidate-53e5f64a775c-source-audit.log | `b59f0c3a5db6eadb6cc62d496b8b150b604bfe3a54023e4b09b6fd9a8507d8b8` |
+| .tools/cdesign-candidate-53e5f64a775c-verify.log | `96bf7c0be2bf88713bcf6d0e5d37082ac3b6c2e0e55a34efeb2697bbe2e283a6` |
+
+| Audited input at the signed documentation source | SHA-256 |
+| --- | --- |
+| .tools/cowner-reference-kern-exit.c | `77159e412a9a679b4cb9d2d718e2178e9202416a464372f6487f1d63397c9a6c` |
+| .tools/cowner-reference-ucred.h | `5919e6a6afe5f50fd414e7d3830ef8986e098454c90fc61dc5e7ec85858afa5b` |
+| tools/native/command-terminal-engine.h | `d564cce6b577ad7d4bdecc51c7adcb8f8618da2b64ead7e50f2a8d8e45f4838f` |
+| tools/native/command-terminal-native.c | `ac6f114259cc27be8382d535281a4b0e8b8af3ef44f91bf59ebd38caa7196b26` |
+| tools/unbound-build/supervisor_completion.go | `f9d41b917f10b680b4a9b92c9402cc0f31f3abe8fcaededfdd22e2158bba166c` |
+| docs/milestones/M1/C-SUPERVISOR-TDD.md | `09e5aea2de2bc8694695b80253e308181f36d4086df386bb0a931f8d894dc3a7` |
+
+Canonical PR168 merge `b97c94e71339455cb0410f6ab6baf55164cdca1f` matches reviewed tree
+`ca1bb5344914258e464badb21cbcc6617dfa4afc`. GitHub valid signature, local known-key
+GPG signature and author-matching DCO were separately checked; the GPG key-trust
+warning is retained. Original verification log SHA-256
+`8d4ce8d9a5ac7fea564d792a7f3f9b838e3d9398ebe054980b118691c0b99c05`. That reconciles #167's scoped merged
+component only; no earlier host/native receipt is rebound to this document.
+
+The working read-only audit is separate from this clean candidate audit. Manual
+web lookup cache misses were resolved using official primary URLs and bounded
+immutable HTTPS source with exact hashes; they are no native failure/result.
+No new behavior tests, focused race/fuzz claim, native C compilation, installed
+credential/ABI/exec witness, new history implementation/runtime capacity or native
+execution occurred. COWN-01–12 are test requirements, not executed results. All
+prior failed/skipped/partial evidence, candidate-specific host receipts and broader
+acceptance limitations remain authoritative and unchanged.
