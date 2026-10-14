@@ -7,27 +7,30 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
+	"syscall"
 	"time"
 
 	"github.com/gonz0w/nomvium/tools/internal/bootstrapauthority"
 )
 
 type auditResult struct {
-	Mode              string                          `json:"mode"`
-	InstalledKeys     bool                            `json:"installed_keys"`
-	VerifyNS          int64                           `json:"verify_ns"`
-	InventoryNS       int64                           `json:"inventory_ns"`
-	CompareNS         int64                           `json:"compare_ns"`
-	ElapsedNS         int64                           `json:"elapsed_ns"`
-	Report            bootstrapauthority.BundleReport `json:"report"`
-	InstalledObjects  int                             `json:"installed_objects"`
-	ArchiveMembers    int                             `json:"archive_members"`
-	ExpandedBytes     int64                           `json:"expanded_bytes"`
-	InstalledCompared bool                            `json:"installed_compared"`
-	Error             string                          `json:"error,omitempty"`
+	Mode              string                                         `json:"mode"`
+	InstalledKeys     bool                                           `json:"installed_keys"`
+	VerifyNS          int64                                          `json:"verify_ns"`
+	InventoryNS       int64                                          `json:"inventory_ns"`
+	CompareNS         int64                                          `json:"compare_ns"`
+	ElapsedNS         int64                                          `json:"elapsed_ns"`
+	Report            bootstrapauthority.BundleReport                `json:"report"`
+	InstalledObjects  int                                            `json:"installed_objects"`
+	ArchiveMembers    int                                            `json:"archive_members"`
+	ExpandedBytes     int64                                          `json:"expanded_bytes"`
+	InstalledCompared bool                                           `json:"installed_compared"`
+	Error             string                                         `json:"error,omitempty"`
+	ComparisonFailure *bootstrapauthority.InstalledComparisonFailure `json:"comparison_failure,omitempty"`
 }
 
 func run(entry time.Time, result *auditResult) (err error) {
@@ -50,10 +53,10 @@ func run(entry time.Time, result *auditResult) (err error) {
 			directory, e = filepath.EvalSymlinks(directory)
 		}
 		if e == nil {
-			base, e = os.ReadFile(os.Args[3])
+			base, e = readReviewKey(os.Args[3])
 		}
 		if e == nil {
-			patch, e = os.ReadFile(os.Args[4])
+			patch, e = readReviewKey(os.Args[4])
 		}
 	} else {
 		return errors.New("usage: bootstrap-authority-review --review BUNDLE BASEKEY SYSPATCHKEY (host), or --native-audit (fixed disposable OpenBSD fixture)")
@@ -85,6 +88,9 @@ func run(entry time.Time, result *auditResult) (err error) {
 		}
 		stage = time.Now()
 		e = inventory.CheckInstalled(installed, ctx.Err)
+		if e != nil {
+			_ = errors.As(e, &result.ComparisonFailure)
+		}
 		result.CompareNS = time.Since(stage).Nanoseconds()
 		closeErr := installed.Close()
 		if e != nil || closeErr != nil {
@@ -94,6 +100,29 @@ func run(entry time.Time, result *auditResult) (err error) {
 	}
 	return ctx.Err()
 }
+
+// Developer review keys are bounded regular bytes too; a supplied FIFO must not
+// block the immutable diagnostic window before verification even begins.
+func readReviewKey(name string) (data []byte, err error) {
+	f, e := os.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOFOLLOW, 0)
+	if e != nil {
+		return nil, e
+	}
+	defer func() { err = errors.Join(err, f.Close()) }()
+	st, e := f.Stat()
+	if e != nil {
+		return nil, e
+	}
+	if !st.Mode().IsRegular() || st.Size() < 1 || st.Size() > 1024 {
+		return nil, errors.New("review key file bound/type")
+	}
+	data, e = io.ReadAll(io.LimitReader(f, 1025))
+	if e != nil || len(data) > 1024 {
+		return nil, errors.Join(errors.New("review key read bound"), e)
+	}
+	return data, nil
+}
+
 func main() {
 	entry := time.Now()
 	var result auditResult

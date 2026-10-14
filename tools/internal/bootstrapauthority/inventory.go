@@ -260,6 +260,24 @@ func (b *Bundle) InstalledInventory(check func() error) (Inventory, error) {
 	return result, nil
 }
 
+// InstalledComparisonFailure records a completed read's independently observed
+// byte and route facts. A stable content mismatch is not automatically tampering
+// or approved relinking. This diagnostic never confers execution authority.
+type InstalledComparisonFailure struct {
+	Path           string `json:"path"`
+	Asset          string `json:"asset"`
+	ExpectedBytes  int64  `json:"expected_bytes"`
+	ObservedBytes  int64  `json:"observed_bytes"`
+	ExpectedSHA256 string `json:"expected_sha256"`
+	ObservedSHA256 string `json:"observed_sha256"`
+	HeldStable     bool   `json:"held_stable"`
+	RouteStable    bool   `json:"route_stable"`
+}
+
+func (f *InstalledComparisonFailure) Error() string {
+	return fmt.Sprintf("%s: installed bytes/route changed (bytes-match=%t held-stable=%t route-stable=%t)", f.Path, f.ExpectedSHA256 == f.ObservedSHA256 && f.ExpectedBytes == f.ObservedBytes, f.HeldStable, f.RouteStable)
+}
+
 // Read-only comparison against a rooted installed filesystem. Actual descriptor
 // and namespace facts are checked, but this does not qualify running kernel,
 // process profile, VM entry/permit or compiler ownership.
@@ -351,7 +369,10 @@ func (i Inventory) CheckInstalled(root *os.Root, check func() error) error {
 				return e
 			}
 			if n != content.Bytes || digest != content.SHA256 || !sameMetadata(before, after) || !sameMetadata(route, after) {
-				return fmt.Errorf("%s: installed bytes/route changed", name)
+				return &InstalledComparisonFailure{Path: name, Asset: content.Asset,
+					ExpectedBytes: content.Bytes, ObservedBytes: n,
+					ExpectedSHA256: fmt.Sprintf("%x", content.SHA256), ObservedSHA256: fmt.Sprintf("%x", digest),
+					HeldStable: sameMetadata(before, after), RouteStable: sameMetadata(route, after)}
 			}
 			verifiedFiles[name] = after
 		default:

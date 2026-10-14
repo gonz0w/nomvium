@@ -148,6 +148,10 @@ func TestInstalledComparisonDetectsContentAndAliasDrift(t *testing.T) {
 	if e = index.CheckInstalled(root, check); e == nil {
 		t.Fatal("same-size changed compiler")
 	}
+	var failure *InstalledComparisonFailure
+	if !errors.As(e, &failure) || failure.Path != "compiler" || failure.ExpectedSHA256 == failure.ObservedSHA256 || !failure.HeldStable || !failure.RouteStable || failure.ExpectedBytes != 4 || failure.ObservedBytes != 4 {
+		t.Fatal("stable content mismatch was conflated with changing routes", e, failure)
+	}
 }
 func FuzzInstalledArchive(f *testing.F) {
 	f.Add([]byte("not gzip"))
@@ -311,5 +315,45 @@ func TestInstalledOpenRejectsReplacementFIFOAndSymlink(t *testing.T) {
 		if e = os.Remove(name); e != nil {
 			t.Fatal(e)
 		}
+	}
+}
+
+func TestComparisonFailureSeparatesRouteDriftFromContent(t *testing.T) {
+	for _, mode := range []string{"held-mode", "path-inode"} {
+		t.Run(mode, func(t *testing.T) {
+			directory := t.TempDir()
+			name := filepath.Join(directory, "compiler")
+			if e := os.WriteFile(name, []byte("tool"), 0500); e != nil {
+				t.Fatal(e)
+			}
+			root, e := os.OpenRoot(directory)
+			if e != nil {
+				t.Fatal(e)
+			}
+			defer root.Close()
+			index := Inventory{objects: map[string]Object{"compiler": {Kind: tar.TypeReg, Mode: 0500, UID: os.Getuid(), GID: os.Getgid(), Bytes: 4, SHA256: sha256.Sum256([]byte("tool"))}}}
+			calls := 0
+			check := func() error {
+				calls++
+				if calls == 3 { // Namespace and before-open checks completed; descriptor is held.
+					if mode == "held-mode" {
+						return os.Chmod(name, 0600)
+					}
+					if e := os.Rename(name, filepath.Join(directory, "original")); e != nil {
+						return e
+					}
+					return os.WriteFile(name, []byte("tool"), 0500)
+				}
+				return nil
+			}
+			e = index.CheckInstalled(root, check)
+			var failure *InstalledComparisonFailure
+			if !errors.As(e, &failure) || failure.ExpectedSHA256 != failure.ObservedSHA256 || failure.ExpectedBytes != failure.ObservedBytes {
+				t.Fatal("route drift was conflated with different bytes", e, failure)
+			}
+			if mode == "held-mode" && failure.HeldStable || mode == "path-inode" && failure.RouteStable {
+				t.Fatal("drift lost", failure)
+			}
+		})
 	}
 }

@@ -54,7 +54,7 @@ closure, /usr/lib startup objects/static archives and ld.so/libc/libcrypto relin
 object archives. Relevant linker-search and relink input names receive bounded
 namespace enumeration; unknown matching archives, startup objects or shared-library
 candidates fail. This is a wider selected input inventory, not a complete approved
-compiler or generated-runtime authority. Unknown special
+compiler or generated-runtime authority. Selected special
 files, ambiguous names, duplicate members, unresolved/cyclic tool links or changed
 input bytes fail. The installed comparison checks actual regular/symlink/directory
 kinds, modes/owners, held bytes/routes and exact approved hard-link inode/counts.
@@ -176,6 +176,11 @@ passed. These host checks do not establish generated-library or kernel provenanc
 
 ## Remaining generated-object provenance
 
+The [proposed generated-input amendment](../milestones/M1/NATIVE-GENERATED-INPUTS-TDD.md)
+places the newly evidenced trust decision in this same review batch. It proposes
+an official-media-rooted construction and fresh VM-bound generation chain. Current
+code does not implement or adopt that chain; release-byte mismatches stay failed.
+
 The authenticated release /etc/rc is 18,249 bytes, SHA256
 `4871b0c37f34ecf7611c591547a39cae1e82ca021591d405601aabb9b84a0b03`.
 Its reorder_libs function extracts the signed loader/libc/libcrypto object archives
@@ -223,3 +228,27 @@ The research runner now also requires a zero owner exit, bounded/nonexpired
 teardown, actual QEMU SIGKILL, no signal error and no controller error before its
 read-only campaign summary can pass. A guest result cannot override failed control
 or cleanup evidence. Native admission remains unavailable for every result.
+
+
+## Comparison diagnostics and merge boundary
+
+A completed mismatching file read now records the signed source asset, expected
+and observed lengths/digests, and separate held-file/route stability facts. This
+local diagnostic distinguishes stable different content from a changed inode or
+mode. Neither observed digests nor stable metadata approve relinking or execution.
+Open/read/stat/close failures remain errors rather than completed comparisons.
+The first mismatch still stops the audit; there is no skip list for generated
+libraries and no success obtained by excluding them.
+
+Host public-key input is also capped at 1024 bytes and opened as a nonblocking
+regular file without following a final symlink. Held bundle assets use nonblocking,
+no-follow opens too. Actual host regressions cover supplied FIFOs/symlinks,
+oversized/empty keys, same-length changed content, held-mode drift and replaced
+route inodes. The first working drift regression used the wrong guard-call stage;
+its original failed log is retained separately from the corrected actual-file test.
+
+The consolidated PR may merge this read-only audit, its fail-closed guards, all
+native/host evidence and the proposed input-root design. It must use Refs for #177,
+#55 and #22. It cannot close #177 or adopt the missing native factory by implication.
+The new image/generation trust decision is an explicit review boundary; subsequent
+implementation and complete native qualification remain under the same outcome.

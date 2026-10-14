@@ -275,7 +275,7 @@ func verifyBundle(directory string, baseKey, patchKey []byte, check func() error
 		if e != nil || !privateFile(initial, b.uid) || initial.Size() != pin.Bytes {
 			return nil, report, errors.New("authority input profile/size")
 		}
-		f, e := b.root.Open(name)
+		f, e := b.root.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOFOLLOW, 0)
 		if e != nil {
 			return nil, report, e
 		}

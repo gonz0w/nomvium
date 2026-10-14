@@ -79,6 +79,11 @@ Reviewed release sources establish these limited findings:
 These are digest-reviewed release sources, not installed-key authentication,
 patched running-kernel agreement, compiled ABI or native behavior observations.
 The original host audit and selected hashes are recorded in the source receipt.
+
+Subsequent installed-file measurements exposed a generated-input trust boundary.
+The [proposed provenance amendment](NATIVE-GENERATED-INPUTS-TDD.md) and its
+read-only implementation/evidence are one review batch. The amendment is not yet
+adopted and does not weaken any current admission prerequisite.
 The moving/later sources in earlier packets remain historical reference evidence.
 
 Before native execution the fresh restricted 7.9/amd64/root fixture must supply:
