@@ -1,5 +1,11 @@
 # GitHub roadmap index
 
+The C supervisor contract review is
+[#169](https://github.com/gonz0w/nomvium/issues/169), following merged #167/#159/#157.
+Its [authoritative packet](M1/C-SUPERVISOR-TDD.md) keeps launch, polling, guards,
+history/cleanup and Go handoff in one upcoming implementation batch. Proposed
+private history capacity is not native/runtime acceptance; broader gates stay #55/#22.
+
 The consolidated supervisor completion owner is
 [#167](https://github.com/gonz0w/nomvium/issues/167), following merged #165/#159.
 Its [contract/evidence](../testing/supervisor-completion.md) covers fixed profiles,
