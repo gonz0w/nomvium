@@ -37,15 +37,16 @@ def main():
     signal.signal(signal.SIGINT, stop)
     created = time.monotonic()
     child = subprocess.Popen(command, stdin=subprocess.DEVNULL, start_new_session=True)
-    record.with_suffix('.started.json').write_text(json.dumps({'pid': child.pid, 'bootstrap_bound': bounded,
-                    'created_monotonic': created,
-                    'deadline_monotonic': created + BOOTSTRAP_VM_SECONDS if bounded else None}) + '\n')
-    selector = selectors.DefaultSelector()
-    selector.register(sys.stdin, selectors.EVENT_READ)
+    selector = None
     escalated = False
     expired = False
     kill_error = None
     try:
+        record.with_suffix('.started.json').write_text(json.dumps({'pid': child.pid, 'bootstrap_bound': bounded,
+                        'created_monotonic': created,
+                        'deadline_monotonic': created + BOOTSTRAP_VM_SECONDS if bounded else None}) + '\n')
+        selector = selectors.DefaultSelector()
+        selector.register(sys.stdin, selectors.EVENT_READ)
         # In the bootstrap profile retain the actual direct child unreaped until
         # group teardown. Popen.poll() would release the PID reservation early.
         while not stopping and (bounded or child.poll() is None):
@@ -56,7 +57,8 @@ def main():
                 os.read(sys.stdin.fileno(), 1024)
                 stopping = True
     finally:
-        selector.close()
+        if selector is not None:
+            selector.close()
         try:
             os.killpg(child.pid, signal.SIGKILL if bounded else signal.SIGTERM)
         except OSError as error:

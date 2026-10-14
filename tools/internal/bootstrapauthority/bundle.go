@@ -126,7 +126,12 @@ func digestWithCheck(r io.Reader, cap int64, check func() error) ([32]byte, int6
 	return result, n, nil
 }
 func sameMetadata(a, b os.FileInfo) bool {
-	return a != nil && b != nil && os.SameFile(a, b) && a.Mode() == b.Mode() && a.Size() == b.Size() && a.ModTime() == b.ModTime()
+	if a == nil || b == nil || !os.SameFile(a, b) || a.Mode() != b.Mode() || a.Size() != b.Size() || a.ModTime() != b.ModTime() {
+		return false
+	}
+	left, leftOK := a.Sys().(*syscall.Stat_t)
+	right, rightOK := b.Sys().(*syscall.Stat_t)
+	return leftOK && rightOK && left.Uid == right.Uid && left.Gid == right.Gid && left.Nlink == right.Nlink
 }
 func privateFile(st os.FileInfo, uid uint32) bool {
 	s, ok := st.Sys().(*syscall.Stat_t)

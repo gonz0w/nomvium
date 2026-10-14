@@ -60,10 +60,17 @@ func selectedInstalled(name string) bool {
 			return true
 		}
 	}
-	if strings.HasPrefix(name, "usr/lib/lib") && strings.Contains(path.Base(name), ".so.") {
+	if path.Dir(name) == "usr/lib" && (strings.HasSuffix(name, ".a") || strings.HasSuffix(name, ".o") || strings.HasSuffix(name, ".so") || strings.Contains(path.Base(name), ".so.")) {
 		return true
 	}
+	for _, prefix := range []string{"usr/share/relink/usr/lib/libc.so.", "usr/share/relink/usr/lib/libcrypto.so."} {
+		if strings.HasPrefix(name, prefix) && path.Dir(name) == "usr/share/relink/usr/lib" && strings.HasSuffix(name, ".a") {
+			return true
+		}
+	}
 	switch name {
+	case "etc/rc", "usr/libexec/reorder_kernel", "usr/bin/ar", "usr/share", "usr/share/relink", "usr/share/relink/usr", "usr/share/relink/usr/lib", "usr/share/relink/usr/libexec", "usr/share/relink/usr/libexec/ld.so.a":
+		return true
 	case "usr", "etc", "usr/bin", "usr/lib", "usr/libexec", "etc/signify", "usr/bin/cc", "usr/bin/c++", "usr/bin/clang", "usr/bin/clang++", "usr/bin/ld", "usr/bin/ld.lld", "usr/bin/signify", "usr/libexec/ld.so", "etc/signify/openbsd-79-base.pub", "etc/signify/openbsd-79-syspatch.pub":
 		return true
 	}
@@ -136,8 +143,11 @@ func scanInstalled(input io.Reader, asset string, check func() error) (Inventory
 			continue
 		}
 		o := Object{Kind: h.Typeflag, Mode: h.Mode & 07777, UID: h.Uid, GID: h.Gid, Bytes: h.Size, Asset: asset}
-		if (o.UID != 0 && !strings.HasPrefix(name, "usr/include/") && !strings.HasPrefix(name, "usr/lib/clang/")) || o.Mode&022 != 0 && h.Typeflag != tar.TypeSymlink {
-			return inventory, errors.New("installed object ownership/access")
+		// Preserve this exact signed build-directory fact for the read-only
+		// inventory. It is not approval of a writer/account or relink authority.
+		buildDirectory := name == "usr/share/relink/usr" && h.Typeflag == tar.TypeDir && o.UID == 21 && o.GID == 0 && o.Mode == 0770
+		if !buildDirectory && ((o.UID != 0 && !strings.HasPrefix(name, "usr/include/") && !strings.HasPrefix(name, "usr/lib/clang/")) || o.Mode&022 != 0 && h.Typeflag != tar.TypeSymlink) {
+			return inventory, fmt.Errorf("%s: installed object ownership/access", name)
 		}
 		switch h.Typeflag {
 		case tar.TypeReg, tar.TypeRegA:
@@ -257,7 +267,7 @@ func (i Inventory) CheckInstalled(root *os.Root, check func() error) error {
 	if root == nil || check == nil || len(i.objects) == 0 {
 		return errors.New("missing installed inventory/root")
 	}
-	if e := i.checkHeaderNamespace(root, check); e != nil {
+	if e := i.checkInputNamespace(root, check); e != nil {
 		return e
 	}
 	aliasCounts := map[string]uint64{}
@@ -285,7 +295,13 @@ func (i Inventory) CheckInstalled(root *os.Root, check func() error) error {
 	}
 	verifiedFiles := map[string]os.FileInfo{}
 	aliases := map[string]os.FileInfo{}
-	for name, o := range i.objects {
+	names := make([]string, 0, len(i.objects))
+	for name := range i.objects {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	for _, name := range names {
+		o := i.objects[name]
 		if e := check(); e != nil {
 			return e
 		}
@@ -313,7 +329,7 @@ func (i Inventory) CheckInstalled(root *os.Root, check func() error) error {
 				return e
 			}
 			if !before.Mode().IsRegular() || before.Size() != content.Bytes || uint64(meta.Nlink) != aliasCounts[target] {
-				return fmt.Errorf("%s: installed file/alias shape", name)
+				return fmt.Errorf("%s: installed file/alias shape (regular=%t size=%d expected=%d links=%d expected=%d)", name, before.Mode().IsRegular(), before.Size(), content.Bytes, uint64(meta.Nlink), aliasCounts[target])
 			}
 			if o.Kind == tar.TypeLink {
 				other, e := root.Lstat(target)
@@ -323,14 +339,9 @@ func (i Inventory) CheckInstalled(root *os.Root, check func() error) error {
 				aliases[name] = before
 				continue // Content is hashed once through its canonical regular inode.
 			}
-			f, e := root.Open(name)
+			f, e := openInstalledRoute(root, name, before)
 			if e != nil {
 				return e
-			}
-			held, e := f.Stat()
-			if e != nil || !sameMetadata(before, held) {
-				_ = f.Close()
-				return errors.New("installed file open race")
 			}
 			digest, n, readErr := digestWithCheck(f, content.Bytes, check)
 			after, statErr := f.Stat()
@@ -361,20 +372,39 @@ func (i Inventory) CheckInstalled(root *os.Root, check func() error) error {
 			return errors.New("installed alias changed after content verification")
 		}
 	}
-	return i.checkHeaderNamespace(root, check)
+	return i.checkInputNamespace(root, check)
 }
 
-// Enumerate installed include namespaces in fixed chunks without following
-// symlinks or allocating an unbounded directory listing. Extra files fail before
-// a compiler can discover foreign inputs; header aliases remain explicit rows.
-func (i Inventory) checkHeaderNamespace(root *os.Root, check func() error) error {
-	var queue []string
-	for _, name := range []string{"usr/include", "usr/lib/clang"} {
+// A route swapped to a FIFO must not block the original bounded audit. Never
+// follow a replacement final symlink, and compare held ownership/link facts too.
+func openInstalledRoute(root *os.Root, name string, before os.FileInfo) (*os.File, error) {
+	f, e := root.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOFOLLOW, 0)
+	if e != nil {
+		return nil, e
+	}
+	held, e := f.Stat()
+	if e != nil || !sameMetadata(before, held) {
+		return nil, errors.Join(errors.New("installed route open race"), e, f.Close())
+	}
+	return f, nil
+}
+
+// Enumerate fixed include and linker search namespaces in bounded chunks.
+// Header trees are closed recursively; library/relink directories are closed for
+// selected input names only. This neither authenticates relinked outputs nor
+// approves archive extraction or a compiler invocation.
+func (i Inventory) checkInputNamespace(root *os.Root, check func() error) error {
+	type scope struct {
+		name      string
+		recursive bool
+	}
+	var queue []scope
+	for _, name := range []string{"usr/include", "usr/lib/clang", "usr/lib", "usr/share/relink/usr/lib", "usr/share/relink/usr/libexec"} {
 		if o, ok := i.objects[name]; ok {
 			if o.Kind != tar.TypeDir {
-				return errors.New("header namespace root kind")
+				return errors.New("input namespace root kind")
 			}
-			queue = append(queue, name)
+			queue = append(queue, scope{name: name, recursive: name == "usr/include" || name == "usr/lib/clang"})
 		}
 	}
 	total := 0
@@ -382,23 +412,19 @@ func (i Inventory) checkHeaderNamespace(root *os.Root, check func() error) error
 		if e := check(); e != nil {
 			return e
 		}
-		name := queue[0]
+		current := queue[0]
+		name := current.name
 		queue = queue[1:]
 		if len(name) > 1024 || strings.Count(name, "/") > 64 {
-			return errors.New("installed header directory depth")
+			return errors.New("installed input directory depth")
 		}
 		before, e := root.Lstat(name)
 		if e != nil || !before.IsDir() {
-			return errors.New("installed header namespace route")
+			return errors.New("installed input namespace route")
 		}
-		f, e := root.Open(name)
+		f, e := openInstalledRoute(root, name, before)
 		if e != nil {
 			return e
-		}
-		held, e := f.Stat()
-		if e != nil || !sameMetadata(before, held) {
-			_ = f.Close()
-			return errors.New("header directory open race")
 		}
 		var failure error
 		for {
@@ -414,21 +440,24 @@ func (i Inventory) checkHeaderNamespace(root *os.Root, check func() error) error
 			for _, entry := range entries {
 				total++
 				if total > 20000 {
-					failure = errors.New("installed header namespace count")
+					failure = errors.New("installed input namespace count")
 					break
 				}
 				target := path.Join(name, entry.Name())
+				if !current.recursive && !selectedInstalled(target) {
+					continue
+				}
 				o, ok := i.objects[target]
 				if !ok || path.Base(entry.Name()) != entry.Name() {
-					failure = errors.New("unadmitted installed header entry")
+					failure = errors.New("unadmitted installed input entry")
 					break
 				}
-				if entry.IsDir() {
+				if current.recursive && entry.IsDir() {
 					if o.Kind != tar.TypeDir {
-						failure = errors.New("installed header entry type")
+						failure = errors.New("installed input entry type")
 						break
 					}
-					queue = append(queue, target)
+					queue = append(queue, scope{name: target, recursive: true})
 				}
 			}
 			if failure != nil || e == io.EOF {
@@ -442,7 +471,7 @@ func (i Inventory) checkHeaderNamespace(root *os.Root, check func() error) error
 			return e
 		}
 		if !sameMetadata(before, after) || !sameMetadata(route, after) {
-			return errors.New("installed header directory changed")
+			return errors.New("installed input directory changed")
 		}
 	}
 	return check()

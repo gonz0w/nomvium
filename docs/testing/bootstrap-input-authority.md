@@ -48,10 +48,21 @@ base/comp and all 34 binary syspatches in reviewed order without extracting or
 executing them. It authenticates the compressed stream during interpretation,
 drains the complete gzip tail, and retains selected tool/library/header/key and
 parent-directory modes, owners, bytes, provenance and alias targets. Complete
-include/resource-header subtrees and hard-link edges are included. Unknown special
+include/resource-header subtrees and hard-link edges are included. The follow-up
+index also includes the signed /etc/rc and reorder_kernel scripts, ar/ranlib alias
+closure, /usr/lib startup objects/static archives and ld.so/libc/libcrypto relink
+object archives. Relevant linker-search and relink input names receive bounded
+namespace enumeration; unknown matching archives, startup objects or shared-library
+candidates fail. This is a wider selected input inventory, not a complete approved
+compiler or generated-runtime authority. Unknown special
 files, ambiguous names, duplicate members, unresolved/cyclic tool links or changed
 input bytes fail. The installed comparison checks actual regular/symlink/directory
 kinds, modes/owners, held bytes/routes and exact approved hard-link inode/counts.
+Installed routes open with O_NONBLOCK and O_NOFOLLOW, then compare held identity,
+mode/owner/link count/length/mtime against the preceding route observation; a FIFO
+or final-symlink replacement fails without waiting for a writer. Metadata rechecks
+include UID/GID/link count. This is guarded read-only comparison, not an atomic
+filesystem snapshot or a retained launch capability.
 It does not patch, copy, chmod or repair an installed object. Installed include
 directories are enumerated in bounded 128-entry chunks before and after comparison;
 unregistered entries fail without following foreign directory symlinks.
@@ -61,7 +72,10 @@ an inode and are group bin (GID 7), while the compiler image exceeds 64 MiB. Its
 signed installation shape is compared separately; private artifact rules retain
 single-link and 64 MiB caps. The signed comp set also declares UID 21 for
 usr/include/llvm/CodeGen/GenVT.inc and usr/include/llvm/Config. The read-only audit
-preserves and compares those values. It does not independently approve writers,
+preserves and compares those values. The signed base set also declares the exact
+usr/share/relink/usr directory as UID21/GID0/mode0770; the inert index preserves
+that specific fact and rejects wider writer/mode exceptions. It does not
+independently approve writers,
 account state or header mutability for a compiler; those remain required native
 account/profile/source guards.
 
@@ -108,3 +122,69 @@ The runner retains original audit stdout/stderr, return status, candidate/tree,
 source/tool/input identities, signed patch/reboot facts, unchanged-image/source
 checks and independent teardown. A failed/skipped comparison remains failed; no
 native result is inferred from host parser tests or an OpenBSD cross-build.
+
+## Native measurements retained on 2026-10-14
+
+All runs below used source-bound candidates from the same follow-up branch based on
+merged PR178, `da1f165c468ce8b02272e7bd8e0e5f9875cc0482`. They are read-only input
+research, not the connected native bootstrap. Each native VM was fresh; neither a
+failed VM nor unused time was reused. No base patch, ASLR change, copied compiler,
+project compiler invocation or runtime admission occurred.
+
+| Candidate and original run | Observed result | Limits and teardown |
+| --- | --- | --- |
+| `5bb97374b233e49946ed4620f8d17296452b1ba1`; `f1e3d94d-b056-4576-9f9d-8c0839cbd803` | Preflight failed before VM creation: two existing unbound-source directory-mode tests failed because the runner had set umask077 before make verify. 321 Python checks passed. | No native result. Corrected `0de946d` defers private staging umask until after repository verification. Original failures remain retained. |
+| `0de946db9d99cab4d5df497b441d1f5ba112cdc0`; tree `e1f3f6e6f8c778524aa60301124e0d6264a95bec`; `66fcb82c-67c8-4cdc-b5c3-336dcd0564b3` | Clean make verify passed. Actual installed keys, all76 assets/989,317,582bytes, three signed manifests and34 source signatures verified. Serial archive indexing failed with `base79.tgz: context deadline exceeded` at120,021,042,898ns. Installed comparison did not run. | Existing120s bound retained; original failed audit retained. Independent VM SIGKILL, sole reap and absence passed in519.992014458s. Image/source unchanged. Admission false. |
+| `b3be84f5871f95a655995b30ef687fe0e5e35992`; tree `406791dc6a5cd7ca31e95b5a13153942c505ae72`; `b607c075-58fe-456b-9c63-707432d417ac` | Clean make verify passed. One-pass/two-reader authentication and indexing completed in67,621,635,990ns; cached ordered merge25,256,841ns. Same76assets/signatures;4,943 indexed objects,14,364 members,1,397,534,720 expanded bytes. Installed comparison failed after703,105,841ns at `usr/lib/libcrypto.so.57.2: installed file/alias shape`; whole audit68,387,270,170ns. | Within120s, still failed. Independent VM SIGKILL, sole reap and absence passed in414.239272125s; no signal error or expiry. Image/source unchanged. Admission false. This candidate predates the wider link/relink-input inventory and post-birth receipt-failure cleanup fix. |
+
+The third receipt proves a substantially faster bounded authentication path. It
+proves neither successful installed comparison nor remaining preparation/profile
+fit inside120s. Counts are completed index facts, not admitted native inputs.
+The second run's zero completed-index counters do not assert an empty archive.
+
+Original unsanitized run directories stay ignored. The following hashes identify
+original evidence without publishing fixture credentials, accounts or host data:
+
+| Original artifact | Second run SHA256 | Third run SHA256 |
+| --- | --- | --- |
+| report.json | `431b0d4c1fd068e3961affd69bcff80ad0b8ae5042430a127dceb6d6fcde8b7a` | `7b4bb86f8adc643752a5a43eec9e6eac0f09161544a365fa699568cddc6f1d3d` |
+| audit.json | `a5d3a981b8aaa50b1a29f6ab14fab14a03c2d7b36ee0e509ac96edbe6d9b4dd0` | `60e8c220e724ef79006fe4b9c007357c899bf1e11dcbae6e6e421c3fc434f32c` |
+| audit.stderr | `20a92138fc00b011b1ee4d51b5f6c04198e71b0b5405574982caf0a796550717` | `e40d6ea67f3b03784d2dfc9c3962e91aac2e8a613f983249e57e1d3a2702b428` |
+| verify.log | `224ade7fe4d5ab89ed31a88184ae01f00465650c9436a41029333b06bf598960` | `2a37ab0a2a988929b277cc8bfe40ddc333c9f18f967c28bcfc522bbe930f8b38` |
+| patch.log | `25a886097a8498241452b3ddd827bbc20b70af755cca0b9ee8b67c5fb2a187dd` | `25a886097a8498241452b3ddd827bbc20b70af755cca0b9ee8b67c5fb2a187dd` |
+| teardown.json | `0085f82ff17862495f62c31b80cb5d7da7c6b5c639486596ca9f062f14c8d843` | `974851a738bdb28e1eaa8fb0d42576d2e5dea9dd5380b6cd2e66d1e0f6bb89ae` |
+
+## Remaining generated-object provenance
+
+The authenticated release /etc/rc is18,249bytes, SHA256
+`4871b0c37f34ecf7611c591547a39cae1e82ca021591d405601aabb9b84a0b03`.
+Its reorder_libs function extracts the signed loader/libc/libcrypto object archives
+and links their objects in randomized order. The observed raw installed-library
+mismatch is consistent with that generation; this receipt does not establish its
+specific cause. Release output hashes and generation-input hashes are distinct.
+Authenticating an archive or script does not authenticate an arbitrary generated
+image. The audit preserves the rejection. The wider index initially failed closed on that signed build-directory shape;
+its original host failure remains retained. The exact fact now has its own
+regression; this is not approval of the build account or its writable namespace.
+The revised size/link diagnostic and
+sorted comparison order improve reproducibility without accepting the mismatch.
+
+The reviewed Clang OpenBSD.cpp (14,098bytes, SHA256
+`20d5c0d2b295eb5a7ebfe88bfae2d1b958d1f55824e240d318c797edcd92cfd1`)
+uses /usr/lib startup objects, -lcompiler_rt and libc in normal C linking. Include
+roots are ResourceDir/include plus configured C_INCLUDE_DIRS, otherwise /usr/include.
+Compile-time configuration, selected source patches and actual input resolution
+still need independent agreement. The wider index alone does not establish it.
+
+The authenticated reorder_kernel script is2,252bytes, SHA256
+`06f8e6fdcabe9a2a967d783862e43595f76bb28c1cbc2df15376c395a84ab751`.
+It consumes the nested kernel.tgz object archive and generates the next boot image.
+/etc/rc first links /bsd to /bsd.booted. A candidate hash or /var/db/kernel.SHA256
+is insufficient signed provenance; actual boot-image, patched-object, generation,
+source/ABI and still-running-kernel agreement remain required. The nested kernel
+archive is not yet indexed or admitted by this selected installed-file audit.
+
+The independent VM owner's follow-up host regression forces receipt creation to
+fail immediately after actual child birth. Cleanup now covers that setup region;
+the regression observes SIGKILL, sole reap and PID absence. It does not assert a
+native guest owner/profile qualification or retroactively extend the third receipt.

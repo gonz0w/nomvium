@@ -3,12 +3,14 @@
 import importlib.util
 import json
 import os
+import signal
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 TOOLS = Path(__file__).resolve().parents[1]
 SPEC = importlib.util.spec_from_file_location('bootstrap_vm_owner', TOOLS / 'lab-supervisor.py')
@@ -83,3 +85,41 @@ class BootstrapVMOwnerTests(unittest.TestCase):
                 if process.poll() is None:
                     process.kill()
                     process.communicate()
+
+    def test_receipt_failure_after_birth_still_kills_and_reaps_child(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            work = Path(temporary)
+            ready = work / 'child-ready'
+            record = work / 'missing' / 'receipt.json'
+            real_popen = subprocess.Popen
+            born = []
+            code = ('import time; from pathlib import Path; '
+                    f'Path({str(ready)!r}).write_text("ready"); time.sleep(60)')
+            def capture(*args, **kwargs):
+                child = real_popen(*args, **kwargs)
+                born.append(child)
+                until = time.monotonic() + 5
+                while not ready.exists() and time.monotonic() < until:
+                    time.sleep(0.02)
+                return child
+            previous = {n: signal.getsignal(n) for n in (signal.SIGTERM, signal.SIGINT)}
+            try:
+                args = ['lab-supervisor.py', str(record), '--bootstrap-bound', '--',
+                        sys.executable, '-c', code]
+                with mock.patch.object(sys, 'argv', args), mock.patch.object(OWNER.subprocess, 'Popen', side_effect=capture):
+                    with self.assertRaises(FileNotFoundError):
+                        OWNER.main()
+                self.assertEqual(len(born), 1)
+                self.assertEqual(born[0].returncode, -9)
+                with self.assertRaises(ProcessLookupError):
+                    os.kill(born[0].pid, 0)
+            finally:
+                for n, handler in previous.items():
+                    signal.signal(n, handler)
+                for child in born:
+                    if child.returncode is None:
+                        try:
+                            os.killpg(child.pid, signal.SIGKILL)
+                        except ProcessLookupError:
+                            pass
+                        child.wait(timeout=5)
