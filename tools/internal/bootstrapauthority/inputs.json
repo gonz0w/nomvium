@@ -403,6 +403,11 @@
       "url": "https://cdn.openbsd.org/pub/OpenBSD/7.9/amd64/bsd",
       "bytes": 32976428,
       "sha256": "5d576c453f78a48dbb20f9e7d26eeacabb2a4e0b814e5cb578c52489a6ab1030"
+    },
+    "INSTALL.amd64": {
+      "url": "https://cdn.openbsd.org/pub/OpenBSD/7.9/amd64/INSTALL.amd64",
+      "bytes": 44889,
+      "sha256": "28c272da41fa8d6f9ff1399ec4b7748368438c86e4a516e302cad1f16e657807"
     }
   }
 }

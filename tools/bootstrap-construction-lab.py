@@ -203,7 +203,7 @@ def run():
     (work / 'media.stderr').write_bytes(prepared.stderr)
     if prepared.returncode: raise RuntimeError('official media preparation failed; original output retained')
     media = json.loads(prepared.stdout)
-    if not media['report']['signature_verified'] or media['report']['assets'] != 78 or media['report']['native_admission']:
+    if not media['report']['signature_verified'] or media['report']['assets'] != 79 or media['report']['native_admission']:
         raise ValueError('incomplete official input authentication')
     media_hashes = {p.name: digest(p) for p in (work / 'media').iterdir()}
     if media_hashes != {'install.iso': media['installer_media_sha256'], 'miniroot79.img': media['installer_boot_sha256']}:

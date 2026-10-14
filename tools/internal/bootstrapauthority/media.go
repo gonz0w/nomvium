@@ -98,10 +98,10 @@ func posix(directory bool) []byte {
 }
 func newMediaLayout(files []mediaFile) (mediaLayout, error) {
 	var l mediaLayout
-	if len(files) != 6 {
+	if len(files) != 7 {
 		return l, errors.New("fixed installer media inventory")
 	}
-	names := []string{"base79.tgz", "bsd", "bsd.mp", "comp79.tgz", "install.conf", "SHA256.sig"}
+	names := []string{"base79.tgz", "bsd", "bsd.mp", "comp79.tgz", "INSTALL.amd64", "install.conf", "SHA256.sig"}
 	l.files = files
 	l.prefix = make([]byte, 21*sector)
 	l.size = 21 * sector
@@ -228,8 +228,8 @@ func (b *Bundle) WriteInstallerMedia(output string, check func() error) (digest 
 	if e := b.CheckRoutes(check); e != nil {
 		return "", e
 	}
-	files := make([]mediaFile, 0, 6)
-	for _, name := range []string{"base79.tgz", "bsd", "bsd.mp", "comp79.tgz", "install.conf", "SHA256.sig"} {
+	files := make([]mediaFile, 0, 7)
+	for _, name := range []string{"base79.tgz", "bsd", "bsd.mp", "comp79.tgz", "INSTALL.amd64", "install.conf", "SHA256.sig"} {
 		if name == "install.conf" {
 			data := []byte(InstallerResponse)
 			files = append(files, mediaFile{name, bytes.NewReader(data), int64(len(data)), sha256.Sum256(data)})

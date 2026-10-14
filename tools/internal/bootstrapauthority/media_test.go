@@ -91,7 +91,7 @@ func TestFixedMediaReadbackAndRockRidgeNames(t *testing.T) {
 			t.Fatal("wrong extent payload", nm)
 		}
 	}
-	if strings.Join(names, ",") != "base79.tgz,bsd,bsd.mp,comp79.tgz,install.conf,SHA256.sig" {
+	if strings.Join(names, ",") != "base79.tgz,bsd,bsd.mp,comp79.tgz,INSTALL.amd64,install.conf,SHA256.sig" {
 		t.Fatal(names)
 	}
 	if _, e = b.WriteInstallerMedia(name, check); e == nil {
@@ -120,7 +120,7 @@ func fmtDigest(d [32]byte) string {
 }
 func TestMediaRejectsChangedBytesPaddingAndInventory(t *testing.T) {
 	var files []mediaFile
-	for _, n := range []string{"base79.tgz", "bsd", "bsd.mp", "comp79.tgz", "install.conf", "SHA256.sig"} {
+	for _, n := range []string{"base79.tgz", "bsd", "bsd.mp", "comp79.tgz", "INSTALL.amd64", "install.conf", "SHA256.sig"} {
 		b := []byte(n)
 		files = append(files, mediaFile{n, bytes.NewReader(b), int64(len(b)), sha256.Sum256(b)})
 	}
@@ -194,5 +194,18 @@ func TestMediaFailsSourceMutationCancellationAndOutputLinks(t *testing.T) {
 				t.Fatal("invalid media sealed", digest, e)
 			}
 		})
+	}
+}
+
+func TestMediaRejectsNamespaceGrowthAfterAuthentication(t *testing.T) {
+	b, out := mediaFixture(t)
+	if e := os.WriteFile(filepath.Join(b.path, "unreviewed"), []byte("extra"), 0600); e != nil {
+		t.Fatal(e)
+	}
+	if e := b.CheckRoutes(func() error { return nil }); e == nil {
+		t.Fatal("late namespace member accepted")
+	}
+	if digest, e := b.WriteInstallerMedia(filepath.Join(out, "image.iso"), func() error { return nil }); e == nil || digest != "" {
+		t.Fatal("late namespace member sealed")
 	}
 }

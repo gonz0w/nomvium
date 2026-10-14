@@ -10,25 +10,26 @@ and its original limits remain unchanged.
 
 ## Observable construction boundary
 
-The host acquisition and Go verifier now authenticate 78 fixed assets, including
-all previous 76 and two official installer prerequisites. The signed amd64 release
+The host acquisition and Go verifier now authenticate 79 fixed assets, including
+all previous 76 and three official installer prerequisites. The signed amd64 release
 manifest, checked with the independently pinned base key, covers:
 
 | Input | Bytes | SHA256 |
 | --- | --- | --- |
 | miniroot79.img | 5,832,704 | `7f0ba80ce491008cce01bbefe34f1ecf820b93eb32565c3c708f5c50ea619b75` |
+| INSTALL.amd64 | 44,889 | `28c272da41fa8d6f9ff1399ec4b7748368438c86e4a516e302cad1f16e657807` |
 | bsd | 32,976,428 | `5d576c453f78a48dbb20f9e7d26eeacabb2a4e0b814e5cb578c52489a6ab1030` |
 
 The stock installer requires both bsd and bsd.mp for its two-CPU sane-install
 check; it selects the MP kernel and performs its own stock random relink. Neither
 input is taken from the previous third-party installed image. Historical
 [76-asset audit receipts](bootstrap-input-authority.md) remain bound to their
-original candidates and are not rewritten as 78-asset checks.
+original candidates and are not rewritten as later 78/79-asset checks.
 
 `--prepare-media` is a host-only read-only-bundle operation. After full signature,
 asset and archive validation, it emits an exclusive private raw installer copy
 and a deterministic flat ISO-9660/Rock Ridge image. The image contains exactly
-base79.tgz, bsd, bsd.mp, comp79.tgz, the signed SHA256.sig and the fixed public
+base79.tgz, bsd, bsd.mp, comp79.tgz, INSTALL.amd64, the signed SHA256.sig and the fixed public
 install.conf. The Rock Ridge name preserves SHA256.sig case. Read-only POSIX file/directory attributes are explicit. No links, device
 nodes, continuation areas, host directory, additional config or executable site
 set enters the image. Lengths, extents and namespace derive only from the fixed
@@ -169,3 +170,27 @@ reader, rather than relying on a matching host writer/readback model.
 
 Reviewed distrib/miniroot/install.sub: 107,378 bytes, SHA256
 `517ff57809632e8106c267483d766f3901d98b2e9ae06fa95949f7e21a824df7`, from authenticated src.tar.gz.
+
+A third fresh run, candidate `0507b038b3aab4aba4a59fab633f88ea1cd63a2e`,
+tree `1e2495904778aa53d85b5bb177a8ddcbd87d7e0d`, run
+`bcac6b99-d9ef-4f55-9048-8ee892cfed74`, proved the fixed namespace listing and
+RAM response read worked and initialized only the expected sd0. The stock
+installer then correctly refused the set location because INSTALL.amd64 was
+absent. Default refusal and sane-install checks remained in effect; installer
+status 1, no completion/halt/artifact digest/admission. Owner 0, SIGKILL/sole reap/
+absence and all source/candidate/media/firmware/QEMU drift checks passed in
+30.777038625 seconds without expiry/signal error. That failed disk is not reused.
+The media now includes the actual signed INSTALL.amd64, with its measured length
+and manifest digest above; no dummy marker or bypass answer is used.
+
+| Third failed run file | SHA256 |
+| --- | --- |
+| report.json | `2a5accb09ba590867d96cb6696cd931e7175fb2e1ba21c5d3f1915304a3c0f66` |
+| console.log | `656604faa8dbad3535f53c25e0452a98e5037f1f4fabed0ff305876ccad086dd` |
+| verify.log | `2a5ede9be77c9ef65e5a41a938ba337bdb2a5275a0fe6b3b686ea49a782aeaad` |
+| teardown.json | `e3581ecddbf3e0bb9e04f3268f59357bf4987eca2d861f17a84857bf50c71001` |
+
+The expanded-inventory working tests also caught the old fixed 78-name directory
+read ceiling before another VM existed. Both initial and subsequent namespace
+checks now read at most the exact frozen inventory plus one name, rejecting extras
+and late growth; a real private-file regression covers growth after authentication.

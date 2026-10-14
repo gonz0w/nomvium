@@ -46,7 +46,7 @@ func PinnedInputs() (Pins, error) {
 	if e := d.Decode(&p); e != nil {
 		return p, e
 	}
-	if p.Release != "7.9" || p.Architecture != "amd64" || len(p.Keys) != 2 || len(p.Assets) != 78 {
+	if p.Release != "7.9" || p.Architecture != "amd64" || len(p.Keys) != 2 || len(p.Assets) != 79 {
 		return p, errors.New("invalid frozen authority inventory")
 	}
 	for name, a := range p.Assets {
@@ -163,6 +163,23 @@ func (b *Bundle) CheckRoutes(check func() error) error {
 	if rootErr != nil || !os.SameFile(heldRoot, b.initial) || e != nil || !os.SameFile(path, b.initial) || path.Mode() != os.ModeDir|0700 {
 		return errors.New("authority namespace drift")
 	}
+	entries, e := b.root.Open(".")
+	if e != nil {
+		return e
+	}
+	names, readErr := entries.Readdirnames(len(b.assets) + 1)
+	closeErr := entries.Close()
+	if readErr != nil && readErr != io.EOF || closeErr != nil {
+		return errors.Join(readErr, closeErr)
+	}
+	if len(names) != len(b.assets) {
+		return errors.New("authority namespace inventory drift")
+	}
+	for _, name := range names {
+		if _, ok := b.assets[name]; !ok {
+			return errors.New("authority namespace member drift")
+		}
+	}
 	for name, a := range b.assets {
 		if e := check(); e != nil {
 			return e
@@ -254,7 +271,7 @@ func verifyBundle(directory string, baseKey, patchKey []byte, check func() error
 	if e != nil {
 		return nil, report, e
 	}
-	names, e := entries.Readdirnames(78)
+	names, e := entries.Readdirnames(len(pins.Assets) + 1)
 	closeErr := entries.Close()
 	if e != nil && e != io.EOF || closeErr != nil {
 		return nil, report, errors.Join(e, closeErr)
@@ -310,7 +327,7 @@ func verifyBundle(directory string, baseKey, patchKey []byte, check func() error
 		if e != nil {
 			return nil, report, e
 		}
-		needed := []string{"base79.tgz", "comp79.tgz", "bsd.mp", "bsd", "miniroot79.img"}
+		needed := []string{"base79.tgz", "comp79.tgz", "bsd.mp", "bsd", "miniroot79.img", "INSTALL.amd64"}
 		if family.name == "source-manifest.sig" {
 			needed = []string{"src.tar.gz", "sys.tar.gz"}
 		}
