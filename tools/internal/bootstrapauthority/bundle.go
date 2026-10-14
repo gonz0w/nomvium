@@ -144,7 +144,7 @@ func (b *Bundle) Close() error {
 	return e
 }
 func (b *Bundle) CheckRoutes(check func() error) error {
-	if b == nil || b.closed || check == nil {
+	if b == nil || b.closed || b.root == nil || b.assets == nil || check == nil {
 		return errors.New("closed/unowned authority bundle")
 	}
 	if e := check(); e != nil {

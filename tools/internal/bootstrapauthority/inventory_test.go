@@ -163,3 +163,35 @@ func FuzzInstalledArchive(f *testing.F) {
 		})
 	})
 }
+
+func TestInstalledHeaderNamespaceRejectsExtraAndSymlinkDirectories(t *testing.T) {
+	name := t.TempDir()
+	must := func(e error) {
+		if e != nil {
+			t.Fatal(e)
+		}
+	}
+	must(os.MkdirAll(filepath.Join(name, "usr/include"), 0755))
+	must(os.WriteFile(filepath.Join(name, "usr/include/known.h"), []byte("h"), 0444))
+	root, e := os.OpenRoot(name)
+	must(e)
+	defer root.Close()
+	index := Inventory{objects: map[string]Object{"usr/include": {Kind: tar.TypeDir}, "usr/include/known.h": {Kind: tar.TypeReg}}}
+	check := func() error { return nil }
+	if e = index.checkHeaderNamespace(root, check); e != nil {
+		t.Fatal(e)
+	}
+	extra := filepath.Join(name, "usr/include/foreign.h")
+	must(os.WriteFile(extra, []byte("foreign"), 0444))
+	if e = index.checkHeaderNamespace(root, check); e == nil {
+		t.Fatal("unknown header can enter compilation")
+	}
+	must(os.Remove(extra))
+	must(os.Symlink(t.TempDir(), filepath.Join(name, "usr/include/extra")))
+	if e = index.checkHeaderNamespace(root, check); e == nil {
+		t.Fatal("foreign header directory")
+	}
+	if (&Bundle{}).CheckRoutes(check) == nil {
+		t.Fatal("zero bundle adopted as authority")
+	}
+}

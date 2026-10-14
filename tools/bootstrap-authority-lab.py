@@ -25,7 +25,6 @@ SPEC.loader.exec_module(LAB)
 def run():
     if sys.argv[1:]:
         raise ValueError('bootstrap-authority-lab.py takes no target or command arguments')
-    os.umask(0o077)
     if subprocess.check_output(['git', 'status', '--porcelain'], cwd=ROOT, text=True).strip():
         raise ValueError('native audit requires a clean signed candidate')
     head = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
@@ -38,6 +37,7 @@ def run():
     with (work / 'verify.log').open('wb') as log:
         subprocess.run(['make', 'verify'], cwd=ROOT, stdout=log, stderr=subprocess.STDOUT,
                        check=True, timeout=600)
+    os.umask(0o077)
     image = LAB.verify_image(ROOT / '.tools/openbsd')
     LAB.PATCHES.verify()
     inputs = LAB.source_input_paths() + list((ROOT / 'tools/internal/bootstrapauthority').glob('*.go'))

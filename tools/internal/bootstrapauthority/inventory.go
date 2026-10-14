@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path"
 	"slices"
@@ -127,7 +128,7 @@ func scanInstalled(input io.Reader, asset string, check func() error) (Inventory
 			return inventory, errors.New("duplicate installed archive member")
 		}
 		seen[name] = true
-		if h.Size < 0 || h.Size > 512<<20 {
+		if h.Size < 0 || h.Size > 512<<20 || h.Mode < 0 || h.Uid < 0 || h.Gid < 0 || uint64(h.Uid) > math.MaxUint32 || uint64(h.Gid) > math.MaxUint32 {
 			return inventory, errors.New("installed archive file bound")
 		}
 		// Retain every hard-link edge so approved compiler alias counts include
@@ -166,6 +167,9 @@ func scanInstalled(input io.Reader, asset string, check func() error) (Inventory
 			return inventory, errors.New("installed selected special file")
 		}
 		inventory.objects[name] = o
+		if len(inventory.objects) > 20000 {
+			return inventory, errors.New("installed selected object bound")
+		}
 	}
 	// Include every gzip byte/trailer; a truncated tail cannot become a partial
 	// authenticated inventory merely because tar reached its zero blocks.
@@ -256,6 +260,9 @@ func (i Inventory) CheckInstalled(root *os.Root, check func() error) error {
 	if root == nil || check == nil || len(i.objects) == 0 {
 		return errors.New("missing installed inventory/root")
 	}
+	if e := i.checkHeaderNamespace(root, check); e != nil {
+		return e
+	}
 	aliasCounts := map[string]uint64{}
 	resolve := func(name string) (string, Object, error) {
 		for n := 0; n < 32; n++ {
@@ -336,6 +343,90 @@ func (i Inventory) CheckInstalled(root *os.Root, check func() error) error {
 			}
 		default:
 			return errors.New("unknown installed inventory kind")
+		}
+	}
+	return i.checkHeaderNamespace(root, check)
+}
+
+// Enumerate installed include namespaces in fixed chunks without following
+// symlinks or allocating an unbounded directory listing. Extra files fail before
+// a compiler can discover foreign inputs; header aliases remain explicit rows.
+func (i Inventory) checkHeaderNamespace(root *os.Root, check func() error) error {
+	var queue []string
+	for _, name := range []string{"usr/include", "usr/lib/clang"} {
+		if o, ok := i.objects[name]; ok {
+			if o.Kind != tar.TypeDir {
+				return errors.New("header namespace root kind")
+			}
+			queue = append(queue, name)
+		}
+	}
+	total := 0
+	for len(queue) > 0 {
+		if e := check(); e != nil {
+			return e
+		}
+		name := queue[0]
+		queue = queue[1:]
+		if len(name) > 1024 || strings.Count(name, "/") > 64 {
+			return errors.New("installed header directory depth")
+		}
+		before, e := root.Lstat(name)
+		if e != nil || !before.IsDir() {
+			return errors.New("installed header namespace route")
+		}
+		f, e := root.Open(name)
+		if e != nil {
+			return e
+		}
+		held, e := f.Stat()
+		if e != nil || !sameMetadata(before, held) {
+			_ = f.Close()
+			return errors.New("header directory open race")
+		}
+		var failure error
+		for {
+			if e := check(); e != nil {
+				failure = e
+				break
+			}
+			entries, e := f.ReadDir(128)
+			if e != nil && e != io.EOF {
+				failure = e
+				break
+			}
+			for _, entry := range entries {
+				total++
+				if total > 20000 {
+					failure = errors.New("installed header namespace count")
+					break
+				}
+				target := path.Join(name, entry.Name())
+				o, ok := i.objects[target]
+				if !ok || path.Base(entry.Name()) != entry.Name() {
+					failure = errors.New("unadmitted installed header entry")
+					break
+				}
+				if entry.IsDir() {
+					if o.Kind != tar.TypeDir {
+						failure = errors.New("installed header entry type")
+						break
+					}
+					queue = append(queue, target)
+				}
+			}
+			if failure != nil || e == io.EOF {
+				break
+			}
+		}
+		after, statErr := f.Stat()
+		closeErr := f.Close()
+		route, routeErr := root.Lstat(name)
+		if e := errors.Join(failure, statErr, closeErr, routeErr); e != nil {
+			return e
+		}
+		if !sameMetadata(before, after) || !sameMetadata(route, after) {
+			return errors.New("installed header directory changed")
 		}
 	}
 	return check()
