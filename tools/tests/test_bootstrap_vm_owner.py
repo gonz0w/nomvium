@@ -102,7 +102,7 @@ class BootstrapVMOwnerTests(unittest.TestCase):
                 while not ready.exists() and time.monotonic() < until:
                     time.sleep(0.02)
                 return child
-            previous = {n: signal.getsignal(n) for n in (signal.SIGTERM, signal.SIGINT)}
+            previous = {n: signal.getsignal(n) for n in (signal.SIGTERM, signal.SIGINT, signal.SIGCHLD)}
             try:
                 args = ['lab-supervisor.py', str(record), '--bootstrap-bound', '--',
                         sys.executable, '-c', code]
@@ -123,3 +123,57 @@ class BootstrapVMOwnerTests(unittest.TestCase):
                         except ProcessLookupError:
                             pass
                         child.wait(timeout=5)
+
+    def test_inherited_ignored_sigchld_retains_exact_child_status(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            record = Path(temporary) / 'owner.json'
+            wrapper = ('import signal,sys,runpy; '
+                       'signal.signal(signal.SIGCHLD,signal.SIG_IGN); '
+                       'sys.argv=sys.argv[1:]; '
+                       'runpy.run_path(sys.argv[0],run_name="__main__")')
+            process = subprocess.Popen([sys.executable, '-c', wrapper,
+                str(TOOLS / 'lab-supervisor.py'), str(record), '--bootstrap-bound', '--',
+                sys.executable, '-c', 'import os;os._exit(37)'],
+                stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+            try:
+                until = time.monotonic() + 5
+                while not record.with_suffix('.started.json').exists() and time.monotonic() < until:
+                    time.sleep(0.02)
+                self.assertTrue(record.with_suffix('.started.json').exists())
+                # A terminal child must remain waitable even when its parent
+                # entered with SIGCHLD ignored. Popen's ECHILD fallback is zero.
+                time.sleep(0.15)
+                process.communicate(timeout=10)
+                result = json.loads(record.read_text())
+                self.assertEqual(result['returncode'], 37)
+                self.assertTrue(result['teardown_verified'])
+                self.assertEqual(process.returncode, 1 if result['kill_error'] is not None else 0)
+            finally:
+                if process.poll() is None:
+                    process.kill()
+                    process.communicate()
+
+    def test_selector_close_failure_still_kills_and_reaps_child(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            record = Path(temporary) / 'owner.json'
+            wrapper = """import selectors,sys,runpy
+base=selectors.DefaultSelector
+class BrokenClose(base):
+    def close(self):
+        super().close()
+        raise OSError(5,"selector close fixture")
+selectors.DefaultSelector=BrokenClose
+sys.argv=sys.argv[1:]
+runpy.run_path(sys.argv[0],run_name="__main__")
+"""
+            process = subprocess.run([sys.executable, '-c', wrapper,
+                str(TOOLS / 'lab-supervisor.py'), str(record), '--bootstrap-bound', '--',
+                sys.executable, '-c', 'import time;time.sleep(60)'],
+                input=b'', capture_output=True, timeout=10)
+            self.assertNotEqual(process.returncode, 0)
+            self.assertIn(b'selector close fixture', process.stderr)
+            result = json.loads(record.read_text())
+            self.assertEqual(result['returncode'], -9)
+            self.assertTrue(result['teardown_verified'])
+            with self.assertRaises(ProcessLookupError):
+                os.kill(result['pid'], 0)

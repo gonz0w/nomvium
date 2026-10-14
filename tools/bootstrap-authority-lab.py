@@ -22,6 +22,17 @@ LAB = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(LAB)
 
 
+def campaign_passed(report):
+    """Require successful control/cleanup as well as the read-only guest facts."""
+    teardown = report.get('teardown', {})
+    return (report.get('audit_passed') is True and not report.get('error')
+            and type(report.get('owner_returncode')) is int and report['owner_returncode'] == 0
+            and teardown.get('teardown_verified') is True
+            and teardown.get('bootstrap_bound') is True and teardown.get('expired') is False
+            and teardown.get('kill_error') is None and teardown.get('returncode') == -9
+            and report.get('baseline_unchanged') is True and report.get('source_unchanged') is True)
+
+
 def run():
     if sys.argv[1:]:
         raise ValueError('bootstrap-authority-lab.py takes no target or command arguments')
@@ -148,13 +159,12 @@ def run():
     finally:
         if supervisor is not None:
             supervisor.communicate(timeout=25)
+            report['owner_returncode'] = supervisor.returncode
             receipt = work / 'teardown.json'
             report['teardown'] = json.loads(receipt.read_text()) if receipt.exists() else {'teardown_verified': False}
         report['baseline_unchanged'] = LAB.digest(image) == LAB.PINS['qcow2_sha256']
         report['source_unchanged'] = source == {str(p.relative_to(ROOT)): LAB.digest(p) for p in sorted(set(inputs))}
-        report['passed'] = bool(report.get('audit_passed') and report.get('teardown', {}).get('teardown_verified')
-                                and not report.get('teardown', {}).get('kill_error')
-                                and report['baseline_unchanged'] and report['source_unchanged'])
+        report['passed'] = campaign_passed(report)
         report['finished'] = datetime.datetime.now(datetime.timezone.utc).isoformat()
         (work / 'report.json').write_text(json.dumps(report, indent=2) + '\n')
         print(json.dumps({k: report[k] for k in ('passed', 'native_admission', 'finished')}, indent=2), flush=True)

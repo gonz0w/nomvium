@@ -11,7 +11,7 @@ profiles, caller/permit authority and connected runtime qualification remain ope
 
 The embedded [fixed input pins](../../tools/internal/bootstrapauthority/inputs.json)
 cover 76 public assets: signed release/source/syspatch manifests; base79.tgz,
-comp79.tgz, bsd.mp, src.tar.gz and sys.tar.gz; source patches001–034; and the matching
+comp79.tgz, bsd.mp, src.tar.gz and sys.tar.gz; source patches 001–034; and the matching
 34 binary syspatches. No runtime-selected mirror, key, inventory or digest replaces
 them. The two public keys have independently reviewed pinned bytes. The native
 read-only diagnostic reads them through fixed installed /etc/signify paths, checks
@@ -73,7 +73,7 @@ signed installation shape is compared separately; private artifact rules retain
 single-link and 64 MiB caps. The signed comp set also declares UID 21 for
 usr/include/llvm/CodeGen/GenVT.inc and usr/include/llvm/Config. The read-only audit
 preserves and compares those values. The signed base set also declares the exact
-usr/share/relink/usr directory as UID21/GID0/mode0770; the inert index preserves
+usr/share/relink/usr directory as UID 21/GID 0/mode 0770; the inert index preserves
 that specific fact and rejects wider writer/mode exceptions. It does not
 independently approve writers,
 account state or header mutability for a compiler; those remain required native
@@ -81,7 +81,7 @@ account/profile/source guards.
 
 ## Bounds and native fixture
 
-Signed input bodies are at most16 MiB; manifests 64 KiB/128 entries. Assets are at
+Signed input bodies are at most 16 MiB; manifests 64 KiB/128 entries. Assets are at
 most 512 MiB each, archive expansion 2 GiB each, 200,000 members and 20,000 retained
 objects. Reads check the original deadline in 128 KiB blocks; no configurable native
 budget, dynamic ALL-process read, shell command or observer child is introduced.
@@ -134,12 +134,13 @@ project compiler invocation or runtime admission occurred.
 | Candidate and original run | Observed result | Limits and teardown |
 | --- | --- | --- |
 | `5bb97374b233e49946ed4620f8d17296452b1ba1`; `f1e3d94d-b056-4576-9f9d-8c0839cbd803` | Preflight failed before VM creation: two existing unbound-source directory-mode tests failed because the runner had set umask077 before make verify. 321 Python checks passed. | No native result. Corrected `0de946d` defers private staging umask until after repository verification. Original failures remain retained. |
-| `0de946db9d99cab4d5df497b441d1f5ba112cdc0`; tree `e1f3f6e6f8c778524aa60301124e0d6264a95bec`; `66fcb82c-67c8-4cdc-b5c3-336dcd0564b3` | Clean make verify passed. Actual installed keys, all76 assets/989,317,582bytes, three signed manifests and34 source signatures verified. Serial archive indexing failed with `base79.tgz: context deadline exceeded` at120,021,042,898ns. Installed comparison did not run. | Existing120s bound retained; original failed audit retained. Independent VM SIGKILL, sole reap and absence passed in519.992014458s. Image/source unchanged. Admission false. |
-| `b3be84f5871f95a655995b30ef687fe0e5e35992`; tree `406791dc6a5cd7ca31e95b5a13153942c505ae72`; `b607c075-58fe-456b-9c63-707432d417ac` | Clean make verify passed. One-pass/two-reader authentication and indexing completed in67,621,635,990ns; cached ordered merge25,256,841ns. Same76assets/signatures;4,943 indexed objects,14,364 members,1,397,534,720 expanded bytes. Installed comparison failed after703,105,841ns at `usr/lib/libcrypto.so.57.2: installed file/alias shape`; whole audit68,387,270,170ns. | Within120s, still failed. Independent VM SIGKILL, sole reap and absence passed in414.239272125s; no signal error or expiry. Image/source unchanged. Admission false. This candidate predates the wider link/relink-input inventory and post-birth receipt-failure cleanup fix. |
+| `0de946db9d99cab4d5df497b441d1f5ba112cdc0`; tree `e1f3f6e6f8c778524aa60301124e0d6264a95bec`; `66fcb82c-67c8-4cdc-b5c3-336dcd0564b3` | Clean make verify passed. Actual installed keys, all 76 assets/989,317,582 bytes, three signed manifests and 34 source signatures verified. Serial archive indexing failed with `base79.tgz: context deadline exceeded` at120,021,042,898 ns. Installed comparison did not run. | Existing120s bound retained; original failed audit retained. Independent VM SIGKILL, sole reap and absence passed in 519.992014458s. Image/source unchanged. Admission false. |
+| `b3be84f5871f95a655995b30ef687fe0e5e35992`; tree `406791dc6a5cd7ca31e95b5a13153942c505ae72`; `b607c075-58fe-456b-9c63-707432d417ac` | Clean make verify passed. One-pass/two-reader authentication and indexing completed in 67,621,635,990 ns; cached ordered merge 25,256,841 ns. Same 76 assets/signatures; 4,943 indexed objects,14,364 members,1,397,534,720 expanded bytes. Installed comparison failed after 703,105,841 ns at `usr/lib/libcrypto.so.57.2: installed file/alias shape`; whole audit 68,387,270,170 ns. | Within 120s, still failed. Independent VM SIGKILL, sole reap and absence passed in 414.239272125s; no signal error or expiry. Image/source unchanged. Admission false. This candidate predates the wider link/relink-input inventory and post-birth receipt-failure cleanup fix. |
+| `337afbd19fa85dad25773540dc982d9de40150c0`; tree `a38d95df16c7280fc67581da2c9f30376a69f75e`; `c3ba0444-73a6-4152-855e-ae9eac0750a9` | Clean make verify passed, including 322 Python tests. Wider signed startup/static/relink-input index: 5,052 objects; same 76 assets/989,317,582 bytes,14,364 members and 1,397,534,720 expanded bytes. Authentication/indexing 67,713,229,195 ns; merge 24,510,098 ns. Sorted installed comparison failed after 10,137,885,960 ns at `usr/lib/libc.so.103.0: installed bytes/route changed`; whole audit 77,909,831,836 ns. | Within 120s, still failed; the combined bytes/route rejection does not diagnose the specific differing fact. Independent VM SIGKILL/sole reap/absence passed in 411.402078709s, without expiry or signal error; image/source unchanged. Admission false. This candidate includes nonblocking/no-follow opens and setup-failure cleanup, and predates the later SIGCHLD/selector-close/result-gating hardening. |
 
 The third receipt proves a substantially faster bounded authentication path. It
 proves neither successful installed comparison nor remaining preparation/profile
-fit inside120s. Counts are completed index facts, not admitted native inputs.
+fit inside 120s. Counts are completed index facts, not admitted native inputs.
 The second run's zero completed-index counters do not assert an empty archive.
 
 Original unsanitized run directories stay ignored. The following hashes identify
@@ -154,9 +155,28 @@ original evidence without publishing fixture credentials, accounts or host data:
 | patch.log | `25a886097a8498241452b3ddd827bbc20b70af755cca0b9ee8b67c5fb2a187dd` | `25a886097a8498241452b3ddd827bbc20b70af755cca0b9ee8b67c5fb2a187dd` |
 | teardown.json | `0085f82ff17862495f62c31b80cb5d7da7c6b5c639486596ca9f062f14c8d843` | `974851a738bdb28e1eaa8fb0d42576d2e5dea9dd5380b6cd2e66d1e0f6bb89ae` |
 
+
+Fourth-run original hashes, retained separately from the earlier failures:
+
+| Original artifact | SHA256 |
+| --- | --- |
+| report.json | `a9dd7def94c8726d14ffae42567be91e58795c3bdf4384db08b9c7af06f9e133` |
+| audit.json | `bdb6f661b12179fb4493da1d7dd22458d68ce0b80cef9e5be3a8f73f6a31fb21` |
+| audit.stderr | `29b9c42e70a40d0a09d8277a5c1d9e08b3d59e684fd9eced33449932715b6ac3` |
+| verify.log | `3fabc510fecb32f91b6970d1e916c232be46e400a4a6d01f17e60f889f918944` |
+| patch.log | `25a886097a8498241452b3ddd827bbc20b70af755cca0b9ee8b67c5fb2a187dd` |
+| teardown.json | `87c59198d5984d91b6801f0b9dbce7ce8737c3fee52ad747698afba97037831d` |
+
+The wider index's host review authenticated the same 76assets in 3,472,546,375 ns
+and merged 5,052 objects in 944,084 ns; installed flags stayed false. That host timing
+is not a native budget claim. The expanded archive parser passed 15-second/two-worker
+fuzzing with 824,343 executions (16.222 s total). Actual host replacement regressions
+reject FIFO/final-symlink swaps and link-count drift; related package race checks
+passed. These host checks do not establish generated-library or kernel provenance.
+
 ## Remaining generated-object provenance
 
-The authenticated release /etc/rc is18,249bytes, SHA256
+The authenticated release /etc/rc is 18,249 bytes, SHA256
 `4871b0c37f34ecf7611c591547a39cae1e82ca021591d405601aabb9b84a0b03`.
 Its reorder_libs function extracts the signed loader/libc/libcrypto object archives
 and links their objects in randomized order. The observed raw installed-library
@@ -169,14 +189,14 @@ regression; this is not approval of the build account or its writable namespace.
 The revised size/link diagnostic and
 sorted comparison order improve reproducibility without accepting the mismatch.
 
-The reviewed Clang OpenBSD.cpp (14,098bytes, SHA256
+The reviewed Clang OpenBSD.cpp (14,098 bytes, SHA256
 `20d5c0d2b295eb5a7ebfe88bfae2d1b958d1f55824e240d318c797edcd92cfd1`)
 uses /usr/lib startup objects, -lcompiler_rt and libc in normal C linking. Include
 roots are ResourceDir/include plus configured C_INCLUDE_DIRS, otherwise /usr/include.
 Compile-time configuration, selected source patches and actual input resolution
 still need independent agreement. The wider index alone does not establish it.
 
-The authenticated reorder_kernel script is2,252bytes, SHA256
+The authenticated reorder_kernel script is 2,252 bytes, SHA256
 `06f8e6fdcabe9a2a967d783862e43595f76bb28c1cbc2df15376c395a84ab751`.
 It consumes the nested kernel.tgz object archive and generates the next boot image.
 /etc/rc first links /bsd to /bsd.booted. A candidate hash or /var/db/kernel.SHA256
@@ -188,3 +208,18 @@ The independent VM owner's follow-up host regression forces receipt creation to
 fail immediately after actual child birth. Cleanup now covers that setup region;
 the regression observes SIGKILL, sole reap and PID absence. It does not assert a
 native guest owner/profile qualification or retroactively extend the third receipt.
+
+A separate actual host check reproduced Python's wait fallback: a child explicitly
+exiting 37 was reported as zero when SIGCHLD was ignored. The subsequent bounded
+owner now resets its own SIGCHLD disposition to default before child creation;
+a regression enters with SIGCHLD ignored and requires the original 37 from the
+sole wait. A failed group signal remains failed independently. Another actual host
+regression makes selector.close raise and still observes child SIGKILL/reap/absence,
+with the original failure propagated. The six owner tests and separate campaign
+result regression pass. This host-only follow-up does not retroactively change
+any original native receipt or qualify the guest owner/profile.
+
+The research runner now also requires a zero owner exit, bounded/nonexpired
+teardown, actual QEMU SIGKILL, no signal error and no controller error before its
+read-only campaign summary can pass. A guest result cannot override failed control
+or cleanup evidence. Native admission remains unavailable for every result.
