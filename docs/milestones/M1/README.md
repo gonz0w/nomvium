@@ -15,6 +15,12 @@ dashboard or live-network deployment.
 
 ## Work sequence
 
+The [C supervisor lifecycle/evidence contract](C-SUPERVISOR-TDD.md),
+[#169](https://github.com/gonz0w/nomvium/issues/169), scopes the next coherent C
+launch/poll/guard/cleanup/history/handoff bundle. Registration/credential findings,
+private history framing/capacity and native tests are proposals for review;
+no C implementation or installed admission is supplied.
+
 The consolidated [supervisor completion owner](../../testing/supervisor-completion.md)
 under [#167](https://github.com/gonz0w/nomvium/issues/167) supplies fixed ordinary/
 compile completion profiles, held output checks and strict separate outer cleanup
