@@ -157,3 +157,8 @@ requalification before support is claimed. Refresh the release target at M1 entr
 See the [native lab](../testing/native-lab.md) for fixture boundaries and the
 required patch refresh. Local functional results do not qualify recursive DNSSEC,
 filtering, management, DHCP integration or personal deployment.
+
+Official-rooted installation construction is being exercised under the adopted
+[provenance design](../milestones/M1/NATIVE-GENERATED-INPUTS-TDD.md);
+[implementation and candidate evidence](../testing/bootstrap-input-construction.md)
+remain scoped to a disposable input artifact, with native admission unavailable.

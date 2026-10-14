@@ -393,6 +393,16 @@
       "url": "https://cdn.openbsd.org/pub/OpenBSD/syspatch/7.9/amd64/syspatch79-034_wsdisplay.tgz",
       "bytes": 134221,
       "sha256": "5136d01d13b56904c3ced47030b63c0aa36af573f2e9b03cd459eb638499bf91"
+    },
+    "miniroot79.img": {
+      "url": "https://cdn.openbsd.org/pub/OpenBSD/7.9/amd64/miniroot79.img",
+      "bytes": 5832704,
+      "sha256": "7f0ba80ce491008cce01bbefe34f1ecf820b93eb32565c3c708f5c50ea619b75"
+    },
+    "bsd": {
+      "url": "https://cdn.openbsd.org/pub/OpenBSD/7.9/amd64/bsd",
+      "bytes": 32976428,
+      "sha256": "5d576c453f78a48dbb20f9e7d26eeacabb2a4e0b814e5cb578c52489a6ab1030"
     }
   }
 }

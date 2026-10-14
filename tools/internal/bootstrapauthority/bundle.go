@@ -46,7 +46,7 @@ func PinnedInputs() (Pins, error) {
 	if e := d.Decode(&p); e != nil {
 		return p, e
 	}
-	if p.Release != "7.9" || p.Architecture != "amd64" || len(p.Keys) != 2 || len(p.Assets) != 76 {
+	if p.Release != "7.9" || p.Architecture != "amd64" || len(p.Keys) != 2 || len(p.Assets) != 78 {
 		return p, errors.New("invalid frozen authority inventory")
 	}
 	for name, a := range p.Assets {
@@ -310,7 +310,7 @@ func verifyBundle(directory string, baseKey, patchKey []byte, check func() error
 		if e != nil {
 			return nil, report, e
 		}
-		needed := []string{"base79.tgz", "comp79.tgz", "bsd.mp"}
+		needed := []string{"base79.tgz", "comp79.tgz", "bsd.mp", "bsd", "miniroot79.img"}
 		if family.name == "source-manifest.sig" {
 			needed = []string{"src.tar.gz", "sys.tar.gz"}
 		}

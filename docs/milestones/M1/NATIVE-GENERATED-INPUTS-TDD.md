@@ -1,6 +1,8 @@
 # Generated native-input provenance amendment
 
-Status: Proposed for maintainer review in the consolidated bootstrap-input PR.
+Status: Adopted for scoped disposable research by maintainer merge of
+[PR179](https://github.com/gonz0w/nomvium/pull/179), canonical commit
+`5aab126efe7622bbbca062b1ba16dbef2100c432`, with the reviewed candidate tree.
 Owner: Cam. Date: 2026-10-14. Refs [#177](https://github.com/gonz0w/nomvium/issues/177),
 [#55](https://github.com/gonz0w/nomvium/issues/55) and
 [#22](https://github.com/gonz0w/nomvium/issues/22).
@@ -25,7 +27,7 @@ were produced from the selected signed relink inputs. Do not silently promote th
 fixture into the missing compiler/runtime authority. Do not change the existing
 [general DNS fixture pin](../../../tools/openbsd-image.json) in this PR.
 
-Merging this proposed amendment would approve scoped disposable implementation and
+Maintainer merge approved scoped disposable implementation and
 qualification of the chain below. It would not approve an existing generated image,
 a source-only proof stub, a compiler invocation before its input guards, a product
 backend or personal use. The current PR is mergeable as a read-only research and

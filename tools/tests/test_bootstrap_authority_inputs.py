@@ -95,7 +95,7 @@ class AuthorityInputAcquisitionTests(unittest.TestCase):
             with self.assertRaises(ValueError): INPUTS.acquire(cache, pins)
 
     def test_pins_and_redirect_destinations_remain_official(self):
-        self.assertEqual(len(INPUTS.load_pins()), 76)
+        self.assertEqual(len(INPUTS.load_pins()), 78)
         for url in ('http://cdn.openbsd.org/pub/OpenBSD/x', 'https://example.com/pub/OpenBSD/x',
                     'https://cdn.openbsd.org:444/pub/OpenBSD/x', 'https://user@cdn.openbsd.org/pub/OpenBSD/x'):
             with self.subTest(url=url), self.assertRaises(ValueError): INPUTS.checked_url(url)

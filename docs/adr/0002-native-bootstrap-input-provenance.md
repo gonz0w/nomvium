@@ -1,6 +1,9 @@
 # Official input root for generated native-bootstrap images
 
-Status: Proposed for maintainer review. Date: 2026-10-14. Decision owner: Cam.
+Status: Accepted for scoped disposable research by maintainer merge of
+[PR179](https://github.com/gonz0w/nomvium/pull/179), canonical commit
+`5aab126efe7622bbbca062b1ba16dbef2100c432` (reviewed tree unchanged).
+Date: 2026-10-14. Decision owner: Cam.
 Scope: disposable M1 research under
 [#177](https://github.com/gonz0w/nomvium/issues/177).
 Evidence: [authenticated input audit and exact failed native receipts](../testing/bootstrap-input-authority.md).
@@ -20,7 +23,7 @@ image digest identifies the fixture; the current harness does not establish the
 complete official installation and generation lineage needed for compiler/runtime
 admission. That missing premise is a security decision requiring review.
 
-## Proposed decision
+## Accepted research decision
 
 Use official signed installer media and selected sets as the input root for the
 cold-bootstrap qualification fixture. Preserve independently owned construction,
