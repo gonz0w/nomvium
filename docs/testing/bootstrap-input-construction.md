@@ -139,3 +139,20 @@ A separate earlier workspace make verify passed its 339 Python tests but failed
 existing UDP bind tests under the restrictive sandbox. The clean native runner's
 subsequent authorized preflight passed those same tests with loopback access.
 Neither result grants native admission or changes the original failed audit.
+
+A second fresh run, candidate `9ed47a61ffb32749d869b4ca1bb545859d31c740`,
+run `51498b2a-b136-4605-a00a-4caf6c94b9e6`, removed the PX warning but still
+failed reading install.conf. The corrected controller recorded installer status 1
+and `ValueError: stock installer returned failure` promptly. No install, halt or
+artifact seal passed; owner 0, SIGKILL/sole reap/absence and unchanged inputs passed
+in 26.650578416 seconds without expiry/signal error. This remains a failed native
+namespace observation, not a qualified filesystem. A fixed bounded public-media
+namespace listing is added before installation to diagnose the remaining failure.
+
+Original report.json SHA256: `ba7711131fc11d75458d94a0a108bf5751a5dba04adf0f5fc74a9379473d84a9`.
+
+Original console.log SHA256: `82a4d35858855dfe7fe5b0f6f0a0cb35b33662d2d5cd60822160ebffa3067fc9`.
+
+Original teardown.json SHA256: `2a3f82b289211dcc487aacfe148125788bebc89679ce012d8bc43dffba09cec7`.
+
+Original verify.log SHA256: `d91c3c6834ae0395da79cfd0a50e4469affb20ab37c59b6e9a65c8a00d0c5583`.

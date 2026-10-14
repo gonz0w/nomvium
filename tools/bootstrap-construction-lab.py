@@ -26,7 +26,7 @@ SPEC.loader.exec_module(INPUTS)
 DISK_BYTES = 8 << 30
 MAX_CONSOLE_BYTES = 16 << 20
 INSTALL_COMMAND = b'/install -af /mnt2/install.conf; echo NOMVIUM_INSTALL_STATUS:$?\n'
-MOUNT_COMMAND = b'mount -t cd9660 -o ro /dev/cd0c /mnt2 && echo NOMVIUM_MEDIA_MOUNTED\n'
+MOUNT_COMMAND = b'mount -t cd9660 -o ro /dev/cd0c /mnt2 && ls -lan /mnt2 && echo NOMVIUM_MEDIA_MOUNTED\n'
 
 
 def digest(path):
