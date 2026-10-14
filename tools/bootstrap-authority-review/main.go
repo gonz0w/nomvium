@@ -18,6 +18,9 @@ import (
 type auditResult struct {
 	Mode              string                          `json:"mode"`
 	InstalledKeys     bool                            `json:"installed_keys"`
+	VerifyNS          int64                           `json:"verify_ns"`
+	InventoryNS       int64                           `json:"inventory_ns"`
+	CompareNS         int64                           `json:"compare_ns"`
 	ElapsedNS         int64                           `json:"elapsed_ns"`
 	Report            bootstrapauthority.BundleReport `json:"report"`
 	InstalledObjects  int                             `json:"installed_objects"`
@@ -58,13 +61,17 @@ func run(entry time.Time, result *auditResult) (err error) {
 	if e != nil {
 		return e
 	}
+	stage := time.Now()
 	bundle, report, e := bootstrapauthority.VerifyBundle(directory, base, patch, ctx.Err)
 	result.Report = report
+	result.VerifyNS = time.Since(stage).Nanoseconds()
 	if e != nil {
 		return e
 	}
 	defer func() { err = errors.Join(err, bundle.Close()) }()
+	stage = time.Now()
 	inventory, e := bundle.InstalledInventory(ctx.Err)
+	result.InventoryNS = time.Since(stage).Nanoseconds()
 	result.InstalledObjects = inventory.ObjectsCount()
 	result.ArchiveMembers = inventory.Members
 	result.ExpandedBytes = inventory.Expanded
@@ -76,7 +83,9 @@ func run(entry time.Time, result *auditResult) (err error) {
 		if e != nil {
 			return e
 		}
+		stage = time.Now()
 		e = inventory.CheckInstalled(installed, ctx.Err)
+		result.CompareNS = time.Since(stage).Nanoseconds()
 		closeErr := installed.Close()
 		if e != nil || closeErr != nil {
 			return errors.Join(e, closeErr)

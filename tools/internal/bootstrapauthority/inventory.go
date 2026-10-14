@@ -4,7 +4,6 @@ package bootstrapauthority
 import (
 	"archive/tar"
 	"compress/gzip"
-	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
@@ -194,16 +193,14 @@ func (b *Bundle) InstalledInventory(check func() error) (Inventory, error) {
 	slices.Sort(patches)
 	names = append(names, patches...)
 	for _, name := range names {
-		a := b.assets[name]
-		compressed := sha256.New()
-		input := io.TeeReader(io.NewSectionReader(a.file, 0, a.pin.Bytes), compressed)
-		index, e := scanInstalled(input, name, check)
-		if e != nil {
-			return result, fmt.Errorf("%s: %w", name, e)
+		index, ok := b.indexes[name]
+		if !ok {
+			return result, errors.New("missing authenticated installed index")
 		}
-		if fmt.Sprintf("%x", compressed.Sum(nil)) != a.pin.SHA256 {
-			return result, errors.New("installed archive changed during interpretation")
+		if e := check(); e != nil {
+			return result, e
 		}
+
 		result.Members += index.Members
 		result.Expanded += index.Expanded
 		for p, o := range index.objects {
@@ -286,6 +283,8 @@ func (i Inventory) CheckInstalled(root *os.Root, check func() error) error {
 			aliasCounts[target]++
 		}
 	}
+	verifiedFiles := map[string]os.FileInfo{}
+	aliases := map[string]os.FileInfo{}
 	for name, o := range i.objects {
 		if e := check(); e != nil {
 			return e
@@ -321,6 +320,8 @@ func (i Inventory) CheckInstalled(root *os.Root, check func() error) error {
 				if e != nil || !os.SameFile(before, other) {
 					return errors.New("installed hard-link inode disagreement")
 				}
+				aliases[name] = before
+				continue // Content is hashed once through its canonical regular inode.
 			}
 			f, e := root.Open(name)
 			if e != nil {
@@ -341,8 +342,23 @@ func (i Inventory) CheckInstalled(root *os.Root, check func() error) error {
 			if n != content.Bytes || digest != content.SHA256 || !sameMetadata(before, after) || !sameMetadata(route, after) {
 				return fmt.Errorf("%s: installed bytes/route changed", name)
 			}
+			verifiedFiles[name] = after
 		default:
 			return errors.New("unknown installed inventory kind")
+		}
+	}
+	for name, before := range aliases {
+		if e := check(); e != nil {
+			return e
+		}
+		target, _, e := resolve(name)
+		if e != nil {
+			return e
+		}
+		content, ok := verifiedFiles[target]
+		after, e := root.Lstat(name)
+		if e != nil || !ok || !sameMetadata(before, after) || !os.SameFile(after, content) {
+			return errors.New("installed alias changed after content verification")
 		}
 	}
 	return i.checkHeaderNamespace(root, check)

@@ -2,6 +2,7 @@
 package bootstrapauthority
 
 import (
+	"context"
 	"crypto/sha256"
 	_ "embed"
 	"encoding/hex"
@@ -13,6 +14,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
 )
 
@@ -76,6 +78,7 @@ type Bundle struct {
 	initial os.FileInfo
 	uid     uint32
 	assets  map[string]heldAsset
+	indexes map[string]Inventory
 	closed  bool
 }
 type BundleReport struct {
@@ -224,7 +227,7 @@ func verifyBundle(directory string, baseKey, patchKey []byte, check func() error
 	if e != nil || !filepath.IsAbs(directory) || filepath.Clean(directory) != directory || canonical != directory {
 		return nil, report, errors.New("noncanonical authority namespace")
 	}
-	b := &Bundle{path: directory, uid: uint32(os.Geteuid()), assets: map[string]heldAsset{}}
+	b := &Bundle{path: directory, uid: uint32(os.Geteuid()), assets: map[string]heldAsset{}, indexes: map[string]Inventory{}}
 	defer func() {
 		if err != nil {
 			err = errors.Join(err, b.Close())
@@ -277,15 +280,13 @@ func verifyBundle(directory string, baseKey, patchKey []byte, check func() error
 		if e != nil || !sameMetadata(initial, held) {
 			return nil, report, errors.New("authority open race")
 		}
-		h, n, e := digestWithCheck(io.NewSectionReader(f, 0, pin.Bytes+1), pin.Bytes, check)
-		if e != nil || n != pin.Bytes || fmt.Sprintf("%x", h) != pin.SHA256 {
-			return nil, report, errors.Join(errors.New("authority pinned input bytes"), e)
+		expected, e := hex.DecodeString(pin.SHA256)
+		if e != nil || len(expected) != 32 {
+			return nil, report, errors.New("invalid fixed asset digest")
 		}
-		a.digest = h
+		copy(a.digest[:], expected)
 		b.assets[name] = a
-		report.Assets++
-		report.Bytes += n
-		report.Digests[name] = pin.SHA256
+
 	}
 	for _, family := range []struct{ name, key string }{{"release-manifest.sig", "base"}, {"source-manifest.sig", "base"}, {"syspatch-manifest.sig", "syspatch"}} {
 		data, e := b.small(family.name, check)
@@ -342,9 +343,115 @@ func verifyBundle(directory string, baseKey, patchKey []byte, check func() error
 	if report.SourcePatches != 34 {
 		return nil, report, errors.New("signed source patch inventory")
 	}
+	if e := b.verifyAssets(check, &report); e != nil {
+		return nil, report, e
+	}
 	if e := b.CheckRoutes(check); e != nil {
 		return nil, report, e
 	}
 	report.SignatureVerified = true
 	return b, report, nil
+}
+
+// Exactly two joined readers overlap independent regular-file work. Signed
+// manifests/source bodies are checked first; archive interpretation is inert and
+// remains private until its complete compressed hash, framing and inventory pass.
+// No compiler/observer process, new window or unowned timeout goroutine exists.
+func (b *Bundle) verifyAssets(check func() error, report *BundleReport) error {
+	type job struct {
+		name  string
+		asset heldAsset
+	}
+	type receipt struct {
+		name   string
+		digest [32]byte
+		bytes  int64
+		index  *Inventory
+		err    error
+	}
+	abort, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	var guard sync.Mutex
+	checked := func() error {
+		if e := abort.Err(); e != nil {
+			return e
+		}
+		guard.Lock()
+		defer guard.Unlock()
+		return check()
+	}
+	names := make([]string, 0, len(b.assets))
+	for name := range b.assets {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	jobs := make(chan job, len(names))
+	results := make(chan receipt, 2)
+	for _, name := range names {
+		jobs <- job{name, b.assets[name]}
+	}
+	close(jobs)
+	var workers sync.WaitGroup
+	for n := 0; n < 2; n++ {
+		workers.Add(1)
+		go func() {
+			defer workers.Done()
+			for j := range jobs {
+				if abort.Err() != nil {
+					return
+				}
+				r := receipt{name: j.name}
+				if j.name == "base79.tgz" || j.name == "comp79.tgz" || strings.HasPrefix(j.name, "syspatch79-") {
+					compressed := sha256.New()
+					input := &checkedReader{r: io.NewSectionReader(j.asset.file, 0, j.asset.pin.Bytes+1), check: checked, max: j.asset.pin.Bytes}
+					index, e := scanInstalled(io.TeeReader(input, compressed), j.name, checked)
+					r.err = e
+					r.bytes = input.total
+					copy(r.digest[:], compressed.Sum(nil))
+					if e == nil {
+						r.index = &index
+					}
+				} else {
+					r.digest, r.bytes, r.err = digestWithCheck(io.NewSectionReader(j.asset.file, 0, j.asset.pin.Bytes+1), j.asset.pin.Bytes, checked)
+				}
+				if r.err == nil && (r.bytes != j.asset.pin.Bytes || r.digest != j.asset.digest) {
+					r.err = errors.New("authority pinned input bytes")
+				}
+				results <- r
+			}
+		}()
+	}
+	go func() { workers.Wait(); close(results) }()
+	var failure error
+	retained := 0
+	for r := range results {
+		if r.err != nil {
+			if failure == nil {
+				failure = fmt.Errorf("%s: %w", r.name, r.err)
+			}
+			cancel()
+			continue
+		}
+		if r.index != nil {
+			retained += r.index.ObjectsCount()
+			if retained > 20000 {
+				if failure == nil {
+					failure = errors.New("aggregate installed object bound")
+				}
+				cancel()
+				continue
+			}
+			b.indexes[r.name] = *r.index
+		}
+		report.Assets++
+		report.Bytes += r.bytes
+		report.Digests[r.name] = b.assets[r.name].pin.SHA256
+	}
+	if failure != nil {
+		return failure
+	}
+	if report.Assets != len(b.assets) {
+		return errors.New("incomplete authority asset inventory")
+	}
+	return check()
 }

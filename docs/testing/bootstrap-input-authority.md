@@ -35,6 +35,14 @@ files and namespace identities are checked again; byte revalidation is available
 separately. These methods authenticate assets and do not create signal/wait/Exec
 or native-profile authority. Partial failure facts remain failed.
 
+The verifier uses exactly two joined readers, hashes archive bytes while deriving
+inert indexes in the same pass, and exposes no index until complete asset/signature
+checks pass. Cancellation joins both readers before closing held inputs. Ordered
+base/patch merging reuses those sealed indexes. Installed hard-link aliases share
+one canonical content read and receive final inode/route checks; duplicate aliases
+do not cause repeated hashing of the same 114 MiB compiler. No trust check or
+deadline is removed.
+
 The [inventory](../../tools/internal/bootstrapauthority/inventory.go) interprets
 base/comp and all 34 binary syspatches in reviewed order without extracting or
 executing them. It authenticates the compressed stream during interpretation,

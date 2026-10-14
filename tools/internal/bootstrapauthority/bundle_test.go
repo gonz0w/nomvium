@@ -2,6 +2,7 @@
 package bootstrapauthority
 
 import (
+	"archive/tar"
 	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
@@ -12,7 +13,9 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func syntheticBundle(t *testing.T) (string, []byte, []byte, Pins) {
@@ -49,12 +52,16 @@ func syntheticBundle(t *testing.T) (string, []byte, []byte, Pins) {
 	}
 	checksum := func(name string) string { return fmt.Sprintf("SHA256 (%s) = %s\n", name, pins.Assets[name].SHA256) }
 	for _, n := range []string{"base79.tgz", "comp79.tgz", "bsd.mp", "src.tar.gz", "sys.tar.gz"} {
-		put(n, []byte("synthetic public content "+n))
+		if n == "base79.tgz" || n == "comp79.tgz" {
+			put(n, testArchive(t, []*tar.Header{{Name: "usr/include", Typeflag: tar.TypeDir, Mode: 0755}}, [][]byte{nil}))
+		} else {
+			put(n, []byte("synthetic public content "+n))
+		}
 	}
 	var binary strings.Builder
 	for n := 1; n <= 34; n++ {
 		name := fmt.Sprintf("syspatch79-%03d_fixture.tgz", n)
-		put(name, []byte(fmt.Sprint("binary fixture", n)))
+		put(name, testArchive(t, nil, nil))
 		binary.WriteString(checksum(name))
 		put(fmt.Sprintf("%03d_fixture.patch.sig", n), sign([]byte(fmt.Sprint("source patch fixture", n)), bpriv, bid))
 	}
@@ -152,5 +159,29 @@ func TestEmbeddedPinsIndependentAndNativeKeyBoundary(t *testing.T) {
 	}
 	if _, _, e = ReadInstalledKeys(); e == nil && (runtime.GOOS != "openbsd" || runtime.GOARCH != "amd64" || os.Geteuid() != 0) {
 		t.Fatal("host identity adopted as native")
+	}
+}
+
+func TestBundleFailedReadersAreJoinedBeforeReturn(t *testing.T) {
+	dir, base, patch, pins := syntheticBundle(t)
+	var calls atomic.Int64
+	original := errors.New("original read guard failure")
+	check := func() error {
+		if calls.Add(1) >= 400 {
+			return original
+		}
+		return nil
+	}
+	b, report, e := verifyBundle(dir, base, patch, check, pins)
+	if b != nil {
+		defer b.Close()
+	}
+	if e == nil || !errors.Is(e, original) || report.SignatureVerified {
+		t.Fatal("reader failure lost or accepted", e)
+	}
+	stopped := calls.Load()
+	time.Sleep(10 * time.Millisecond)
+	if calls.Load() != stopped {
+		t.Fatal("a failed factory returned with unowned reader work")
 	}
 }
