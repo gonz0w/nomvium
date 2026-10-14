@@ -1,0 +1,89 @@
+/* SPDX-License-Identifier: BSD-3-Clause */
+/* All inner calls, constants, time, identity and authority here are synthetic. */
+#include <stdlib.h>
+#include "c-supervisor-owner.h"
+struct model { unsigned tick, count[14]; int mode, fail_op, fail_after, reservation, mutations, resumes; };
+static uint64_t now(void *ctx){struct model *m=ctx;m->tick++;if(m->mode==13&&m->tick==5)return 1;return UINT64_C(1000000)*m->tick;}
+static int guard(void *ctx,enum nv_co_op op,int after,int reserve,int pid){
+ struct model *m=ctx;(void)pid;
+ if(reserve&&m->reservation)return -1;
+ if(!reserve&&(int)op==m->fail_op&&after==m->fail_after){errno=13;return -1;}
+ errno=99;return 0;
+}
+static void call(void *ctx,enum nv_co_op op,int pid,struct nv_co_value *v){
+ struct model *m=ctx;m->count[op]++;v->result=0;v->error=99;
+ switch(op){
+ case NV_CO_PREFLIGHT:break;
+ case NV_CO_FORK:v->result=m->mode==1?-1:m->mode==24?456:m->mode==25?1:123;v->error=m->mode==1?11:99;break;
+ case NV_CO_STOP:v->result=123;v->raw_present=1;v->raw=4991;v->status=19;if(m->mode==12){v->terminal=1;v->raw=0;}break;
+ case NV_CO_IDENTITY:v->parent=456;v->group=v->session=123;v->uid=0;break;
+ case NV_CO_REGISTER:v->result=1;v->events=1;v->event[0]=(struct nv_co_event){123,-5,16384,0,0,1};break;
+ case NV_CO_RESUME:m->resumes++;break;
+ case NV_CO_EVENT:
+  if(m->count[op]==1){v->result=1;v->events=1;v->event[0]=(struct nv_co_event){123,-5,0,3,0,1};}
+  if(m->count[op]==1&&m->mode==8)v->event[0].fflags=2;
+  if(m->count[op]==1&&m->mode==9)v->event[0].token=0;
+  if(m->count[op]==1&&m->mode==21){v->result=2;v->events=2;v->event[0].fflags=1;v->event[1]=v->event[0];v->event[1].fflags=2;}
+  break;
+ case NV_CO_CHANNEL:if(m->mode==5){v->result=4;v->raw_present=1;v->raw=2;}break;
+ case NV_CO_OBSERVE:v->info_present=1;v->pid=pid;v->signo=20;v->code=1;
+  if(m->mode==2)v->status=256;
+  if(m->mode==3){v->result=-1;v->error=10;v->info_present=0;}
+  if(m->mode==4)v->pid++;
+  if(m->mode==6)v->pid=v->signo=0;
+  if(m->mode==10)v->uid=1;
+  if(m->mode==16&&m->count[op]==1){v->result=-1;v->error=4;v->info_present=0;}
+  if(m->mode==23)v->status=INT_MIN;
+  break;
+ case NV_CO_KILL:m->mutations++;if(m->mode==7){v->result=-1;v->error=1;}break;
+ case NV_CO_REAP:v->result=pid;v->raw_present=1;v->terminal=1;if(m->mode==17&&m->count[op]<4){v->result=0;v->raw_present=0;}if(m->mode==18){v->result=-1;v->error=10;v->raw_present=0;}break;
+ case NV_CO_PID:case NV_CO_GROUP:v->result=-1;v->error=3;if(m->mode==19&&op==NV_CO_PID&&m->count[op]==1)v->result=0;if(m->mode==20&&op==NV_CO_GROUP)v->error=1;break;
+ }
+}
+static ssize_t sink(void *ctx,const char *s,size_t n){struct model *m=ctx;if(m->mode==6)return (ssize_t)n;return fwrite(s,1,n,stdout)==n?(ssize_t)n:-1;}
+static void pause_model(void *ctx){(void)ctx;}
+static void summary(const struct nv_co_report *r){char line[4096];int n=nv_co_summary(line,sizeof(line),r);if(n>0)(void)fwrite(line,1,(size_t)n,stderr);}
+int main(int argc,char **argv){
+ struct nv_co_input in={0};struct nv_co_ops ops={now,guard,call,sink,pause_model};struct nv_co_report r;struct model m={0};
+ int expected=0,result;
+ if(argc!=2)return 99;
+ in.outer=456;in.ordinal=1;in.job=NV_CO_ZERO;in.kind=1;in.chld=20;in.exited=1;in.killed=2;in.dumped=3;
+ in.stop_signal=19;in.eintr=4;in.eagain=35;in.echild=10;in.esrch=3;in.filter=-5;in.receipt_flags=16384;in.event_flags=3;in.exec_note=1;in.exit_note=2;
+ memset(in.artifact,'a',64);memset(in.vector,'b',64);memset(in.input,'c',64);
+ if(strcmp(argv[1],"normal")==0){}
+ else if(strcmp(argv[1],"fork-fail")==0){m.mode=1;expected=1;}
+ else if(strcmp(argv[1],"alias")==0){m.mode=2;expected=1;}
+ else if(strcmp(argv[1],"echild")==0){m.mode=3;expected=1;}
+ else if(strcmp(argv[1],"foreign")==0){m.mode=4;expected=1;}
+ else if(strcmp(argv[1],"exec-error")==0){m.mode=5;expected=1;}
+ else if(strcmp(argv[1],"pending-cap")==0){m.mode=6;expected=1;}
+ else if(strcmp(argv[1],"kill-error")==0){m.mode=7;expected=1;}
+ else if(strcmp(argv[1],"compile-normal")==0){in.job=NV_CO_COMPILE;in.kind=2;}
+ else if(strcmp(argv[1],"compile-cap")==0){in.job=NV_CO_COMPILE;in.kind=2;m.mode=6;expected=1;}
+ else if(strcmp(argv[1],"missing-exec")==0){m.mode=8;expected=1;}
+ else if(strcmp(argv[1],"foreign-event")==0){m.mode=9;expected=1;}
+ else if(strcmp(argv[1],"wrong-uid")==0){m.mode=10;expected=1;}
+ else if(strcmp(argv[1],"early-reap")==0){m.mode=12;expected=1;}
+ else if(strcmp(argv[1],"clock-backward")==0){m.mode=13;expected=1;}
+ else if(strcmp(argv[1],"eintr")==0){m.mode=16;expected=0;}
+ else if(strcmp(argv[1],"late-reap")==0){m.mode=17;expected=0;}
+ else if(strcmp(argv[1],"reap-echild")==0){m.mode=18;expected=1;}
+ else if(strcmp(argv[1],"pid-pending")==0){m.mode=19;expected=0;}
+ else if(strcmp(argv[1],"group-eperm")==0){m.mode=20;expected=1;}
+ else if(strcmp(argv[1],"two-events")==0){m.mode=21;expected=0;}
+ else if(strcmp(argv[1],"exit-min")==0){m.mode=23;expected=1;}
+ else if(strcmp(argv[1],"self-pid")==0){m.mode=24;expected=1;}
+ else if(strcmp(argv[1],"pid-one")==0){m.mode=25;expected=1;}
+ else if(strcmp(argv[1],"reservation")==0){m.reservation=1;expected=1;}
+ else if(strncmp(argv[1],"guard-",6)==0){m.fail_op=atoi(argv[1]+6);m.fail_after=0;expected=1;}
+ else if(strncmp(argv[1],"after-",6)==0){m.fail_op=atoi(argv[1]+6);m.fail_after=1;expected=1;}
+ else return 99;
+ errno=88;result=nv_co_run(&in,&ops,&m,&r);
+ if(errno!=88||result!=expected||m.resumes>1||m.mutations>1)return 98;
+ if((m.mode==3||m.mode==4||m.mode==10||m.mode==12||m.mode==13||m.reservation)&&m.mutations!=0)return 97;
+ if(m.mode==6&&r.polls!=(in.kind==1?100U:3000U))return 96;
+ if(m.mode==2&&(!r.clean||r.observe.status!=256||r.reap.raw!=0))return 95;
+ if(!result&&(!r.clean||r.lost||r.polls>(in.kind==1?100U:3000U)||!r.summary))return 94;
+ if(m.mode!=6)summary(&r);
+ return result;
+}

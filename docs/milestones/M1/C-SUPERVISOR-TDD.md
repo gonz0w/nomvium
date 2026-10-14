@@ -7,11 +7,14 @@ isolated research packet follows the [constructor design](NATIVE-STOP-CONSTRUCTO
 [Go completion owner](../../testing/supervisor-completion.md) and
 [C terminal adapters](../../testing/command-terminal-adapters.md).
 
-Status: proposed for maintainer review. No C owner, codec, native command registry,
+Status: maintainer review merged in PR170; adopted as input to the scoped
+[research implementation #171](../../testing/c-supervisor-capability.md). The
+original review packet below supplied no C owner, codec, native command registry,
 compiler execution or installed qualification is implemented by this packet.
 It keeps launch, polling, guards, history and completion as one implementation
 bundle after review, rather than separate helper PRs. New private history capacity
-and framing below are proposals, not adopted runtime allowances.
+and framing below were proposals at that reviewed source; #171 implements them
+within its research boundary. No broader runtime/profile acceptance is implied.
 
 ## Three owners and the source finding
 

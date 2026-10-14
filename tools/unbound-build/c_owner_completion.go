@@ -1,0 +1,260 @@
+// SPDX-License-Identifier: BSD-3-Clause
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
+	"syscall"
+)
+
+// Unwired internal native caller contract: six fixed held files plus a held root.
+// Authentication/aggregate reservation are independent trusted capabilities.
+type cOwnerCompletionSpec struct {
+	Outer        completionSpec
+	Binding      cOwnerBinding // Outer filled only from the actual Go-owned supervisor.
+	ABI          cOwnerABI
+	Files        [6]*os.File // command-input/output/error, history, fixed executable, source.
+	Executable   [32]byte
+	Provenance   func(int) error
+	ReserveBytes func(int64) error
+}
+type cOwnerCompletionReceipt struct {
+	Outer                                 completionReceipt
+	History, CommandOutput, CommandStderr []byte
+	HistoryError                          string
+}
+type cOwnerRoutes struct {
+	root     *os.File
+	rootPath string
+	rootInfo os.FileInfo
+	uid      uint32
+	files    [6]bootstrapRoute
+}
+
+func (r *cOwnerRoutes) close() error { return r.root.Close() }
+func (r *cOwnerRoutes) verify() error {
+	st, e := r.root.Stat()
+	if e != nil {
+		return e
+	}
+	path, e := os.Lstat(r.rootPath)
+	uid, ok := st.Sys().(*syscall.Stat_t)
+	a, ae := bootstrapAccess(r.root)
+	flags, fe := bootstrapDescriptorFlags(r.root)
+	if e != nil || !ok || uid.Uid != r.uid || st.Mode() != os.ModeDir|0700 || !os.SameFile(st, r.rootInfo) || !os.SameFile(st, path) || ae != nil || a != syscall.O_RDONLY || fe != nil || flags != syscall.FD_CLOEXEC {
+		return errors.New("C owner root drift")
+	}
+	for i, f := range r.files {
+		if e := f.verify(r.uid, i == 4); e != nil {
+			return e
+		}
+		for j := 0; j < i; j++ {
+			if os.SameFile(f.initial, r.files[j].initial) {
+				return errors.New("C owner aliased files")
+			}
+		}
+	}
+	return nil
+}
+func openCOwnerRoutes(s cOwnerCompletionSpec) (*cOwnerRoutes, error) {
+	if !filepath.IsAbs(s.Outer.Launch.Dir) || filepath.Clean(s.Outer.Launch.Dir) != s.Outer.Launch.Dir {
+		return nil, errors.New("noncanonical C owner root")
+	}
+	path, e := filepath.EvalSymlinks(s.Outer.Launch.Dir)
+	if e != nil || path != s.Outer.Launch.Dir {
+		return nil, errors.New("C owner root symlink")
+	}
+	r := &cOwnerRoutes{rootPath: path, uid: uint32(os.Geteuid())}
+	r.root, e = os.Open(path)
+	if e != nil {
+		return nil, e
+	}
+	r.rootInfo, e = r.root.Stat()
+	if e != nil {
+		return nil, errors.Join(e, r.close())
+	}
+	fail := func(e error) (*cOwnerRoutes, error) { return nil, errors.Join(e, r.close()) }
+	names := []string{"command-input", "command-output", "command-error", "history", "fixture", "supervisor.c"}
+	empty := sha256.Sum256(nil)
+	for i, f := range s.Files {
+		if f == nil {
+			return fail(errors.New("missing C owner held file"))
+		}
+		st, e := f.Stat()
+		if e != nil {
+			return fail(e)
+		}
+		if i < 4 && st.Size() != 0 {
+			return fail(errors.New("nonfresh C owner file"))
+		}
+		route := filepath.Join(path, names[i])
+		if i == 4 && s.Binding.Job == 4 {
+			route = "/usr/bin/cc"
+		}
+		cap, access := int64(64<<10), syscall.O_RDWR
+		if i == 3 {
+			cap = cOwnerHistoryMax
+		}
+		if i >= 4 {
+			cap = 64 << 20
+			access = syscall.O_RDONLY
+		}
+		if i == 0 {
+			access = syscall.O_RDONLY
+		}
+		r.files[i] = bootstrapRoute{file: f, path: route, initial: st, cap: cap, access: access}
+		if i == 0 {
+			r.files[i].digest = &empty
+		}
+		if i == 4 {
+			r.files[i].digest = &s.Executable
+		}
+		if i == 5 {
+			r.files[i].digest = &s.Binding.Input
+		}
+		for _, outer := range s.Outer.Launch.Files {
+			if outer == nil {
+				return fail(errors.New("missing C outer route"))
+			}
+			ost, e := outer.Stat()
+			if e != nil || os.SameFile(st, ost) {
+				return fail(errors.Join(errors.New("C inner/outer route alias"), e))
+			}
+		}
+	}
+	if e := r.verify(); e != nil {
+		return fail(e)
+	}
+	return r, nil
+}
+func cOwnerRead(r bootstrapRoute) ([]byte, error) {
+	// SectionReader retains the shared write offset; partial capped originals are
+	// returned even on failure. Never follow a replaced path for failure export.
+	st, e := r.file.Stat()
+	if e != nil {
+		return nil, e
+	}
+	if !os.SameFile(st, r.initial) || !st.Mode().IsRegular() {
+		return nil, errors.New("lost held C evidence")
+	}
+	b, e := io.ReadAll(io.NewSectionReader(r.file, 0, r.cap+1))
+	if int64(len(b)) > r.cap {
+		return b, errors.Join(e, errors.New("C evidence cap"))
+	}
+	return b, e
+}
+
+// Outer cleanup never adopts an inner PID. Parsed fork lineage can be sealed only
+// after the trusted qualified producer and fixed binding/inode provenance agree.
+func (runner *completionRunner) runCOwner(ctx context.Context, input cOwnerCompletionSpec) (out cOwnerCompletionReceipt, err error) {
+	if !runner.mu.TryLock() {
+		return out, errors.New("completion runner busy")
+	}
+	defer runner.mu.Unlock()
+	if ctx == nil {
+		return out, errors.New("missing C completion context")
+	}
+	if e := ctx.Err(); e != nil {
+		return out, e
+	}
+	s := input
+	s.Outer.Launch.Args = append([]string(nil), input.Outer.Launch.Args...)
+	vector, e := cOwnerVectorDigest(s.Binding.Job)
+	if e != nil || s.Binding.Outer != 0 || s.Binding.Vector != vector || s.Binding.Artifact != s.Outer.Expected || s.Executable == ([32]byte{}) || s.Provenance == nil || s.ReserveBytes == nil || !s.ABI.valid() || s.Outer.nativeFiles != nil {
+		return out, errors.New("incomplete fixed C handoff")
+	}
+	b := s.Binding
+	b.Outer = 2
+	if !b.valid() {
+		return out, errors.New("invalid fixed C binding")
+	}
+	// Reserve all output maxima before launch, inside caller's unchanged aggregate.
+	if e = s.ReserveBytes(cOwnerHistoryMax + 4*(64<<10)); e != nil {
+		return out, e
+	}
+	if e = s.Provenance(0); e != nil {
+		return out, e
+	}
+	routes, e := openCOwnerRoutes(s)
+	if e != nil {
+		return out, e
+	}
+	defer func() { err = errors.Join(err, routes.close()) }()
+	snapshot := func(preserve bool) error {
+		history, e1 := cOwnerRead(routes.files[3])
+		output, e2 := cOwnerRead(routes.files[1])
+		stderr, e3 := cOwnerRead(routes.files[2])
+		if !preserve || out.History == nil {
+			out.History = history
+		}
+		if !preserve || out.CommandOutput == nil {
+			out.CommandOutput = output
+		}
+		if !preserve || out.CommandStderr == nil {
+			out.CommandStderr = stderr
+		}
+		return errors.Join(e1, e2, e3)
+	}
+	defer func() {
+		if err != nil {
+			e := snapshot(true)
+			err = errors.Join(err, e)
+			out.HistoryError = err.Error()
+		}
+	}()
+	ordinary := s.Outer.Launch.Guard
+	if ordinary == nil {
+		return out, errors.New("missing C outer guard")
+	}
+	s.Outer.Launch.Guard = func(stage string) error {
+		if e := ordinary(stage); e != nil {
+			return e
+		}
+		return routes.verify()
+	}
+	var files [7]*os.File
+	files[0] = routes.root
+	copy(files[1:], s.Files[:])
+	s.Outer.nativeFiles = &files
+	out.Outer, err = runner.runLocked(ctx, s.Binding.Kind, s.Outer, func(actual int, summary, stderr []byte) error {
+		if e := s.Provenance(actual); e != nil {
+			return e
+		} // Before interpreting any C header/PID.
+		if e := routes.verify(); e != nil {
+			return e
+		}
+		if e := snapshot(true); e != nil {
+			return e
+		}
+		b := s.Binding
+		b.Outer = actual
+		h, e := parseCOwnerHistory(out.History, b)
+		if e != nil {
+			return e
+		}
+		if e = checkCOwnerHistory(h, summary, b, s.ABI); e != nil {
+			return e
+		}
+		// Qualification jobs have no command output; compiler diagnostics are errors.
+		if len(out.CommandOutput) != 0 || len(out.CommandStderr) != 0 || len(stderr) != 0 {
+			return errors.New("unexpected fixed C command output")
+		}
+		original := [][]byte{bytes.Clone(out.CommandOutput), bytes.Clone(out.CommandStderr), bytes.Clone(out.History)}
+		if e := s.Outer.Launch.Guard("C-history-checked"); e != nil {
+			return e
+		}
+		for i, index := range []int{1, 2, 3} {
+			after, e := cOwnerRead(routes.files[index])
+			if e != nil || !bytes.Equal(original[i], after) {
+				return errors.Join(errors.New("C held evidence changed after check"), e)
+			}
+		}
+		return nil
+	})
+	return out, err
+}

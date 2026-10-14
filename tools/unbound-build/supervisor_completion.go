@@ -36,6 +36,7 @@ type completionSpec struct {
 	Launch      bootstrapLaunch    // Trusted fixed supervisor vector; native caller remains unwired.
 	Expected    [32]byte           // Independently authenticated executable bytes, not self-derived authority.
 	Reservation func(string) error // Separate positive sole-wait/group trust for cleanup only.
+	nativeFiles *[7]*os.File       // Sealed by the fixed C-owner handoff; no operator FD/vector API.
 }
 type completionReceipt struct {
 	Kind           completionKind
@@ -156,16 +157,22 @@ func completionRead(f *os.File) ([]byte, error) {
 // One serialized synchronous operation, no exposed owner/resume/adoption method.
 // Nil error is outer completion plus checker agreement, never inner/native admission.
 func (runner *completionRunner) run(ctx context.Context, kind completionKind, input completionSpec, check func(int, []byte, []byte) error) (out completionReceipt, err error) {
+	if !runner.mu.TryLock() {
+		e := errors.New("completion runner busy")
+		return completionReceipt{Kind: kind, Error: e.Error()}, e
+	}
+	defer runner.mu.Unlock()
+	return runner.runLocked(ctx, kind, input, check)
+}
+
+// Internal continuation of an operation whose public entry already holds mu.
+func (runner *completionRunner) runLocked(ctx context.Context, kind completionKind, input completionSpec, check func(int, []byte, []byte) error) (out completionReceipt, err error) {
 	out.Kind = kind
 	defer func() {
 		if err != nil {
 			out.Error = err.Error()
 		}
 	}()
-	if !runner.mu.TryLock() {
-		return out, errors.New("completion runner busy")
-	}
-	defer runner.mu.Unlock()
 	budget, ok := kind.budget()
 	if !ok || ctx == nil || check == nil {
 		return out, errors.New("invalid completion invocation")
@@ -176,6 +183,16 @@ func (runner *completionRunner) run(ctx context.Context, kind completionKind, in
 	start := time.Now()
 	s := input
 	s.Launch.Args = append([]string(nil), input.Launch.Args...)
+	var auxiliary [7]*os.File
+	if input.nativeFiles != nil {
+		auxiliary = *input.nativeFiles
+		for _, f := range auxiliary {
+			if f == nil {
+				return out, errors.New("incomplete C-owner descriptors")
+			}
+		}
+		s.nativeFiles = &auxiliary
+	}
 	routes, e := openCompletionRoutes(s)
 	if e != nil {
 		return out, e
@@ -212,7 +229,12 @@ func (runner *completionRunner) run(ctx context.Context, kind completionKind, in
 	if e := c.checked(ctx, "completion-launch"); e != nil {
 		return out, e
 	}
-	p, e := os.StartProcess(s.Launch.Path, s.Launch.Args, &os.ProcAttr{Dir: s.Launch.Dir, Env: []string{"PATH=/bin:/usr/bin:/sbin:/usr/sbin", "LC_ALL=C"}, Files: s.Launch.Files[:], Sys: &syscall.SysProcAttr{Setsid: true}})
+	files := append([]*os.File(nil), s.Launch.Files[:]...)
+	if s.nativeFiles != nil {
+		files = append(files, nil) // Fixed unused FD3; native parent routes are FD4–10.
+		files = append(files, s.nativeFiles[:]...)
+	}
+	p, e := os.StartProcess(s.Launch.Path, s.Launch.Args, &os.ProcAttr{Dir: s.Launch.Dir, Env: []string{"PATH=/bin:/usr/bin:/sbin:/usr/sbin", "LC_ALL=C"}, Files: files, Sys: &syscall.SysProcAttr{Setsid: true}})
 	if e != nil {
 		return out, e
 	}
