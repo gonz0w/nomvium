@@ -164,9 +164,18 @@ func TestSourceBundleRefusesChangedCompressedBytesAndMissingPlan(t *testing.T) {
 	if e = os.WriteFile(name, data, 0600); e != nil {
 		t.Fatal(e)
 	}
-	if b, _, e := verifyBundleProfile(dir, base, patch, sourceCheck, pins, true); e == nil {
-		b.Close()
+	b, report, e := verifyBundleProfile(dir, base, patch, sourceCheck, pins, true)
+	if b != nil || e == nil || report.SignatureVerified || report.SourceLineage != nil || report.NativeAdmission {
 		t.Fatal("changed signed source accepted")
+	}
+	failed := false
+	for _, w := range report.Work {
+		if w.Asset == "sys.tar.gz" && w.Error != "" && w.CompressedReads > 0 {
+			failed = true
+		}
+	}
+	if !failed {
+		t.Fatal("failed read lost its diagnostic work accounting")
 	}
 	dir, base, patch, pins = syntheticBundle(t)
 	if b, _, e := verifyBundleProfile(dir, base, patch, sourceCheck, pins, true); e == nil {

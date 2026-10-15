@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 )
 
 //go:embed inputs.json
@@ -85,6 +86,7 @@ type Bundle struct {
 	sourceExcluded []string
 }
 type BundleReport struct {
+	Work              []AssetWork          `json:"work,omitempty"`
 	SourceLineage     *SourceLineageReport `json:"source_lineage,omitempty"`
 	Assets            int                  `json:"assets"`
 	Bytes             int64                `json:"bytes"`
@@ -95,12 +97,21 @@ type BundleReport struct {
 	Digests           map[string]string    `json:"digests"`
 }
 
+// AssetWork is bounded diagnostic work accounting. It grants no authority and
+// never changes a deadline, asset pin, complete flag or native admission result.
+type AssetWork struct {
+	Asset           string `json:"asset"`
+	ElapsedNS       int64  `json:"elapsed_ns"`
+	Bytes           int64  `json:"bytes"`
+	CompressedReads int    `json:"compressed_reads,omitempty"`
+	Error           string `json:"error,omitempty"`
+}
+
 func digestWithCheck(r io.Reader, cap int64, check func() error) ([32]byte, int64, error) {
 	var result [32]byte
 	if cap < 0 || check == nil {
 		return result, 0, errors.New("invalid authority hash bound/guard")
 	}
-	h := sha256.New()
 	// Thousands of tiny signed headers must not each allocate a 128-KiB
 	// scratch buffer. Keep the same ceiling and read at most cap+1 for small
 	// objects, preserving EOF/overrun/no-progress/deadline checks.
@@ -109,6 +120,21 @@ func digestWithCheck(r io.Reader, cap int64, check func() error) ([32]byte, int6
 		size = cap + 1
 	}
 	buffer := make([]byte, size)
+	return digestWithBuffer(r, cap, check, buffer)
+}
+
+// The scratch belongs to one serial scanner/comparison, never a global pool or
+// shared reader. Every invocation starts a new hash and performs the same full
+// EOF, byte, progress and deadline checks. No bytes/digest are cached.
+func digestWithBuffer(r io.Reader, cap int64, check func() error, buffer []byte) ([32]byte, int64, error) {
+	var result [32]byte
+	if cap < 0 || check == nil || len(buffer) == 0 || len(buffer) > 128<<10 {
+		return result, 0, errors.New("invalid authority hash scratch/bound/guard")
+	}
+	if cap < int64(len(buffer)) {
+		buffer = buffer[:cap+1]
+	}
+	h := sha256.New()
 	var n int64
 	for {
 		if e := check(); e != nil {
@@ -423,6 +449,7 @@ func (b *Bundle) verifyAssets(check func() error, report *BundleReport, sources 
 		index   *Inventory
 		sources map[string]sourceFile
 		err     error
+		work    AssetWork
 	}
 	abort, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -455,13 +482,15 @@ func (b *Bundle) verifyAssets(check func() error, report *BundleReport, sources 
 				if abort.Err() != nil {
 					return
 				}
-				r := receipt{name: j.name}
+				started := time.Now()
+				r := receipt{name: j.name, work: AssetWork{Asset: j.name}}
 				if j.name == "base79.tgz" || j.name == "comp79.tgz" || strings.HasPrefix(j.name, "syspatch79-") {
 					compressed := sha256.New()
 					input := &checkedReader{r: io.NewSectionReader(j.asset.file, 0, j.asset.pin.Bytes+1), check: checked, max: j.asset.pin.Bytes}
 					index, e := scanInstalled(io.TeeReader(input, compressed), j.name, checked)
 					r.err = e
 					r.bytes = input.total
+					r.work.CompressedReads = input.reads
 					copy(r.digest[:], compressed.Sum(nil))
 					if e == nil {
 						r.index = &index
@@ -471,12 +500,18 @@ func (b *Bundle) verifyAssets(check func() error, report *BundleReport, sources 
 					input := &checkedReader{r: io.NewSectionReader(j.asset.file, 0, j.asset.pin.Bytes+1), check: checked, max: j.asset.pin.Bytes}
 					r.sources, r.err = scanSources(io.TeeReader(input, compressed), j.name, sources, checked)
 					r.bytes = input.total
+					r.work.CompressedReads = input.reads
 					copy(r.digest[:], compressed.Sum(nil))
 				} else {
 					r.digest, r.bytes, r.err = digestWithCheck(io.NewSectionReader(j.asset.file, 0, j.asset.pin.Bytes+1), j.asset.pin.Bytes, checked)
 				}
 				if r.err == nil && (r.bytes != j.asset.pin.Bytes || r.digest != j.asset.digest) {
 					r.err = errors.New("authority pinned input bytes")
+				}
+				r.work.ElapsedNS = time.Since(started).Nanoseconds()
+				r.work.Bytes = r.bytes
+				if r.err != nil {
+					r.work.Error = r.err.Error()
 				}
 				results <- r
 			}
@@ -486,6 +521,9 @@ func (b *Bundle) verifyAssets(check func() error, report *BundleReport, sources 
 	var failure error
 	retained := 0
 	for r := range results {
+		if sources != nil {
+			report.Work = append(report.Work, r.work)
+		}
 		if r.err != nil {
 			if failure == nil {
 				failure = fmt.Errorf("%s: %w", r.name, r.err)
@@ -518,6 +556,7 @@ func (b *Bundle) verifyAssets(check func() error, report *BundleReport, sources 
 		report.Bytes += r.bytes
 		report.Digests[r.name] = b.assets[r.name].pin.SHA256
 	}
+	slices.SortFunc(report.Work, func(a, b AssetWork) int { return strings.Compare(a.Asset, b.Asset) })
 	if failure != nil {
 		return failure
 	}

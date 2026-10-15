@@ -143,7 +143,7 @@ func TestBundleAuthenticationAndDrift(t *testing.T) {
 		t.Fatal(e)
 	}
 	defer b.Close()
-	if r.Assets != 79 || r.SourcePatches != 34 || r.BinaryPatches != 34 || !r.SignatureVerified || r.NativeAdmission {
+	if r.Assets != 79 || r.SourcePatches != 34 || r.BinaryPatches != 34 || !r.SignatureVerified || r.NativeAdmission || len(r.Work) != 0 {
 		t.Fatalf("unjustified authority report: %+v", r)
 	}
 	if e = b.RecheckBytes(check); e != nil {

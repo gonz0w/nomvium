@@ -207,3 +207,11 @@ reconstruction, source-header comparison or installed comparison ran. Both VM
 teardowns and drift checks passed. This preparation-time blocker remains open;
 the SCSI run does not qualify IDE, diagnose its cause or admit a compiler.
 This supplies no complete source/Go/writer/kernel/ABI/factory or compiler admission.
+
+The same source-lineage review batch reduces owned scanner/source/output
+allocations and adds bounded per-asset diagnostic work rows while preserving
+complete authentication, the two joined readers and all original limits. Synthetic
+resource/failure regressions and a real-bundle host profile retain identical source
+results; host allocation savings do not resolve or supersede the failed native
+120-second receipt. Fresh candidate-native evidence is required before advancing
+source/installed or complete bootstrap acceptance.

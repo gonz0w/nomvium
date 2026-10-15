@@ -123,6 +123,62 @@ host VM 1800 s and complete construction cutoff 1700 s unchanged. A standalone
 source/installed audit does not establish remaining qualification fit. A deadline
 failure stays failed and cannot resume, borrow time or authorize compilation.
 
+## Preparation cost diagnostics and bounded allocation
+
+The original expanded native audit below expired before completing source
+verification. This same review batch reduces allocation in owned source/header
+scanners without changing compressed bytes, signatures, archive checks, source
+selection, patch interpretation, the two joined readers or any deadline.
+
+Each serial installed scanner/comparison owns one lazily allocated 128-KiB
+hash scratch. Hash state starts afresh for every file; the scratch is never
+shared across workers, pooled globally or used to cache bytes/digests. Selected
+source files allocate their already bounded signed tar length once and require a
+complete read. Patched source output reserves its checked final length while
+retaining all context, coordinate and intermediate/final bound checks.
+
+The expanded source profile exports at most 79 sorted diagnostic work rows:
+asset name, elapsed monotonic duration, bytes read, compressed-reader call count
+where applicable and failure text. Partial and cancelled reads keep their rows;
+failed work cannot publish complete signature/source authority. Legacy profiles
+omit these rows. Durations overlap between the existing two readers and must not
+be summed as wall time. Read counts measure underlying compressed-reader calls,
+including EOF/error attempts; they are not guest device operations. These inert
+facts neither restart a window nor grant admission. Reports remain below the
+existing 64-KiB native output ceiling.
+
+Whole-parser resource regressions verify all 1,024 distinct 32-KiB installed
+members below a 16-MiB allocation ceiling and all 192 distinct 64-KiB selected
+source members below 24 MiB. The same tests against prior parser source through
+an ignored Go build overlay fail at 43,249,376 and 26,870,240 allocated bytes,
+respectively. An initial overlay build failed because the older reader lacked the
+new diagnostic field; the retry adds only that unused field to the ignored old
+source. Neither failed run is represented as a successful candidate test. The
+current parser checks pass, including byte/hash independence, sorted/complete
+work accounting, caller report mutation, failure retention and bounded JSON.
+
+A read-only Go test overlay profiled the same real 79-asset bundle on Darwin/arm64
+Apple M5 Max with GOMAXPROCS=4, one iteration and the unchanged 120-second guard.
+Baseline signed head bf3932c9ca54e107b03e8a6f748d9a81500616bc allocated
+597,130,944 bytes/5,055,139 allocations in 7,562,493,750 ns. The changed working
+parser allocated 465,328,904 bytes/5,042,742 allocations in 6,658,655,333 ns.
+Both required all 490 files and the same exact source transcript. About 22% fewer
+allocated bytes is a host observation; one profiled timing pair is neither a
+performance comparison nor native qualification. CPU samples are dominated by
+Go gzip/flate and buffered input; allocation samples also identify source-buffer
+growth and repeated hash/output buffers. No base or standard-library patch, extra
+reader, dependency or cached-authority shortcut is introduced. Ignored cost-before/
+cost-after CPU, memory and test artifacts retain the measurements. Fresh native
+candidate evidence must separately determine whether the fixed window fits.
+
+The initial sandboxed make verify failed on prohibited localhost UDP bindings
+and ps child-state observation; its raw output remains cost-working-verify.log.
+The unrestricted working candidate passed make verify: 349 Python tests, complete
+Go fmt/vet/tests, configured OpenBSD cross-builds, ShellCheck, Gitleaks and repository
+checks. Relevant race checks passed. Two-worker/15-second source-patch fuzz passed
+690,064 executions; source-archive fuzz passed 362,604. These host checks supply no
+native result. Exact frozen candidate and subsequent native receipts are separate.
+
 ## Original IDE-media failures and separate SCSI-media profile
 
 Signed candidate `5b0a3fa393dbfabd91ffaa4d1b2142cd2e90cd8f`, tree

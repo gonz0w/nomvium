@@ -158,7 +158,17 @@ func applySourceDelta(original []byte, delta sourceDelta, check func() error) ([
 	if check == nil || len(original) == 0 || len(original) > sourceFileMax || original[len(original)-1] != '\n' || bytes.ContainsRune(original, 0) {
 		return nil, errors.New("source original framing/bound")
 	}
-	var output []byte
+	size := int64(len(original))
+	for _, h := range delta.hunks {
+		if e := check(); e != nil {
+			return nil, e
+		}
+		size += int64(len(h.replacement)) - int64(len(h.old))
+	}
+	if size < 0 || size > sourceFileMax {
+		return nil, errors.New("patched source size bound")
+	}
+	output := make([]byte, 0, int(size))
 	end := 0
 	oldLine, newLine := 1, 1
 	for _, h := range delta.hunks {

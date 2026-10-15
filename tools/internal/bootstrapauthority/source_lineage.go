@@ -156,8 +156,12 @@ func scanSources(input io.Reader, asset string, selected map[string]bool, check 
 		if retained > sourceTotalMax {
 			return nil, errors.New("selected source byte bound")
 		}
-		data, e := io.ReadAll(t)
-		if e != nil || int64(len(data)) != h.Size {
+		// The already bounded tar size permits one exact allocation. ReadFull
+		// still rejects truncation; Next checks padding/headers and the complete
+		// gzip stream/hash is drained and authenticated before publication.
+		data := make([]byte, h.Size)
+		n, e := io.ReadFull(t, data)
+		if e != nil || int64(n) != h.Size {
 			return nil, errors.Join(errors.New("selected source read"), e)
 		}
 		files[name] = sourceFile{data: data, asset: asset, base: sha256.Sum256(data)}
