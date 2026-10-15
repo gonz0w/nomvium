@@ -268,7 +268,10 @@ success callback. There is no complete main or connected native execution path.
 A bounded typed control report preserves original/last capsule bytes, read/guard/
 digest results, native last hash-read facts/counters and observed digests. It
 contains no function/context pointers or raw kernel-layout exports. The C owner
-returns it even on pre-fork failure. This is an internal result, not a new wire
+returns it even on pre-fork failure, and the unwired completion wrapper carries
+that same caller-owned output and rejects unattempted/failed control state. The
+complete image must still implement bounded report publication before any
+completion stop. This is an internal result, not a new wire
 format or complete per-operation native profile receipt. A future qualified
 producer must retain it and count both bounded prefixes and all numeric/framing
 bytes within existing metadata/export reservations; the two C prefixes can each

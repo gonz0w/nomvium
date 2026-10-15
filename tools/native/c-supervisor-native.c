@@ -280,12 +280,15 @@ done:
  errno=ambient;return result;
 }
 
-/* Caller keeps the fixed native image alive only at a completion stop after
+/* Complete-image integration still requires bounded control-report publication
+ * before the completion stop; no complete main/native caller is connected.
+ * Caller keeps the fixed native image alive only at a completion stop after
  * proven inner cleanup and complete records. No resume or service entry exists. */
-int nv_c_supervisor_complete(const struct nv_co_native_input *input) {
+int nv_c_supervisor_complete(const struct nv_co_native_input *input,struct nv_boot_control_report *controls) {
  struct nv_co_report report={0};char summary[4096];int n;
- (void)nv_c_supervisor_native(input,&report);
- if(!report.clean||report.lost||report.history_failed)return 1;
+ if(controls==NULL)return 1;
+ (void)nv_c_supervisor_native(input,&report,controls);
+ if(!report.clean||report.lost||report.history_failed||!controls->used||!controls->live||controls->failed)return 1;
  n=nv_co_summary(summary,sizeof(summary),&report);
  if(n<1||write(1,summary,(size_t)n)!=n)return 1;
  if(kill(getpid(),SIGSTOP)!=0)return 1;
