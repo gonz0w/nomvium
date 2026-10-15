@@ -26,8 +26,14 @@ NV_CO_PROC_WIDTH(p_pid);NV_CO_PROC_WIDTH(p_ppid);NV_CO_PROC_WIDTH(p__pgid);NV_CO
  * native driver must authenticate bytes/installed ABI/profile/namespace/phase
  * budgets independently before connecting this internal API. No supplied argv. */
 #include "bootstrap-registry.h"
+#include "bootstrap-controls.h"
+#include <sha2.h>
+typedef char nv_co_offset_width[sizeof(off_t)*CHAR_BIT==64&&(off_t)-1<0?1:-1];
+typedef char nv_co_sha_text[SHA256_DIGEST_STRING_LENGTH==65?1:-1];
 struct nv_co_native_input {
  struct nv_co_input binding;
+ struct nv_boot_capsule capsule; /* Independently authenticated expected command facts. */
+ char source_file[65]; /* Held supervisor.c bytes, separate from closure binding.input. */
  /* root, empty input, command stdout/stderr, history, executable, source.
   * All descriptors >=4, distinct; parent routes remain CLOEXEC. */
  int files[7];
@@ -37,6 +43,7 @@ struct nv_co_native_input {
 };
 struct nv_co_native {
  struct nv_co_native_input in;struct stat initial[7],outer[3];
+ struct nv_boot_controls controls;uint64_t control_last;
  int child,kq,channel,channel_write,reaped,identified,local_error;char token;
 };
 static uint64_t nv_co_native_now(void *ctx) {
@@ -44,6 +51,38 @@ static uint64_t nv_co_native_now(void *ctx) {
  if(clock_gettime(CLOCK_MONOTONIC,&t)!=0||t.tv_sec<0||t.tv_nsec<0||t.tv_nsec>=1000000000||
   (uint64_t)t.tv_sec>(UINT64_MAX-(uint64_t)t.tv_nsec)/NV_CO_NS)return 0;
  return (uint64_t)t.tv_sec*NV_CO_NS+(uint64_t)t.tv_nsec;
+}
+/* These are actual native operations, never model success callbacks. The still
+ * missing qualified producer must authenticate current kernel/profile/ABI/VM,
+ * installation/aliases/runtime closure and actual text inode against held FD12. */
+static int nv_co_control_guard(void *ctx) {
+ struct nv_co_native *c=ctx;uint64_t now=nv_co_native_now(c);
+ if(getpid()!=c->in.binding.outer||getppid()!=c->in.capsule.parent||getuid()!=0||geteuid()!=0||
+  now==0||now<c->in.binding.start_ns||now<c->control_last||now>=c->in.capsule.exec_end||now>=c->in.capsule.stage_end){errno=EPERM;return -1;}
+ c->control_last=now;
+ return c->in.qualified(c->in.authority,NV_CO_PREFLIGHT,0,c->child);
+}
+static int nv_co_control_digest(void *ctx,int fd,off_t size,char out[65]) {
+ struct nv_co_native *c=ctx;SHA2_CTX hash;unsigned char data[128*1024];off_t offset=0;
+ c->controls.hash_complete=0;
+ if((fd!=10&&fd!=12)||size<=0||(uint64_t)size>NV_BOOT_IMAGE_MAX){errno=EINVAL;return -1;}
+ SHA256Init(&hash);
+ while(offset<size) {
+  size_t count=(uint64_t)(size-offset)>sizeof(data)?sizeof(data):(size_t)(size-offset);
+  ssize_t n;int saved,after;
+  if(nv_boot_control_guard(&c->controls)!=0)return -1;
+  c->controls.hash_attempted=1;c->controls.hash_fd=fd;c->controls.hash_offset=offset;c->controls.hash_wanted=(int64_t)count;
+  n=pread(fd,data,count,offset);saved=errno;
+  c->controls.hash_result=n;c->controls.hash_errno=saved;
+  if(c->controls.hash_reads==UINT64_MAX||(n>0&&c->controls.hash_bytes>UINT64_MAX-(uint64_t)n)){errno=EOVERFLOW;return -1;}
+  c->controls.hash_reads++;if(n>0)c->controls.hash_bytes+=(uint64_t)n;
+  after=nv_boot_control_guard(&c->controls);errno=saved;
+  if(after||n<0||(size_t)n!=count)return -1;
+  SHA256Update(&hash,data,count);offset+=(off_t)count;
+ }
+ if(SHA256End(&hash,out)!=out){errno=EIO;return -1;}
+ c->controls.hash_complete=1;
+ return nv_boot_control_guard(&c->controls);
 }
 static int nv_co_native_metadata(struct nv_co_native *c,struct nv_co_value *v) {
  struct kinfo_proc p;size_t n=sizeof(p);int mib[6]={CTL_KERN,KERN_PROC,KERN_PROC_PID,c->child,(int)sizeof(p),1};
@@ -98,6 +137,7 @@ static int nv_co_native_guard(void *ctx,enum nv_co_op op,int after,int reserve,i
   return c->in.reserved(c->in.authority,op,after,pid);
  }
  if(c->local_error){errno=c->local_error;return -1;}
+ if(nv_boot_controls_verify(&c->controls)!=0){errno=EPERM;return -1;}
  if(nv_co_native_routes(c)!=0)return -1;
  if(c->child>0&&!c->reaped&&nv_co_native_metadata(c,NULL)!=0)return -1;
  return c->in.qualified(c->in.authority,op,after,pid);
@@ -189,9 +229,10 @@ static void nv_co_native_pause(void *ctx) {struct timespec t={0,10000000};(void)
 /* Typed internal entry, no target/argv/duration/authority learned from receipts.
  * Native driver authentication of fixed executable/source/vector digests is
  * mandatory and deliberately external, not silently inferred from fstat. */
-int nv_c_supervisor_native(const struct nv_co_native_input *input,struct nv_co_report *r) {
+int nv_c_supervisor_native(const struct nv_co_native_input *input,struct nv_co_report *r,struct nv_boot_control_report *controls) {
  struct nv_co_native c;struct nv_co_ops ops={nv_co_native_now,nv_co_native_guard,nv_co_native_call,nv_co_native_write,nv_co_native_pause};
  int result=1,ambient=errno;
+ if(controls==NULL)return 1;memset(controls,0,sizeof(*controls));
  if(input==NULL||r==NULL)return 1;
  memset(&c,0,sizeof(c));c.in=*input;c.kq=c.channel=c.channel_write=-1;
  memset(r,0,sizeof(*r));r->failed=1;
@@ -218,11 +259,20 @@ int nv_c_supervisor_native(const struct nv_co_native_input *input,struct nv_co_r
   if(i>=1&&i<=4&&c.initial[i].st_size!=0)goto done;
   for(int fd=0;fd<3;fd++)if(c.initial[i].st_dev==c.outer[fd].st_dev&&c.initial[i].st_ino==c.outer[fd].st_ino)goto done;
  }
+ /* The parsed capsule cannot supply authority: compare the independent typed
+  * binding before initializing fixed FD11/12 and before any queue/pipe/fork. */
+ if(c.in.capsule.role!=3||c.in.capsule.job!=c.in.binding.job||c.in.capsule.ordinal!=c.in.binding.ordinal||
+  !c.in.capsule.child_present||c.in.capsule.child_euid!=c.in.binding.uid||c.in.capsule.exec_end!=c.in.binding.exec_end_ns||
+  !nv_boot_control_hex(c.in.capsule.image)||!nv_boot_control_hex(c.in.capsule.source)||!nv_boot_control_hex(c.in.capsule.vector)||
+  strcmp(c.in.capsule.image,c.in.binding.artifact)!=0||strcmp(c.in.capsule.source,c.in.binding.input)!=0||strcmp(c.in.capsule.vector,c.in.binding.vector)!=0)goto done;
+ {const struct nv_boot_control_ops control_ops={nv_co_control_guard,nv_co_control_digest};
+  if(nv_boot_controls_init(&c.controls,&c.in.capsule,c.in.source_file,0,&control_ops,&c)!=0)goto done;}
  if(nv_co_native_routes(&c)!=0||c.in.qualified(c.in.authority,NV_CO_PREFLIGHT,0,0)!=0)goto done;
  c.kq=kqueue1(O_CLOEXEC);if(c.kq<0)goto done;
  {int p[2];if(pipe2(p,O_NONBLOCK|O_CLOEXEC)!=0)goto done;c.channel=p[0];c.channel_write=p[1];}
  result=nv_co_run(&c.in.binding,&ops,&c,r);
 done:
+ nv_boot_controls_report(&c.controls,controls);
  if(c.channel_write>=0&&close(c.channel_write)!=0){c.local_error=errno;result=1;}
  if(c.channel>=0&&close(c.channel)!=0){c.local_error=errno;result=1;}
  if(c.kq>=0&&close(c.kq)!=0){c.local_error=errno;result=1;}
@@ -230,12 +280,15 @@ done:
  errno=ambient;return result;
 }
 
-/* Caller keeps the fixed native image alive only at a completion stop after
+/* Complete-image integration still requires bounded control-report publication
+ * before the completion stop; no complete main/native caller is connected.
+ * Caller keeps the fixed native image alive only at a completion stop after
  * proven inner cleanup and complete records. No resume or service entry exists. */
-int nv_c_supervisor_complete(const struct nv_co_native_input *input) {
+int nv_c_supervisor_complete(const struct nv_co_native_input *input,struct nv_boot_control_report *controls) {
  struct nv_co_report report={0};char summary[4096];int n;
- (void)nv_c_supervisor_native(input,&report);
- if(!report.clean||report.lost||report.history_failed)return 1;
+ if(controls==NULL)return 1;
+ (void)nv_c_supervisor_native(input,&report,controls);
+ if(!report.clean||report.lost||report.history_failed||!controls->used||!controls->live||controls->failed)return 1;
  n=nv_co_summary(summary,sizeof(summary),&report);
  if(n<1||write(1,summary,(size_t)n)!=n)return 1;
  if(kill(getpid(),SIGSTOP)!=0)return 1;

@@ -287,3 +287,10 @@ actual host descriptor transport, retained failed originals and independent oute
 cleanup. Historical v1 fixtures retain their original descriptor map. This does
 not supply the native C main/guards, installed input authentication, compiled
 profile/clock qualification or a native command execution result.
+
+The [C-side command controls](native-bootstrap-runtime.md#c-side-command-control-integration)
+now connect bounded FD11/12/source checks and base-libc held hashing to ordinary
+native source guards, with a pointer-free typed failure report and v2 EUID parity.
+Real host C descriptor/self-Exec tests retain synthetic authentication/digests.
+The OpenBSD wrapper remains native-uncompiled/unexecuted and still requires
+complete entry, authentication, profile/clock qualification and image composition.

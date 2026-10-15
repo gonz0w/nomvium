@@ -224,6 +224,76 @@ clock-domain qualification, current installed authority, complete deterministic 
 images and compiler alias wiring remain separate unfinished prerequisites. No
 OpenBSD image is executed or native bootstrap acceptance inferred here.
 
+## C-side command control integration
+
+The shared `bootstrap-controls.h` now supplies the C side of the reviewed COMMAND
+handoff. Its once-only context copies independently expected capsule/source-file
+facts and guard/digest callbacks before use. FD11/12 must arrive read-only with
+inheritance flags zero; the entry sets and observes local CLOEXEC before any
+queue, pipe or fork. Root FD4 and source/capsule/image FD10–12 are checked against
+parent ownership, private modes, exact access/descriptor flags, single links,
+nonaliasing and held metadata. Fixed `supervisor.c`/`capsule` routes use root-relative
+`fstatat(..., AT_SYMLINK_NOFOLLOW)`. Root identity is stable while directory output
+length/mtime may change; regular-file length/mtime must remain exact.
+
+The bounded capsule read retains its original return/errno and bytes separately
+from guard return/errno. Initial malformed/oversized prefixes, last read and
+truncation remain explicit. The unchanged parser must agree with every copied
+expected field and actual `getppid`; parsed values create no authority. Any failure
+is sticky: verification/reinitialization cannot repair it or repeat operations.
+Independent positive-reservation cleanup remains separate from failed ordinary
+controls. This guard does not establish a complete process FD/thread inventory.
+
+The OpenBSD-only C owner connects these checks before queue/pipe allocation and
+fork, then repeats them inside ordinary guards. It separately receives the
+expected actual source-file SHA256 and the capsule's complete source/include/
+composition closure. The still-required trusted native producer must derive those
+facts from authenticated source manifests; the capsule has no new field or
+self-issued source-file authority. Expected image/source/vector facts must match
+the typed owner binding. Actual root parent authority remains distinct from the
+expected child EUID. The C engine now rejects invalid v2 expected EUIDs before
+operations/history, matching Go: job 8 requires nonzero and other jobs require zero.
+
+Native held source/image hashing uses OpenBSD base libc `SHA2_CTX` and
+`SHA256Init/Update/End` from the previously reviewed release `sha2.h`, with fixed
+128 KiB `pread` chunks, exact lengths, before/after original guards and checked
+read/byte counters. No named hash tool, extra compiler, crypto implementation or
+new dependency is added. The native guard observes the original monotonic start,
+absolute execution/stage ends and rollback between reads; it creates no new
+execution allowance. The mandatory qualified callback still authenticates actual
+input/kernel/profile/ABI/VM authority, installed runtime/aliases and the running
+text inode against FD12. Missing native producers cannot be replaced by a nil or
+success callback. There is no complete main or connected native execution path.
+
+A bounded typed control report preserves original/last capsule bytes, read/guard/
+digest results, native last hash-read facts/counters and observed digests. It
+contains no function/context pointers or raw kernel-layout exports. The C owner
+returns it even on pre-fork failure, and the unwired completion wrapper carries
+that same caller-owned output and rejects unattempted/failed control state. The
+complete image must still implement bounded report publication before any
+completion stop. This is an internal result, not a new wire
+format or complete per-operation native profile receipt. A future qualified
+producer must retain it and count both bounded prefixes and all numeric/framing
+bytes within existing metadata/export reservations; the two C prefixes can each
+reach 4,097 bytes. It must not assume the Go handoff's separate 8,193-byte capsule
+reservation accounts for this C report. No export ceiling increased.
+
+Actual host C tests exercise file/route/access/inheritance checks, copied
+expectations/callbacks, bound-field mismatch, append/mtime/byte drift, sticky
+failure, original-versus-guard failure separation and independent host ownership.
+A successful self-Exec observes FD3–12 closed without spawning another child.
+Host digest callbacks compare fixed model bytes and return synthetic digest facts;
+they are not SHA256 or native authentication results. The real OpenBSD libc hash
+wrapper/native owner remains uncompiled and unexecuted. Source/API review alone
+cannot qualify it. Existing missing installed-source/ABI/profile/clock/entry and
+complete-image requirements, original native audit failure and all gates remain.
+
+The [OpenBSD stat reference](https://man.openbsd.org/stat.2) documents the target
+`st_mtim` member and no-follow behavior. The installed Darwin SDK's POSIX branch
+exposes scalar second/nanosecond names; shared host code uses those actual fields
+without changing native recipes or supplying foreign target headers. These are
+format/source references, not installed target ABI or behavior observations.
+
 ## Validation boundary and remaining work
 
 ### Held ELF metadata admission
@@ -654,3 +724,82 @@ or deadline enlarged.
 A receipt-only descendant must preserve these implementation hashes and pass its
 own clean repository checks before publication. This source-bound host evidence
 does not satisfy any native acceptance criterion.
+
+## C-side control guard host receipt (2026-10-15)
+
+Clean signed implementation `b7dde38a756d37521a75cc6c57f16ffaf929cc65`, tree
+`4208dd15c2acccf791ebe1f2d38aa22e8a8ae9dc`, base `aa0710958b4ff3b658de22f0592dd73ae68522f9`.
+PR title: **feat(lab): connect C bootstrap control guards**. The base is merged PR189,
+known-key canonical signature/author DCO verified, tree
+`f35e37329bb651b2f0ede431abbd67558a0fa561` matching reviewed head
+`2d98406efa6c1374127f2efe588d631dbcda7d08`. Earlier source/native receipts remain
+bound to their own candidates.
+
+`make verify` passed 359 Python tests, repository/license/link/pin checks,
+ShellCheck, Gitleaks, Go fmt/vet/all tests, explicit-profile auditor tests, exact
+graph reproduction and configured cross-builds. Both implementation signatures
+and matching author DCO independently passed. The connected C-controls/capsule/
+owner/completion/admission/installed-file/ELF/dependency suite passed **675
+test/subtest entries with race checking**, no failures/skips. The Go
+OpenBSD/amd64 CGO-disabled test-image cross-build passed (SHA256
+`81169d9b38fbf47fa6a6825566491677cd9a1640c40e0f5840b3082e387c52af`), never executed.
+
+Existing `FuzzBootstrapCapsule` passed 617,620 executions, requested 15 seconds/two
+workers, 16.194 seconds including overhead. Original zero-progress intervals
+remain. This supplements the unchanged Go capsule codec; it is not fuzzing or
+qualifying the OpenBSD libc hash wrapper or native lifecycle.
+
+Actual host C cases cover fixed descriptor flags/access, root/route/inode/link
+checks, canonical/malformed/oversized capsules, all copied expected identities,
+callback/input snapshots, append/mtime/restored-byte drift, sticky failures,
+original read versus guard errno, and failed expected-UID rejection before C
+model operations/history. A real C self-Exec verifies FD3–12 closed with the same
+owned PID/session; no observer/command child is spawned. The existing host owner
+proves compiler/fixture sole reap and PID/group absence. Model digest callbacks
+compare fixed private bytes and return synthetic digest facts. They establish no
+SHA256, installed authentication, target ABI or native FD/thread/profile result.
+
+Initial working1/working2 preserve failed host compiles from incorrect timestamp
+member assumptions. Corrected code uses the actual Darwin SDK's POSIX field names
+without changing native recipes or target headers. Working3 onward and the broad
+checks passed. Source review then found the completion wrapper's old call shape;
+the same batch corrected it to retain the caller-owned control report and reject
+unattempted/failed controls. The first candidate verify remains separate from
+the corrected candidate. Real bounded metadata publication before its completion
+stop is still required. No fake OpenBSD headers or native success stubs were used.
+
+The OpenBSD-only SHA2 wrapper and owner source were **not compiled or executed**.
+The reviewed source reference `sha2.h` has SHA256
+`533cc52fd2f35af94a46e80cbae6bc887c7e88e3eef5d11396d382f3da29306e`; it supports API/source
+review only, not current installed provenance or native qualification. Complete
+entry/metadata export, input/source/kernel/Go/ABI/profile/clock/permit authority,
+complete C image composition, installed compiler alias/runtime closure and native
+positive/negative campaigns remain unfinished. The original native source audit
+still failed its unchanged 120-second limit; no new VM, failed-state reuse, bound
+increase, base patch, service or live-system change occurred.
+
+| Implementation input | SHA256 |
+| --- | --- |
+| `tools/native/bootstrap-controls-test.c` | `552dbf15044d34073ce649aec13c94759bbad08b83721b2605188aaeccf904dc` |
+| `tools/native/bootstrap-controls.h` | `43c305d66875f236e0ba66bb353882e3bc834b49d041586deb41d42ce0263a55` |
+| `tools/native/c-supervisor-native.c` | `66b74dcb19ff0384e1d18ed3f2e430448a23a84763833498828e3ff327239be0` |
+| `tools/native/c-supervisor-owner-test.c` | `9ed76d99e6c4775ed4dabc5bbae21a156a017e7889e7bfdc728333e1a3f4b631` |
+| `tools/native/c-supervisor-owner.h` | `64459cac87fdf2608d64509167ba5b67ab4b470a3276067d628933d38ac2cef6` |
+| `tools/unbound-build/bootstrap_controls_test.go` | `140daee7ff6f496a79f504035cb7c2302e7fc983a07b2b4bf64add29df015c13` |
+
+| Original ignored log under `.tools/native-udp-batch/` | SHA256 |
+| --- | --- |
+| `controls-working1.log` | `0059a3af9a804ccf8d2fd19ce6c56e4457c51be5991c4214b9b299bf3ebb9429` |
+| `controls-working2.log` | `0418c8cda5b796922e868526cfd7c764394996a943da48eedfd20f40469bcc06` |
+| `controls-working3.log` | `4e70ce80631b0b4873b6497cdedec7efcd3c19cb51bcdaec94001b22565fa99f` |
+| `controls-working4.log` | `53fd252e628d220774ded48fa7818de95a5c4c9f13a62905b4c7af2748159842` |
+| `controls-working5.log` | `266ff527c406040860eb9c50b74fb8ccf2709f37a9ada1c11cfa664c15bae8a9` |
+| `controls-final-race.jsonl` | `a87da4a1850cffc94fdeb4b5b8b3fb0ef13f811097e4eca7bb83067437e6095c` |
+| `controls-completion-race.jsonl` | `ce9617425e811e5d514f236abaa533523224b63c61d4654188811f00fb898f47` |
+| `controls-completion-fuzz.log` | `9ab48a7aa299f839d60fdf2daaf1580e0b571ed4ebc2f13916bca5b8dacff667` |
+| `controls-verify.log` | `e1e671a4661cc5c9a574d558fd252e1a370044dbe14b2bf09c3cd79f89440805` |
+| `controls-completion-verify.log` | `06f6ac2149066288a70dbe0238120e389f3511008d9a8a03f19d6ed7e7b2829d` |
+
+A receipt-only descendant must preserve these implementation hashes and pass its
+own clean repository checks before publication. No native acceptance criterion
+is satisfied by these host/model/cross-build observations.
