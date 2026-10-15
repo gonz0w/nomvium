@@ -326,3 +326,106 @@ Native raw record SHA256 values:
 | boot-chain/media.json | `bd7838140a9771bdfed284df09ed2fa68238eee99d2fee73993625c2e358907f` |
 | boot-chain/audit.json | `2a1bf21fdeb5c85e36ad2476838bf9a4a254482322b0c34bda388628851bdc92` |
 | boot-chain/source-bound-audit | `491b33c4c8603cf841e1b79fbd8bea287b7de016c1a0f3c63e90aa20e5aaba7f` |
+
+## Frozen allocation candidate: native deadline remains failed
+
+Signed candidate `2c483b48924dcbb71d16c174531a0e7bbfa0fb6b`, tree
+`7dda76ba22a8e38322b22d5b8bd5f6f6034b88a3`, base
+`753e0b1ec76c844a29f63e087de5bb4d699eb746`, run
+`392e1cea-a7eb-42b5-8dbe-67ca06536905`. The fixed OpenBSD 7.9/amd64,
+QEMU 11.1.1 TCG/max, two CPUs/2048 MiB and virtio-SCSI media profile is unchanged.
+No asset/read/time limit or authentication/namespace check was relaxed.
+
+Clean frozen-candidate make verify passed all 349 Python tests, Go fmt/vet/tests,
+configured OpenBSD cross-builds, ShellCheck, Gitleaks and repository checks.
+All four contributor SSH signatures and author DCO trailers passed separately.
+The frozen host review authenticated all 79 assets/1,028,171,603 bytes, retained
+490 files/31 non-X patches/5,171 hunks/19,229,322 final selected bytes and all eight
+source/binary header matches. Its exact source transcript is unchanged. The 79
+sorted work rows fit in the 15,729-byte complete JSON output, below 64 KiB.
+Frozen host report SHA256:
+`2c45a0e2dadb806ce68a57f81c02409570942f32047c8e5e4dbfbb5653f4c3e7`.
+Relevant race and source patch/archive fuzz checks above use identical Go inputs.
+An additional two-worker/15-second installed-archive fuzz passed 589,899 executions.
+
+Stock installation, unique-kernel relink, status 0, OS halt and disk sealing passed.
+Its owner took 468.473015167 s; the sealed 8-GiB disk is mode 0400, SHA256
+`58264bd2ad75a536aea1f376b2d07020c2b88e160e7416850d3db8a907423126`.
+The second fresh VM authenticated all 34 official binary payloads, installed the
+exact 31 applicable patches, observed empty pending lists, completed stock relink
+and reboot/file observations. The fixed 85-file media SHA256 is
+`d28606a7a5fdbe9fc2390ff3b82cebb32bfd610267350b94768445f940388345`;
+its source-bound auditor is
+`e05d04222599fc0d9235a88a0dba388abda94b1da1b6f008c668fe74b7a770b6`.
+Boot times changed from 1792076717 to 1792077075, observing GENERIC.MP#16.
+Selected, booted and pre-KARL file hashes agreed:
+`46c00d4b8715097dc8b155005fb644f93f5adb0f70e893910d13499496729ed7`.
+These remain file observations, not qualified running-kernel/source/ABI authority.
+
+The expanded native audit **FAILED**, status 1, with
+`syspatch79-030_uidrange.tgz: installed object length` followed by
+`context deadline exceeded`. Verification took 119993145999 ns; total elapsed
+120049474999 ns. It completed 73 asset digests/944,343,207 bytes and retained 78
+attempted work rows. Complete signature_verified and native_admission remain
+false; no source_lineage result was published, installed inventory/count/compare
+remain zero and no project C compiler ran. In particular, completed source-archive
+reading is not the complete reconstructed source/header result.
+
+The new diagnostic rows expose overlapping reader work, not independent device
+measurements or a controlled comparison with earlier runs:
+
+| Asset | Elapsed ns | Compressed bytes read | Reader calls | Result |
+| --- | ---: | ---: | ---: | --- |
+| base79.tgz | 107792151999 | 535342217 | 4085 | complete pinned bytes |
+| src.tar.gz | 82851733999 | 204451355 | 1560 | complete pinned bytes |
+| comp79.tgz | 23912968000 | 91020082 | 695 | complete pinned bytes |
+| sys.tar.gz | 11327276000 | 38797312 | 296 | deadline failure |
+| syspatch79-030_uidrange.tgz | 1465872000 | 5767168 | 44 | deadline failure |
+
+The sys source archive stopped at 38,797,312 of 68,411,189 compressed bytes;
+uidrange stopped at 5,767,168 of 9,649,703. Three subsequent patch jobs retained
+zero-byte deadline rows, and the final wsdisplay job was not attempted. Both
+readers joined before return. The outer controller preserved its original
+ValueError. The failed second guest did not reach OS halt or a final disk seal.
+Its independent owner took 550.311286667 s. Both owners returned 0; QEMU -9/sole
+reap/group absence passed, with no expiry or signal error. All candidate/source/
+media/QEMU/firmware/original-disk drift checks passed. Aggregate elapsed time was
+1130.230428042 s, below the original 1700-second cutoff and 1800-second ceiling.
+Both VMs are destroyed, the failed disk is not resumed and no native authority
+transfers. Stock network-isolated firmware lookup also failed as before.
+
+A subsequent ignored host-only overlay probed buffering expanded gzip output.
+Initial paired runs overlapped and are not timing evidence. A sequential isolated
+one-iteration pair produced 6,660,583,917 ns/464,940,408 bytes for the frozen parser
+and 6,697,925,584 ns/470,419,264 bytes for the probe, each requiring the unchanged
+source transcript. This supplies no useful measured improvement and no native
+result; the probe was not adopted, committed or run in a VM. No base/Go standard-library patch, new parser dependency or runtime service
+is introduced.
+
+The current native preparation-time blocker remains unresolved. Preserve every
+older failure; neither host allocation savings nor the larger partial completed
+asset count supplies a performance claim or native acceptance. Resolve full
+current authentication cost within the original window before factory/compiler
+wiring. Complete input/dependency/kernel/source/ABI/Go/account/writer/entry closure,
+VM-bound factory/profile/clock/permit authority and real four-compile/quarantine/
+replay/probe qualification remain required. All five #177 criteria stay open;
+#55/#22/#53, DNS/security/recovery/performance/stability/release and personal-use
+acceptance remain separate. This review batch closes no issue.
+
+Raw candidate-specific record SHA256 values:
+
+| Record | SHA256 |
+| --- | --- |
+| report.json | `434a166b7578cfb89739b0637480c18a09843fa99c1daad3e8d5ba92bbc9f4ec` |
+| console.log | `105d8b5cf606dd3c3496503e0486ba166bbd0dab80d8cc4d20942412d0afc5fe` |
+| qemu.log | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| teardown.json | `8943ba4b2e8c51408564cd1305370ae84e86098661146e62a47036076aa9f7f8` |
+| verify.log | `f6037bddf3f098457444257b5d896344e920b957c9e703ba60ea962a38c22781` |
+| media.json | `0a19298e3a13a64958bb3de89f8d4e70f01160df94a650ed509d850289436c6f` |
+| boot-chain/report.json | `ced6680b9956dcc89732de08c2f66814844d1bd9a75699ec709a704a01446a1d` |
+| boot-chain/console.log | `e7f3bd66f645792559b4d052eaae9a21f0f9a2958d81f0416e503fb2410bf3f5` |
+| boot-chain/qemu.log | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| boot-chain/teardown.json | `e04eba34894651be87b2a81ba07292bf90374f0602141c270d21d6927ba88009` |
+| boot-chain/media.json | `d124c0eb5c480a949f7dd2a44559c30e9fe948db6343ebf62e365de36a4ab37f` |
+| boot-chain/audit.json | `25490293a7dbd0a8764597f4551e743168c8200b93a57c82485cd9b5598fa0e9` |
+| boot-chain/source-bound-audit | `e05d04222599fc0d9235a88a0dba388abda94b1da1b6f008c668fe74b7a770b6` |

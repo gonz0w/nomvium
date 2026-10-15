@@ -211,7 +211,10 @@ This supplies no complete source/Go/writer/kernel/ABI/factory or compiler admiss
 The same source-lineage review batch reduces owned scanner/source/output
 allocations and adds bounded per-asset diagnostic work rows while preserving
 complete authentication, the two joined readers and all original limits. Synthetic
-resource/failure regressions and a real-bundle host profile retain identical source
-results; host allocation savings do not resolve or supersede the failed native
-120-second receipt. Fresh candidate-native evidence is required before advancing
-source/installed or complete bootstrap acceptance.
+resource/failure regressions, race/three bounded parser fuzz checks and real-bundle
+host review retain identical source results. A fresh signed-candidate native run
+again FAILED at the original 120-second audit limit: 73 complete asset digests,
+78 attempted diagnostic rows, incomplete sys.tar.gz/uidrange, no source-lineage or
+installed comparison. Both VM cleanups and drift checks passed. Host allocation
+savings and a larger partial count supply no performance or native-acceptance
+claim; all earlier failures and complete bootstrap gates remain open.
