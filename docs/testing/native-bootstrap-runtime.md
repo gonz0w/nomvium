@@ -130,7 +130,10 @@ enumerating/hashing this checkout is only a host test premise. Missing, duplicat
 extra, foreign, changed or oversized inputs fail before any stage runs. The
 preparation bounds are at most 32 registered files, 256 KiB/file and 4 MiB total;
 current membership is exactly seventeen. Failed originals retain bounded prefixes,
-declared count and explicit overflow/truncation instead of disappearing. Each
+declared count, original supplied-buffer lengths and explicit overflow/truncation
+instead of disappearing. Buffer lengths are not fabricated native read results;
+native I/O originals remain the trusted producer's duty. Truncated names own their
+bounded storage instead of retaining an oversized input string. Each
 generated unit retains exact bytes and an ordered composition map using the
 existing canonical `name\tbytes\tSHA256\n` manifest rows. Ordinal names bind root
 order. Input enumeration order cannot change either output.

@@ -91,10 +91,11 @@ func TestBootstrapSourcesDeterministicBoundComposition(t *testing.T) {
 	clear(files[0].Data)
 	files[0].Input.Path = "mutated"
 	copy := s.snapshot()
+	copy.Available[0]++
 	clear(copy.Files[0].Data)
 	clear(copy.Units[0].Data)
 	clear(copy.Units[0].Map)
-	if !reflect.DeepEqual(s.Files, original.Files) || bytes.Equal(s.Units[0].Data, copy.Units[0].Data) || bytes.Equal(s.Units[0].Map, copy.Units[0].Map) {
+	if !reflect.DeepEqual(s.Files, original.Files) || s.Available[0] == copy.Available[0] || bytes.Equal(s.Units[0].Data, copy.Units[0].Data) || bytes.Equal(s.Units[0].Map, copy.Units[0].Map) {
 		t.Fatal("source input/output snapshots share mutable storage")
 	}
 	// An installed header change changes complete identity without changing the
@@ -175,6 +176,9 @@ func TestBootstrapSourcesRejectUntrustedOriginals(t *testing.T) {
 				if !r.Truncated {
 					t.Fatal("truncated original hidden")
 				}
+			}
+			if r.Available[0] != uint64(len(files[0].Data)) {
+				t.Fatal("original buffer length lost behind prefix")
 			}
 		})
 	}

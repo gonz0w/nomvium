@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 )
 
 // Fixed project inputs for the reviewed three images. No caller-selected entry,
@@ -49,6 +50,7 @@ type bootstrapSourceUnit struct {
 type bootstrapSourceSet struct {
 	DeclaredFiles int
 	Truncated     bool
+	Available     []uint64 // Original supplied buffer lengths; not native read facts.
 	Files         []bootstrapSourceFile
 	Units         [3]bootstrapSourceUnit // Supervisor, fixture, capability probe.
 }
@@ -59,9 +61,10 @@ func snapshotBootstrapSources(files []bootstrapSourceFile) bootstrapSourceSet {
 	s := bootstrapSourceSet{DeclaredFiles: len(files), Truncated: len(files) > 32}
 	remaining := (4 << 20) + 1
 	for _, f := range files[:min(len(files), 33)] {
+		s.Available = append(s.Available, uint64(len(f.Data)))
 		n := min(len(f.Data), (256<<10)+1, remaining)
 		s.Truncated = s.Truncated || len(f.Data) > 256<<10 || len(f.Data) > n || len(f.Input.Path) > 1024
-		f.Input.Path = f.Input.Path[:min(len(f.Input.Path), 1025)]
+		f.Input.Path = strings.Clone(f.Input.Path[:min(len(f.Input.Path), 1025)])
 		f.Data = bytes.Clone(f.Data[:n])
 		remaining -= n
 		s.Truncated = s.Truncated || remaining == 0
@@ -72,6 +75,7 @@ func snapshotBootstrapSources(files []bootstrapSourceFile) bootstrapSourceSet {
 
 func (s bootstrapSourceSet) snapshot() bootstrapSourceSet {
 	s.Files = slices.Clone(s.Files)
+	s.Available = slices.Clone(s.Available)
 	for i := range s.Files {
 		s.Files[i].Data = bytes.Clone(s.Files[i].Data)
 	}
@@ -123,8 +127,10 @@ func newBootstrapSources(files []bootstrapSourceFile) (bootstrapSourceSet, error
 		return s, errors.New("truncated bootstrap project sources")
 	}
 	s.Files = nil
+	s.Available = nil
 	for _, name := range names {
 		s.Files = append(s.Files, byName[name])
+		s.Available = append(s.Available, uint64(len(byName[name].Data)))
 	}
 	for i, roots := range bootstrapSourceRoots() {
 		u := &s.Units[i]
