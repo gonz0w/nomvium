@@ -1,8 +1,8 @@
 # Connected native bootstrap implementation
 
 One consolidated research outcome [#177](https://github.com/gonz0w/nomvium/issues/177)
-under #55/#22. Ongoing work uses `codex/native-udp-capability` in the shared
-#177 → #55 → #56 → #57 review batch; original receipts retain their historical
+under #55/#22 in the shared #177 → #55 → #56 → #57 review batch. GitHub owns
+the live branch/PR and task status; original receipts retain their historical
 branches and candidates. The
 [reviewed integration contract](../milestones/M1/NATIVE-BOOTSTRAP-INTEGRATION-TDD.md)
 is authorized by maintainer merge of PR176 and continuation. Requirements:
@@ -386,3 +386,14 @@ change was performed. Earlier native source-audit failures remain unchanged.
 | `image-focused.jsonl` | `fda9edf29a0db6a865f368b52aeade0a79b46d3f9d934f33db3acf895bb51656` |
 | `image-race.log` | `17bb62123a765efb3890c87a42470fdcb264ca02c5242dd8143ca41441de8dbd` |
 | `image-fuzz.log` | `3caabb3dfab77cfd50038d4c1a9c5ae884c8810e5ea3515f797780b8bf088ac3` |
+
+Clean signed implementation candidate `64ce44cc88aa5d7ebc850820af5ade24db3b2489`,
+tree `c557de78f71bd23144a17d4f53a830cdf07c51f8`, passed `make verify`: 359 Python
+tests, repository/license/link/pin checks, ShellCheck, Gitleaks, Go fmt/vet/all
+tests, explicit-profile source-auditor tests, exact graph reproduction and
+configured OpenBSD cross-builds. Full-log SHA256 `ec4daf43837a18e247ad1655ad9839e7b816c679f5277e74ed3fefdd4b478a6f`.
+Contributor SSH signature and author DCO were independently checked. The
+CGO-disabled OpenBSD/amd64 test-image cross-build passed, SHA256 `041edd1570a291cc4c06abbf5f32da51067584b42a5869832fb167bef8d24868`,
+and was not executed. A documentation-only receipt descendant preserves all four
+implementation hashes above and requires its own clean repository checks; neither
+result supplies native ABI/loader/installed-profile or runtime qualification.
