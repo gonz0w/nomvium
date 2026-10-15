@@ -1,12 +1,15 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Fresh input data cloning, typed observation bounds and honest aggregate failure."""
 import copy
+from contextlib import redirect_stdout
 import hashlib
 import importlib.util
+import io
 import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 TOOLS = Path(__file__).resolve().parents[1]
 SPEC = importlib.util.spec_from_file_location('image_boot_lab', TOOLS / 'bootstrap-image-boot-lab.py')
@@ -15,6 +18,15 @@ SPEC.loader.exec_module(LAB)
 
 
 class ImageBootTests(unittest.TestCase):
+    def chain_result(self):
+        return {'origin_passed': True, 'patch_status': '0', 'reboot_observed': True,
+                'guest_halted': True, 'inputs_unchanged': True, 'candidate_unchanged': True,
+                'disk_sealed': True, 'aggregate_elapsed_seconds': 10,
+                'aggregate_bound': True, 'owner_returncode': 0,
+                'teardown': {'created_monotonic': 1.0, 'finished_monotonic': 2.0,
+                             'bootstrap_bound': True, 'expired': False, 'kill_error': None,
+                             'returncode': -9, 'teardown_verified': True}}
+
     def test_sparse_clone_rechecks_bytes_and_never_overwrites(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -46,12 +58,7 @@ class ImageBootTests(unittest.TestCase):
         with self.assertRaises(ValueError): LAB.boot_observations(before, after.replace(h, b'b' * 64, 1))
 
     def test_guest_success_cannot_override_owner_deadline_or_input_failure(self):
-        full = {'origin_passed': True, 'patch_status': '0', 'reboot_observed': True,
-                'guest_halted': True, 'inputs_unchanged': True, 'candidate_unchanged': True,
-                'aggregate_bound': True, 'owner_returncode': 0,
-                'teardown': {'created_monotonic': 1.0, 'finished_monotonic': 2.0,
-                             'bootstrap_bound': True, 'expired': False, 'kill_error': None,
-                             'returncode': -9, 'teardown_verified': True}}
+        full = self.chain_result()
         self.assertTrue(LAB.chain_passed(full))
         for name in ('origin_passed', 'reboot_observed', 'guest_halted', 'inputs_unchanged',
                      'candidate_unchanged', 'aggregate_bound'):
@@ -62,6 +69,14 @@ class ImageBootTests(unittest.TestCase):
             bad = copy.deepcopy(full)
             bad[name] = value
             self.assertFalse(LAB.chain_passed(bad))
+        for value in (None, False, -1, 1700, 1706.5, float('nan'), float('inf'), '10'):
+            bad = copy.deepcopy(full)
+            bad['aggregate_elapsed_seconds'] = value
+            with self.subTest(elapsed=value): self.assertFalse(LAB.chain_passed(bad))
+        for value in (None, False, 1):
+            bad = copy.deepcopy(full)
+            bad['disk_sealed'] = value
+            with self.subTest(sealed=value): self.assertFalse(LAB.chain_passed(bad))
         for name, value in [('finished_monotonic', 1802), ('created_monotonic', False),
                             ('finished_monotonic', float('nan')), ('expired', True),
                             ('kill_error', 3), ('teardown_verified', False), ('returncode', 0)]:
@@ -153,13 +168,7 @@ class ImageBootTests(unittest.TestCase):
         with self.assertRaises(ValueError): LAB.construction_observation(b' ' * 65537, boot, expected)
 
     def test_required_construction_audit_cannot_be_skipped_by_successful_guest(self):
-        full = {'origin_passed': True, 'patch_status': '0', 'reboot_observed': True,
-                'guest_halted': True, 'inputs_unchanged': True, 'candidate_unchanged': True,
-                'aggregate_bound': True, 'owner_returncode': 0, 'construction_audit_required': True,
-                'cpu_model': 'max', 'media_bus': 'virtio-scsi',
-                'teardown': {'created_monotonic': 1.0, 'finished_monotonic': 2.0,
-                             'bootstrap_bound': True, 'expired': False, 'kill_error': None,
-                             'returncode': -9, 'teardown_verified': True}}
+        full = self.chain_result() | {'construction_audit_required': True, 'cpu_model': 'max', 'media_bus': 'virtio-scsi'}
         self.assertFalse(LAB.chain_passed(full))
         full['construction_audit_passed'] = True
         self.assertTrue(LAB.chain_passed(full))
@@ -168,6 +177,63 @@ class ImageBootTests(unittest.TestCase):
         full['media_bus'] = 'virtio-scsi'
         full['construction_audit_required'] = 'yes'
         self.assertFalse(LAB.chain_passed(full))
+
+    def test_final_seal_deadline_and_io_failures_remain_reportable(self):
+        # All earlier controls are eligible in this isolated finalization fixture.
+        # It supplies no VM, native result or admission.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            disk = root / 'disk.raw'
+            for fail in ('before-hash', 'during-hash', 'after-chmod', 'io-error', 'none'):
+                with self.subTest(fail=fail):
+                    if disk.exists(): disk.chmod(0o600)
+                    disk.write_bytes(b'fixture')
+                    report = self.chain_result()
+                    trace = LAB.C.StageTrace(io.StringIO(), 0, 1700)
+                    now = [1700 if fail == 'before-hash' else 1690]
+                    def digest(path, check):
+                        check()
+                        if fail == 'io-error': raise OSError('fixed digest fixture')
+                        if fail == 'during-hash': now[0] = 1700
+                        check()
+                        return hashlib.sha256(path.read_bytes()).hexdigest()
+                    original_chmod = Path.chmod
+                    def chmod(path, mode):
+                        original_chmod(path, mode)
+                        if fail == 'after-chmod': now[0] = 1700
+                    with patch.object(LAB.C, 'digest', side_effect=digest) as hashed, \
+                            patch.object(LAB.time, 'monotonic', side_effect=lambda: now[0]), \
+                            patch.object(Path, 'chmod', chmod):
+                        LAB.finalize_chain(report, root, 0, 1700, trace)
+                    # Even the original independent 1800-second ceiling stays true.
+                    self.assertTrue(report['aggregate_bound'])
+                    self.assertEqual(report['passed'], fail == 'none')
+                    self.assertEqual(report['disk_sealed'], fail == 'none')
+                    self.assertEqual(hashed.call_count, 0 if fail == 'before-hash' else 1)
+                    if fail != 'none': self.assertIn('error', report)
+                    # The caller can persist a normal failed report after finalization.
+                    (root / 'report.json').write_text(json.dumps(report, allow_nan=False))
+                    self.assertEqual(json.loads((root / 'report.json').read_text())['passed'], fail == 'none')
+
+    def test_pre_vm_preparation_failure_retains_independent_diagnostics(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with patch.object(LAB, 'ROOT', root), patch.object(LAB.sys, 'argv', ['fixed-lab']), \
+                    patch.object(LAB.time, 'monotonic', return_value=10), \
+                    patch.object(LAB.subprocess, 'check_output', side_effect=['a' * 40, 'b' * 40]), \
+                    patch.object(LAB.C, 'run', side_effect=OSError('preparation fixture')) as construct, \
+                    redirect_stdout(io.StringIO()):
+                with self.assertRaisesRegex(OSError, 'preparation fixture'): LAB.run(True)
+            logs = list(root.glob('.tools/bootstrap-construction-traces/*/stages.jsonl'))
+            self.assertEqual(len(logs), 1)
+            rows = [json.loads(line) for line in logs[0].read_text().splitlines()]
+            self.assertEqual(rows[0]['commit'], 'a' * 40)
+            self.assertIs(rows[0]['native_admission'], False)
+            self.assertEqual([(r['stage'], r['event']) for r in rows[1:]], [
+                ('complete-construction', 'begin'), ('official-installation', 'begin'),
+                ('official-installation', 'failed'), ('complete-construction', 'failed')])
+            self.assertEqual(construct.call_args.args[1], 1710)
+            self.assertEqual(logs[0].stat().st_mode & 0o777, 0o600)
 
     def test_audit_cpu_is_fixed_on_both_vms_without_more_memory_or_cores(self):
         for make_command in (LAB.C.qemu_command, LAB.command):

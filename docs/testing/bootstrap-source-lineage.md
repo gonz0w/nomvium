@@ -585,3 +585,89 @@ Raw experimental-candidate record SHA256 values:
 | boot-chain/teardown.json | `3105bdc232354913f77de242e16c8a0880549337f05497ec01eb14747afd965d` |
 | boot-chain/media.json | `3a81b37d5853d703e7fe3a12a589110ef45774d7ee462af89be70e705c1753f8` |
 | boot-chain/source-bound-audit | `27bc4d3eb3e5c714c213066d18676bfcf76424ef6b78878f189a5d08f1cd8932` |
+
+## Construction stage accounting and terminal deadline failures
+
+PR184 merged at `dcc6d073a3f9ae4bc5f6f6e987213ffa01fe2124`, tree
+`cf1ab5f01cf0bc70a18e607bf918ccf8a637e1c1`. Known-key canonical signature,
+author DCO and equality to the reviewed tree were independently verified. Its
+native experiment still failed before audit; the older source-audit timeouts,
+installation panics and all original raw hashes above remain unchanged.
+
+This follow-up addresses LIMIT-02, LIMIT-04–LIMIT-05, CONTROL-03 and M1-09 within
+[#177](https://github.com/gonz0w/nomvium/issues/177)'s adopted disposable research.
+The [generated-input Test Design](../milestones/M1/NATIVE-GENERATED-INPUTS-TDD.md)
+and [integration Test Design](../milestones/M1/NATIVE-BOOTSTRAP-INTEGRATION-TDD.md)
+remain authoritative. It improves failure accounting before another expensive
+native campaign; it supplies no optimization, new native run or acceptance.
+
+The fixed image-chain controller creates a private ignored
+`.tools/bootstrap-construction-traces/<fresh-id>/stages.jsonl` before preparation.
+The header identifies the observed Git commit/tree and explicitly denies native
+admission; the existing clean-candidate/signature/DCO checks still run separately.
+Every host stage flushes a begin and returned/failed event, with monotonic elapsed
+time and remaining original controller time at entry. Preparation failure can now
+leave a diagnostic even before a construction/boot-chain report or VM exists.
+Returned means the operation returned, not that its receipt passed. The separate
+controller-return event retains its actual return code. An interrupted trace may
+end with an unmatched begin; it is incomplete, never a successful receipt.
+
+Stages separate candidate verification, official-media authentication, stock
+installation/relink, input-disk sealing/cloning, auditor cross-build, patch-media
+authentication, input hashes, boot/patch/reboot/audit waits, final drift checks and
+final disk sealing. Owner cleanup is attempted before writing its timing event;
+a diagnostic write cannot prevent that attempt. The independent teardown receipt
+and its actual process/group/reap observations remain required.
+
+Eight fixed fully framed guest progress markers distinguish verified patch inputs,
+completed patch application, audit-input copy begin/end, preboot completion,
+reboot observation and auditor call begin/end. The host records the first complete
+occurrence in actual stream order, across receive fragmentation. It never exports
+arbitrary guest text in this journal. Guest markers are shell call-point/console
+observations, not proof of Go context entry, elapsed guest CPU time, authentication,
+reboot identity, completion or compiler permission. Existing result/status/frame
+and cryptographic/installed/source checks retain those responsibilities. There
+are at most 64 host stages, 16 first-occurrence progress events across both serial
+connections, two owner-cleanup events, one header and one controller-return event:
+at most 148 fixed-size JSON rows. The console/read/buffer caps stay unchanged.
+
+A console wait distinguishes its local stage limit from the original controller
+deadline, including when the latter clamps the former. Equality to either bound
+fails; the original deadline takes precedence. Late or already buffered prompts
+cannot pass a deadline check. Progress markers do not restart a wait or create a
+new window. The original 1700-second complete-construction cutoff, independent
+1800-second VM ownership/aggregate ceiling, 120-second preparation/audit context,
+188-second four-compile and 1080-second guest bounds remain unchanged. There is
+no additional reader, reduced input check, cached authority or changed default PGO.
+
+Previously the aggregate flag expressed only the 1800-second ceiling, and a
+terminal disk-hash deadline could raise out of finalization before report writing.
+Finalization now retains deadline/hash/I/O/interruption failure in the failed
+report. A successful chain additionally requires a completed disk seal and a
+finite, correctly typed complete elapsed time strictly below 1700 seconds,
+including owner cleanup, drift checks and final disk hashing/sealing. Final disk
+hashing checks the same original deadline between its existing 128-KiB reads; it
+never finishes a full hash after expiry merely to reject it later. The separate
+`construction_bound` and historical `aggregate_bound` fields show those distinct
+limits. A disk hash or chmod result cannot override the complete deadline; a
+partially sealed file or observed hash alone conveys no artifact acceptance.
+Historical reports are preserved, not reinterpreted under the new predicate.
+
+Observable host regression cases cover local/controller/clamped exact deadlines,
+late and buffered prompts, EOF, retained failed preparation, bounded trace rows,
+every fragment boundary, marker ordering/duplication/command echo, unchanged wait
+epoch, invalid/missing/boolean/nonfinite elapsed values, missing seal, and deadline
+or I/O failure before/during/after final hashing/sealing, with interruption between
+fixed-size disk-hash reads. Synthetic clocks and
+private temporary files test controller behavior only. They establish no OpenBSD
+runtime, performance or native bootstrap result. Fresh native execution of these
+changed controller/guest marker bytes remains unrun; earlier receipts do not bind
+to this candidate. Complete #177/#55/#22, #53's unidentified/unaccepted accelerated
+AMD64 fixture, factory/compiler/profile/clock/replay/probe, DNS/security/recovery,
+stability/release and explicit personal-use acceptance remain open.
+
+The first working-tree make verify retained a failed environmental run: the
+restricted sandbox denied existing UDP loopback test binds (operation not
+permitted) and process-observation fixtures. Those failures do not establish a
+regression or a passing suite. Final candidate verification must run with the
+existing local socket/process fixture permissions and is recorded in the PR.

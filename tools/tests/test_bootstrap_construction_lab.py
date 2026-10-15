@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 import socket
 import threading
+import tempfile
 import time
 import unittest
 from unittest.mock import patch
@@ -29,6 +30,118 @@ def pair():
 
 
 class ConstructionTests(unittest.TestCase):
+    def test_disk_digest_checks_original_deadline_between_fixed_chunks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'disk'
+            path.write_bytes(b'x' * (256 << 10))
+            calls = []
+            def check():
+                calls.append(1)
+                if len(calls) == 2: raise LAB.ConstructionDeadline('controller')
+            with self.assertRaises(LAB.ConstructionDeadline): LAB.digest(path, check)
+            self.assertEqual(len(calls), 2)
+            self.assertEqual(LAB.digest(path), LAB.hashlib.sha256(path.read_bytes()).hexdigest())
+
+    def test_stage_trace_is_bounded_and_preserves_failed_preparation(self):
+        log = io.StringIO()
+        trace = LAB.StageTrace(log, 10, 20)
+        with patch.object(LAB.time, 'monotonic', side_effect=[12, 14]):
+            with self.assertRaisesRegex(OSError, 'fixture'):
+                with trace.stage('media-preparation'):
+                    raise OSError('fixture')
+        rows = [json.loads(line) for line in log.getvalue().splitlines()]
+        self.assertEqual(rows, [
+            {'sequence': 1, 'stage': 'media-preparation', 'event': 'begin',
+             'elapsed_seconds': 2, 'remaining_seconds': 8},
+            {'sequence': 1, 'stage': 'media-preparation', 'event': 'failed',
+             'elapsed_seconds': 4, 'error_type': 'OSError', 'deadline_limit': None}])
+        with self.assertRaises(ValueError):
+            with trace.stage('guest supplied\nname'): pass
+        with patch.object(LAB.time, 'monotonic', return_value=21):
+            for _ in range(63):
+                with trace.stage('fixed-stage'): pass
+            with self.assertRaises(ValueError):
+                with trace.stage('over-bound'): pass
+        self.assertEqual(len(log.getvalue().splitlines()), 128)
+        self.assertEqual(json.loads(log.getvalue().splitlines()[-2])['remaining_seconds'], 0)
+
+    def test_console_distinguishes_stage_and_original_controller_deadlines(self):
+        for deadline, seconds, expected in [(100, 2, 'stage'), (2, 100, 'controller'), (2, 2, 'controller')]:
+            with self.subTest(expected=expected), pair() as (left, _):
+                serial = LAB.Serial(left, deadline, io.BytesIO())
+                # The wait has not received data; reaching either exact boundary fails.
+                with patch.object(LAB.time, 'monotonic', side_effect=[0, 0, 2]):
+                    with self.assertRaises(LAB.ConstructionDeadline) as caught:
+                        serial.expect(b'prompt', seconds=seconds)
+                self.assertEqual(caught.exception.limit, expected)
+
+    def test_late_prompt_is_retained_but_cannot_satisfy_original_deadline(self):
+        with pair() as (left, right):
+            transcript, journal = io.BytesIO(), io.StringIO()
+            trace = LAB.StageTrace(journal, 0, 2)
+            serial = LAB.Serial(left, 2, transcript, trace)
+            right.sendall(b'late prompt')
+            with patch.object(LAB.time, 'monotonic', side_effect=[0, 0, 0, 0, 0, 2, 2]):
+                with self.assertRaises(LAB.ConstructionDeadline) as caught:
+                    serial.expect(b'prompt', seconds=60, stage='patched-reboot')
+            self.assertEqual(caught.exception.limit, 'controller')
+            self.assertEqual(transcript.getvalue(), b'late prompt')
+            self.assertEqual(serial.buffer, b'late prompt')
+            rows = [json.loads(line) for line in journal.getvalue().splitlines()]
+            self.assertEqual(rows[-1]['deadline_limit'], 'controller')
+            self.assertNotIn('late prompt', journal.getvalue())
+            self.assertEqual(rows[-1]['stage'], 'patched-reboot')
+
+    def test_buffered_prompt_and_eof_cannot_bypass_deadline_or_failure_receipt(self):
+        with pair() as (left, right):
+            journal = io.StringIO()
+            serial = LAB.Serial(left, 2, io.BytesIO(), LAB.StageTrace(journal, 0, 2))
+            serial.buffer = b'prompt'
+            with patch.object(LAB.time, 'monotonic', return_value=2):
+                with self.assertRaises(LAB.ConstructionDeadline): serial.expect(b'prompt')
+            self.assertEqual(serial.buffer, b'prompt')
+            self.assertEqual(json.loads(journal.getvalue().splitlines()[-1])['deadline_limit'], 'controller')
+            serial.buffer = b''
+            right.close()
+            with patch.object(LAB.time, 'monotonic', return_value=0):
+                with self.assertRaises(EOFError): serial.expect(b'prompt', stage='boot-channel')
+            self.assertEqual(json.loads(journal.getvalue().splitlines()[-1])['error_type'], 'EOFError')
+
+    def test_progress_requires_complete_frames_across_every_fragment_boundary(self):
+        marker, name = LAB.PROGRESS_MARKERS[0]
+        for split in range(1, len(marker)):
+            with self.subTest(split=split), pair() as (left, _):
+                journal = io.StringIO()
+                serial = LAB.Serial(left, 100, io.BytesIO(), LAB.StageTrace(journal, 0, 100))
+                # Unframed command echo and repeated frames supply no extra events.
+                serial.record_progress(marker.strip() + b' command echo')
+                self.assertEqual(journal.getvalue(), '')
+                serial.record_progress(marker[:split])
+                self.assertEqual(journal.getvalue(), '')
+                serial.record_progress(marker[split:])
+                serial.record_progress(marker)
+                rows = [json.loads(line) for line in journal.getvalue().splitlines()]
+                self.assertEqual(len(rows), 1)
+                self.assertEqual(rows[0]['stage'], name)
+                self.assertEqual(rows[0]['event'], 'guest-progress')
+                self.assertLess(len(serial.progress_tail), max(len(m) for m, _ in LAB.PROGRESS_MARKERS))
+
+    def test_progress_preserves_stream_order_and_does_not_restart_wait(self):
+        with pair() as (left, right):
+            journal, transcript = io.StringIO(), io.BytesIO()
+            serial = LAB.Serial(left, 2, transcript, LAB.StageTrace(journal, 0, 2))
+            # Reverse the declaration order to check actual byte ordering.
+            data = LAB.PROGRESS_MARKERS[2][0] + LAB.PROGRESS_MARKERS[0][0] + b'prompt'
+            right.sendall(data)
+            with patch.object(LAB.time, 'monotonic', side_effect=[0, 0, 0, 0, 0, 1, 1, 2, 2]):
+                with self.assertRaises(LAB.ConstructionDeadline):
+                    serial.expect(b'prompt', stage='fixed-patch-stage')
+            rows = [json.loads(line) for line in journal.getvalue().splitlines()]
+            self.assertEqual([r['stage'] for r in rows if r['event'] == 'guest-progress'],
+                             ['audit-input-copy-begin', 'patch-inputs-verified'])
+            self.assertEqual(rows[-1]['deadline_limit'], 'controller')
+            self.assertEqual(transcript.getvalue(), data)
+
     def test_complete_result_requires_actual_control_and_teardown(self):
         complete = {'install_status': '0', 'installer_completed': True, 'guest_halted': True, 'installer_relink_completed': True,
                     'media_unchanged': True, 'source_unchanged': True, 'firmware_unchanged': True,

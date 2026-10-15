@@ -56,12 +56,14 @@ patch|patch-audit)
     cmp /mnt2/expected.lst "$state/installed"
     syspatch -c > "$state/pending"
     [ ! -s "$state/pending" ]
+    printf 'NOMVIUM_PATCH_APPLICATION_COMPLETE\n'
     cp /mnt2/expected.lst "$state/expected"
     cp /mnt2/image-stage.sh "$state/stage.sh"
     cmp /mnt2/image-stage.sh "$state/stage.sh"
     chmod 400 "$state/expected" "$state/stage.sh"
     if [ "$patch_mode" = patch-audit ]; then
         umask 077
+        printf 'NOMVIUM_AUDIT_INPUT_COPY_BEGIN\n'
         install -m 500 /mnt2/audit.bin "$state/audit"
         [ "$(sha256 -q "$state/audit")" = "$(cat /mnt2/audit.sha256)" ]
         mkdir /home/nomvium-bootstrap-input
@@ -73,6 +75,7 @@ patch|patch-audit)
             install -m 600 "/mnt2/$name" "/home/nomvium-bootstrap-input/$name"
         done < /mnt2/assets.lst
         [ "$count" = 79 ]
+        printf 'NOMVIUM_AUDIT_INPUT_COPY_END\n'
         printf '\n/bin/sh /var/nomvium-image-stage/stage.sh observe-audit\n' >> /etc/rc.firsttime
     else
         printf '\n/bin/sh /var/nomvium-image-stage/stage.sh observe\n' >> /etc/rc.firsttime
@@ -102,11 +105,13 @@ observe|observe-audit)
     sha256 -q /usr/lib/libcrypto.so.57.2
     printf 'NOMVIUM_OBSERVED_END\n'
     if [ "$1" = observe-audit ]; then
+        printf 'NOMVIUM_NATIVE_AUDIT_STARTED\n'
         if "$state/audit" --native-construction-audit > "$state/audit.json" 2> "$state/audit.stderr"; then
             audit_status=0
         else
             audit_status=$?
         fi
+        printf 'NOMVIUM_NATIVE_AUDIT_FINISHED\n'
         printf 'NOMVIUM_CONSTRUCTION_AUDIT_BEGIN\n'
         cat "$state/audit.json"
         printf 'NOMVIUM_CONSTRUCTION_AUDIT_END\n'

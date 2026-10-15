@@ -231,3 +231,12 @@ It supplies no native assessment of the optimization or 120-second audit fit.
 The default was removed pending evidence. Prior failures and all #177/#53/native/
 factory/compiler/DNS/stability/release/personal-use gates remain open; no runtime
 library, base/Go source patch or relaxed authentication/time/worker bound is added.
+
+The [construction stage accounting follow-up](../testing/bootstrap-source-lineage.md#construction-stage-accounting-and-terminal-deadline-failures)
+adds bounded host timing/progress diagnostics and distinguishes local stage expiry
+from the unchanged original controller cutoff. Final disk-seal deadline/I/O failures
+remain reportable; success requires the completed seal and complete elapsed time
+strictly below 1700 seconds, separately from the 1800-second cleanup ceiling.
+Host socket/fragmentation/clock/file regressions exercise these boundaries only.
+The changed controller and guest progress markers have no fresh native receipt;
+original failures and all native/bootstrap/performance/release gates remain open.
