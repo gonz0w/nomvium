@@ -132,9 +132,18 @@ risk, approval, ownership or validation boundaries make review clearer, not mere
 because another file or internal prerequisite is complete. Avoid growing a PR
 into an entire milestone.
 
-Opening a PR is not a completion or stopping condition. If early visibility helps,
-keep one draft PR and continue pushing signed, DCO-compliant commits for the same
-capability. Request merge review when the declared capability is complete, or when
+The maintainer clarified on 2026-10-15 that implementation delivery must reach a
+created PR or update the suitable existing PR. Continue until that review artifact
+exists; do not finish a routine implementation turn with only a plan, commit or
+pushed branch. Create and attach one consolidated PR for the batch. Keep it Draft
+while the declared capability is incomplete, and continue related authorized work
+there instead of opening another PR for the next helper or issue. If PR delivery
+is blocked, preserve the candidate and report the exact failed action/access or
+approval limitation. A branch link alone does not satisfy the requested delivery.
+
+Opening a PR does not complete the capability or require an immediate merge.
+Continue pushing signed, DCO-compliant commits to the same PR. Request merge review
+when the declared capability is complete, or when
 a concrete separate approval decision genuinely prevents dependent work. A helper,
 benchmark, failed run or evidence update alone is not that boundary. Fold routine
 batching-guidance changes into the capability PR instead of a process-only PR.

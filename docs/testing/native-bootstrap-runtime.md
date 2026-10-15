@@ -90,6 +90,14 @@ reserve the complete additional dependency allowance before starting; parsing an
 hashing consume the original preparation/guest deadline. No phase/export ceiling
 has increased.
 
+The retained-payload floor also counts every copied history Stage/Error string
+and result/owner/completion error string. A producer cannot report only its raw
+output buffers while retaining larger diagnostic histories. An undercount marks
+the inventory incomplete and stops later stages, retaining the original failure
+and text instead of dropping diagnostics to fit. This floor is not an export
+format: native producers still prove their full numeric/framing/raw/failed output
+inventory against the unchanged 128 MiB ceiling.
+
 These are internal policy checks under the adopted integration packet, not a new
 native input producer or runtime entry. The native `Check`/`Validate` producer must
 still prove installed signatures/current bytes, held dependency-file routes,
@@ -211,7 +219,9 @@ Original ignored candidate log identities (SHA256):
 
 ## Dependency admission host evidence
 
-This follow-up remains within #177 and the shared native UDP capability branch.
+The initial dependency implementation candidate is
+`910c84f56b16d560efdbb314a5279c61a705bd67`. It remains within #177 and the shared
+native UDP capability branch. Later accounting changes have separate evidence below.
 Host: Darwin/arm64, pinned Go 1.27.1. No native VM, OpenBSD compiler, installed
 authority, factory or constructor was run. No issue acceptance criterion is closed.
 The implementation is identified by these file hashes, independently of earlier
@@ -252,3 +262,38 @@ rewrite working1. These observations concern the host parser/fixture only.
 Full repository verification is required on the signed candidate before review.
 Its local result remains bound to that exact candidate; no host check establishes
 native bootstrap, ELF/loader, input/ABI/profile/permit or DNS qualification.
+
+## Diagnostic export accounting regression
+
+The connected review found that the previous payload floor counted raw buffers
+and dependency bytes but omitted retained owner-history and diagnostic text.
+Synthetic stage results could retain more than their declared byte count without
+being marked incomplete. The regression tests first reproduced all eight string/
+history cases plus a one-byte boundary undercount in
+`.tools/native-udp-batch/diagnostic-working1.log`. No native behavior or exploit is
+inferred from this portable policy defect.
+
+The corrected floor includes the bounded copied text before inventory acceptance.
+Tests require rejection at that original stage, no later run or invented truncation,
+incomplete inventory and retained originals; the exact 33-byte text boundary passes
+while 32 bytes fails. All native producer/serialization/cleanup and execution
+prerequisites remain independent. This correction and its tests stay in the same
+capability PR as compiler dependency admission and the PR-delivery guidance.
+
+Host follow-up checks passed 401 connected test/subtest entries with no failures
+or skips, the same focused selection with `-race`, and 15 seconds/two-worker
+`FuzzBootstrapDependencies` (475,341 executions; 15.926 seconds including setup/finish).
+Original failed and corrected logs remain separate. The implementation inputs and
+logs below identify this follow-up before clean signed-candidate repository checks.
+
+| Follow-up implementation input | SHA256 |
+| --- | --- |
+| `tools/unbound-build/bootstrap_admission.go` | `9f4e06870b3ce59f3c573e16d0d1993a7939ff2e26dcd41798896dba1e58542d` |
+| `tools/unbound-build/bootstrap_admission_test.go` | `1b880139c486407ef16c18acb8f981cb121538f424c3a13f6552693e66002345` |
+
+| Original ignored log under `.tools/native-udp-batch/` | SHA256 |
+| --- | --- |
+| `diagnostic-working1.log` | `f97990891b1d33461519d6c923114897091c394a93762a9b0f5cdbfa10eadc56` |
+| `delivery-focused.jsonl` | `607347bb635c5333dab702b1d656c7f076c121f86e011de31ebbdc877311cf31` |
+| `delivery-race.log` | `f8b5ff0db8dc437afb50b6c917e236d68af32522298b1afdef9594b087766c8e` |
+| `delivery-fuzz.log` | `5937c41ab6080b742fdda1efe844b1715c93b59d0e33d94c0195d39fac73e469` |

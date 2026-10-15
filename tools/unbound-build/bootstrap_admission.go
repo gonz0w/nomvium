@@ -142,6 +142,26 @@ func (r bootstrapStageResult) snapshot() bootstrapStageResult {
 	return r
 }
 
+// Lower bound over the complete bounded snapshot, including copied diagnostics.
+// Native producers must additionally account for numeric fields, framing, failed
+// originals and any other exported bytes. This is not a new serialization format
+// and cannot replace their independently proven complete export inventory.
+func (r bootstrapStageResult) retainedPayloadBytes() int64 {
+	var total int64
+	for _, data := range [][]byte{r.Evidence, r.Command, r.Stderr, r.Outer.Output, r.Outer.Stderr, r.Dependencies} {
+		total += int64(len(data))
+	}
+	for _, text := range []string{r.Error, r.Bootstrap.Error, r.Outer.Error, r.Outer.Outer.Error} {
+		total += int64(len(text))
+	}
+	for _, history := range [][]bootstrapStep{r.Bootstrap.History, r.Outer.Outer.History} {
+		for _, step := range history {
+			total += int64(len(step.Stage)) + int64(len(step.Error))
+		}
+	}
+	return total
+}
+
 type bootstrapStageRequest struct {
 	Stage                        bootstrapStage
 	Binding                      bootstrapAdmissionBinding
@@ -466,7 +486,7 @@ func (c *bootstrapAdmission) run(ctx context.Context, b bootstrapAdmissionBindin
 			out.CompileUsed += duration
 		}
 		out.PreparationUsed = last.Sub(start) - out.CompileUsed
-		retained := int64(len(r.Evidence) + len(r.Command) + len(r.Stderr) + len(r.Outer.Output) + len(r.Outer.Stderr) + len(r.Dependencies))
+		retained := r.retainedPayloadBytes()
 		inventoryOK := r.InventoryComplete && r.Primary >= 0 && r.Processes >= r.Primary && r.Primary <= q.PrimaryLeft && r.Processes <= q.ProcessesLeft && r.Bytes >= retained && r.Bytes <= q.BytesLeft
 		if inventoryOK {
 			out.Primary += r.Primary

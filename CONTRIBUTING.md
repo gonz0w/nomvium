@@ -16,6 +16,11 @@ after opening a draft PR; finishing a helper, experiment or receipt does not req
 a merge request. A blocked native run does not block independent approved code or
 tests in the batch. Inspect unfinished active/Validation work when Ready is empty.
 Keep explicit approval boundaries and each issue's acceptance criteria intact.
+Implementation delivery includes a created or updated PR. Continue until that
+review artifact exists; a plan, commit or pushed branch alone is not delivery.
+Reuse the batch's PR, keeping it Draft while the capability is incomplete, and
+attach it to the task. Report an exact access/approval limitation if PR delivery
+is blocked. Fold routine workflow corrections into the implementation PR.
 Sign canonical commits and annotated tags; include author DCO sign-off with
 `git commit -S -s`. Signatures and DCO trailers serve different purposes.
 
