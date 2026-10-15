@@ -35,7 +35,25 @@ func newAdmissionModel(t *testing.T) *admissionModel {
 	m.vm = m.now.Add(1800 * time.Second)
 	m.b = bootstrapAdmissionBinding{Inputs: sha256.Sum256([]byte("synthetic inputs")), SupervisorSource: sha256.Sum256([]byte("supervisor source")),
 		FixtureSource: sha256.Sum256([]byte("fixture source")), ProbeSource: sha256.Sum256([]byte("probe source")),
-		SupervisorVector: sha256.Sum256([]byte("same fixed supervisor vector")), FixtureVector: sha256.Sum256([]byte("fixed fixture vector")), ProbeVector: sha256.Sum256([]byte("fixed probe vector")), ABI: commandTestABI}
+		ABI: commandTestABI}
+	for _, stage := range []bootstrapStage{bootstrapBuildSupervisor, bootstrapBuildFixture, bootstrapBuildProbe} {
+		r, _ := bootstrapRecipe(stage)
+		m.ops.CompilerInputs = append(m.ops.CompilerInputs, bootstrapCompilerInput{Path: r.source, Bytes: 10, SHA256: sha256.Sum256([]byte("synthetic " + r.source))})
+		digest := bootstrapVectorIdentity(r.argv())
+		switch stage {
+		case bootstrapBuildSupervisor:
+			m.b.SupervisorVector = digest
+		case bootstrapBuildFixture:
+			m.b.FixtureVector = digest
+		case bootstrapBuildProbe:
+			m.b.ProbeVector = digest
+		}
+	}
+	closure, e := newBootstrapDependencyClosure(m.ops.CompilerInputs)
+	if e != nil {
+		t.Fatal(e)
+	}
+	m.b.CompilerInputs = closure.identity
 	root, e := filepath.EvalSymlinks(t.TempDir())
 	if e != nil {
 		t.Fatal(e)
@@ -100,6 +118,8 @@ func newAdmissionModel(t *testing.T) *admissionModel {
 			r.Primary, r.Processes = 11, 21
 		}
 		if q.Stage.compile() {
+			recipe, _ := bootstrapRecipe(q.Stage)
+			r.Dependencies = []byte(recipe.output + ": " + recipe.source + "\n")
 			r.Source, r.Vector = m.b.SupervisorSource, m.b.SupervisorVector
 			if q.Stage == bootstrapBuildFixture {
 				r.Source, r.Vector = m.b.FixtureSource, m.b.FixtureVector
@@ -209,6 +229,83 @@ func TestBootstrapAdmissionCompleteSequence(t *testing.T) {
 	again, e := m.run(context.Background())
 	if e == nil || again.PolicyAccepted || len(m.called) != prior {
 		t.Fatal("repeated admission")
+	}
+}
+
+func TestBootstrapAdmissionCountsRetainedDiagnosticText(t *testing.T) {
+	for _, field := range []string{"go-stage", "go-error", "outer-stage", "outer-error", "result-error", "go-owner-error", "completion-error", "outer-owner-error"} {
+		t.Run(field, func(t *testing.T) {
+			m := newAdmissionModel(t)
+			m.change = func(q bootstrapStageRequest, r *bootstrapStageResult) error {
+				if q.Stage != bootstrapAuthenticate {
+					return nil
+				}
+				switch field {
+				case "go-stage", "outer-stage":
+					history := make([]bootstrapStep, 10)
+					for i := range history {
+						history[i].Stage = strings.Repeat("s", 128)
+					}
+					if field == "go-stage" {
+						r.Bootstrap.History = history
+					} else {
+						r.Outer.Outer.History = history
+					}
+				case "go-error", "outer-error":
+					history := []bootstrapStep{{Stage: "original", Error: strings.Repeat("e", 2048)}}
+					if field == "go-error" {
+						r.Bootstrap.History = history
+					} else {
+						r.Outer.Outer.History = history
+					}
+				case "result-error":
+					r.Error = strings.Repeat("e", 2048)
+				case "go-owner-error":
+					r.Bootstrap.Error = strings.Repeat("e", 2048)
+				case "completion-error":
+					r.Outer.Error = strings.Repeat("e", 2048)
+				case "outer-owner-error":
+					r.Outer.Outer.Error = strings.Repeat("e", 2048)
+				}
+				// Existing model allowance is 1024; each case exceeds it while
+				// remaining within every individual field/row bound.
+				return nil
+			}
+			r, e := m.run(context.Background())
+			admissionStoppedAt(t, m, r, e, bootstrapAuthenticate, true)
+			if r.InventoryComplete || r.Bytes != 0 || len(m.called) != 1 || r.Items[0].Result.Truncated {
+				t.Fatal("underreported diagnostic text accepted/discarded or mislabeled truncated")
+			}
+		})
+	}
+}
+
+func TestBootstrapAdmissionDiagnosticPayloadBoundary(t *testing.T) {
+	for _, declared := range []int64{32, 33} {
+		t.Run(fmt.Sprint(declared), func(t *testing.T) {
+			m := newAdmissionModel(t)
+			m.change = func(q bootstrapStageRequest, r *bootstrapStageResult) error {
+				if q.Stage == bootstrapAuthenticate {
+					r.Evidence = []byte("auth")                                                                 // 4 bytes.
+					r.Bootstrap.History = []bootstrapStep{{Stage: "read"}, {Stage: "check", Error: "original"}} // 4+5+8.
+					r.Outer.Outer.History = []bootstrapStep{{Stage: "close", Error: "warning"}}                 // 5+7.
+					r.Bytes = declared                                                                          // Total retained text is 33, before native framing.
+				}
+				return nil
+			}
+			r, e := m.run(context.Background())
+			if declared == 32 {
+				admissionStoppedAt(t, m, r, e, bootstrapAuthenticate, true)
+				if r.InventoryComplete {
+					t.Fatal("one-byte diagnostic undercount accepted")
+				}
+			} else if e != nil || !r.PolicyAccepted || r.Bytes != 33+6*1024 {
+				t.Fatal("exact retained-text floor rejected", e)
+			}
+			if got := r.Items[0].Result.Bootstrap.History[1].Error; got != "original" {
+				t.Fatal("original diagnostic was dropped to fit the budget")
+			}
+		})
 	}
 }
 

@@ -1,12 +1,14 @@
 # Connected native bootstrap implementation
 
 One consolidated research outcome [#177](https://github.com/gonz0w/nomvium/issues/177)
-and branch `codex/native-bootstrap-runtime`, under #55/#22. The
+under #55/#22. Ongoing work uses `codex/native-udp-capability` in the shared
+#177 → #55 → #56 → #57 review batch; original receipts retain their historical
+branches and candidates. The
 [reviewed integration contract](../milestones/M1/NATIVE-BOOTSTRAP-INTEGRATION-TDD.md)
 is authorized by maintainer merge of PR176 and continuation. Requirements:
 LIMIT-02, LIMIT-04–LIMIT-05, CONTROL-03, PROBE-08, M1-01/M1-09.
 
-This batch is incomplete. Keep its issue In progress and its eventual PR Draft
+This batch is incomplete. GitHub owns its live status. Keep an early PR Draft
 until actual installed authority, connected ownership/profile checks and the
 reviewed native qualification evidence exist. Continue the same branch/PR; codecs,
 fixtures, adapters and receipts do not each get a PR. No acceptance checkbox is
@@ -60,6 +62,56 @@ must still be counted. The limits remain 32/64, four compiles, preparation120s,
 compiles188s, guest1080s and hostVM1800s. The synthetic policy is not a native
 inventory or independent host/guest-clock permit implementation.
 
+## Compiler dependency admission
+
+The internal coordinator now requires a pre-bound compiler input closure and
+original dependency bytes for each of the four compiler attempts. The fixed
+supervisor/replay, fixture and probe recipes share one Go definition; the existing
+C command registry/contract checks still verify compiler-vector agreement. Source,
+output, `-MD`/`-MF`, flags and environment are fixed. The closure identity binds
+every admitted path, length and digest before any stage runs, with distinct
+`installed/` and `project/` manifest namespaces. It cannot learn additional inputs
+from a compiler's dependency file or a later callback mutation.
+
+The bounded parser accepts one dependency rule for the fixed output, requires the
+fixed source somewhere in its dependencies, and checks every unique path against
+that prior closure. It allows whitespace and token-separating backslash-LF
+continuations, with at most 4 MiB and 20,000 dependency paths. It rejects additional
+rules, recipes, variables, comments, quoting/escaped names, traversal, noncanonical
+aliases, missing sources and unadmitted paths. It opens no named file and evaluates
+no make syntax. Other compiler formats fail closed rather than extending authority.
+
+Dependency checks precede artifact holding/admission. Supervisor replay must retain
+exactly the original dependency bytes, as well as the existing artifact equality.
+The coordinator copies original bytes before validation, retains bounded oversized
+failure prefixes with truncation flags, records accepted dependency digests and
+includes retained dependencies in reported export accounting. Compiler stages
+reserve the complete additional dependency allowance before starting; parsing and
+hashing consume the original preparation/guest deadline. No phase/export ceiling
+has increased.
+
+The retained-payload floor also counts every copied history Stage/Error string
+and result/owner/completion error string. A producer cannot report only its raw
+output buffers while retaining larger diagnostic histories. An undercount marks
+the inventory incomplete and stops later stages, retaining the original failure
+and text instead of dropping diagnostics to fit. This floor is not an export
+format: native producers still prove their full numeric/framing/raw/failed output
+inventory against the unchanged 128 MiB ceiling.
+
+These are internal policy checks under the adopted integration packet, not a new
+native input producer or runtime entry. The native `Check`/`Validate` producer must
+still prove installed signatures/current bytes, held dependency-file routes,
+complete reads and compiler output closure. A syntactically valid list cannot prove
+that the compiler read only those files, that no header was omitted, or that its
+sources and binary are authorized. Complete source composition, native ELF/loader
+admission, alias guards and real native qualification remain unfinished.
+
+The real host compiler regression enumerates/hashes its private source and headers
+before compilation. On Darwin it also selects and hashes the host SDK metadata
+before compilation using the existing bounded process owner. This fixture tests
+actual host `-MD` output and owned cleanup only. Its SDK selection, compiler and
+synthetic authority supply no OpenBSD installation or bootstrap acceptance.
+
 ## Validation boundary and remaining work
 
 The new host C fixture is built and owned by the existing bounded host harness.
@@ -69,8 +121,8 @@ OpenBSD full signed status, credential/kernel/thread/FD observations, clock-doma
 agreement, compiler containment or installed-source authentication.
 
 Still required in this same batch: signed installed base/patch/reboot/kernel/source/
-include/tool/Go/account closure; complete source composition and dependency/ELF/
-authenticated tool-alias guards; consumed one-shot entry and independent VM permit;
+include/tool/Go/account closure; complete source composition, native dependency-file
+holding/attestation and ELF/authenticated tool-alias guards; consumed one-shot entry and independent VM permit;
 complete image main, FD11/12 and source/image/inode sealing; real bounded thread/FD/
 profile/queue/ABI guards and original deadline/cleanup reservations; Go pre-C compiler
 caller and typed original-failure qualification; diagnostic completion without an
@@ -164,3 +216,84 @@ Original ignored candidate log identities (SHA256):
 | `.tools/runtime-working3.log` | `5ca2b9fe6ac2c9a87683f711dd84af048106d49b661ee43d537c088fcc6a4cdd` |
 | `.tools/runtime-working4.log` | `065cf970aeb166d14b073bec1c4b262fa0e87eace813294da9a6876ae50f8bcc` |
 | `.tools/runtime-working5-verify.log` | `661d741b100aa5a3c4869e3e0875164a47b9feaba3024329d626924891c516b3` |
+
+## Dependency admission host evidence
+
+The initial dependency implementation candidate is
+`910c84f56b16d560efdbb314a5279c61a705bd67`. It remains within #177 and the shared
+native UDP capability branch. Later accounting changes have separate evidence below.
+Host: Darwin/arm64, pinned Go 1.27.1. No native VM, OpenBSD compiler, installed
+authority, factory or constructor was run. No issue acceptance criterion is closed.
+The implementation is identified by these file hashes, independently of earlier
+candidates and their retained native failures.
+
+| Implementation input | SHA256 |
+| --- | --- |
+| `tools/unbound-build/bootstrap_dependencies.go` | `e0941bb9e1f161e442b0eab9909ca58fbded0115f4286092914fd6db3331f826` |
+| `tools/unbound-build/bootstrap_dependencies_test.go` | `5a523358681996dd99b83877e3a03e7502121c2b90c0fed2150806125fd99c1c` |
+| `tools/unbound-build/bootstrap_admission.go` | `3d1df881832e592ebc09c9e292ffe02c84c417dde1fb3f36c6e8c239d1a11be7` |
+| `tools/unbound-build/bootstrap_admission_test.go` | `93f498059639d146f0f9649e08e60a48f859c8f9798dc12d9a0c26c6ae678030` |
+| `tools/unbound-build/c_owner_history.go` | `2574c9c270f594ce52ed980924499ad967c47ab4808a8dc5741b90d6cc3bf596` |
+
+The connected focused suite (`TestBootstrapDependencies`, `TestBootstrapAdmission`,
+`TestBootstrapCapsule` and `TestCOwner`) passed 389 test/subtest entries with no
+failure or skip. The same selection passed with `-race`. The dependency parser
+fuzz campaign passed 15 seconds with two workers, 489,401 executions and two new
+interesting inputs (15.253 seconds including setup/finish). Maximum 20,000-path
+and exact 4 MiB cases, dependency-byte reservation/underreporting, callback snapshot
+isolation and all four compiler-stage rejection boundaries are included.
+
+The original working1 failed honestly: the actual Apple Clang rule listed SDK
+metadata before the source, whereas the initial parser required source first and
+the fixture had not enumerated the SDK input. Working2 passed after requiring
+source presence rather than position and independently selecting/hashing the SDK
+metadata before compilation. No dependency was admitted by discovering its path
+from compiler output. Working3 adds the full connected tests above; it does not
+rewrite working1. These observations concern the host parser/fixture only.
+
+| Original ignored log under `.tools/native-udp-batch/` | SHA256 |
+| --- | --- |
+| `dependencies-working1.log` | `e3121d21da98d95252218671aca2c1156d333a9c4e0551e23abc9d8ba0343211` |
+| `dependencies-working2.log` | `bd1bdcc48813c5d5835c0997dd65d46704b9d1a99dbcc99f71a7f2b2fc1c6ded` |
+| `dependencies-working3.jsonl` | `afea557a7dda5dab525880f7b7195a2e3583f0b8e7e4ffc845f141d6555a51f0` |
+| `dependencies-race.log` | `874c0aff606088d69eb9131f43bf4f0a88fe34663789be7eb9ef7ffd53e8a97c` |
+| `dependencies-fuzz.log` | `d4818bbaf7af821e3f6164e475674eb4628a019e52481b191be9fef0c82fa9cb` |
+
+Full repository verification is required on the signed candidate before review.
+Its local result remains bound to that exact candidate; no host check establishes
+native bootstrap, ELF/loader, input/ABI/profile/permit or DNS qualification.
+
+## Diagnostic export accounting regression
+
+The connected review found that the previous payload floor counted raw buffers
+and dependency bytes but omitted retained owner-history and diagnostic text.
+Synthetic stage results could retain more than their declared byte count without
+being marked incomplete. The regression tests first reproduced all eight string/
+history cases plus a one-byte boundary undercount in
+`.tools/native-udp-batch/diagnostic-working1.log`. No native behavior or exploit is
+inferred from this portable policy defect.
+
+The corrected floor includes the bounded copied text before inventory acceptance.
+Tests require rejection at that original stage, no later run or invented truncation,
+incomplete inventory and retained originals; the exact 33-byte text boundary passes
+while 32 bytes fails. All native producer/serialization/cleanup and execution
+prerequisites remain independent. This correction and its tests stay in the same
+capability PR as compiler dependency admission and the PR-delivery guidance.
+
+Host follow-up checks passed 401 connected test/subtest entries with no failures
+or skips, the same focused selection with `-race`, and 15 seconds/two-worker
+`FuzzBootstrapDependencies` (475,341 executions; 15.926 seconds including setup/finish).
+Original failed and corrected logs remain separate. The implementation inputs and
+logs below identify this follow-up before clean signed-candidate repository checks.
+
+| Follow-up implementation input | SHA256 |
+| --- | --- |
+| `tools/unbound-build/bootstrap_admission.go` | `9f4e06870b3ce59f3c573e16d0d1993a7939ff2e26dcd41798896dba1e58542d` |
+| `tools/unbound-build/bootstrap_admission_test.go` | `1b880139c486407ef16c18acb8f981cb121538f424c3a13f6552693e66002345` |
+
+| Original ignored log under `.tools/native-udp-batch/` | SHA256 |
+| --- | --- |
+| `diagnostic-working1.log` | `f97990891b1d33461519d6c923114897091c394a93762a9b0f5cdbfa10eadc56` |
+| `delivery-focused.jsonl` | `607347bb635c5333dab702b1d656c7f076c121f86e011de31ebbdc877311cf31` |
+| `delivery-race.log` | `f8b5ff0db8dc437afb50b6c917e236d68af32522298b1afdef9594b087766c8e` |
+| `delivery-fuzz.log` | `5937c41ab6080b742fdda1efe844b1715c93b59d0e33d94c0195d39fac73e469` |

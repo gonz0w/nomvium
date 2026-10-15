@@ -68,6 +68,16 @@ never substitutes for the inner compiler's successful exit.
 
 ## Namespace and artifact checks
 
+The connected #177 follow-up adds mandatory
+[compiler dependency admission](native-bootstrap-runtime.md#compiler-dependency-admission)
+to this policy. A pre-bound authenticated-input identity and exact fixed compiler
+vectors are required before stages run. Each compiler's bounded original dependency
+rule is checked against that closure before `Hold`, and replay requires exact
+dependency-byte equality. Dependencies consume the existing export budget and
+compiler-stage reservation. These checks do not supply the still-missing native
+input/held-file/ELF/owner producers. The original candidate receipt below describes
+the earlier policy and remains historical evidence for that candidate.
+
 All four independently fixed output routes begin absent in one canonical private
 0700 namespace. The coordinator holds/checks the namespace inode, owner, mode,
 read-only access and CLOEXEC. A native adapter must own every fixed compiler output

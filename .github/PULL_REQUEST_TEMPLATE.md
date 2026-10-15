@@ -10,6 +10,9 @@ Closes OWNER/REPO#N only when merging satisfies every criterion of that issue.
 For a batch, list included issues, their prerequisite order and the shared
 observable result. Identify which outcomes close and which retain acceptance
 work. Related implementation, tests, documentation and evidence share this PR.
+State the implemented observable result, remaining criteria and merge-review boundary.
+Keep the PR Draft while the capability is incomplete; continue related authorized
+work here. A pushed branch alone does not satisfy implementation delivery.
 
 Link requirement IDs, authoritative PRD/EDD/ADR/contracts/Test Design and approved
 scope or explicitly authorized research spike. Identify remaining acceptance.

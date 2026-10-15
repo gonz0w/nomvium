@@ -132,6 +132,38 @@ risk, approval, ownership or validation boundaries make review clearer, not mere
 because another file or internal prerequisite is complete. Avoid growing a PR
 into an entire milestone.
 
+The maintainer clarified on 2026-10-15 that implementation delivery must reach a
+created PR or update the suitable existing PR. Continue until that review artifact
+exists; do not finish a routine implementation turn with only a plan, commit or
+pushed branch. Create and attach one consolidated PR for the batch. Keep it Draft
+while the declared capability is incomplete, and continue related authorized work
+there instead of opening another PR for the next helper or issue. If PR delivery
+is blocked, preserve the candidate and report the exact failed action/access or
+approval limitation. A branch link alone does not satisfy the requested delivery.
+
+Opening a PR does not complete the capability or require an immediate merge.
+Continue pushing signed, DCO-compliant commits to the same PR. Request merge review
+when the declared capability is complete, or when
+a concrete separate approval decision genuinely prevents dependent work. A helper,
+benchmark, failed run or evidence update alone is not that boundary. Fold routine
+batching-guidance changes into the capability PR instead of a process-only PR.
+
+At pickup, name the observable capability, included existing issues, their order,
+the checks required before dependent execution and the merge-review boundary in
+the coordinating issue's Tracking scope. Keep this live batch scope in GitHub;
+do not add another progress checklist or create replacement/helper issues. Use
+ordered commits and a clear PR description to keep the larger batch reviewable.
+
+Distinguish an implementation prerequisite from an execution or acceptance gate.
+A missing fixture or failed native receipt prevents the dependent native run and
+acceptance claim. Continue independent authorized implementation, regression tests
+and integration work in the same branch when their design prerequisites are met.
+An empty Ready queue does not mean an active/Validation issue has no such work.
+Inspect the remaining criteria and code before declaring the entire batch blocked.
+Never guess native facts, install successful guard stubs, bypass an explicit
+design approval or weaken a limit to keep moving. Stop for a real missing decision
+or resource only after identifying which remaining work actually depends on it.
+
 List every included issue and its satisfied or remaining criteria in the PR.
 Use Closes independently for each fully satisfied outcome and Refs for partial
 outcomes and broader gates. Reconcile each issue's status and Project fields

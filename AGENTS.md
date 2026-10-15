@@ -48,3 +48,16 @@
     open PR within authorized scope, preserving explicit approval boundaries,
     individual issue criteria/blockers and fresh candidate evidence. Do not split
     PRs merely at each helper, codec, fixture or evidence update.
+18. The maintainer clarified on 2026-10-15: batch similar work across related
+    issues and continue until a PR is created or the suitable existing PR is
+    updated. Do not finish an implementation turn with only a plan, local commit
+    or pushed branch. Create and attach one consolidated PR, keeping it Draft
+    while the declared capability is incomplete; continue related authorized
+    work in that PR and request merge review at the capability boundary.
+    A failed native gate blocks its dependent execution/acceptance, not independent
+    authorized implementation or tests. Inspect unfinished work inside an active
+    or Validation issue even when the Ready queue is empty. Preserve real approval,
+    authority and native prerequisites. Fold batching-guidance changes into the
+    capability PR rather than opening a separate process-only PR. If PR delivery
+    is genuinely blocked, preserve the work and report the exact blocking action
+    and limitation; do not silently replace the requested PR with a branch link.
