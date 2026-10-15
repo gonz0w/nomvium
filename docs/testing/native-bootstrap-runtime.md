@@ -447,3 +447,70 @@ CGO-disabled OpenBSD/amd64 test-image cross-build passed, SHA256 `041edd1570a291
 and was not executed. A documentation-only receipt descendant preserves all four
 implementation hashes above and requires its own clean repository checks; neither
 result supplies native ABI/loader/installed-profile or runtime qualification.
+
+## Installed-route and runtime-closure host receipt (2026-10-15)
+
+Clean signed implementation head `83137d64a7522d180a9883725d465231bde75e0c`,
+tree `452945f688ff00cdfdc162d3a58963c7e890da53`, base `f1459db02a6cad01fe53b2ea9c65ee10f34b35ff`.
+PR title: **feat(lab): guard installed tool aliases and runtime closure**.
+The canonical base is merged PR187: its known-key GitHub GPG signature, author
+DCO and exact reviewed tree `b90abda5637aa336d2bd110d24f9ef85449b51e1` were
+independently verified. This receipt records a new candidate; earlier receipts
+are unchanged and are not rebound to it.
+
+`make verify` passed 359 Python tests, repository/link/license/pin checks,
+ShellCheck, Gitleaks, Go fmt/vet/all tests, explicit-profile auditor tests, exact
+graph reproduction and configured cross-builds. Implementation SSH signature and
+author DCO independently passed. The connected installed-route/ELF/dependency/
+admission/capsule/C-owner suite passed **564 test/subtest entries with race
+checking**, no failures/skips. The OpenBSD/amd64 CGO-disabled test-image build
+passed (SHA256 `83380c2d3e2ac7fb0df3ba27bdac8c8d854d26c415e8563366b1d727977fcad1`); it was never executed.
+
+`FuzzBootstrapInstalledGraph`, requested 15 seconds/two workers, passed with
+22,650 executions and 21 new interesting inputs (24 total), 16.204 seconds including
+overhead. Intervals after the initial progress reported no new executions; this
+is bounded robustness evidence, not a throughput or native performance claim.
+Only synthetic expected graphs/names/links were supplied; no native tool ran.
+
+Actual disposable host fixtures cover held hard links, leaf/directory/absolute
+symlinks, resolved parent traversal, alias/size/mode/byte drift, extra hard links,
+short reads, deadline errors, original descriptor offsets, read-only/CLOEXEC
+requirements, frozen metadata and prior authority/runtime closure. They also
+confirm private-file hard-link rejection is unchanged. The initial working1
+failed because a nonroot host cannot mutate a 0555 fixture. Corrected synthetic
+fixtures use owner-writable 0755; no base file permissions were changed. Working3
+retains denied `/bin/ps` host-owner observations under the restricted sandbox; the
+subsequent explicitly authorized focused/race/full checks passed with actual
+owned-host cleanup. Originals remain separate from the corrected observations.
+
+All installation provenance in these fixtures is synthetic. The held-set helper
+is not wired into a native `Check` producer. No OpenBSD VM/compiler/bootstrap
+campaign ran, no transitive runtime completeness or native admission was proven,
+and the original 120-second native source-audit failure still blocks dependent
+execution. Complete native images, entry/profile/ABI/clock/ownership qualification,
+#177/#55/#56/#57 and broader DNS/stability/release acceptance remain unfinished.
+
+| Implementation input | SHA256 |
+| --- | --- |
+| `tools/unbound-build/bootstrap_admission.go` | `4c9d9f9fa13d3109471b09086a8b9c2e728ee46ad989bf4dfd584ba3052544c2` |
+| `tools/unbound-build/bootstrap_dependencies.go` | `53611968801ea30b7e19ce2b1134f5d4c6c90ca045de26e43fb4daff66963328` |
+| `tools/unbound-build/bootstrap_elf.go` | `c2fc312dfc956bdc8bd4c52a2b5690e36b0b57ff883c32655b8066312e63455d` |
+| `tools/unbound-build/bootstrap_elf_test.go` | `91390271977de22fa5d1b2909605fa21b80437817ec89b27b478ceabf1931be1` |
+| `tools/unbound-build/bootstrap_installed.go` | `110c1c0431a58a127d7c9dee741b0b716016d9767821ca893396643ef3c82161` |
+| `tools/unbound-build/bootstrap_installed_test.go` | `6d63f57583a47f1c8734348423ec50939e32124b7229326a933e7164b109e37f` |
+
+| Original ignored log under `.tools/native-udp-batch/` | SHA256 |
+| --- | --- |
+| `installed-working1.log` | `a319119303da5e5ad02a9edf7e706a64585ab02313f5916b019be6a1ba6088e2` |
+| `installed-working2.log` | `43f14aba019e59f7887bfd4d00a6590c4ce84c2744887ea03e0c3273add36a50` |
+| `installed-working3.log` | `02a604d1289c3c80725dbab16b5e85f574e69d7d6dbab0307d0c178a606465a0` |
+| `installed-working4.log` | `4ccc4724ab66aa0d049412deccd076ab938ebe83a1c80f5ea1ffb9cb976858db` |
+| `installed-focused.jsonl` | `523087bfdab15f2bd1a1ed910876a8d8f79db5ec020692bfb24afb8df9642013` |
+| `installed-race.log` | `51e6a6af336166cbfdee9a191ee3005dfd032920832877e615c0019a666b3b33` |
+| `installed-final-race.jsonl` | `7627e40b81c52413afaff8f93ab17a5d3d781ae4935ce41ee60d26878253bd4a` |
+| `installed-fuzz.log` | `e0d839745f8ecdc6b67cce700d1116fa2641d7b675dda5164cd520a858716382` |
+| `installed-verify.log` | `6486a973aba74fe378105e2e4af3d8c344f588af7821e28bf1ed2b218165e4c5` |
+
+A receipt-only descendant must preserve these implementation hashes and pass its
+own clean repository checks before publication. Host/cross-build evidence does
+not qualify native authentication, profiles, containment, ABI or runtime support.
