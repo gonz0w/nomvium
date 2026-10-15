@@ -132,3 +132,34 @@ starts from fresh construction and owners; this failed disk is never resumed.
 | `boot-chain/console.log` | `fbcc93d2ae1a22f86117589528cc3440afe26de9ddeab59ce4bcb4db355516e9` |
 | `boot-chain/teardown.json` | `615f9d24c543b116bf2dbfa0f576b26f11824e80f1ade405eb6e61b6bb29c045` |
 | `boot-chain/media.json` | `5472a40b7e7a205e1e60accdbe2e97a123a3248c909a4b8c26037f6fa8873d24` |
+
+Candidate `af73f34795ea1c837448f2cd83a1b89a7c8ce52f`, tree
+`065c5efe29ea49a6865eeb300a79f54509c21b6c`, run `e59784ac-968f-4503-80bd-772015bf7bea`
+on 2026-10-15 UTC repeated the failure and retained original native diagnostics.
+The /bsd checksum passed, then stock ld aborted with LLVM out-of-memory / allocation
+failed, make status 134 and syspatch status 1. The actual single-user data limit
+was 131072 KiB; /usr had 1,265,338 KiB available, with root/home also available.
+The controller refused reboot/seal/admission. Both independent teardowns and all
+source/input checks passed; aggregate elapsed 543.721052208s.
+The original first run still lacks its own relink log; this repeated failure does
+not replace or retrospectively diagnose that receipt.
+
+Authenticated release src.tar.gz's `distrib/miniroot/install.sub` (107,378 bytes,
+SHA256 `517ff57809632e8106c267483d766f3901d98b2e9ae06fa95949f7e21a824df7`)
+removes resource limits during installation/upgrade, including data size. The
+corrected image script removes only the inherited data limit for stock offline
+patch/relink construction and records the actual value. The fixed 2-GiB guest,
+original parent deadline and independent owner ceilings remain unchanged. This
+does not change any admitted native compiler/child resource profile or base file.
+A later run must construct a fresh disk; no failed operation is repaired or resumed.
+
+| Original repeated-failure artifact | SHA256 |
+| --- | --- |
+| `report.json` | `7e351f1487c7bd8a6285ad0843460f65afd7a9128534173b302217ca3110df30` |
+| `console.log` | `c6c4f524a0a83d8f4cfd6cecbb3e6821bc2fed3e51b3eaf27c8c3a4c89edbc09` |
+| `teardown.json` | `7329458840cc3d761a16644d3d28cd43301d2433504fdde3516a39925887e3a3` |
+| `verify.log` | `47d025812e147cbbd1046f675e773af42ba5e993b2b51b0a75618332c2295f17` |
+| `boot-chain/report.json` | `afbe3c6f104230dac49ae8a779ee8ff37228c6b575c3d82141c4f2efce9b0ec3` |
+| `boot-chain/console.log` | `93a3e94e6b851c474a8088abd47fc538b5e3494aa74840a8f9ec7aa052b531dd` |
+| `boot-chain/teardown.json` | `7ea485331b136630093ff6136f6b09318efea2d10d7b809bd3c9526b80bf7158` |
+| `boot-chain/media.json` | `e7744c44d0fa8cc355bb7644da49ce5f2291d801487531af136098e810587417` |

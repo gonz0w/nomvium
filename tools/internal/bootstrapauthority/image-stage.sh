@@ -13,6 +13,14 @@ state=/var/nomvium-image-stage
 case "$1" in
 patch)
     umask 022
+    # Stock install.sub removes data limits for kernel linking. A single-user
+    # shell inherits 128 MiB, which aborts stock ld. This applies only to offline
+    # artifact construction inside the fixed 2-GiB, independently bounded VM.
+    # shellcheck disable=SC3045
+    ulimit -d unlimited
+    printf 'NOMVIUM_IMAGE_DATA_LIMIT:'
+    # shellcheck disable=SC3045
+    ulimit -d
     mkdir "$state"
     chmod 700 "$state"
     mirror=/home/nomvium-image-mirror/syspatch/7.9/amd64
