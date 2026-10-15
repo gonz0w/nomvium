@@ -144,3 +144,16 @@ class ImageBootTests(unittest.TestCase):
         self.assertTrue(LAB.chain_passed(full))
         full['construction_audit_required'] = 'yes'
         self.assertFalse(LAB.chain_passed(full))
+
+    def test_audit_cpu_is_fixed_on_both_vms_without_more_memory_or_cores(self):
+        for make_command in (LAB.C.qemu_command, LAB.command):
+            cmd = make_command(Path('/qemu'), Path('/private/work'), Path('/private/sockets'), modern_cpu=True)
+            self.assertEqual(cmd[cmd.index('-cpu') + 1], 'max')
+            self.assertEqual(cmd.count('-cpu'), 1)
+            self.assertEqual(cmd[cmd.index('-m') + 1], '2048')
+            self.assertEqual(cmd[cmd.index('-smp') + 1], '2')
+            self.assertEqual(cmd[cmd.index('-accel') + 1], 'tcg')
+            legacy = make_command(Path('/qemu'), Path('/private/work'), Path('/private/sockets'))
+            self.assertNotIn('-cpu', legacy)
+            with self.assertRaises(ValueError):
+                make_command(Path('/qemu'), Path('/private/work'), Path('/private/sockets'), modern_cpu='host')

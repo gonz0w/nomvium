@@ -152,8 +152,8 @@ def chain_passed(report):
             and t.get('kill_error') is None and t.get('returncode') == -9 and t.get('teardown_verified') is True)
 
 
-def command(qemu, work, sockets):
-    result = C.qemu_command(qemu, work, sockets)
+def command(qemu, work, sockets, modern_cpu=False):
+    result = C.qemu_command(qemu, work, sockets, modern_cpu)
     # The fresh clone boots directly; no installer drive remains. Reboot is an
     # explicit fixed phase under the same actual QEMU owner and original budget.
     result.remove('-no-reboot')
@@ -170,7 +170,7 @@ def run(construction_audit=False):
     def check():
         if time.monotonic() >= deadline: raise TimeoutError('original complete image-construction deadline')
     completion = []
-    if C.run(completion, deadline): return 1
+    if C.run(completion, deadline, modern_cpu=construction_audit): return 1
     origin, produced = completion[0]
     work = origin / 'boot-chain'
     work.mkdir(mode=0o700)
@@ -217,7 +217,7 @@ def run(construction_audit=False):
                         else 'offline stock image patch/reboot observations') + '; no native bootstrap admission',
               'started': datetime.datetime.now(datetime.timezone.utc).isoformat(),
               'native_admission': False, 'passed': False, 'input_sha256': identities,
-              'construction_audit_required': construction_audit}
+              'construction_audit_required': construction_audit, 'cpu_model': produced['cpu_model']}
     owner = None
     with tempfile.TemporaryDirectory(prefix='nomvium-boot-', dir='/private/tmp') as short:
         sockets = Path(short)
@@ -225,7 +225,7 @@ def run(construction_audit=False):
             check()
             with (work / 'qemu.log').open('wb') as log:
                 owner = subprocess.Popen([sys.executable, str(ROOT / 'tools/lab-supervisor.py'), str(work / 'teardown.json'),
-                    '--bootstrap-bound', '--', *command(qemu, work, sockets)], stdin=subprocess.PIPE, stdout=log, stderr=log)
+                    '--bootstrap-bound', '--', *command(qemu, work, sockets, modern_cpu=construction_audit)], stdin=subprocess.PIPE, stdout=log, stderr=log)
             with C.connect(sockets / 'serial', owner, min(deadline, time.monotonic() + 30)) as serial_socket, \
                     C.connect(sockets / 'qmp', owner, min(deadline, time.monotonic() + 30)) as qmp_socket, \
                     (work / 'console.log').open('wb') as log:

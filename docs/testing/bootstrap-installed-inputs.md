@@ -189,3 +189,52 @@ source-backed reduction of avoidable reads, not native success or a relaxed wind
 | `boot-chain/teardown.json` | `9107d3b605eb160e1ae568e724dc5ff247f23c16afff51e7089285fed180df32` |
 | `boot-chain/media.json` | `d13d4c976dc6fad11d8cfc2ee742f9ff768d507fc910d5851e62c80e79d0d605` |
 | `boot-chain/audit.json` | `3847bacac583c39e4b3a462e01d3c3496453f3e568f73df0fc7941f322181fc5` |
+
+Candidate `78899b352d2b6fa3dc70370379fab1a0647ac4d5`, tree
+`67c167d1421b2c9658c9770e80ddcc6cfc61fec3`, run `c8eb4c0f-18be-4207-b9d7-dc0793da5c12`
+on 2026-10-15 UTC also failed native base79 authentication/indexing at 120 seconds:
+verification 119,977,067,999 ns; whole audit 120,027,323,999 ns; partial
+78 assets/492,829,386 bytes. Installed comparison never ran. Both independent
+teardowns/source/input checks passed, no expiry/signal error, aggregate
+914.036827709 s. No final accepted disk or native admission.
+The measured read-buffer correction did not establish native completion; all three
+original legacy-profile failures remain failed and their disks are not resumed.
+
+| Original third failed artifact | SHA256 |
+| --- | --- |
+| `report.json` | `25efc71d8bd21d85cda9bcd82591914f4d26b9191155a64af5f7d3e05444ee2b` |
+| `console.log` | `0568fd781f353d5dfc51cd36dc341ca36959e4620d21c97276a063a4a882c251` |
+| `teardown.json` | `c59f2df4afc4c478855cbf33a8ea8b4ef485993695a69a408b300497bd5c5a79` |
+| `verify.log` | `fe516cd1442ff5c57b0317d676e6b707f22fe0c549c4f7b575c9ac2017d938e7` |
+| `media.json` | `b44e1a6a07be462b1baa1ac1f3f8ec2980f3748301e6425b482eca79e863db18` |
+| `boot-chain/report.json` | `8d5a1318f44d9e0da166ed86553b93252e671d6744ee2aa650ff5376020780c9` |
+| `boot-chain/console.log` | `9b786c057b7018dcbd510e5ad07c6e0e8c9c2fa11fb7909bcb3c715e91019f29` |
+| `boot-chain/teardown.json` | `3280995b04f98c8729db4632691de7d66cc3d0464ea70e86a541da3a54a2664d` |
+| `boot-chain/media.json` | `61029288278108909d19c93032c9afe5c716aaa7d5868be1250b8cf6c5f6563d` |
+| `boot-chain/audit.json` | `e7791f1376834a37076b501b8a361b5d8872b468daa7ff06f029726b93a6910a` |
+
+## Explicit functional CPU profile
+
+The installed-input experiment now explicitly selects QEMU's `max` CPU model on
+both newly owned VMs. Legacy standalone construction and observation-only modes
+keep their prior machine-default selection. Two CPUs, 2048 MiB, TCG, all input and
+read limits, the 120-second audit and original parent/owner deadlines are unchanged.
+A fixed internal Boolean selects this one research profile; no supplied CPU name,
+command or CLI selector is accepted. Tests check both vectors, memory/core/TCG
+limits, legacy behavior and rejection of a supplied selector.
+
+The pinned local Go SHA256 source dispatches AMD64 SHA-NI/AVX2 implementations
+according to actual CPU features; CRC32 uses PCLMUL/SSE4.1 paths when available.
+QEMU's own CPU inventory describes max as accelerator-supported features. Thus
+instruction availability is a relevant fixed construction input; it is not a new
+cryptographic implementation, bypass, cache, increased time/resource allowance or
+project base patch. The exact QEMU binary/version, TCG, both command vectors,
+source/candidate and original guest CPU/feature observations bind a new experiment.
+Raw console retains those guest facts; no CPU/banner/hash grants runtime authority.
+
+This is a separate functional emulation profile, not retrospective qualification
+of the three legacy-profile failures or an instruction-path/causal/performance
+comparison. It does not adopt the separate proposed #53 hardware-accelerated AMD64
+qualification profile, add a hardware support claim, or authorize compiler/profile/
+clock/kernel/entry, stability or personal use. A fresh complete campaign is required;
+no old disk, VM authority, audit result or failed operation is replayed.
