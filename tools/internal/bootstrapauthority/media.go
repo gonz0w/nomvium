@@ -97,20 +97,66 @@ func posix(directory bool) []byte {
 	return b
 }
 func newMediaLayout(files []mediaFile) (mediaLayout, error) {
-	var l mediaLayout
-	if len(files) != 7 {
-		return l, errors.New("fixed installer media inventory")
+	return namedMediaLayout(files, []string{"base79.tgz", "bsd", "bsd.mp", "comp79.tgz", "INSTALL.amd64", "install.conf", "SHA256.sig"})
+}
+func packedRecord(root, entry []byte) []byte {
+	if tail := len(root) % sector; tail != 0 && tail+len(entry) > sector {
+		root = append(root, make([]byte, sector-tail)...)
 	}
-	names := []string{"base79.tgz", "bsd", "bsd.mp", "comp79.tgz", "INSTALL.amd64", "install.conf", "SHA256.sig"}
+	return append(root, entry...)
+}
+func rootRecords(files []mediaFile, starts []int64, size uint32) []byte {
+	susp := append([]byte{'S', 'P', 7, 1, 0xbe, 0xef, 0}, []byte{'E', 'R', 18, 1, 10, 0, 0, 1}...)
+	susp = append(susp, []byte("RRIP_1991A")...)
+	root := packedRecord(nil, record([]byte{0}, 20, size, true, append(susp, posix(true)...)))
+	root = packedRecord(root, record([]byte{1}, 20, size, true, posix(true)))
+	for i, f := range files {
+		nm := append([]byte{'N', 'M', byte(5 + len(f.name)), 1, 0}, []byte(f.name)...)
+		root = packedRecord(root, record([]byte(strings.ToUpper(f.name)+";1"), uint32(starts[i]/sector), uint32(f.size), false, append(posix(false), nm...)))
+	}
+	return root
+}
+
+// Both callers supply closed, code-owned name lists; no filesystem names/offsets
+// from supplied media determine the layout. Directory records never cross sectors.
+func namedMediaLayout(files []mediaFile, names []string) (mediaLayout, error) {
+	var l mediaLayout
+	if len(files) != len(names) || len(files) < 1 || len(files) > 64 {
+		return l, errors.New("fixed media inventory")
+	}
+	seen := map[string]bool{}
+	for _, name := range names {
+		if len(name) < 1 || len(name) > 64 || name == "." || name == ".." || seen[name] {
+			return l, errors.New("media name bound/duplicate")
+		}
+		for _, c := range name {
+			if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || strings.ContainsRune("._-", c)) {
+				return l, errors.New("media name character")
+			}
+		}
+		seen[name] = true
+	}
+	for i, f := range files {
+		if f.name != names[i] || f.size < 1 || f.size > 512<<20 || f.input == nil {
+			return l, errors.New("media source bound")
+		}
+	}
+	rootSize := blocks(int64(len(rootRecords(files, make([]int64, len(files)), 0)))) * sector
+	if rootSize > 16*sector {
+		return l, errors.New("media directory bound")
+	}
 	l.files = files
-	l.prefix = make([]byte, 21*sector)
-	l.size = 21 * sector
+	l.prefix = make([]byte, 20*sector+rootSize)
+	l.size = int64(len(l.prefix))
 	for i, f := range files {
 		if f.name != names[i] || f.size < 1 || f.size > 512<<20 || f.input == nil {
 			return mediaLayout{}, errors.New("installer media name/size")
 		}
 		l.starts = append(l.starts, l.size)
 		l.size += blocks(f.size) * sector
+		if l.size > 2<<30 {
+			return mediaLayout{}, errors.New("media total byte bound")
+		}
 	}
 	p := l.prefix[16*sector : 17*sector]
 	p[0] = 1
@@ -130,7 +176,7 @@ func newMediaLayout(files []mediaFile) (mediaLayout, error) {
 	both32(p[132:], 10)
 	binary.LittleEndian.PutUint32(p[140:], 18)
 	binary.BigEndian.PutUint32(p[148:], 19)
-	copy(p[156:], record([]byte{0}, 20, sector, true, nil))
+	copy(p[156:], record([]byte{0}, 20, uint32(rootSize), true, nil))
 	p[881] = 1
 	for _, off := range []int{813, 830, 847, 864} {
 		copy(p[off:], "2026010100000000")
@@ -146,18 +192,7 @@ func newMediaLayout(files []mediaFile) (mediaLayout, error) {
 		order.PutUint32(path[2:], 20)
 		order.PutUint16(path[6:], 1)
 	}
-	// SUSP SP + RRIP ER identify the single Rock Ridge namespace; NM preserves
-	// SHA256.sig's case. No links, continuation areas, devices or other extensions.
-	susp := append([]byte{'S', 'P', 7, 1, 0xbe, 0xef, 0}, []byte{'E', 'R', 18, 1, 10, 0, 0, 1}...)
-	susp = append(susp, []byte("RRIP_1991A")...)
-	root := append(record([]byte{0}, 20, sector, true, append(susp, posix(true)...)), record([]byte{1}, 20, sector, true, posix(true))...)
-	for i, f := range files {
-		nm := append([]byte{'N', 'M', byte(5 + len(f.name)), 1, 0}, []byte(f.name)...)
-		root = append(root, record([]byte(strings.ToUpper(f.name)+";1"), uint32(l.starts[i]/sector), uint32(f.size), false, append(posix(false), nm...))...)
-	}
-	if len(root) > sector {
-		return mediaLayout{}, errors.New("installer root directory bound")
-	}
+	root := rootRecords(files, l.starts, uint32(rootSize))
 	copy(l.prefix[20*sector:], root)
 	return l, nil
 }
@@ -245,7 +280,17 @@ func (b *Bundle) WriteInstallerMedia(output string, check func() error) (digest 
 		}
 		files = append(files, mediaFile{name, a.file, a.pin.Bytes, a.digest})
 	}
-	layout, e := newMediaLayout(files)
+	return b.writeMedia(output, files, false, check)
+}
+func (b *Bundle) writeMedia(output string, files []mediaFile, patch bool, check func() error) (digest string, err error) {
+	var layout mediaLayout
+	var e error
+	if patch {
+		names := patchMediaNames()
+		layout, e = namedMediaLayout(files, names)
+	} else {
+		layout, e = newMediaLayout(files)
+	}
 	if e != nil {
 		return "", e
 	}
