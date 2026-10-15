@@ -155,3 +155,37 @@ failed native run. A fresh full campaign is required; no deadline/cap is increas
 | `boot-chain/teardown.json` | `e67ba7ae8c75008a85d75a5d95be855f39461d163d93dcd0ffd3d88d1bc27c7c` |
 | `boot-chain/media.json` | `c1fc204129d66c235f48b66e03b747414f763eb50f140bb2dd26802e0cd07dfc` |
 | `boot-chain/audit.json` | `1615b175b8b5d9c8d79306c4e88d72b71b66b47ea6277847f393ff82689e6f01` |
+
+Candidate `71be3ddeb8e662d328ae69e86a2504dbaed18bfb`, tree
+`e265e1b1ef7f53c3f6fd2556ece69e5a385692e8`, run `641bc8e8-c77e-4815-8651-0a9ff6e21fb3`
+on 2026-10-15 UTC also failed at the unchanged 120-second audit window, again
+`base79.tgz: context deadline exceeded`. Verification 119,961,349,999 ns;
+whole audit 120,014,679,999 ns; partial 78 assets/492,829,386 bytes, with base79
+not completed. Installed comparison never ran. Fresh construction/patch/relink/
+private-copy/reboot observations passed, but audit status 1 prevented final
+observation/halt/seal. Both owner returns 0, QEMU SIGKILL/sole reap/group absence,
+no expiry/signal error and all source/input checks passed; aggregate
+1153.966790459 s. The allocation correction was not sufficient;
+this failed disk is not repaired, resumed or promoted.
+
+Pinned Go source `compress/gzip/gunzip.go` uses bufio.NewReader for inputs without
+ReadByte, and bufio's default is 4096 bytes. The next correction supplies a fixed
+128-KiB compressed buffer, keeping the existing maximum checked-read chunk, both
+joined readers and every complete compressed SHA/gzip-trailer/expanded/time check.
+A whole-archive regression uses deterministic incompressible 4-MiB content and a
+counted Reader without ReadByte. It rejects excessive small reads, verifies the
+complete member digest, and bounds every underlying request to 128 KiB. This is a
+source-backed reduction of avoidable reads, not native success or a relaxed window.
+
+| Original second failed artifact | SHA256 |
+| --- | --- |
+| `report.json` | `2def1460bd6c107c235e90fbf67189651749c36e414eb6d9ebaeb2750e4708c3` |
+| `console.log` | `cf74726f502812f04411b114c705496c1f93b6b26f7a35f89a03ef3865b7f845` |
+| `teardown.json` | `8fa0449b928144c39b9df9076e43d296a0b35940f67e08a71a285c1cd498f421` |
+| `verify.log` | `db5d89275756096ec68e1618dbd1eb26bcc7330284fef0c6de0472ea0a42f0bb` |
+| `media.json` | `1dcfc6d6673d12aab3699ddeb596b2129ffd6bec7730eb1b80373485cf47d064` |
+| `boot-chain/report.json` | `f5a4bb5cd7d59add61e5f98b8660770c3aba8040e84176314d704171fd1cdbde` |
+| `boot-chain/console.log` | `efc84070bfeb47924ed31d8b932bc11de75f6fcb8b0e208c1528f7ff3342aca6` |
+| `boot-chain/teardown.json` | `9107d3b605eb160e1ae568e724dc5ff247f23c16afff51e7089285fed180df32` |
+| `boot-chain/media.json` | `d13d4c976dc6fad11d8cfc2ee742f9ff768d507fc910d5851e62c80e79d0d605` |
+| `boot-chain/audit.json` | `3847bacac583c39e4b3a462e01d3c3496453f3e568f73df0fc7941f322181fc5` |

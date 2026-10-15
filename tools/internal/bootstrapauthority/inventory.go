@@ -3,6 +3,7 @@ package bootstrapauthority
 
 import (
 	"archive/tar"
+	"bufio"
 	"compress/gzip"
 	"errors"
 	"fmt"
@@ -100,7 +101,10 @@ func (r *checkedReader) Read(p []byte) (int, error) {
 }
 func scanInstalled(input io.Reader, asset string, check func() error) (Inventory, error) {
 	inventory := Inventory{objects: map[string]Object{}}
-	z, e := gzip.NewReader(input)
+	// gzip's default 4-KiB buffer on non-ByteReader files multiplies native
+	// compressed reads. A fixed 128-KiB buffer preserves the existing checked
+	// reader chunk ceiling; complete checksum/trailer/expanded bounds remain.
+	z, e := gzip.NewReader(bufio.NewReaderSize(input, 128<<10))
 	if e != nil {
 		return inventory, e
 	}
