@@ -238,5 +238,11 @@ from the unchanged original controller cutoff. Final disk-seal deadline/I/O fail
 remain reportable; success requires the completed seal and complete elapsed time
 strictly below 1700 seconds, separately from the 1800-second cleanup ceiling.
 Host socket/fragmentation/clock/file regressions exercise these boundaries only.
-The changed controller and guest progress markers have no fresh native receipt;
-original failures and all native/bootstrap/performance/release gates remain open.
+A fresh exact-candidate native campaign exercised the trace and all eight progress
+markers: setup/reboot passed, input copying took 209.095954 seconds, and the source
+auditor FAILED its own 120-second context on src.tar.gz with only 41 complete
+assets. Both VMs were destroyed with verified teardown/drift checks; aggregate
+1644.202733416 seconds fits both original controller/owner ceilings but grants no
+admission. Final artifact sealing was correctly skipped; terminal-seal boundary
+cases remain host evidence. Original failures and all native/bootstrap/performance/
+release gates remain open.
