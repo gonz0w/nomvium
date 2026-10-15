@@ -238,3 +238,103 @@ comparison. It does not adopt the separate proposed #53 hardware-accelerated AMD
 qualification profile, add a hardware support claim, or authorize compiler/profile/
 clock/kernel/entry, stability or personal use. A fresh complete campaign is required;
 no old disk, VM authority, audit result or failed operation is replayed.
+
+## Fresh explicit-profile native result
+
+Exact signed/DCO implementation `e8fc51ed9338de999bec5edd1bc77ba6b8da0219`, tree
+`9cdad31d585f08e60a449b5dc0571d3aaa205d68`, base
+`e2823bca13485ac5ccc9a2a01f4c80e1159504cd`; run
+`38ad61af-a754-4bfd-bab6-39e5606ff2b0` on 2026-10-15 UTC. Command:
+`.tools/venv/bin/python3 tools/bootstrap-installed-input-lab.py`. Clean preflight
+make verify passed 346 Python tests, Go fmt/vet/tests, configured OpenBSD
+cross-builds, ShellCheck, Gitleaks and content/link/license/pin checks. Runtime:
+OpenBSD 7.9/amd64, GENERIC.MP, QEMU 11.1.1 TCG, explicit max on both VMs, two CPUs,
+2048 MiB. QEMU SHA256 `25afcb2986e4a0f2c567de17273f55de3c99792b78a07c99e923bb62024c088f`;
+all three firmware hashes match the [original construction inputs](bootstrap-input-construction.md).
+Guest console retains actual SHA/PCLMUL/AVX and related CPU feature observations.
+
+Fresh stock installation verified the selected official files, completed MP kernel
+relinking, returned 0 and synchronized/halted. First owner lifetime
+357.570713250 s. The resulting 8-GiB disk was
+sealed mode 0400, SHA256 `5317cf58dc878b5889181bf0c89d14bd375da680830314cbf90e6cc786ad4daf`,
+then fully cloned/read back to a new private disk. Fresh source-bound project Go
+auditor SHA256 `d7f4c56b45bd1cbacadbba57841beb692820be8a781a8d2bdcbc39e7ef049899`;
+full 85-file CD SHA256 `fa76f01fdce840e07285951f860e0de6981fca34a7e01a7cf73999681bbd8a5a`.
+The complete 79-asset / 1,028,171,603-byte / 37-signature bundle was authenticated
+before media use. No guest project C compilation or general-access credentials.
+
+Stock syspatch authenticated all 34 payloads and installed the exact 31 applicable
+patches; the three absent-X-set patches stayed inapplicable. Pending was empty
+after patching and reboot. Stock relinking/status 0, private 79-file copy and actual
+reboot passed. Boot times changed `1792033371` to `1792033661`;
+configuration `GENERIC.MP#16`. Selected /bsd, actual /bsd.booted and pre-KARL
+/bsd matched `9f8d2435cad0d637764fd992d2c5e7f0f7ea189ce6fa20453cb322abd387d089`. This remains file/boot observation,
+not independently authenticated running-text/source/ABI agreement.
+
+The native read-only audit returned 0 in **95.282191000 s** within its
+original 120-second window: authentication/indexing 82.645915000 s,
+merge 0.036586000 s, installed comparison 12.554487000 s.
+All 79 assets/1,028,171,603 bytes and 37 signatures completed; selected inventory
+5,052 objects, 14,364 archive members and
+1,397,534,720 expanded bytes. All **4,760 direct regular files**, full
+selected namespace, directory/symlink metadata and hard-link graph checks passed.
+Host authenticated object/direct-file counts and every asset digest agreed.
+This standalone timing does not establish fit for complete input admission plus
+all qualification/preparation work in the same native 120-second allocation.
+
+All three generated candidates matched the same boot's earlier observations and
+remained **unqualified**, with root/bin 0444/single-link metadata; writer_approved
+and native_admission stayed false. The legacy strict API was not weakened, and
+installed_compared deliberately remains false because generated images are not
+approved by this diagnostic. Exact signed/observed facts:
+
+| Candidate | Signed asset / bytes / SHA256 | Observed bytes / SHA256 |
+| --- | --- | --- |
+| `usr/lib/libc.so.103.0` | `syspatch79-030_uidrange.tgz`, 4,062,696, `16efa1a1193ddb1b185af72af38365feb2a269224aae71a93cd0e4ae57b0ba7b` | 4,062,696, `b298c01256f3cab8d6968ff4208d876653b4e4d471427055ebf4f768454c5a87` |
+| `usr/lib/libcrypto.so.57.2` | `syspatch79-024_libressl.tgz`, 7,507,032, `f02ccfc071127966ca50c57fa05de025777b02d6073c03c3198ddace101354c8` | 7,507,032, `2516cf47baabd33104bd160e623a71771185c6f6efbd202126a33bc82c399611` |
+| `usr/libexec/ld.so` | `base79.tgz`, 344,192, `d6f5d09b87656933c9aabb472e7c60b389064751b157a010a693d1fb86e44dd0` | 340,560, `a9441285e64c4cfc6c931ec4694966ab70dabb5d6ec7b3e3e8733a3b82ea55e8` |
+
+Stock firmware retrieval FAILED without network access; the original transcript
+retains the resolution error. After successful audit/observation, halt during
+rc.firsttime retained init's abnormal-rc/single-user messages before synchronized
+OS halt. Completed startup, background KARL, login readiness and firmware update
+remain unqualified. The new profile does not retire the three failed legacy-profile
+runs, diagnose their complete causes or establish an instruction-path/causal/
+performance comparison. All older construction/audit/DNS failures remain preserved.
+
+Second owner lifetime 452.275418167 s. Both
+owners returned 0, QEMU returned -9 under intentional SIGKILL/sole reap, group
+absence was verified, expiry=false and kill_error=null. Source/candidate, QEMU,
+firmware, read-only media and original disk checks passed. Aggregate through both
+teardowns/post-run drift checks **901.833058250 s**; the
+original 1700-second guard also passed before/after final hashing/sealing. Final
+8-GiB input artifact SHA256 `0d5a62dd8bfc869e372ee6c6267e1cf4175e2986aa674bcdf40cc26f35ac8c7d`, mode 0400.
+Raw logs/disks/generated fixture keys stay ignored. No serialized output or old VM
+receipt becomes a native permission. Later publication descendants change docs only
+and do not rebind this exact original receipt.
+
+Focused race checks and two-worker/15-second archive (582,359 executions) and
+signature/manifest (820,716) fuzz passed on `78899b352d2b6fa3dc70370379fab1a0647ac4d5`.
+Its Go package/embedded inputs are identical to this native candidate; the explicit
+CPU change affects only the host controller, tests and supporting documentation.
+Full source-patch/kernel/include/tool/Go/account/writer/entry closure, retained
+images/factory/profile/clock/permit authority, real quarantine/replay/probe and all
+#177/#55/#22/#53/DNS/security/recovery/performance/stability/release/personal-use
+acceptance remain unfinished. native_admission=false throughout.
+
+| Exact original artifact | SHA256 |
+| --- | --- |
+| `report.json` | `f4de0204ec22a2e1dca5383455186818d1ca2c4a3933fad30e6edd6883592183` |
+| `console.log` | `8475878cf415051e176e3e84af8a1f20e43a631a0bb06b60433052a1e7a10621` |
+| `teardown.json` | `78424609a8acf35e40f216d94babdf1d65c3df3a4d0ea42ae7ae3ab808985035` |
+| `verify.log` | `a5145047d76618150b78987ab90815738ccf919d384d7b86bd84f5cf3861b210` |
+| `media.json` | `8aa704eefa7b635ffedf6f7e991c44e6a9acafab85169b55c2da5465a016c4c6` |
+| `boot-chain/report.json` | `9c344a0a9df93e225c5f0f2ee64a85f5aaadd0bb348c349fb8c9edafec8d1122` |
+| `boot-chain/console.log` | `8caccd00dd6ab003f9d4811ec9cb27e6a8e19cd4401300cbfe574afedcddcf22` |
+| `boot-chain/teardown.json` | `74d472de3837b7704402328fdce9a84892d8061f1370e9aa3d354bb64e19a1bd` |
+| `boot-chain/media.json` | `d161eff000fd69c12ae1531b3a29403bb287e5bbfe809e07803b050063b2cb71` |
+| `boot-chain/audit.json` | `1c1f93db7318a508467b99a5e1fc145012af5135ce443e1c23408c073d2789ea` |
+| `boot-chain/source-bound-audit` | `d7f4c56b45bd1cbacadbba57841beb692820be8a781a8d2bdcbc39e7ef049899` |
+| `closure-race-78899b3.log` | `2b76d8a1ac46a6bff1322bf34e9388da24fa0a220725f5120c379f255c40953f` |
+| `closure-fuzz-archive-78899b3.log` | `503ce6946e4e3c81c778562d651934a3c949c3a33df3ed6f8d0acbd88d0dba6a` |
+| `closure-fuzz-signify-78899b3.log` | `203581a5bff65343931c84e8d3e82f10f2be760df924dbdd37425e18d907a724` |
