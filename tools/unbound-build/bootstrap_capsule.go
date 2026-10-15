@@ -18,8 +18,9 @@ const bootstrapCapsuleMax = 4096
 
 // A capsule transports already admitted facts; parsing creates no authority,
 // reservation, clock qualification or permission to observe its target.
-// Native construction/held FD11+12 transport stays disabled until genuine
-// installed-input, profile, owner and permit producers are connected.
+// The Go COMMAND handoff supplies checked held FD11/12 transport. Native entry
+// stays unwired until genuine installed-input, profile, owner and permit producers
+// are connected.
 type bootstrapCapsule struct {
 	Role                                              string
 	Job, Ordinal, Parent, Target                      int

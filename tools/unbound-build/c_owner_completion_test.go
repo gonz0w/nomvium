@@ -48,6 +48,61 @@ func TestCOwnerCompletionFixture(t *testing.T) {
 			copy(b.Input[:], d)
 		}
 	}
+	if strings.HasPrefix(os.Args[index+1], "v2-") {
+		// Real inherited FD11/12, synthetic native expectations and C history. This
+		// Go child cannot establish a native C runtime's thread/descriptor profile.
+		capsuleFile := os.NewFile(11, "capsule")
+		data, e := cOwnerControlBytes(capsuleFile, func() int64 {
+			info, e := capsuleFile.Stat()
+			if e != nil {
+				os.Exit(101)
+			}
+			return info.Size()
+		}(), bootstrapCapsuleMax, func() error { return nil })
+		if e != nil {
+			os.Exit(102)
+		}
+		capsule, e := parseBootstrapCapsule(data)
+		if e != nil || capsule.Parent != os.Getppid() || capsule.Image != b.Artifact || capsule.Source != b.Input || capsule.Vector != b.Vector || capsule.Role != "COMMAND" {
+			os.Exit(103)
+		}
+		image := os.NewFile(12, "supervisor-image")
+		digest, e := bootstrapDigest(image, 64<<20)
+		if e != nil || digest != b.Artifact {
+			os.Exit(104)
+		}
+		for _, file := range []*os.File{capsuleFile, image} {
+			access, e := bootstrapAccess(file)
+			flags, fe := bootstrapDescriptorFlags(file)
+			if e != nil || fe != nil || access != syscall.O_RDONLY || flags != 0 {
+				os.Exit(105)
+			}
+			syscall.CloseOnExec(int(file.Fd()))
+			flags, e = bootstrapDescriptorFlags(file)
+			if e != nil || flags != syscall.FD_CLOEXEC {
+				os.Exit(106)
+			}
+		}
+		b.Version = 2
+		b.ExecEnd = capsule.ExecEnd
+		b.Ordinal = capsule.Ordinal
+		b.Job = capsule.Job
+		b.Kind = cOwnerKind(b.Job)
+		b.UID = *capsule.ChildEUID
+		if b.Job == 8 {
+			observed := b.UID
+			if os.Args[index+1] == "v2-root-uid" {
+				observed = 0
+			}
+			status := strings.Split(string(summary), "\t")
+			status[7] = strconv.FormatUint(uint64(observed), 10)
+			summary = []byte(strings.Join(status, "\t"))
+			row := strings.Split(lines[9], "\t")
+			row[18] = strconv.FormatUint(uint64(observed), 10)
+			lines[9] = strings.Join(row, "\t")
+		}
+
+	}
 	lines[0] = b.header() + "\t1000000\t1001000000"
 	end := strings.Split(lines[len(lines)-2], "\t")
 	end[2] = strconv.Itoa(b.Outer)
@@ -67,7 +122,7 @@ func TestCOwnerCompletionFixture(t *testing.T) {
 		if _, e := os.NewFile(7, "command-error").WriteString("synthetic compile failure\n"); e != nil {
 			os.Exit(93)
 		}
-	case "normal":
+	case "normal", "v2-normal", "v2-root-uid":
 	default:
 		os.Exit(94)
 	}

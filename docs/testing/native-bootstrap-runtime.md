@@ -162,6 +162,68 @@ set operations are an internal building block for its still-unimplemented native
 Complete images/entry/profile/qualification work and every #177 native criterion
 remain unfinished. The earlier failed native source audit is unchanged.
 
+## Sealed v2 C-owner command handoff
+
+The Go command handoff now connects the reviewed capsule and held-image slots:
+FD3 stays the fixed unused launch slot, FD4–10 retain the root/inner routes, FD11
+receives the caller-owned read-only capsule, and FD12 the caller-owned read-only
+supervisor image. Only a v2 command binding may use these controls; every v2
+command requires them. Historical v1 host/model handoffs retain FD4–10 and reject
+added bootstrap controls. These are fixed internal slots, not an operator FD API.
+
+Before any reservation/provenance callback, the caller's expected capsule and
+child-EUID value are copied. The expected record must be canonical COMMAND data
+matching the actual Go parent PID, fixed job/ordinal/child EUID, outer image,
+complete source closure, vector and original absolute execution deadline. Capsule
+validation retains the existing job/phase and stage-deadline rules. The expected
+input/namespace/ABI/VM identities must be present; the trusted provenance callback
+still authenticates their actual native meaning and permission. Nothing is learned
+from a child banner or a parsed file. Inert ABI/PROFILE operations are not enabled
+by this command-only handoff.
+
+V2 separates `SourceFile` (the actual held `supervisor.c` bytes) from
+`Binding.Input`/capsule Source (the complete source/include/composition closure).
+Checking the file digest can no longer substitute for that independent closure
+identity. Historical v1 fixtures keep their original single-file meaning. This
+change supplies neither a complete source composer nor a native closure producer.
+
+The v2 history binding also enforces the registry's expected child credentials:
+job 8 requires a nonzero EUID; all other fixed commands require zero. Parent/file
+authority remains independent. Connected host cases retain synthetic distinct-UID
+wait/history records, reject a root fallback and still prove actual outer cleanup.
+They do not change a host account or observe a native child UID transition.
+
+The fixed private `capsule` route must be canonical, single-link, owner-held 0600,
+read-only and CLOEXEC before its bytes can become retained diagnostics. Capsule
+and image descriptors cannot alias each other, stdio or inner files. FD12 must
+identify the actual outer executable route, single-link private 0700 inode,
+expected length/mtime and independently expected image digest. Original guards
+bracket bounded capsule reads and each 128 KiB image read; offset-independent
+reads preserve the caller's descriptor offsets. Route/hash checks repeat inside
+the existing outer guards and before interpreting history. Changed controls stop
+completion; independent positive-reservation cleanup still kills/reaps the owned
+outer group and verifies absence, without adopting a reported inner PID.
+
+Receipts retain the initial capsule, explicit oversized-prefix truncation and the
+last guarded capsule read separately; a last read may precede a metadata failure.
+Malformed/oversized originals are not replaced with expected bytes, and late drift
+does not overwrite the first observation. Reserve 8,193 additional bytes before
+launch for the initial 4,097-byte rejection prefix plus last 4,096-byte read,
+inside the unchanged aggregate export ceiling. Native producers still account for
+all framing/error/numeric data. No image contents are exported by these checks.
+Controls remain caller-owned. Completion copies the two-slot transport before
+launch; no new arbitrary descriptor, command, target or clock API is exposed.
+
+Host tests re-execute an exclusively copied private Go test image, observe actual
+FD11/12 contents/read-only access, set/observe their child-side CLOEXEC flags and
+retain synthetic v2 history plus real independently owned outer cleanup. They do
+not establish a native C entry's FD/thread inventory or prove command-child Exec
+inheritance. The existing native C source still has no complete main/transport or
+installed guard producers. Go runtime descriptors, native C entry/profile reads,
+clock-domain qualification, current installed authority, complete deterministic C
+images and compiler alias wiring remain separate unfinished prerequisites. No
+OpenBSD image is executed or native bootstrap acceptance inferred here.
+
 ## Validation boundary and remaining work
 
 ### Held ELF metadata admission
@@ -514,3 +576,81 @@ execution. Complete native images, entry/profile/ABI/clock/ownership qualificati
 A receipt-only descendant must preserve these implementation hashes and pass its
 own clean repository checks before publication. Host/cross-build evidence does
 not qualify native authentication, profiles, containment, ABI or runtime support.
+
+## Sealed v2 command handoff host receipt (2026-10-15)
+
+Clean signed implementation `7dd2caa8696bb0ebffb57c7f711066bbe755f047`, tree
+`0d3b7ed2db519e20bacddc2a9197f764b1c8f2e9`, base `9a7e42e33a0449473484e4c575acb3d51eaee5d7`.
+PR title: **feat(lab): seal v2 bootstrap command handoffs**. The base is merged PR188,
+known-key canonical signature/author DCO verified and exact tree
+`88fa7e9833718650025cc620a603fb804a47fea5` matching reviewed head
+`8436f58868e070faaf14fc9984bddabbd4aa9072`. Earlier receipts retain their own
+source/native boundaries; no observation is rebound to this candidate.
+
+`make verify` passed 359 Python tests, repository/license/link/pin checks,
+ShellCheck, Gitleaks, Go fmt/vet/all tests, explicit-profile auditor tests, exact
+graph reproduction and configured cross-builds. Both implementation contributor
+SSH signatures and author DCO independently passed. The connected C-owner/outer
+completion/capsule/admission/installed-route/ELF/dependency suite passed **642
+test/subtest entries with race checking**, no failures/skips. OpenBSD/amd64
+CGO-disabled test-image cross-build passed (SHA256
+`68785518969e59be0f874006b21fa1ff9c7cd4cf2d73c8e114f09d6ecc146d16`), never executed.
+
+The existing `FuzzBootstrapCapsule` passed 358,157 executions, requested 15 seconds
+and two workers, 16.209 seconds including overhead. Original intervals with no new
+executions remain; no native or throughput claim follows. The fixed capsule
+format is unchanged. New transport tests reject mismatched bindings, malformed/
+oversized controls, extra inheritance, wrong descriptors/aliases, changed bytes,
+append/mtime drift and original guard failures; late failures preserve both
+initial and last-read facts and prove independent outer cleanup. Distinct expected
+child EUID/root-fallback observations are synthetic; parent files retain actual
+host owner authority, and no host credential transition occurs.
+
+Original working failures remain separate: restricted `/bin/ps` ownership checks,
+an unused test import, private-image 0700 rejection and an append regression whose
+initial test setup failed to mutate its input. Corrected final host fixtures
+exclusively copy the generated Go test image into a private 0700 route; no base
+file or live service is changed. Working7 and the subsequent connected/full checks
+passed. An initial DCO command used a mistyped nonexistent revision and established
+no result; the separately retained corrected check resolved actual full IDs and
+passed both contributor commits. No signing/DCO requirement was bypassed.
+
+Actual host inherited FD11/12 access/content and child-side CLOEXEC setting were
+observed. The child is a Go fixture with synthetic inner history, clocks, ABI,
+UID/provenance/permit facts; it cannot qualify a native C FD/thread/Exec profile.
+No OpenBSD VM/C campaign ran. Complete native C main/guards/images, installed
+authentication/alias/runtime closure, profile/clock qualification and all broader
+bootstrap/DNS/stability/release gates remain unfinished. The original native
+source audit still failed its unchanged 120-second bound. No failed VM is reused
+or deadline enlarged.
+
+| Implementation input | SHA256 |
+| --- | --- |
+| `tools/unbound-build/bootstrap_capsule.go` | `1e7efd8ebd6bbb7fc047e2d5c900719607a6c8a232afb85fd5c60bf043f1a0bb` |
+| `tools/unbound-build/c_owner_bootstrap.go` | `5c399b6f7d9454e4ac69cd4c2646b65700894ced6acc45a19b2969b8aba7d3b8` |
+| `tools/unbound-build/c_owner_bootstrap_test.go` | `98f4b147e293a432fe5aef3382d9c415b6375cc6db66d1a4eca37e791192f842` |
+| `tools/unbound-build/c_owner_completion.go` | `9eaec08d13642b01bf5b8cf811aeb5e8073006a6769a800b8a6199c642aa7e82` |
+| `tools/unbound-build/c_owner_completion_test.go` | `78e4c503f74ddbc82d8c5442c423212a9b880f6df09e647e36181d97e4e515ff` |
+| `tools/unbound-build/c_owner_history.go` | `ba227c76f8622ebd5def8e16ef07d0ce43d29eba1a5a23e333894d3f9662f500` |
+| `tools/unbound-build/supervisor_completion.go` | `ea457e1705f0316c960c224fee03c7801cc7015bd1310670075ad6f3371608cf` |
+| `tools/unbound-build/supervisor_completion_test.go` | `9fc286baf82029e7879877c4d04069d2b8cac3a180e485abc85bba8950b6c0f0` |
+
+| Original ignored log under `.tools/native-udp-batch/` | SHA256 |
+| --- | --- |
+| `handoff-working1.log` | `ebd62c47d30a36def2c483804953fd8528ba8184639c80b64712530bae9ed0f9` |
+| `handoff-working2.log` | `4207b885135c43463acfe97000a90b8507f87d8a8296f9a2d694d49b6a49d0f5` |
+| `handoff-working3.log` | `b9a70f56821c8846454d2d3bbf9dfc5c9d7b4609719e5fc65d1367dc94f37b32` |
+| `handoff-working4.log` | `dabe06265afc6d1dcb551cf06f0775f6a905fbd0ffd1fedf1178a6d9da83cbca` |
+| `handoff-working5.log` | `0e9198eb7cf6ec377b6f56a2547003ff2f6413b59cf62ad83d8220cd272e1284` |
+| `handoff-working6.log` | `2898d5b661843497a022a2f809e1d9846bd66b543a4e7f69e4a42bd1dc965926` |
+| `handoff-working7.log` | `8aa997bad3b9f0a022498aeb5f57078d6d1dc4b26374f7fdcd52f1c43608dae5` |
+| `handoff-uid-working.log` | `9809bd77e71bb6dc89085d98e5a910b4efb810b11c60d59a77bea3b189b54947` |
+| `handoff-credential-race.jsonl` | `d24c01cca6f97ea40e606faeb201112d35d696e4d3c80873859426a07dbda36f` |
+| `handoff-credential-fuzz.log` | `0a2481b06e9cf36934f3b76a43a298544ebc471d357e72e8b771899824cc5455` |
+| `handoff-verify.log` | `8bc4029d81e7b5dbfe046139b91491e33910bf9fbf94537e4584f9301928cb8c` |
+| `handoff-dco-invocation-error.json` | `ea048991938223a882c9edeb6753e318aaef397d1d933c53fa37ce5a89ced8d8` |
+| `handoff-dco.log` | `a70e65e078c115c1c17c997b27eaab8bf7e6065b54926a05eaac0c91ccd81186` |
+
+A receipt-only descendant must preserve these implementation hashes and pass its
+own clean repository checks before publication. This source-bound host evidence
+does not satisfy any native acceptance criterion.

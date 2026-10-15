@@ -235,7 +235,7 @@ func TestSupervisorCompletionActualFailures(t *testing.T) {
 	}
 }
 func TestSupervisorCompletionPrebirthRejection(t *testing.T) {
-	for _, mode := range []string{"kind", "context", "checker", "guard", "reservation", "digest", "aliased", "nonfresh", "cancelled", "busy"} {
+	for _, mode := range []string{"kind", "context", "checker", "guard", "reservation", "digest", "aliased", "nonfresh", "cancelled", "busy", "controls-without-handoff", "incomplete-controls"} {
 		t.Run(mode, func(t *testing.T) {
 			s := completionFixtureSpec(t, "complete")
 			kind := completionOrdinary
@@ -262,6 +262,11 @@ func TestSupervisorCompletionPrebirthRejection(t *testing.T) {
 				_, _ = s.Launch.Files[1].Write([]byte("old"))
 			case "cancelled":
 				cancel()
+			case "controls-without-handoff":
+				s.bootstrapFiles = &[2]*os.File{s.Launch.Files[0], s.Launch.Files[1]}
+			case "incomplete-controls":
+				s.nativeFiles = &[7]*os.File{}
+				s.bootstrapFiles = &[2]*os.File{s.Launch.Files[0], nil}
 			case "busy":
 				runner.mu.Lock()
 				defer runner.mu.Unlock()

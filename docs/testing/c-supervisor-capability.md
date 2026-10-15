@@ -277,3 +277,13 @@ authentication, full-duration native timers, C image/caller/source bindings,
 quarantine/qualification/replay/artifact admission, constructor/eight-arm and
 broader stability remain unfinished. Primary user edits and all earlier
 failed/skipped EOF/SERVFAIL/host/native evidence are untouched.
+
+## V2 command transport integration
+
+The [connected bootstrap handoff](native-bootstrap-runtime.md#sealed-v2-c-owner-command-handoff)
+adds required private FD11 capsule and FD12 held-image checks to the v2 Go caller,
+with independently copied expectations, source-file/complete-closure separation,
+actual host descriptor transport, retained failed originals and independent outer
+cleanup. Historical v1 fixtures retain their original descriptor map. This does
+not supply the native C main/guards, installed input authentication, compiled
+profile/clock qualification or a native command execution result.
