@@ -112,8 +112,8 @@ comparison, not native OpenBSD authentication or a tracking/runtime dependency.
 Raw output remains in ignored source-reference-patch.log, with the comparison
 summary in source-reference-result.json.
 
-Candidate-specific final and native evidence follows after execution. No new
-native success is claimed by these working host results. Earlier failed native
+Candidate-specific native evidence below remains failed. Host results do not
+substitute for unfinished native reconstruction/comparison. Earlier failed native
 receipts, including the three 120-second machine-default audit failures and stock
 firmware/startup limitations, remain preserved in their original documents.
 
@@ -185,3 +185,88 @@ Original raw record SHA256 values:
 | aeff27b0-4b97-4b3f-9ea2-d0d72805925e | teardown.json | `f3c56526069f0402a70446fe9595e54f969324f0e8a6973095e90883f4459ec1` |
 | aeff27b0-4b97-4b3f-9ea2-d0d72805925e | verify.log | `33f7b8a0bcf16a2f39831a42b3efe53d140cfdaf358b0041188cfb4da0026450` |
 | aeff27b0-4b97-4b3f-9ea2-d0d72805925e | media.json | `8c9a91768d47fdd9bc6c3eb8187a2c799c486cc2440dd8a3b30959a982b65fd4` |
+
+## Fresh SCSI-profile native receipt: deadline failure
+
+Candidate `49dec8fcb5c30c979bb367f188cfc79ddc73aa6a`, tree
+`873c7380f1167d122fe83ce39ec7ea073efe4d3b`, base
+`753e0b1ec76c844a29f63e087de5bb4d699eb746`, run
+`c80fb263-b262-42a9-8782-913612dd287c`. Exact profile: OpenBSD 7.9/amd64,
+QEMU 11.1.1 TCG/max, two CPUs/2048 MiB, fixed virtio-SCSI read-only CDs on both
+fresh VMs. This is a new functional profile; both IDE failures remain unresolved.
+
+The first stock installation, unique-kernel relink, status 0 and OS halt passed.
+Its independent owner returned 0; QEMU -9/sole reap/group absence were verified,
+with no expiry/signal error, in 804.045768334 s. All source/candidate/media/QEMU/
+firmware checks passed. The 8-GiB input disk was sealed mode 0400, SHA256
+`afb699a9ae018ab95da4ce8518fe739ac1c6e31dd77ee5d77d26c87519ec7889`.
+No kernel/process/clock/permit authority transfers from that VM to its clone.
+
+The second VM authenticated all 34 official patch payloads; exact 31 applicable
+patches installed and pending lists were empty before/after the real reboot.
+Stock kernel relinking completed. The fixed 85-file audit media independently
+reproduced the host source transcript/eight header matches. Its SHA256 is
+`81df8fb596e875cf383a4ac01693bce4da6be1e2888a6ffbedf1335bfda6cf1d`;
+the source-bound auditor is
+`491b33c4c8603cf841e1b79fbd8bea287b7de016c1a0f3c63e90aa20e5aaba7f`.
+Actual vioscsi0/scsi CD attachment appeared in the guest console. Boot time changed
+from 1792073278 to 1792073742, observed GENERIC.MP#16. Selected, /bsd.booted and
+pre-KARL /bsd hashes agreed:
+`ccfcf8d8e5027d38045d1d2000fc8c8d4c0e42f3e782fea94c5b01008bfbdf38`.
+These are boot/file observations, not independently qualified running-kernel/ABI facts.
+
+The native audit **FAILED**, status 1: `sys.tar.gz: context deadline exceeded`.
+Verify time was 119947430999 ns; total 120020786999 ns. It completed only 42
+asset digests/371,018,638 bytes before cancellation; base79.tgz, sys.tar.gz and the
+later digest-report rows were incomplete. The signed patch bodies/manifests had
+been checked, but complete bundle signature_verified remained false. Installed
+inventory/count/compare were zero, no source_lineage result was published, and
+native reconstruction, the eight source-header comparisons and direct installed
+comparison did not run. No project C compiler ran. No generated-file observation,
+writer approval, native factory or compiler admission is supplied.
+
+The outer controller retained `ValueError: native construction audit failed;
+original output retained`. This failed second guest did not reach its requested
+OS halt or final disk seal. Its owner returned 0; QEMU -9/sole reap/group absence
+were verified, no expiry/signal error, duration 668.739641500 s. Candidate, source,
+media, QEMU, firmware and original sealed disk remained unchanged. Aggregate
+through independent teardown/drift checks was 1610.807595625 s, within the original
+1700-second construction cutoff and 1800-second ceiling. Verified cleanup does
+not make the failed audit pass. Both VMs are destroyed; the failed disk is not
+resumed. Stock firmware lookup also failed in the network-isolated guest.
+
+The native failure is an active preparation-time blocker for #177. Resolve that
+cost on an appropriate qualified fixture before connecting the native factory or
+compiler. Do not replace native authentication with an old JSON/index, borrow a
+window, reduce checked input coverage or raise the adopted limits to claim success.
+A changed qualification premise requires its reviewed Test Design; no alternative
+budget or hardware acceptance is adopted here. The earlier 95-second audit did
+not reconstruct sources and cannot satisfy this expanded profile.
+
+Clean candidate make verify passed 349 Python tests, Go fmt/vet/tests, configured
+OpenBSD cross-builds, ShellCheck, Gitleaks and repository checks. Relevant race
+passed; two-worker/15-second patch fuzz passed 635,423 executions, and source-archive
+fuzz passed 568,249. Those Go checks ran at
+`5b0a3fa393dbfabd91ffaa4d1b2142cd2e90cd8f`; Go package/embedded/module/toolchain
+inputs are identical in the later SCSI-profile candidate. The latter changes
+Python control/tests and evidence only. Publication receipt updates do not rebind
+any native candidate. Signatures and author DCO are independently checked for
+review. All five #177 complete-bootstrap criteria remain unchecked; broader
+constructor/eight-arm, DNS/security/recovery/performance/stability/release and
+personal-use gates remain open.
+
+Native raw record SHA256 values:
+
+| Record | SHA256 |
+| --- | --- |
+| report.json | `2ef4cdf75cdaef37dceb565fb0e88ab5980b6f4c8aea2d5629553f28e03d214f` |
+| console.log | `aee4d90ce1bd8f061d53feb79640ce4c0267378b4b80ea658fc189a439a54a72` |
+| teardown.json | `5dc53a7193ddd065dd99c8fa34101a4ae7f95a62a6ec6941351a53596bd96dd5` |
+| verify.log | `1feb4451e9d9c8eb650f426c0315b8685da1e384b29bb97c045bc68f0c092148` |
+| media.json | `bc47942e7c6a8fd06258dd136245852d72dd75ef0dbd3bc113b694e06bc8ada5` |
+| boot-chain/report.json | `1b9456cd36c743d80805a8fe204d199117dff6f95b177d95d34649975a6e38ff` |
+| boot-chain/console.log | `8ebb43a0302fcaa8b0beeb9b8244dd8e7f3937fc3cfe4fda9872e5153bdd17f3` |
+| boot-chain/teardown.json | `d8d77113018d1f53379d44fcf8bb7a8201d1972b4a1ea4887a7b05befa5f9d68` |
+| boot-chain/media.json | `bd7838140a9771bdfed284df09ed2fa68238eee99d2fee73993625c2e358907f` |
+| boot-chain/audit.json | `2a1bf21fdeb5c85e36ad2476838bf9a4a254482322b0c34bda388628851bdc92` |
+| boot-chain/source-bound-audit | `491b33c4c8603cf841e1b79fbd8bea287b7de016c1a0f3c63e90aa20e5aaba7f` |

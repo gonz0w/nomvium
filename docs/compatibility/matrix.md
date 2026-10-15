@@ -200,6 +200,10 @@ release sources and compares eight source headers with the signed binary invento
 Host working evidence covers 490 selected files/5,171 exact hunks; three xenocara
 patches remain explicit exclusions. Two fresh IDE-media stock installations
 panicked before the new auditor ran; both failures and verified cleanups remain
-preserved. A separate fixed virtio-SCSI read-only media profile is pending native
-evidence; it does not qualify the failed IDE profile or diagnose its cause.
+preserved. A separate fixed virtio-SCSI read-only profile completed installation, patching
+and reboot, but its expanded native source audit FAILED at the unchanged 120-second
+limit while processing sys.tar.gz. Only 42 asset digests completed; no native source
+reconstruction, source-header comparison or installed comparison ran. Both VM
+teardowns and drift checks passed. This preparation-time blocker remains open;
+the SCSI run does not qualify IDE, diagnose its cause or admit a compiler.
 This supplies no complete source/Go/writer/kernel/ABI/factory or compiler admission.
