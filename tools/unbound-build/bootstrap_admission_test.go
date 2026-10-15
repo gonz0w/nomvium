@@ -18,27 +18,34 @@ import (
 // Real disposable held files, synthetic owner/status/authentication observations.
 // These tests launch no child and establish no installed OpenBSD qualification.
 type admissionModel struct {
-	c        bootstrapAdmission
-	b        bootstrapAdmissionBinding
-	a        [4]bootstrapArtifact
-	ops      bootstrapAdmissionOps
-	now, vm  time.Time
-	called   []bootstrapStage
-	requests []bootstrapStageRequest
-	artifact int
-	change   func(bootstrapStageRequest, *bootstrapStageResult) error
+	c           bootstrapAdmission
+	b           bootstrapAdmissionBinding
+	a           [4]bootstrapArtifact
+	ops         bootstrapAdmissionOps
+	now, vm     time.Time
+	called      []bootstrapStage
+	requests    []bootstrapStageRequest
+	artifact    int
+	change      func(bootstrapStageRequest, *bootstrapStageResult) error
+	sourceBytes int64
 }
 
 func newAdmissionModel(t *testing.T) *admissionModel {
 	t.Helper()
 	m := &admissionModel{now: time.Unix(1000, 0)}
 	m.vm = m.now.Add(1800 * time.Second)
-	m.b = bootstrapAdmissionBinding{Inputs: sha256.Sum256([]byte("synthetic inputs")), SupervisorSource: sha256.Sum256([]byte("supervisor source")),
-		FixtureSource: sha256.Sum256([]byte("fixture source")), ProbeSource: sha256.Sum256([]byte("probe source")),
-		ABI: commandTestABI}
+	m.b = bootstrapAdmissionBinding{Inputs: sha256.Sum256([]byte("synthetic inputs")), ABI: commandTestABI}
+	m.ops.ProjectSources = bootstrapSourcesModelFiles()
+	sources, e := newBootstrapSources(m.ops.ProjectSources)
+	if e != nil {
+		t.Fatal(e)
+	}
+	m.sourceBytes = sources.payloadBytes()
 	for _, stage := range []bootstrapStage{bootstrapBuildSupervisor, bootstrapBuildFixture, bootstrapBuildProbe} {
 		r, _ := bootstrapRecipe(stage)
-		m.ops.CompilerInputs = append(m.ops.CompilerInputs, bootstrapCompilerInput{Path: r.source, Bytes: 10, SHA256: sha256.Sum256([]byte("synthetic " + r.source))})
+		i := len(m.ops.CompilerInputs)
+		u := sources.Units[i]
+		m.ops.CompilerInputs = append(m.ops.CompilerInputs, bootstrapCompilerInput{Path: r.source, Bytes: uint64(len(u.Data)), SHA256: u.File})
 		digest := bootstrapVectorIdentity(r.argv())
 		switch stage {
 		case bootstrapBuildSupervisor:
@@ -49,11 +56,18 @@ func newAdmissionModel(t *testing.T) *admissionModel {
 			m.b.ProbeVector = digest
 		}
 	}
+	for _, f := range sources.Files {
+		m.ops.CompilerInputs = append(m.ops.CompilerInputs, f.Input)
+	}
 	closure, e := newBootstrapDependencyClosure(m.ops.CompilerInputs)
 	if e != nil {
 		t.Fatal(e)
 	}
 	m.b.CompilerInputs = closure.identity
+	if e := sources.bind(closure); e != nil {
+		t.Fatal(e)
+	}
+	m.b.SupervisorSource, m.b.FixtureSource, m.b.ProbeSource = sources.Units[0].Source, sources.Units[1].Source, sources.Units[2].Source
 	for i := range m.ops.ImageProfiles {
 		m.ops.ImageProfiles[i] = bootstrapELFTestProfile(false)
 	}
@@ -208,7 +222,7 @@ func admissionStoppedAt(t *testing.T, m *admissionModel, r bootstrapAdmissionRec
 func TestBootstrapAdmissionCompleteSequence(t *testing.T) {
 	m := newAdmissionModel(t)
 	r, e := m.run(context.Background())
-	if e != nil || !r.PolicyAccepted || r.RequiresVMTeardown || !r.InventoryComplete || r.Compiles != 4 || r.Primary != 22 || r.Processes != 34 || r.Bytes != 7*1024 || r.PreparationUsed != 3*time.Second || r.CompileUsed != 4*time.Second {
+	if e != nil || !r.PolicyAccepted || r.RequiresVMTeardown || !r.InventoryComplete || r.Compiles != 4 || r.Primary != 22 || r.Processes != 34 || r.Bytes != m.sourceBytes+7*1024 || r.PreparationUsed != 3*time.Second || r.CompileUsed != 4*time.Second {
 		t.Fatalf("complete synthetic sequence rejected: %v", e)
 	}
 	want := bootstrapStages()
@@ -281,7 +295,7 @@ func TestBootstrapAdmissionCountsRetainedDiagnosticText(t *testing.T) {
 			}
 			r, e := m.run(context.Background())
 			admissionStoppedAt(t, m, r, e, bootstrapAuthenticate, true)
-			if r.InventoryComplete || r.Bytes != 0 || len(m.called) != 1 || r.Items[0].Result.Truncated {
+			if r.InventoryComplete || r.Bytes != m.sourceBytes || len(m.called) != 1 || r.Items[0].Result.Truncated {
 				t.Fatal("underreported diagnostic text accepted/discarded or mislabeled truncated")
 			}
 		})
@@ -307,7 +321,7 @@ func TestBootstrapAdmissionDiagnosticPayloadBoundary(t *testing.T) {
 				if r.InventoryComplete {
 					t.Fatal("one-byte diagnostic undercount accepted")
 				}
-			} else if e != nil || !r.PolicyAccepted || r.Bytes != 33+6*1024 {
+			} else if e != nil || !r.PolicyAccepted || r.Bytes != m.sourceBytes+33+6*1024 {
 				t.Fatal("exact retained-text floor rejected", e)
 			}
 			if got := r.Items[0].Result.Bootstrap.History[1].Error; got != "original" {
@@ -757,7 +771,7 @@ func TestBootstrapAdmissionRetainsFailedInventory(t *testing.T) {
 	}
 	r, e := m.run(context.Background())
 	admissionStoppedAt(t, m, r, e, bootstrapBuildSupervisor, true)
-	if !r.InventoryComplete || r.Primary != 8 || r.Processes != 8 || r.Bytes != 3*1024 || r.Compiles != 1 {
+	if !r.InventoryComplete || r.Primary != 8 || r.Processes != 8 || r.Bytes != m.sourceBytes+3*1024 || r.Compiles != 1 {
 		t.Fatal("failed known inventory discarded")
 	}
 	m = newAdmissionModel(t)

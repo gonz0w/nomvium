@@ -180,6 +180,9 @@ type bootstrapAdmissionOps struct {
 	// Check/Validate must still prove current held inputs and dependency-file
 	// ownership, complete reads and output closure. These rows cannot prove that.
 	CompilerInputs []bootstrapCompilerInput
+	// Original project bytes with independent expected identities. Generated
+	// sources/maps are rebuilt and bound before Run, never learned from outputs.
+	ProjectSources []bootstrapSourceFile
 	// Independently admitted supervisor, fixture and probe profiles, in that order.
 	// Loader/library routes and bytes remain Check's current native authority duty.
 	ImageProfiles [3]bootstrapELFProfile
@@ -207,6 +210,7 @@ type bootstrapAdmissionItem struct {
 	Error               string
 }
 type bootstrapAdmissionReceipt struct {
+	Sources                      bootstrapSourceSet
 	InventoryComplete            bool
 	Items                        [7]bootstrapAdmissionItem
 	PolicyAccepted               bool // Not native qualification or constructor authority.
@@ -219,6 +223,7 @@ type bootstrapAdmissionReceipt struct {
 }
 
 func (r bootstrapAdmissionReceipt) snapshot() bootstrapAdmissionReceipt {
+	r.Sources = r.Sources.snapshot()
 	for i := range r.Items {
 		r.Items[i].Result = r.Items[i].Result.snapshot()
 	}
@@ -319,6 +324,22 @@ func (c *bootstrapAdmission) run(ctx context.Context, b bootstrapAdmissionBindin
 	closure, e := newBootstrapDependencyClosure(ops.CompilerInputs)
 	if e != nil || closure.identity != b.CompilerInputs {
 		return fail(errors.Join(errors.New("bootstrap compiler input closure binding"), e))
+	}
+	sources, e := newBootstrapSources(ops.ProjectSources)
+	// Retain original source/composition evidence even when closure admission
+	// fails, charging its payload floor against the existing export ceiling.
+	out.Sources = sources
+	out.Bytes = sources.payloadBytes()
+	if e != nil {
+		return fail(e)
+	}
+	e = sources.bind(closure)
+	out.Sources = sources
+	if e != nil {
+		return fail(e)
+	}
+	if sources.Units[0].Source != b.SupervisorSource || sources.Units[1].Source != b.FixtureSource || sources.Units[2].Source != b.ProbeSource {
+		return fail(errors.New("bootstrap complete source composition binding"))
 	}
 	var profiles [3]bootstrapELFProfile
 	for i := range profiles {
