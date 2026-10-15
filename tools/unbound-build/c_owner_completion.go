@@ -22,10 +22,14 @@ type cOwnerCompletionSpec struct {
 	Executable   [32]byte
 	Provenance   func(int) error
 	ReserveBytes func(int64) error
+	Bootstrap    *cOwnerBootstrapHandoff // Required for v2; nil only for historical v1 fixtures.
 }
 type cOwnerCompletionReceipt struct {
 	Outer                                 completionReceipt
 	History, CommandOutput, CommandStderr []byte
+	Capsule                               []byte // Original bounded held FD11 bytes, including failed handoffs.
+	CapsuleLastRead                       []byte // Last guarded read; may precede a metadata failure.
+	CapsuleTruncated                      bool
 	HistoryError                          string
 }
 type cOwnerRoutes struct {
@@ -34,6 +38,7 @@ type cOwnerRoutes struct {
 	rootInfo os.FileInfo
 	uid      uint32
 	files    [6]bootstrapRoute
+	controls *cOwnerBootstrapControls
 }
 
 func (r *cOwnerRoutes) close() error { return r.root.Close() }
@@ -58,6 +63,9 @@ func (r *cOwnerRoutes) verify() error {
 				return errors.New("C owner aliased files")
 			}
 		}
+	}
+	if r.controls != nil {
+		return r.controls.verify()
 	}
 	return nil
 }
@@ -116,6 +124,9 @@ func openCOwnerRoutes(s cOwnerCompletionSpec) (*cOwnerRoutes, error) {
 		}
 		if i == 5 {
 			r.files[i].digest = &s.Binding.Input
+			if s.Bootstrap != nil {
+				r.files[i].digest = &s.Bootstrap.SourceFile
+			}
 		}
 		for _, outer := range s.Outer.Launch.Files {
 			if outer == nil {
@@ -164,8 +175,9 @@ func (runner *completionRunner) runCOwner(ctx context.Context, input cOwnerCompl
 	}
 	s := input
 	s.Outer.Launch.Args = append([]string(nil), input.Outer.Launch.Args...)
+	s.Bootstrap = input.Bootstrap.snapshot()
 	vector, e := cOwnerVectorDigest(s.Binding.Job)
-	if e != nil || s.Binding.Outer != 0 || s.Binding.Vector != vector || s.Binding.Artifact != s.Outer.Expected || s.Executable == ([32]byte{}) || s.Provenance == nil || s.ReserveBytes == nil || !s.ABI.valid() || s.Outer.nativeFiles != nil {
+	if e != nil || s.Binding.Outer != 0 || s.Binding.Vector != vector || s.Binding.Artifact != s.Outer.Expected || s.Executable == ([32]byte{}) || s.Provenance == nil || s.ReserveBytes == nil || !s.ABI.valid() || s.Outer.nativeFiles != nil || s.Outer.bootstrapFiles != nil || s.Outer.Launch.Guard == nil {
 		return out, errors.New("incomplete fixed C handoff")
 	}
 	b := s.Binding
@@ -173,17 +185,49 @@ func (runner *completionRunner) runCOwner(ctx context.Context, input cOwnerCompl
 	if !b.valid() {
 		return out, errors.New("invalid fixed C binding")
 	}
+	var capsuleExpected []byte
+	if s.Binding.Version == 2 {
+		capsuleExpected, e = s.Bootstrap.commandBinding(s)
+		if e != nil {
+			return out, e
+		}
+	} else if s.Bootstrap != nil {
+		return out, errors.New("bootstrap controls require v2 binding")
+	}
 	// Reserve all output maxima before launch, inside caller's unchanged aggregate.
-	if e = s.ReserveBytes(cOwnerHistoryMax + 4*(64<<10)); e != nil {
+	byteReserve := int64(cOwnerHistoryMax + 4*(64<<10))
+	if s.Bootstrap != nil {
+		byteReserve += 2*bootstrapCapsuleMax + 1
+	}
+	if e = s.ReserveBytes(byteReserve); e != nil {
 		return out, e
 	}
 	if e = s.Provenance(0); e != nil {
 		return out, e
 	}
+	var controls *cOwnerBootstrapControls
+	if s.Bootstrap != nil {
+		originalGuard := s.Outer.Launch.Guard
+		controls, out.Capsule, e = openCOwnerBootstrapControls(s, capsuleExpected, func() error {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			return originalGuard("C-bootstrap-controls")
+		})
+		out.CapsuleTruncated = len(out.Capsule) > bootstrapCapsuleMax
+		if e != nil {
+			out.HistoryError = e.Error()
+			return out, e
+		}
+	}
+	if controls != nil {
+		defer func() { out.CapsuleLastRead = bytes.Clone(controls.lastCapsule) }()
+	}
 	routes, e := openCOwnerRoutes(s)
 	if e != nil {
 		return out, e
 	}
+	routes.controls = controls
 	defer func() { err = errors.Join(err, routes.close()) }()
 	snapshot := func(preserve bool) error {
 		history, e1 := cOwnerRead(routes.files[3])
@@ -221,6 +265,9 @@ func (runner *completionRunner) runCOwner(ctx context.Context, input cOwnerCompl
 	files[0] = routes.root
 	copy(files[1:], s.Files[:])
 	s.Outer.nativeFiles = &files
+	if s.Bootstrap != nil {
+		s.Outer.bootstrapFiles = &[2]*os.File{s.Bootstrap.CapsuleFile, s.Bootstrap.ImageFile}
+	}
 	out.Outer, err = runner.runLocked(ctx, s.Binding.Kind, s.Outer, func(actual int, summary, stderr []byte) error {
 		if e := s.Provenance(actual); e != nil {
 			return e

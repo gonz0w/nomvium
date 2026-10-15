@@ -33,10 +33,11 @@ func (k completionKind) budget() (time.Duration, bool) {
 }
 
 type completionSpec struct {
-	Launch      bootstrapLaunch    // Trusted fixed supervisor vector; native caller remains unwired.
-	Expected    [32]byte           // Independently authenticated executable bytes, not self-derived authority.
-	Reservation func(string) error // Separate positive sole-wait/group trust for cleanup only.
-	nativeFiles *[7]*os.File       // Sealed by the fixed C-owner handoff; no operator FD/vector API.
+	Launch         bootstrapLaunch    // Trusted fixed supervisor vector; native caller remains unwired.
+	Expected       [32]byte           // Independently authenticated executable bytes, not self-derived authority.
+	Reservation    func(string) error // Separate positive sole-wait/group trust for cleanup only.
+	bootstrapFiles *[2]*os.File       // Fixed v2 FD11 capsule / FD12 held image, sealed by C handoff.
+	nativeFiles    *[7]*os.File       // Sealed by the fixed C-owner handoff; no operator FD/vector API.
 }
 type completionReceipt struct {
 	Kind           completionKind
@@ -183,6 +184,17 @@ func (runner *completionRunner) runLocked(ctx context.Context, kind completionKi
 	start := time.Now()
 	s := input
 	s.Launch.Args = append([]string(nil), input.Launch.Args...)
+	if input.bootstrapFiles != nil && input.nativeFiles == nil {
+		return out, errors.New("C controls without fixed handoff")
+	}
+	var controls [2]*os.File
+	if input.bootstrapFiles != nil {
+		controls = *input.bootstrapFiles
+		if controls[0] == nil || controls[1] == nil {
+			return out, errors.New("incomplete C bootstrap controls")
+		}
+		s.bootstrapFiles = &controls
+	}
 	var auxiliary [7]*os.File
 	if input.nativeFiles != nil {
 		auxiliary = *input.nativeFiles
@@ -233,6 +245,9 @@ func (runner *completionRunner) runLocked(ctx context.Context, kind completionKi
 	if s.nativeFiles != nil {
 		files = append(files, nil) // Fixed unused FD3; native parent routes are FD4–10.
 		files = append(files, s.nativeFiles[:]...)
+		if s.bootstrapFiles != nil {
+			files = append(files, s.bootstrapFiles[:]...)
+		}
 	}
 	p, e := os.StartProcess(s.Launch.Path, s.Launch.Args, &os.ProcAttr{Dir: s.Launch.Dir, Env: []string{"PATH=/bin:/usr/bin:/sbin:/usr/sbin", "LC_ALL=C"}, Files: files, Sys: &syscall.SysProcAttr{Setsid: true}})
 	if e != nil {

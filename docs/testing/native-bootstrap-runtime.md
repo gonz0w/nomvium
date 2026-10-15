@@ -162,6 +162,62 @@ set operations are an internal building block for its still-unimplemented native
 Complete images/entry/profile/qualification work and every #177 native criterion
 remain unfinished. The earlier failed native source audit is unchanged.
 
+## Sealed v2 C-owner command handoff
+
+The Go command handoff now connects the reviewed capsule and held-image slots:
+FD3 stays the fixed unused launch slot, FD4–10 retain the root/inner routes, FD11
+receives the caller-owned read-only capsule, and FD12 the caller-owned read-only
+supervisor image. Only a v2 command binding may use these controls; every v2
+command requires them. Historical v1 host/model handoffs retain FD4–10 and reject
+added bootstrap controls. These are fixed internal slots, not an operator FD API.
+
+Before any reservation/provenance callback, the caller's expected capsule and
+child-EUID value are copied. The expected record must be canonical COMMAND data
+matching the actual Go parent PID, fixed job/ordinal/child EUID, outer image,
+complete source closure, vector and original absolute execution deadline. Capsule
+validation retains the existing job/phase and stage-deadline rules. The expected
+input/namespace/ABI/VM identities must be present; the trusted provenance callback
+still authenticates their actual native meaning and permission. Nothing is learned
+from a child banner or a parsed file. Inert ABI/PROFILE operations are not enabled
+by this command-only handoff.
+
+V2 separates `SourceFile` (the actual held `supervisor.c` bytes) from
+`Binding.Input`/capsule Source (the complete source/include/composition closure).
+Checking the file digest can no longer substitute for that independent closure
+identity. Historical v1 fixtures keep their original single-file meaning. This
+change supplies neither a complete source composer nor a native closure producer.
+
+The fixed private `capsule` route must be canonical, single-link, owner-held 0600,
+read-only and CLOEXEC before its bytes can become retained diagnostics. Capsule
+and image descriptors cannot alias each other, stdio or inner files. FD12 must
+identify the actual outer executable route, single-link private 0700 inode,
+expected length/mtime and independently expected image digest. Original guards
+bracket bounded capsule reads and each 128 KiB image read; offset-independent
+reads preserve the caller's descriptor offsets. Route/hash checks repeat inside
+the existing outer guards and before interpreting history. Changed controls stop
+completion; independent positive-reservation cleanup still kills/reaps the owned
+outer group and verifies absence, without adopting a reported inner PID.
+
+Receipts retain the initial capsule, explicit oversized-prefix truncation and the
+last guarded capsule read separately; a last read may precede a metadata failure.
+Malformed/oversized originals are not replaced with expected bytes, and late drift
+does not overwrite the first observation. Reserve 8,193 additional bytes before
+launch for the initial 4,097-byte rejection prefix plus last 4,096-byte read,
+inside the unchanged aggregate export ceiling. Native producers still account for
+all framing/error/numeric data. No image contents are exported by these checks.
+Controls remain caller-owned. Completion copies the two-slot transport before
+launch; no new arbitrary descriptor, command, target or clock API is exposed.
+
+Host tests re-execute an exclusively copied private Go test image, observe actual
+FD11/12 contents/read-only access, set/observe their child-side CLOEXEC flags and
+retain synthetic v2 history plus real independently owned outer cleanup. They do
+not establish a native C entry's FD/thread inventory or prove command-child Exec
+inheritance. The existing native C source still has no complete main/transport or
+installed guard producers. Go runtime descriptors, native C entry/profile reads,
+clock-domain qualification, current installed authority, complete deterministic C
+images and compiler alias wiring remain separate unfinished prerequisites. No
+OpenBSD image is executed or native bootstrap acceptance inferred here.
+
 ## Validation boundary and remaining work
 
 ### Held ELF metadata admission
