@@ -15,7 +15,8 @@ import (
 
 // Actual independent host outer owner, inherited FD11/12 and held file checks.
 // All native provenance, inner history, clocks, profile and ABI facts are models.
-func coBootstrapSpec(t *testing.T) cOwnerCompletionSpec {
+func coBootstrapSpec(t *testing.T) cOwnerCompletionSpec { return coBootstrapSpecJob(t, 1) }
+func coBootstrapSpecJob(t *testing.T, job int) cOwnerCompletionSpec {
 	t.Helper()
 	s := coCompletionSpec(t, "v2-normal")
 	imageBytes, copyError := os.ReadFile(s.Outer.Launch.Path)
@@ -32,7 +33,12 @@ func coBootstrapSpec(t *testing.T) cOwnerCompletionSpec {
 	s.Binding.Input = sha256.Sum256([]byte("synthetic complete source/include/composition closure"))
 	s.Binding.Version = 2
 	s.Binding.ExecEnd = 1001000000
-	c := capsuleTestCommand(1)
+	c := capsuleTestCommand(job)
+	s.Binding.Job = job
+	s.Binding.Kind = cOwnerKind(job)
+	s.Binding.UID = *c.ChildEUID
+	s.Binding.Vector, _ = cOwnerVectorDigest(job)
+	s.Outer.Launch.Args[len(s.Outer.Launch.Args)-2] = hex.EncodeToString(s.Binding.Vector[:])
 	c.Parent = os.Getpid()
 	c.Image = s.Outer.Expected
 	c.Source = s.Binding.Input
@@ -315,5 +321,57 @@ func TestCOwnerControlBytesBoundedOriginals(t *testing.T) {
 				t.Fatal("shared offset changed", offset, err)
 			}
 		})
+	}
+}
+
+func TestCOwnerBootstrapDistinctChildUID(t *testing.T) {
+	for _, mode := range []string{"v2-normal", "v2-root-uid", "root-expectation"} {
+		t.Run(mode, func(t *testing.T) {
+			s := coBootstrapSpecJob(t, 8)
+			if mode != "root-expectation" {
+				s.Outer.Launch.Args[4] = mode
+			} else {
+				s.Binding.UID = 0
+			}
+			var runner completionRunner
+			out, err := runner.runCOwner(context.Background(), s)
+			if (err == nil) != (mode == "v2-normal") {
+				t.Fatal("distinct expected UID/root fallback", out, err)
+			}
+			if mode == "root-expectation" {
+				if out.Outer.Outer.PID != 0 {
+					t.Fatal("root expectation launched")
+				}
+				return
+			}
+			if !out.Outer.Outer.Reaped || !out.Outer.Outer.Absent || !metadataProducerAbsent(out.Outer.Outer.PID) {
+				t.Fatal("UID rejection stranded owner", out)
+			}
+			for _, file := range s.Files {
+				info, e := file.Stat()
+				if e != nil {
+					t.Fatal(e)
+				}
+				if info.Sys().(*syscall.Stat_t).Uid != uint32(os.Geteuid()) {
+					t.Fatal("parent file authority used child's synthetic EUID")
+				}
+			}
+		})
+	}
+}
+
+func TestCOwnerV2BindingUIDPolicy(t *testing.T) {
+	for job := 1; job <= 12; job++ {
+		for _, uid := range []uint32{0, 77} {
+			b := coTestBinding()
+			b.Version = 2
+			b.ExecEnd = 1001000000
+			b.Job = job
+			b.Kind = cOwnerKind(job)
+			b.UID = uid
+			if b.valid() != (job == 8 && uid != 0 || job != 8 && uid == 0) {
+				t.Fatal("v2 expected child UID policy", job, uid)
+			}
+		}
 	}
 }

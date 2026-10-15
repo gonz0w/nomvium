@@ -60,6 +60,11 @@ func (b cOwnerBinding) valid() bool {
 	if version != 1 && version != 2 || version == 1 && (b.Job > 4 || b.ExecEnd != 0) || version == 2 && b.ExecEnd == 0 {
 		return false
 	}
+	// V2 authenticates the expected command EUID independently of root parent/
+	// route authority. Only the fixed distinct-UID fixture may expect nonzero.
+	if version == 2 && (b.Job == 8 && b.UID == 0 || b.Job != 8 && b.UID != 0) {
+		return false
+	}
 	return b.Outer > 1 && b.Outer <= math.MaxInt32 && b.Ordinal > 0 && b.Ordinal <= 32 && b.Job >= 1 && b.Job <= 12 && b.Kind == cOwnerKind(b.Job) && b.Artifact != ([32]byte{}) && b.Vector != ([32]byte{}) && b.Input != ([32]byte{})
 }
 func (b cOwnerBinding) header() string {

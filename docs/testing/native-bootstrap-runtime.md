@@ -187,6 +187,12 @@ Checking the file digest can no longer substitute for that independent closure
 identity. Historical v1 fixtures keep their original single-file meaning. This
 change supplies neither a complete source composer nor a native closure producer.
 
+The v2 history binding also enforces the registry's expected child credentials:
+job 8 requires a nonzero EUID; all other fixed commands require zero. Parent/file
+authority remains independent. Connected host cases retain synthetic distinct-UID
+wait/history records, reject a root fallback and still prove actual outer cleanup.
+They do not change a host account or observe a native child UID transition.
+
 The fixed private `capsule` route must be canonical, single-link, owner-held 0600,
 read-only and CLOEXEC before its bytes can become retained diagnostics. Capsule
 and image descriptors cannot alias each other, stdio or inner files. FD12 must

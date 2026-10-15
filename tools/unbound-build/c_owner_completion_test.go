@@ -89,6 +89,19 @@ func TestCOwnerCompletionFixture(t *testing.T) {
 		b.Job = capsule.Job
 		b.Kind = cOwnerKind(b.Job)
 		b.UID = *capsule.ChildEUID
+		if b.Job == 8 {
+			observed := b.UID
+			if os.Args[index+1] == "v2-root-uid" {
+				observed = 0
+			}
+			status := strings.Split(string(summary), "\t")
+			status[7] = strconv.FormatUint(uint64(observed), 10)
+			summary = []byte(strings.Join(status, "\t"))
+			row := strings.Split(lines[9], "\t")
+			row[18] = strconv.FormatUint(uint64(observed), 10)
+			lines[9] = strings.Join(row, "\t")
+		}
+
 	}
 	lines[0] = b.header() + "\t1000000\t1001000000"
 	end := strings.Split(lines[len(lines)-2], "\t")
@@ -109,7 +122,7 @@ func TestCOwnerCompletionFixture(t *testing.T) {
 		if _, e := os.NewFile(7, "command-error").WriteString("synthetic compile failure\n"); e != nil {
 			os.Exit(93)
 		}
-	case "normal", "v2-normal":
+	case "normal", "v2-normal", "v2-root-uid":
 	default:
 		os.Exit(94)
 	}
