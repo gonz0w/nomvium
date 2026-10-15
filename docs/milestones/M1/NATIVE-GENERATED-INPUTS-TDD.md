@@ -30,7 +30,7 @@ fixture into the missing compiler/runtime authority. Do not change the existing
 Maintainer merge approved scoped disposable implementation and
 qualification of the chain below. It would not approve an existing generated image,
 a source-only proof stub, a compiler invocation before its input guards, a product
-backend or personal use. The current PR is mergeable as a read-only research and
+backend or personal use. PR179 merged as a read-only research and
 trust-design result; it does not satisfy or close the complete #177 outcome. This
 is a newly evidenced authority decision, so it is a review boundary within that
 issue, rather than another helper issue or a claim of completed native integration.
@@ -82,10 +82,12 @@ does not supply that retained authority. Only fixed generated paths with a compl
 chain can use candidate-specific hashes; all other installed checks remain strict.
 
 The proposed media digest above is already present in the authenticated amd64
-release manifest used by this audit. The current 76-asset verifier does not include
-or download that media and supplies no image-construction capability. Length/pin
-adoption and the fixed media/setup implementation must be reviewed in the subsequent
-implementation diff, without changing the unrelated general lab by implication.
+release manifest used by this audit. PR179's 76-asset verifier did not include
+or download that media and supplied no image-construction capability. Subsequent
+length/pin adoption and fixed media/setup implementation are reviewed with the
+[official construction evidence](../../testing/bootstrap-input-construction.md),
+without changing the unrelated general lab by implication. That input artifact
+still supplies no complete native factory or generated-runtime admission.
 
 ## Bounds and accounting
 

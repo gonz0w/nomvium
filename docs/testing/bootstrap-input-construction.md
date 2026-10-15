@@ -201,3 +201,80 @@ owner's independently enforced expiry/cleanup fields. Boundary/reversed/missing/
 non-finite timing regressions cover rejection. The `4a9b799` construction attempt
 (run `323639ce-6400-48f7-bd2f-d9077cfbb4c3`) was interrupted during preflight to
 include this guard before VM birth; it established no native construction result.
+
+## Successful candidate-specific native construction
+
+Signed/DCO implementation candidate `2514e0c51120fbb49d5cb09558b46bba8aae564e`,
+tree `220aff3db2ed84bb9931dc431fa21c0cacd92a9e`, based on canonical PR179 merge
+`5aab126efe7622bbbca062b1ba16dbef2100c432`. Fresh run
+`cd47ec3a-c4d2-439b-b8f0-82dade96e8e8`, OpenBSD 7.9/amd64 stock RAMDISK_CD
+installation under QEMU 11.1.1 TCG, 2 declared CPUs and 2 GiB RAM. Clean preflight
+make verify passed 339 Python tests, Go fmt/vet/tests and all configured OpenBSD
+cross-builds. All six contributor signatures and author DCO passed separately.
+
+The host verified all 79 assets / 1,028,171,603 bytes and the original 37 signatures
+before VM birth. Complete media generation/readback took 7.319382333 seconds in the
+original 120-second host verifier window. The actual native filesystem listing
+showed the fixed seven-file namespace, including readable install.conf and exact
+INSTALL.amd64/SHA256.sig case. The copied RAM response survived the installer's
+initial unmount. Stock installer signature and checksums passed; exactly bsd,
+bsd.mp, base79.tgz and comp79.tgz were selected and installed. The installer chose
+the MP kernel, reported no firmware additions/updates, completed its own stock
+unique-kernel relink and returned status 0. No verification/location/sane-install
+refusal was bypassed. No project C compilation occurred.
+
+The guest synchronized and halted. Independent owner returned 0, QEMU was killed
+with SIGKILL before the sole terminal wait, and process-group absence passed.
+Measured VM ownership was 416.776896708 seconds, without expiry, escalation or
+signal error. Full tracked source, clean head, QEMU, explicit firmware and both
+read-only media identities remained unchanged. Only after that verified teardown
+was the 8,589,934,592-byte disk hashed and changed to host mode 0400. Construction
+passed; native_admission remained false.
+
+| Artifact | SHA256 |
+| --- | --- |
+| Fixed read-only install.iso | `db9fa1e8fdd13084935300665df5b14fdeac2df98cdb985c662648aa65de61db` |
+| Official raw miniroot copy | `7f0ba80ce491008cce01bbefe34f1ecf820b93eb32565c3c708f5c50ea619b75` |
+| Sealed installed disk.raw | `8d8e327bc432df44962743db3a9c73e51af9fd8376b8ed23469c8b7d1f330b0d` |
+| Host QEMU executable | `25afcb2986e4a0f2c567de17273f55de3c99792b78a07c99e923bb62024c088f` |
+| Host BIOS | `ae6f6aa973aaccc143f57aa960fb035fd9de4daee4ad0cd713322f8c259e7650` |
+| Host VGA ROM | `e8fc9e55790dbe3cb31f019a3deb57206ba6c54f5e581adb2ab2677a9d391472` |
+| Host option ROM | `cdf057a71b07e3b52b19cbe210bdefa59250d01a9810b960f7fe1f98eed95a27` |
+
+The disk is a single observed unpatched construction artifact, not a repeatable
+bit-for-bit output, accepted native factory input or stable release. Stock
+installation creates randomness and a unique kernel. This experiment booted the
+signed installer, not the resulting installed disk. The installed disk still
+needs its own fresh boot, full signed patch/source/runtime/kernel/account/entry
+chain and actual bootstrap qualification. Its stock auto layout and available
+space are not accepted for that future full admission. No old PID, clock,
+kernel/profile, serialized result or observed generated hash authorizes a new VM.
+No soak/performance or repeated-construction claim follows from this one run.
+
+| Original successful run file | SHA256 |
+| --- | --- |
+| report.json | `61531e765ddd37b6fedd25a6c0cc1b20ecccac34d90dc34e3d08e198bdf3dbe0` |
+| console.log | `cc2f0b5590f863445c82de73dbb3cce5e1d5832fd3c970dfb06e680e81f3db04` |
+| teardown.json | `cfea87386fe50073b7a7adc52b4157ec5da24f8c5450a3950c828fd746aef6ed` |
+| verify.log | `5b6ed8c8166a38f10c6395360482961178d6a60ef35b80263d8fe4068313a27c` |
+| media.json | `07669460620e01da0976b404d1952741e9f2713573a70fdce189b4ad5a425ec2` |
+| qemu.log | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| firmware-vga.bin | `36029dd6788d200bd479f39c4c54c366a8af64d70348f10c35e62b210a498861` |
+
+The final evidence/documentation update is a docs-only descendant. It does not
+rebind this original receipt; every executable implementation input remains
+identical. Earlier failed constructions, the interrupted preflight and the
+original read-only libc refusals remain separate and failed/unqualified.
+
+Focused race passed on candidate `4a9b79983231185e36d7dedafa31b78e2713bf15`
+(package 2.909s, CLI 1.138s). Its Go input files match this native candidate.
+Fifteen-second/two-worker archive fuzz passed 468,012 executions in 16.146s;
+signature/manifest fuzz passed as recorded below. Commands:
+
+```sh
+sh tools/go.sh test -race -count=1 -timeout 30s ./tools/internal/bootstrapauthority ./tools/bootstrap-authority-review
+sh tools/go.sh test ./tools/internal/bootstrapauthority -run '^$' -fuzz '^FuzzInstalledArchive$' -fuzztime=15s -parallel=2 -timeout=45s
+sh tools/go.sh test ./tools/internal/bootstrapauthority -run '^$' -fuzz '^FuzzBootstrapSignify$' -fuzztime=15s -parallel=2 -timeout=45s
+```
+
+Signature/manifest fuzz: 729,752 executions, 15.211 seconds, PASS.

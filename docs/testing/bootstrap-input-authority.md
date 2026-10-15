@@ -356,3 +356,14 @@ all implementation input hashes from the native candidate above. Its fresh
 repository checks are recorded with the PR's exact final source/tree/base/title;
 the native receipt remains bound to 92e77f2, not that descendant. All source-only,
 failed/skipped and broader native/stability limitations remain explicit.
+
+## Subsequent provenance adoption
+
+Maintainer merge of PR179 at `5aab126efe7622bbbca062b1ba16dbef2100c432`
+accepted the scoped input-root ADR/Test Design; the known-key GitHub signature,
+author DCO and unchanged reviewed tree were independently verified. The subsequent
+[official installation construction](bootstrap-input-construction.md) expands the
+asset inventory and records a fresh disposable input-artifact result. It does not
+rewrite any original 76-asset audit, retire a libc refusal or grant native bootstrap
+admission. Original proposed-design wording above describes the PR179 review
+boundary and its historical candidates.

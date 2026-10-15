@@ -51,13 +51,15 @@ compiler, cleanup and privacy limits stay unchanged.
 
 ## Consequences
 
-The consolidated PR can merge the read-only verifier, reproducible acquisition,
-precise refusal diagnostics, owner guards and this proposed decision/Test Design.
-Maintainer adoption authorizes scoped implementation and qualification of the new
-input chain; it does not accept a generated image or close #177.
+PR179 merged the read-only verifier, reproducible acquisition, precise refusal
+diagnostics, owner guards and this research decision/Test Design. Maintainer
+adoption authorizes scoped implementation and qualification of the new input
+chain; it does not accept a generated image or close #177. The subsequent
+[official installation construction](../testing/bootstrap-input-construction.md)
+supplies candidate-specific input-artifact evidence only.
 
 The existing general DNS lab image remains unchanged for historical experiments.
-Current code supplies no native input factory, compiler permission, complete
+The construction receipt supplies no native input factory, compiler permission, complete
 bootstrap, constructor/eight-arm or broader DNS/stability/release acceptance.
 Base software patches, ASLR disabling, copied/chmodded base tools and successful
 placeholder guards remain prohibited. No runtime dependency, external service,
