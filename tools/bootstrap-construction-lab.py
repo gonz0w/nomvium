@@ -168,8 +168,21 @@ def connect(path, owner, deadline):
     raise TimeoutError('construction control socket unavailable')
 
 
-def qemu_command(qemu, work, sockets, modern_cpu=False):
+def cdrom_arguments(work, scsi_media=False, patched=False):
+    if type(scsi_media) is not bool or type(patched) is not bool:
+        raise ValueError('fixed read-only media selector')
+    name = 'patch.iso' if patched else 'install.iso'
+    image = f'file={work / "media" / name},format=raw,media=cdrom,readonly=on'
+    if scsi_media:
+        return ['-device', 'virtio-scsi-pci,id=media-scsi',
+                '-drive', image + ',if=none,id=media-cd',
+                '-device', 'scsi-cd,drive=media-cd,bus=media-scsi.0']
+    return ['-drive', image + ',if=ide,index=2']
+
+
+def qemu_command(qemu, work, sockets, modern_cpu=False, scsi_media=False):
     if type(modern_cpu) is not bool: raise ValueError('fixed construction CPU selector')
+    if type(scsi_media) is not bool: raise ValueError('fixed read-only media selector')
     # Explicit interfaces prevent a default NIC, host mount, writable boot media
     # or ambient QEMU configuration. Only disk.raw may be written by the guest.
     return [str(qemu), '-no-user-config', '-nodefaults', '-machine', 'pc', '-accel', 'tcg',
@@ -185,11 +198,12 @@ def qemu_command(qemu, work, sockets, modern_cpu=False):
             '-device', 'virtio-blk-pci,drive=target,bootindex=2',
             '-drive', f'file={work / "media/miniroot79.img"},format=raw,if=none,id=installer,readonly=on',
             '-device', 'virtio-blk-pci,drive=installer,bootindex=1',
-            '-drive', f'file={work / "media/install.iso"},format=raw,media=cdrom,readonly=on,if=ide,index=2']
+            *cdrom_arguments(work, scsi_media)]
 
 
-def run(completion=None, enclosing_deadline=None, modern_cpu=False):
+def run(completion=None, enclosing_deadline=None, modern_cpu=False, scsi_media=False):
     if type(modern_cpu) is not bool: raise ValueError('fixed construction CPU selector')
+    if type(scsi_media) is not bool: raise ValueError('fixed read-only media selector')
     if sys.argv[1:]: raise ValueError('bootstrap-construction-lab.py takes no target/command arguments')
     if subprocess.check_output(['git', 'status', '--porcelain'], cwd=ROOT):
         raise ValueError('construction needs a clean signed candidate')
@@ -232,6 +246,7 @@ def run(completion=None, enclosing_deadline=None, modern_cpu=False):
               'commit': head, 'tree': subprocess.check_output(['git', 'rev-parse', 'HEAD^{tree}'], cwd=ROOT, text=True).strip(),
               'started': datetime.datetime.now(datetime.timezone.utc).isoformat(), 'media': media,
               'cpu_model': 'max' if modern_cpu else 'machine-default',
+              'media_bus': 'virtio-scsi' if scsi_media else 'ide',
               'qemu_sha256': digest(qemu), 'qemu_version': subprocess.check_output([str(qemu), '--version'], text=True).splitlines()[0],
               'source': source, 'firmware': firmware_hashes, 'native_admission': False, 'passed': False}
     owner = None
@@ -245,7 +260,7 @@ def run(completion=None, enclosing_deadline=None, modern_cpu=False):
                 raise TimeoutError("enclosing construction deadline exhausted before VM birth")
             with (work / 'qemu.log').open('wb') as log:
                 owner = subprocess.Popen([sys.executable, str(ROOT / 'tools/lab-supervisor.py'), str(work / 'teardown.json'),
-                         '--bootstrap-bound', '--', *qemu_command(qemu, work, sockets, modern_cpu)],
+                         '--bootstrap-bound', '--', *qemu_command(qemu, work, sockets, modern_cpu, scsi_media)],
                          stdin=subprocess.PIPE, stdout=log, stderr=log)
             # This controller deadline predates VM birth and cannot extend the
             # owner's independently fixed 1800-second ceiling; reserve cleanup.

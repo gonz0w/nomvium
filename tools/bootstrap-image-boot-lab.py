@@ -172,7 +172,9 @@ def chain_passed(report):
     start, finish = t.get('created_monotonic'), t.get('finished_monotonic')
     bounded = (type(start) in (int, float) and type(finish) in (int, float)
                and math.isfinite(start) and math.isfinite(finish) and 0 <= finish - start <= 1800)
-    return (bounded and (report.get('construction_audit_required') is not True or report.get('construction_audit_passed') is True)
+    audit_passed = (report.get('construction_audit_passed') is True
+                    and report.get('cpu_model') == 'max' and report.get('media_bus') == 'virtio-scsi')
+    return (bounded and (report.get('construction_audit_required') is not True or audit_passed)
             and not report.get('error') and report.get('origin_passed') is True
             and report.get('patch_status') == '0' and report.get('reboot_observed') is True
             and report.get('guest_halted') is True and report.get('inputs_unchanged') is True
@@ -182,14 +184,14 @@ def chain_passed(report):
             and t.get('kill_error') is None and t.get('returncode') == -9 and t.get('teardown_verified') is True)
 
 
-def command(qemu, work, sockets, modern_cpu=False):
-    result = C.qemu_command(qemu, work, sockets, modern_cpu)
+def command(qemu, work, sockets, modern_cpu=False, scsi_media=False):
+    result = C.qemu_command(qemu, work, sockets, modern_cpu, scsi_media)
     # The fresh clone boots directly; no installer drive remains. Reboot is an
     # explicit fixed phase under the same actual QEMU owner and original budget.
     result.remove('-no-reboot')
     index = result.index('-drive', result.index('-device', result.index('-drive')) + 1)
     del result[index:]
-    result += ['-drive', f'file={work / "media/patch.iso"},format=raw,media=cdrom,readonly=on,if=ide,index=2']
+    result += C.cdrom_arguments(work, scsi_media, patched=True)
     return result
 
 
@@ -200,8 +202,10 @@ def run(construction_audit=False):
     def check():
         if time.monotonic() >= deadline: raise TimeoutError('original complete image-construction deadline')
     completion = []
-    if C.run(completion, deadline, modern_cpu=construction_audit): return 1
+    if C.run(completion, deadline, modern_cpu=construction_audit, scsi_media=construction_audit): return 1
     origin, produced = completion[0]
+    if construction_audit and (produced.get('cpu_model') != 'max' or produced.get('media_bus') != 'virtio-scsi'):
+        raise ValueError('source audit construction profile disagreement')
     work = origin / 'boot-chain'
     work.mkdir(mode=0o700)
     print(f'Official image boot chain: {work}', flush=True)
@@ -250,7 +254,8 @@ def run(construction_audit=False):
                         else 'offline stock image patch/reboot observations') + '; no native bootstrap admission',
               'started': datetime.datetime.now(datetime.timezone.utc).isoformat(),
               'native_admission': False, 'passed': False, 'input_sha256': identities,
-              'construction_audit_required': construction_audit, 'cpu_model': produced['cpu_model']}
+              'construction_audit_required': construction_audit, 'cpu_model': produced['cpu_model'],
+              'media_bus': produced['media_bus']}
     owner = None
     with tempfile.TemporaryDirectory(prefix='nomvium-boot-', dir='/private/tmp') as short:
         sockets = Path(short)
@@ -258,7 +263,8 @@ def run(construction_audit=False):
             check()
             with (work / 'qemu.log').open('wb') as log:
                 owner = subprocess.Popen([sys.executable, str(ROOT / 'tools/lab-supervisor.py'), str(work / 'teardown.json'),
-                    '--bootstrap-bound', '--', *command(qemu, work, sockets, modern_cpu=construction_audit)], stdin=subprocess.PIPE, stdout=log, stderr=log)
+                    '--bootstrap-bound', '--', *command(qemu, work, sockets, modern_cpu=construction_audit,
+                                                        scsi_media=construction_audit)], stdin=subprocess.PIPE, stdout=log, stderr=log)
             with C.connect(sockets / 'serial', owner, min(deadline, time.monotonic() + 30)) as serial_socket, \
                     C.connect(sockets / 'qmp', owner, min(deadline, time.monotonic() + 30)) as qmp_socket, \
                     (work / 'console.log').open('wb') as log:

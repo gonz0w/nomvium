@@ -122,3 +122,66 @@ candidate. Keep preparation 120 s, four compiler invocations/188 s, guest 1080 s
 host VM 1800 s and complete construction cutoff 1700 s unchanged. A standalone
 source/installed audit does not establish remaining qualification fit. A deadline
 failure stays failed and cannot resume, borrow time or authorize compilation.
+
+## Original IDE-media failures and separate SCSI-media profile
+
+Signed candidate `5b0a3fa393dbfabd91ffaa4d1b2142cd2e90cd8f`, tree
+`fc6c4297155adaf210d161575af41a94f07f1952`, failed twice before the project
+source/installed auditor could run. These are failed stock-installation results,
+not successful source diagnostics or qualified hardware support:
+
+- Run `d1d4dc51-c315-417c-9252-933149611101`: official installer verified its
+  manifest/kernel files, then panicked during base79.tgz verification at about 9%.
+  Raw console retains `wdc_atapi_start: not ready, st = 50`, fatal protection fault,
+  trap type 4/code 0 and pc `ffffffff810071a1`. No installation artifact was sealed.
+- Independent fresh run `aeff27b0-4b97-4b3f-9ea2-d0d72805925e`, same signed
+  candidate/profile: the same warning and panic occurred around 84% of base79.tgz
+  verification. Its different disk/VM did not resume the first failure.
+
+Both used the explicit max CPU, two CPUs/2048 MiB and IDE read-only CD. Each
+controller retained `EOFError: owned VM channel ended`; owner returned 0, QEMU
+returned -9 with sole reap/group absence verified, no expiry/signal error.
+Media/source/candidate/QEMU/firmware checks all passed. Owner durations were
+67.062738917 s and 124.128217167 s respectively. Neither reached patching, reboot
+observations, source reconstruction or installed comparisons. The cause remains
+unresolved; the preceding ATAPI warning does not establish causality.
+
+The next fixed functional profile presents the fixed read-only CD layout through
+virtio-scsi-pci/scsi-cd on both independently owned VMs. Both pinned installer
+RAMDISK_CD and GENERIC configurations include vioscsi and SCSI CD support. CPU,
+core/memory/read/asset/time limits, public asset bytes/allowlist, private disk, owner and
+no-NIC/no-share policies are unchanged. Normal legacy construction/boot entry
+points retain their IDE defaults. The source/installed audit entry selects the
+new explicit profile and records media_bus=virtio-scsi. Every media/auditor image
+is bound to its fresh candidate and independently hashed. Typed selectors and
+both complete command vectors are regression-tested; no supplied device, path,
+command or writable media selector is introduced.
+
+This is a separate profile experiment, not repair of either failed VM, a proven
+root-cause diagnosis, retrospective IDE qualification, adoption of accelerated
+hardware under #53 or a stability/performance claim. No base patch, ASLR change,
+new driver or guest kernel rebuild is applied. An eventual source-audit success
+would still leave both IDE failures and complete native acceptance open.
+
+Signed sys.tar.gz source references (host review only):
+
+- sys/arch/amd64/conf/GENERIC: `1eb0f47fa7eae400ff130c60813ee612a5696a312830a1403b59ffc7526d7147`.
+
+- sys/arch/amd64/conf/RAMDISK_CD: `7b9c3b64e95725518a92992b9ecd57f21f8adb710dc0e4e20c768096bde4a1aa`.
+
+Original raw record SHA256 values:
+
+| Run | Record | SHA256 |
+| --- | --- | --- |
+| d1d4dc51-c315-417c-9252-933149611101 | report.json | `5b64c49043c99fd26c1e2d4a58c499d34bab9572018d062907b0092df951991f` |
+| d1d4dc51-c315-417c-9252-933149611101 | console.log | `b2817ca4105f4ef4c6888701f9bd160e046a4d200dbec65c50b9bc9ec12e7f0d` |
+| d1d4dc51-c315-417c-9252-933149611101 | qemu.log | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| d1d4dc51-c315-417c-9252-933149611101 | teardown.json | `f5f4cad067c86af4e0ab99f15d1d652fe686990aadeb973ed95de3314a687a38` |
+| d1d4dc51-c315-417c-9252-933149611101 | verify.log | `6c560d2dbc82d6dc417368b7d0cf51dd2ed6070f5cf110c1b29b890068285506` |
+| d1d4dc51-c315-417c-9252-933149611101 | media.json | `1b8180032119503de2862f873bb586cfcbb383a6b8de89f9ab4ab0b040f0cdef` |
+| aeff27b0-4b97-4b3f-9ea2-d0d72805925e | report.json | `3b9667dcc33054827848931ca166f028214863428291e42ab4d82c64bb7a90bf` |
+| aeff27b0-4b97-4b3f-9ea2-d0d72805925e | console.log | `4c7961ec369be41441936740ab0b208e21aefd96c915f581ac455fdf62d4fe3d` |
+| aeff27b0-4b97-4b3f-9ea2-d0d72805925e | qemu.log | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| aeff27b0-4b97-4b3f-9ea2-d0d72805925e | teardown.json | `f3c56526069f0402a70446fe9595e54f969324f0e8a6973095e90883f4459ec1` |
+| aeff27b0-4b97-4b3f-9ea2-d0d72805925e | verify.log | `33f7b8a0bcf16a2f39831a42b3efe53d140cfdaf358b0041188cfb4da0026450` |
+| aeff27b0-4b97-4b3f-9ea2-d0d72805925e | media.json | `8c9a91768d47fdd9bc6c3eb8187a2c799c486cc2440dd8a3b30959a982b65fd4` |

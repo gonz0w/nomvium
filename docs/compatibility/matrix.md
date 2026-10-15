@@ -198,5 +198,8 @@ The [signed source-lineage diagnostic](../testing/bootstrap-source-lineage.md)
 adds in-memory reconstruction of 31 non-X official errata over authenticated
 release sources and compares eight source headers with the signed binary inventory.
 Host working evidence covers 490 selected files/5,171 exact hunks; three xenocara
-patches remain explicit exclusions. Fresh candidate native evidence is pending.
+patches remain explicit exclusions. Two fresh IDE-media stock installations
+panicked before the new auditor ran; both failures and verified cleanups remain
+preserved. A separate fixed virtio-SCSI read-only media profile is pending native
+evidence; it does not qualify the failed IDE profile or diagnose its cause.
 This supplies no complete source/Go/writer/kernel/ABI/factory or compiler admission.

@@ -156,12 +156,16 @@ class ImageBootTests(unittest.TestCase):
         full = {'origin_passed': True, 'patch_status': '0', 'reboot_observed': True,
                 'guest_halted': True, 'inputs_unchanged': True, 'candidate_unchanged': True,
                 'aggregate_bound': True, 'owner_returncode': 0, 'construction_audit_required': True,
+                'cpu_model': 'max', 'media_bus': 'virtio-scsi',
                 'teardown': {'created_monotonic': 1.0, 'finished_monotonic': 2.0,
                              'bootstrap_bound': True, 'expired': False, 'kill_error': None,
                              'returncode': -9, 'teardown_verified': True}}
         self.assertFalse(LAB.chain_passed(full))
         full['construction_audit_passed'] = True
         self.assertTrue(LAB.chain_passed(full))
+        full['media_bus'] = 'ide'
+        self.assertFalse(LAB.chain_passed(full))
+        full['media_bus'] = 'virtio-scsi'
         full['construction_audit_required'] = 'yes'
         self.assertFalse(LAB.chain_passed(full))
 
@@ -177,3 +181,28 @@ class ImageBootTests(unittest.TestCase):
             self.assertNotIn('-cpu', legacy)
             with self.assertRaises(ValueError):
                 make_command(Path('/qemu'), Path('/private/work'), Path('/private/sockets'), modern_cpu='host')
+
+    def test_scsi_media_profile_is_readonly_and_fixed_on_both_vm_vectors(self):
+        for make_command, count, name in ((LAB.C.qemu_command, 3, 'install.iso'), (LAB.command, 2, 'patch.iso')):
+            cmd = make_command(Path('/qemu'), Path('/private/work'), Path('/private/sockets'),
+                               modern_cpu=True, scsi_media=True)
+            drives = [cmd[i+1] for i, arg in enumerate(cmd) if arg == '-drive']
+            self.assertEqual(len(drives), count)
+            media = [d for d in drives if 'media=cdrom' in d]
+            self.assertEqual(media, [f'file=/private/work/media/{name},format=raw,media=cdrom,readonly=on,if=none,id=media-cd'])
+            self.assertIn('virtio-scsi-pci,id=media-scsi', cmd)
+            self.assertIn('scsi-cd,drive=media-cd,bus=media-scsi.0', cmd)
+            self.assertFalse(any('if=ide' in d for d in drives))
+            self.assertEqual(cmd[cmd.index('-cpu')+1], 'max')
+            self.assertEqual(cmd[cmd.index('-smp')+1], '2')
+            self.assertEqual(cmd[cmd.index('-m')+1], '2048')
+            self.assertEqual(cmd[cmd.index('-nic')+1], 'none')
+            legacy = make_command(Path('/qemu'), Path('/private/work'), Path('/private/sockets'))
+            self.assertFalse(any('media-scsi' in v for v in legacy))
+            self.assertTrue(any('media=cdrom,readonly=on,if=ide,index=2' in v for v in legacy))
+            with self.assertRaises(ValueError):
+                make_command(Path('/qemu'), Path('/private/work'), Path('/private/sockets'), scsi_media='yes')
+
+    def test_fixed_media_selector_cannot_be_a_filename_or_write_toggle(self):
+        for scsi, patched in [('path.iso', False), (False, 'path.iso'), (1, False), (False, 1)]:
+            with self.assertRaises(ValueError): LAB.C.cdrom_arguments(Path('/private/work'), scsi, patched)
