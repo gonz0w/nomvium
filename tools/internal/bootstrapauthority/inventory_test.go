@@ -7,9 +7,11 @@ import (
 	"compress/gzip"
 	"crypto/sha256"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"testing"
@@ -355,5 +357,28 @@ func TestComparisonFailureSeparatesRouteDriftFromContent(t *testing.T) {
 				t.Fatal("drift lost", failure)
 			}
 		})
+	}
+}
+
+// Whole-parser allocation behavior is a bounded resource regression, independent
+// of the private hashing implementation. The old fixed scratch per tiny member
+// allocated over 250 MiB for this input, adding avoidable native GC pressure.
+func TestTinyInstalledMembersKeepAggregateAllocationsBounded(t *testing.T) {
+	var headers []*tar.Header
+	var bodies [][]byte
+	for n := 0; n < 2000; n++ {
+		headers = append(headers, &tar.Header{Name: fmt.Sprintf("usr/include/synthetic-%04d.h", n), Typeflag: tar.TypeReg, Mode: 0444, Size: 1})
+		bodies = append(bodies, []byte("h"))
+	}
+	data := testArchive(t, headers, bodies)
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	index, e := scanInstalled(bytes.NewReader(data), "synthetic-small-header-set", func() error { return nil })
+	runtime.ReadMemStats(&after)
+	if e != nil || index.ObjectsCount() != 2000 {
+		t.Fatal(index.ObjectsCount(), e)
+	}
+	if allocated := after.TotalAlloc - before.TotalAlloc; allocated > 64<<20 {
+		t.Fatalf("small-member audit allocated %d bytes", allocated)
 	}
 }
