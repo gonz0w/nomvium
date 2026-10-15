@@ -18,10 +18,10 @@ installed generated objects. The precise libc receipt shows stable held-file and
 route metadata with same-length different content. Neither that difference nor a
 matching candidate digest establishes how generation happened.
 
-The current experimental VM comes from the pinned anyvm builder image. Its checked
+The original general experimental VM comes from the pinned anyvm builder image. Its checked
 image digest identifies the fixture; the current harness does not establish the
 complete official installation and generation lineage needed for compiler/runtime
-admission. That missing premise is a security decision requiring review.
+admission. PR179 reviewed and adopted the official input-root decision below.
 
 ## Accepted research decision
 
@@ -44,9 +44,10 @@ The same signed UID 21/writable-directory facts require independent writer/accou
 qualification; do not normalize the installed metadata to make it pass.
 
 The associated Test Design specifies the exact boundary and observable negative
-and positive gates. Its proposed installer digest is traced to the already
-verified amd64 release manifest; media acquisition/length/pin adoption and image
-construction remain unimplemented. Existing time, ownership, job/process, four
+and positive gates. The selected installer digest is traced to the independently
+verified amd64 release manifest. The subsequent construction evidence records
+measured pins and an actual stock installation artifact; the complete fresh
+patch/boot/generated-runtime admission chain remains unimplemented. Existing time, ownership, job/process, four
 compiler, cleanup and privacy limits stay unchanged.
 
 ## Consequences

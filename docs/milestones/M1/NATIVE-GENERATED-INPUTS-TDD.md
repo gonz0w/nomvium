@@ -7,7 +7,7 @@ Owner: Cam. Date: 2026-10-14. Refs [#177](https://github.com/gonz0w/nomvium/issu
 [#55](https://github.com/gonz0w/nomvium/issues/55) and
 [#22](https://github.com/gonz0w/nomvium/issues/22).
 Requirements: LIMIT-02, LIMIT-04–LIMIT-05, CONTROL-03, PROBE-08, M1-01 and M1-09.
-Decision: [proposed provenance ADR](../../adr/0002-native-bootstrap-input-provenance.md).
+Decision: [accepted research provenance ADR](../../adr/0002-native-bootstrap-input-provenance.md).
 This amends the input-provenance portion of the
 [reviewed integration Test Design](NATIVE-BOOTSTRAP-INTEGRATION-TDD.md).
 The [read-only implementation and original evidence](../../testing/bootstrap-input-authority.md)
