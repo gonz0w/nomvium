@@ -305,6 +305,13 @@ func TestBootstrapELFProfileSnapshotsAndBounds(t *testing.T) {
 	}
 	m := newAdmissionModel(t)
 	m.ops.ImageProfiles[0] = p.snapshot()
+	m.ops.CompilerInputs = append(m.ops.CompilerInputs, p.Loader, p.Libraries[0].File)
+	closure, closureError := newBootstrapDependencyClosure(m.ops.CompilerInputs)
+	if closureError != nil {
+		t.Fatal(closureError)
+	}
+	m.b.CompilerInputs = closure.identity
+
 	var e error
 	m.b.ImageProfiles, e = bootstrapELFProfilesIdentity(m.ops.ImageProfiles)
 	if e != nil {
@@ -434,4 +441,40 @@ func FuzzBootstrapELF(f *testing.F) {
 			t.Fatal("ELF original mutated")
 		}
 	})
+}
+
+func TestBootstrapAdmissionRuntimeClosureBeforeStages(t *testing.T) {
+	for _, kind := range []string{"loader-missing", "library-missing", "loader-size", "library-digest"} {
+		t.Run(kind, func(t *testing.T) {
+			m := newAdmissionModel(t)
+			p := bootstrapELFTestProfile(true)
+			m.ops.ImageProfiles[0] = p
+			var err error
+			m.b.ImageProfiles, err = bootstrapELFProfilesIdentity(m.ops.ImageProfiles)
+			if err != nil {
+				t.Fatal(err)
+			}
+			extra := []bootstrapCompilerInput{p.Loader, p.Libraries[0].File}
+			switch kind {
+			case "loader-missing":
+				extra = extra[1:]
+			case "library-missing":
+				extra = extra[:1]
+			case "loader-size":
+				extra[0].Bytes++
+			case "library-digest":
+				extra[1].SHA256[0] ^= 1
+			}
+			m.ops.CompilerInputs = append(m.ops.CompilerInputs, extra...)
+			closure, err := newBootstrapDependencyClosure(m.ops.CompilerInputs)
+			if err != nil {
+				t.Fatal(err)
+			}
+			m.b.CompilerInputs = closure.identity
+			r, err := m.run(context.Background())
+			if err == nil || r.PolicyAccepted || len(m.called) != 0 {
+				t.Fatal("runtime mismatch reached a stage", r, err)
+			}
+		})
+	}
 }

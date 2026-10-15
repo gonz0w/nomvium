@@ -328,6 +328,9 @@ func (c *bootstrapAdmission) run(ctx context.Context, b bootstrapAdmissionBindin
 	if e != nil || profileIdentity != b.ImageProfiles {
 		return fail(errors.Join(errors.New("bootstrap image profile binding"), e))
 	}
+	if e := closure.checkRuntimeProfiles(profiles); e != nil {
+		return fail(e)
+	}
 	for _, s := range []bootstrapStage{bootstrapBuildSupervisor, bootstrapBuildFixture, bootstrapBuildProbe} {
 		r, _ := bootstrapRecipe(s)
 		vector := b.SupervisorVector

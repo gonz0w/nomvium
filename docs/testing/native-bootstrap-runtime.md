@@ -104,13 +104,63 @@ still prove installed signatures/current bytes, held dependency-file routes,
 complete reads and compiler output closure. A syntactically valid list cannot prove
 that the compiler read only those files, that no header was omitted, or that its
 sources and binary are authorized. Complete source composition, native ELF/loader
-admission, alias guards and real native qualification remain unfinished.
+admission, authenticated native alias wiring and real native qualification remain unfinished.
 
 The real host compiler regression enumerates/hashes its private source and headers
 before compilation. On Darwin it also selects and hashes the host SDK metadata
 before compilation using the existing bounded process owner. This fixture tests
 actual host `-MD` output and owned cleanup only. Its SDK selection, compiler and
 synthetic authority supply no OpenBSD installation or bootstrap acceptance.
+
+## Held installed-tool and runtime routes
+
+`bootstrap_installed.go` supplies the distinct installed-file guard required by
+the adopted integration packet. The producer supplies an already authenticated
+installation authority, content path/length/SHA256, read-only held anchor/file,
+exact directory/file/symlink metadata and approved aliases. Native use requires
+root UID and the authenticated filesystem root. Tests use private host roots and
+synthetic provenance. Capturing current metadata or supplying a nonzero digest
+cannot establish installation authority.
+
+The guard freezes at most 256 graph nodes/aliases per held inode. Names are bounded
+canonical anchor-relative paths; the anchor is explicit. Every graph node must
+participate in an approved route, every regular route must identify the same inode
+and exact metadata, and their number must equal its authenticated hard-link count.
+It resolves directory and leaf symlinks against only this graph, with exact link
+bytes, 32 symlink traversals and a bounded component inventory. Relative parent
+components walk the resolved directories; lexical cleaning cannot hide a file or
+symlink before `..`. Absolute targets remain inside the held anchor. Unknown
+nodes, escape, cycles, unused nodes, foreign inodes and unlisted hard links fail.
+No directory scan discovers new authority or claims to enumerate all symlinks in
+the filesystem. The approved routes and hard-link closure come from the producer.
+
+Current checks compare device/inode, owner/group, exact type/mode/link count,
+length/mtime, directory routes and link targets, then held read-only/CLOEXEC
+anchor/file facts. File content is hashed through 128 KiB `ReadAt` chunks without
+moving the caller's offset. Original guards bracket bounded metadata operations
+and every read, with a complete metadata check before and after hashing. Short
+reads, changed bytes, metadata/alias drift and original deadline/VM/cancellation
+errors stop acceptance. These cooperative checks create no timeout goroutine,
+fresh deadline or command. The native controller still provides write exclusion,
+authenticated provenance and independent VM containment; this is not an atomic
+snapshot against a hostile writer. It neither copies/chmods/executes a base tool
+nor relaxes the private artifact/`bootstrapRoute` single-link rule.
+
+The compiler input closure now retains exact rows as immutable values. Before any
+stage runs, each independently expected ELF loader/direct-library row must match
+that same closure, including its length and digest. A separately bound profile
+cannot introduce conflicting bytes. `checkBootstrapInstalledRuntime` additionally
+requires each such runtime row to have a matching held installed-file guard, then
+checks the whole producer-supplied set against one prior authority and closure.
+Missing/conflicting/unheld runtime rows fail before filesystem reads. This does
+not discover or prove the complete transitive loader/tool/header runtime closure;
+the trusted native producer still authenticates and declares all of it.
+
+The coordinator enforces the profile/input consistency prerequisite. The new held
+set operations are an internal building block for its still-unimplemented native
+`Check` producer; no runtime entry or native installed-provenance adapter is wired.
+Complete images/entry/profile/qualification work and every #177 native criterion
+remain unfinished. The earlier failed native source audit is unchanged.
 
 ## Validation boundary and remaining work
 
