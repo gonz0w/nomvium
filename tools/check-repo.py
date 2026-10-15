@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-3-Clause
 """Check complete working-tree content, including already committed files."""
+import hashlib
 import json
 import re
 import subprocess
@@ -134,6 +135,22 @@ try:
         error("go.mod", "toolchain, .go-version and archive version must agree")
 except (OSError, ValueError, KeyError) as exc:
     error("Go pins", f"unable to verify toolchain consistency: {exc}")
+
+try:
+    profile_root = ROOT / "tools/bootstrap-authority-review"
+    profile = json.loads((profile_root / "pgo.json").read_text())
+    if (profile["go_version"] != (ROOT / ".go-version").read_text().strip() or
+            profile["main_package"] != "./tools/bootstrap-authority-review" or
+            profile["development_only"] is not True or profile["native_admission"] is not False or
+            profile["automatic"] is not False or (profile_root / "default.pgo").exists()):
+        error("audit PGO", "profile must match pinned Go and remain a development build hint")
+    for path, key in ((profile_root / "audit.pgo", "profile_sha256"),
+                      (profile_root / "audit.pgo.txt", "graph_sha256"),
+                      (ROOT / "tools/internal/bootstrapauthority/inputs.json", "input_pins_sha256")):
+        if hashlib.sha256(path.read_bytes()).hexdigest() != profile[key]:
+            error("audit PGO", f"profile provenance mismatch: {key}")
+except (OSError, ValueError, KeyError, TypeError) as exc:
+    error("audit PGO", f"unable to verify profile provenance: {exc}")
 
 if errors:
     print("\n".join(f"ERROR: {message}" for message in errors), file=sys.stderr)

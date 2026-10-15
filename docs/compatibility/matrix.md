@@ -218,3 +218,16 @@ again FAILED at the original 120-second audit limit: 73 complete asset digests,
 installed comparison. Both VM cleanups and drift checks passed. Host allocation
 savings and a larger partial count supply no performance or native-acceptance
 claim; all earlier failures and complete bootstrap gates remain open.
+
+The source-auditor cost follow-up retains a repeatable fixed-public-corpus host
+benchmark and a provenance-bound, explicit PGO experiment. Default compilation
+is unchanged; repository checks reject silent automatic profile selection. Both
+compiler modes exercise existing authentication/parser behavior and hostile cases,
+with graph reproduction, race and bounded fuzz evidence. Mixed host timings
+establish no performance gain. The exact signed automatic-PGO native experiment
+FAILED at the 1700-second construction/console cutoff after patching and before
+reboot observations/audit, with verified cleanup under the 1800-second ceiling.
+It supplies no native assessment of the optimization or 120-second audit fit.
+The default was removed pending evidence. Prior failures and all #177/#53/native/
+factory/compiler/DNS/stability/release/personal-use gates remain open; no runtime
+library, base/Go source patch or relaxed authentication/time/worker bound is added.

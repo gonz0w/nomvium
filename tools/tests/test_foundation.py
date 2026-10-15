@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Regression coverage for foundation gates, using disposable Git repositories."""
+import json
 import os
 import shutil
 import subprocess
@@ -90,6 +91,31 @@ class FoundationTests(unittest.TestCase):
     def test_go_toolchain_pin_drift_is_rejected(self):
         (self.repo / ".go-version").write_text("0.0.0\n")
         self.assertIn("toolchain, .go-version and archive version must agree", self.check().stderr)
+
+    def test_audit_profile_cannot_silently_drift_from_its_build_inputs(self):
+        root = self.repo / "tools/bootstrap-authority-review"
+        self.assertEqual(self.check().returncode, 0)
+        for path in (root / "audit.pgo", root / "audit.pgo.txt",
+                     self.repo / "tools/internal/bootstrapauthority/inputs.json"):
+            original = path.read_bytes()
+            path.write_bytes(original + b"\n")
+            result = self.check()
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("audit PGO: profile provenance mismatch", result.stderr)
+            path.write_bytes(original)
+        meta = root / "pgo.json"
+        original = meta.read_text()
+        for key, value in (("go_version", "0.0.0"), ("native_admission", True), ("automatic", True)):
+            changed = json.loads(original)
+            changed[key] = value
+            meta.write_text(json.dumps(changed) + "\n")
+            self.assertIn("profile must match pinned Go", self.check().stderr)
+        meta.write_text(original)
+        automatic = root / "default.pgo"
+        automatic.write_bytes((root / "audit.pgo").read_bytes())
+        self.assertIn("profile must match pinned Go", self.check().stderr)
+        automatic.unlink()
+        self.assertEqual(self.check().returncode, 0)
 
     def test_missing_stability_gate_is_rejected(self):
         (self.repo / "docs/testing/stability-gate.md").unlink()

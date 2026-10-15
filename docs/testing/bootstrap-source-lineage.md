@@ -429,3 +429,159 @@ Raw candidate-specific record SHA256 values:
 | boot-chain/media.json | `d124c0eb5c480a949f7dd2a44559c30e9fe948db6343ebf62e365de36a4ab37f` |
 | boot-chain/audit.json | `25490293a7dbd0a8764597f4551e743168c8200b93a57c82485cd9b5598fa0e9` |
 | boot-chain/source-bound-audit | `e05d04222599fc0d9235a88a0dba388abda94b1da1b6f008c668fe74b7a770b6` |
+
+## Reproducible compiler-guided cost experiment
+
+PR183 merged at b623fbfa05d509ab798dfbcb3a296034426529ea. Known-key canonical
+signature, author DCO and the unchanged reviewed tree were independently checked.
+Its failed 120-second source audit and all earlier failures remain authoritative.
+This follow-up stays within #177's adopted disposable research and original bounds.
+
+The retained host benchmark makes complete fixed-corpus cost measurements
+repeatable. A frozen Go 1.27.1 PGO profile is available as an explicit build/test
+experiment at tools/bootstrap-authority-review/audit.pgo. It is not automatically
+selected: there is no default.pgo. Default host/native auditor compilation is
+unchanged. The experimental candidate below used automatic PGO, but its native
+audit was not reached; automatic selection was therefore removed pending evidence.
+No native result, performance gain or optimization adoption is claimed.
+
+The profile is compile-time data, not an executable, runtime library, authenticated
+input index, permit or native receipt. Go gzip/tar and every project parser,
+digest, signature, namespace, metadata, alias, guard, read/worker/time bound and
+native caller are unchanged. Compiler output for both Darwin and OpenBSD confirms
+conditional inlining of bufio.Reader.ReadByte inside flate.huffSym/moreBits; an
+unmatched concrete receiver retains the original call. No base/Go source is patched.
+
+Provenance is in tools/bootstrap-authority-review/pgo.json. The original CPU profile
+came from signed bf3932c9ca54e107b03e8a6f748d9a81500616bc, pinned Go 1.27.1,
+Darwin/arm64 Apple M5 Max, GOMAXPROCS=4, one complete public 79-asset verification
+through an ignored Go test overlay and the original 120-second guard. It required
+490 files and the unchanged source transcript. This host profile is a compiler
+hint, not an OpenBSD workload/ABI/performance qualification. It contains no query
+history, operator data or generated fixture credential.
+
+A bounded one-off transformation replaced 81 absolute source/executable path
+strings in the pprof string table. Go's preprocessed compiler graph is byte-identical
+before/after. audit.pgo.txt is its readable 6,440-byte review representation; the
+CPU profile is 13,043 bytes. Repository checks bind profile/graph hashes, the public
+catalog and pinned Go version, and reject accidental automatic selection or
+promotion of the development-only annotation. make verify regenerates the compiler
+graph and compares it byte-for-byte with the review copy. Go/catalog changes need
+explicit profile refresh and affected requalification. No profile data authorizes
+catalog, runtime or compiler admission.
+
+The Go build -pgo flag requires CPU pprof input. An initial attempt to supply the
+internal preprocessed text failed before execution; text remains review data only.
+An initial sanitization assertion rejected a remaining temporary executable path
+before writing a profile. Corrected path stripping preserved the compiler graph.
+A separate byte-cursor prototype showed no useful host gains and was not adopted.
+Original failed/rejected probes remain ignored, separately from successful checks.
+
+Host samples varied widely: unprofiled 7,668,200,209 / 7,451,988,542 ns, original
+profile 7,114,804,542 / 6,801,876,375 ns, sanitized profile 7,925,331,958 /
+7,914,536,667 ns. The retained benchmark later passed both modes: off
+13,951,550,667 ns / 465,030,880 allocated bytes, PGO 10,510,303,125 ns /
+464,722,296 bytes. The serialized graph is identical. These limited samples are
+not a controlled performance comparison or a prediction of native fit.
+
+### Test Design and refresh
+
+Ordinary tests need no downloaded assets. Prepare the existing pinned public lab
+assets before running the explicit host benchmark; missing input fails. OpenBSD
+benchmark execution is skipped as outside its host-profiling scope, never counted
+as a successful native observation. Every benchmark iteration independently
+verifies all 79 assets, source reconstruction/eight header matches and the exact
+source transcript; it closes owned files and retains the 120-second guard.
+
+```sh
+sh tools/go.sh test -pgo=off ./tools/internal/bootstrapauthority -run '^$' \
+  -bench '^BenchmarkReviewSourceCost$' -benchtime=1x -benchmem \
+  -cpuprofile .tools/audit-refresh.cpu
+sh tools/go.sh tool preprofile -i .tools/audit-refresh.cpu \
+  -o .tools/audit-refresh-graph.txt
+sh tools/go.sh test -pgo=tools/bootstrap-authority-review/audit.pgo \
+  ./tools/internal/bootstrapauthority ./tools/bootstrap-authority-review
+```
+
+Refresh deliberately: strip absolute source/executable path strings, reproduce an
+identical compiler graph, retain original/raw hashes and update profile/graph/
+catalog/Go provenance together. Do not edit sampled weights to obtain a favorable
+result. A future default-optimization proposal needs its own exact native evidence;
+current tests reject silent default.pgo selection. Keep full native and broader
+release acceptance separate from this host compiler hint.
+
+Working checks passed 350 Python tests and the Go suite with PGO off and with the
+frozen profile. Drift/authority mutations reject; graph reproduction passed.
+Profile-guided race checks passed. Two-worker/15-second patch/source/installed fuzz
+passed 539,672 / 547,135 / 556,237 executions using identical non-test Go/profile
+bytes before the added nonexecuted host benchmark. Both retained benchmark modes
+passed. OpenBSD build information on the experimental candidate records
+-pgo=default.pgo, CGO_ENABLED=0 and amd64. Those are cross-build facts only.
+
+### Exact native experiment: construction timeout before audit
+
+Signed experimental candidate da6797c7dbb56bb98d15739f76f9fe07fc6f8c9b, tree
+f5bdf762f2f2d46f64f22fcd27f2c19ba9e0e726, base
+b623fbfa05d509ab798dfbcb3a296034426529ea, run
+5c3879f4-7cf1-41f0-92ae-aab65cc65424. Fixed OpenBSD 7.9/amd64, QEMU 11.1.1
+TCG/max, two CPUs/2048 MiB, virtio-SCSI read-only media and every original bound
+were unchanged. This candidate included automatic PGO; subsequent removal of that
+default and final host tooling checks do not rebind this failed receipt.
+
+Clean frozen-candidate make verify passed 350 Python tests, full Go fmt/vet/tests
+with PGO off and on, exact graph reproduction, configured OpenBSD cross-builds,
+ShellCheck, Gitleaks and repository checks. Signature and author DCO passed
+independently. Stock installation/relink/status 0/OS halt/seal passed in
+953.200925542 s. Sealed 8-GiB disk mode 0400, SHA256
+4b16d2f2352e3427116ba9970375558609acd450142896f193a84c949bd5b1d3.
+
+The second fresh VM authenticated all 34 official binary payloads, installed the
+exact 31 applicable patches, completed stock relink, checked installed/pending
+lists and returned patch-stage status 0. Preboot observations were recorded;
+the controller sent reboot. It then failed with
+TimeoutError: fixed construction console stage bound. No reboot observations,
+source-audit status, native audit JSON, native source/header reconstruction or
+installed comparisons were obtained. This is a construction/boot-stage failure,
+not a successful or failed measurement of the new auditor's 120-second work.
+No guest project C compiler ran, no runtime/writer/factory/native admission exists.
+
+The 85-file media SHA256 is
+b6a8fa2978c55258aae596262e91456c3427c94a6f0a2e003fe3b142ffab12a2;
+its source-bound PGO auditor SHA256 is
+27bc4d3eb3e5c714c213066d18676bfcf76424ef6b78878f189a5d08f1cd8932.
+The host media preparation reproduced the complete source transcript/eight header
+matches; that supplies no native result. All source/candidate/media/QEMU/firmware/
+original-disk drift checks passed. Both owners returned 0; QEMU -9/sole reap/group
+absence passed with no expiry or signal error. Second owner duration
+594.271696625 s. Total through teardown and final drift checks was
+1706.513922958 s: the 1700-second controller cutoff was exhausted; cleanup finished
+under the independent 1800-second ceiling. aggregate_bound=true in the raw report
+means only the latter ceiling; it does not turn this timeout into a pass.
+The failed second guest did not halt or seal its disk. Both VMs are destroyed and both owned PIDs are absent;
+no failed VM/disk is resumed. No source verification window or construction limit
+was extended to obtain a result. Setup time is not evidence of a PGO gain or cause.
+
+All five #177 criteria remain open. Resolve full construction and current source/
+input authentication cost within original bounds on an appropriate fixture before
+factory/compiler wiring; do not use old JSON/index authority or borrowed windows.
+No accelerated target is identified or accepted under the proposed #53 profile.
+Its hardware/load/performance gate, complete kernel/Go/account/writer/entry/clock/
+qualification, DNS/security/recovery/stability/release and personal-use acceptance
+remain open. Host compiler hints and functional TCG receipts cannot close them.
+
+Raw experimental-candidate record SHA256 values:
+
+| Record | SHA256 |
+| --- | --- |
+| report.json | `fb64f26a6dd664c88c40833b359a3bc206a22576b28151e87d7bd078e549dd67` |
+| console.log | `72bbd0ba6a09a7d3c19cdd88a8178f2dcba0a1eb4f29fbc9df1be48650d39ec3` |
+| qemu.log | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| teardown.json | `4b993b64e81d44a06de0f25b2392c5b801156aa9fa566f4bbfa532ef202cb852` |
+| verify.log | `d7fdb49732653a843c641f6779728c04bed113c946683b7a74fbe6a70226bb2b` |
+| media.json | `88761ebae7a8d5ae83a4d2f7edc4434a1ba8ec2a3f4e09925e446e6f2a343edf` |
+| boot-chain/report.json | `99794d616ad5b05bd60664cb07bac46cfaba7e8df470513553b684523e2c1b7a` |
+| boot-chain/console.log | `b465ac377560a43ae666553c3a771fade70d3a4695fa4436b4bb9b3c1caffa5a` |
+| boot-chain/qemu.log | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| boot-chain/teardown.json | `3105bdc232354913f77de242e16c8a0880549337f05497ec01eb14747afd965d` |
+| boot-chain/media.json | `3a81b37d5853d703e7fe3a12a589110ef45774d7ee462af89be70e705c1753f8` |
+| boot-chain/source-bound-audit | `27bc4d3eb3e5c714c213066d18676bfcf76424ef6b78878f189a5d08f1cd8932` |
