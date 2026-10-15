@@ -28,7 +28,21 @@ patch)
     syspatch -c > "$state/initial"
     cmp /mnt2/expected.lst "$state/initial"
     printf 'NOMVIUM_PATCH_INPUTS_VERIFIED\n'
-    syspatch
+    if syspatch; then
+        :
+    else
+        failure=$?
+        printf 'NOMVIUM_PATCH_FAILURE_DIAGNOSTICS_BEGIN\n'
+        # Fixed disposable paths, bounded original log bytes; never retry or
+        # repair a failed native relink. Diagnostics do not override its status.
+        (dd if=/usr/share/relink/kernel/GENERIC.MP/relink.log bs=1024 count=32 2>/dev/null
+         df -k / /usr /home
+         # OpenBSD sh supports this fixed native-only diagnostic.
+         # shellcheck disable=SC3045
+         ulimit -a) || :
+        printf '\nNOMVIUM_PATCH_FAILURE_DIAGNOSTICS_END\n'
+        exit "$failure"
+    fi
     syspatch -l > "$state/installed"
     cmp /mnt2/expected.lst "$state/installed"
     syspatch -c > "$state/pending"

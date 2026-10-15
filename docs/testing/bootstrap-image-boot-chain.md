@@ -103,3 +103,32 @@ framing/digest/configuration/boot-time mismatches and every owner/deadline/input
 cleanup/aggregate failure reject a successful-looking guest result. Native runs
 must separately retain original exact candidates, raw hashes, failures and both
 owner teardowns; host/model checks do not establish a native positive result.
+
+## Original native failures
+
+Candidate `d139ee25f2570dc002ac7c74a765d44bca32668e`, tree
+`c8d82860af72b5adbcbc0a7d019e4e7bf2f4a9d3`, run
+`19a38280-8fb5-4f7b-9aae-59f65d903f2f` on 2026-10-15 UTC: fresh official
+installation, unique-kernel relinking, halt, teardown and source/input checks passed.
+The second VM authenticated all 34 payloads, matched the expected 31 applicable
+patches and attempted their stock installation. Stock reorder_kernel then failed;
+syspatch returned 1. The controller immediately rejected the chain without reboot,
+observation or final disk seal. Both owners returned 0 with QEMU SIGKILL/sole reap/
+group absence verified, no expiry/signal error and unchanged inputs/candidate.
+Aggregate elapsed time was 688.682500125 seconds; native_admission=false.
+The raw relink log was not exported, so this receipt does not establish its cause
+or successful patch installation. The subsequent fixed script exports at most
+32 KiB of that original log and fixed filesystem/limit diagnostics on failure,
+preserving the original status and refusing retry/repair. Any later experiment
+starts from fresh construction and owners; this failed disk is never resumed.
+
+| Original artifact | SHA256 |
+| --- | --- |
+| `report.json` | `7d1ae0e68260493d5df2c0b5103ba9ffcf496833720ecd46d07737fa9f234271` |
+| `console.log` | `fb9eedef4a018b1df4e2902369d0deec01848c554a9343e9c8691e3ecb2a7273` |
+| `teardown.json` | `5a51a6ff8b518df3c1ac60bb058d4cd88ffd5141ef26a12b5a64ae4f95191719` |
+| `verify.log` | `8389f810936dfb63f962e1f9b26196e95b636d0111b67d45eb019c07e2094ec0` |
+| `boot-chain/report.json` | `7ccf9a259ee04c1dc0894d574ff6595aa9b2d669f824ccc315feb0c8fe6fcd5b` |
+| `boot-chain/console.log` | `fbcc93d2ae1a22f86117589528cc3440afe26de9ddeab59ce4bcb4db355516e9` |
+| `boot-chain/teardown.json` | `615f9d24c543b116bf2dbfa0f576b26f11824e80f1ade405eb6e61b6bb29c045` |
+| `boot-chain/media.json` | `5472a40b7e7a205e1e60accdbe2e97a123a3248c909a4b8c26037f6fa8873d24` |
