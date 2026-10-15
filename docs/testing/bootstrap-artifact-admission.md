@@ -68,6 +68,14 @@ never substitutes for the inner compiler's successful exit.
 
 ## Namespace and artifact checks
 
+The subsequent #177 batch connects mandatory
+[held ELF metadata admission](native-bootstrap-runtime.md#held-elf-metadata-admission).
+Expected profiles are bound before any stage; each held compiler image must match
+its prior target/loader/direct-library metadata before receiving an accepted digest.
+Metadata reads consume the original preparation/context/guest/VM windows, and file
+identity/size/mtime plus before/after full-image hashes must remain stable. This
+policy does not supply authenticated installed profiles or native qualification.
+
 The connected #177 follow-up adds mandatory
 [compiler dependency admission](native-bootstrap-runtime.md#compiler-dependency-admission)
 to this policy. A pre-bound authenticated-input identity and exact fixed compiler

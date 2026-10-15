@@ -78,12 +78,13 @@ type bootstrapAdmissionBinding struct {
 	Inputs, SupervisorSource, FixtureSource, ProbeSource [32]byte
 	SupervisorVector, FixtureVector, ProbeVector         [32]byte
 	CompilerInputs                                       [32]byte
+	ImageProfiles                                        [32]byte
 	ABI                                                  commandOwnerABI
 }
 
 func (b bootstrapAdmissionBinding) valid() bool {
 	return b.Inputs != ([32]byte{}) && b.SupervisorSource != ([32]byte{}) && b.FixtureSource != ([32]byte{}) && b.ProbeSource != ([32]byte{}) &&
-		b.SupervisorVector != ([32]byte{}) && b.FixtureVector != ([32]byte{}) && b.ProbeVector != ([32]byte{}) && b.CompilerInputs != ([32]byte{}) && b.ABI.valid()
+		b.SupervisorVector != ([32]byte{}) && b.FixtureVector != ([32]byte{}) && b.ProbeVector != ([32]byte{}) && b.CompilerInputs != ([32]byte{}) && b.ImageProfiles != ([32]byte{}) && b.ABI.valid()
 }
 
 // The native adapter must reserve these maxima inside its own stage before any
@@ -179,6 +180,9 @@ type bootstrapAdmissionOps struct {
 	// Check/Validate must still prove current held inputs and dependency-file
 	// ownership, complete reads and output closure. These rows cannot prove that.
 	CompilerInputs []bootstrapCompilerInput
+	// Independently admitted supervisor, fixture and probe profiles, in that order.
+	// Loader/library routes and bytes remain Check's current native authority duty.
+	ImageProfiles [3]bootstrapELFProfile
 	// Check independently revalidates installed authentication, authorization,
 	// held routes, profiles and VM ownership before/after every stage/read.
 	Check func(context.Context, bootstrapStageRequest) error
@@ -252,7 +256,7 @@ func (a bootstrapArtifact) verify(uid uint32) error {
 	flags, fe := bootstrapDescriptorFlags(a.file)
 	if !ok || !held.Mode().IsRegular() || held.Mode() != 0700 || m.Uid != uid || m.Nlink != 1 ||
 		!os.SameFile(held, a.initial) || !os.SameFile(held, path) || ae != nil || access != syscall.O_RDONLY || fe != nil || flags != syscall.FD_CLOEXEC ||
-		held.Size() <= 0 || held.Size() > 64<<20 {
+		held.Size() <= 0 || held.Size() > 64<<20 || held.Size() != a.initial.Size() || held.Size() != path.Size() || !held.ModTime().Equal(a.initial.ModTime()) || !held.ModTime().Equal(path.ModTime()) {
 		return errors.New("bootstrap artifact identity/owner/mode/access/size drift")
 	}
 	return nil
@@ -315,6 +319,14 @@ func (c *bootstrapAdmission) run(ctx context.Context, b bootstrapAdmissionBindin
 	closure, e := newBootstrapDependencyClosure(ops.CompilerInputs)
 	if e != nil || closure.identity != b.CompilerInputs {
 		return fail(errors.Join(errors.New("bootstrap compiler input closure binding"), e))
+	}
+	var profiles [3]bootstrapELFProfile
+	for i := range profiles {
+		profiles[i] = ops.ImageProfiles[i].snapshot()
+	}
+	profileIdentity, e := bootstrapELFProfilesIdentity(profiles)
+	if e != nil || profileIdentity != b.ImageProfiles {
+		return fail(errors.Join(errors.New("bootstrap image profile binding"), e))
 	}
 	for _, s := range []bootstrapStage{bootstrapBuildSupervisor, bootstrapBuildFixture, bootstrapBuildProbe} {
 		r, _ := bootstrapRecipe(s)
@@ -573,8 +585,37 @@ func (c *bootstrapAdmission) run(ctx context.Context, b bootstrapAdmissionBindin
 			if e := artifacts[artifactIndex].verify(uid); e != nil {
 				return finish(e)
 			}
-			h, e := bootstrapDigest(artifacts[artifactIndex].file, 64<<20)
+			profileIndex := 0
+			if item.Stage == bootstrapBuildFixture {
+				profileIndex = 1
+			} else if item.Stage == bootstrapBuildProbe {
+				profileIndex = 2
+			}
+			readGuard := func() error {
+				if e := clock(); e != nil {
+					return e
+				}
+				out.PreparationUsed = last.Sub(start) - out.CompileUsed
+				if out.PreparationUsed >= 120*time.Second {
+					return errors.New("bootstrap ELF preparation deadline")
+				}
+				return artifacts[artifactIndex].verify(uid)
+			}
+			if e := readGuard(); e != nil {
+				return finish(e)
+			}
+			h, e := bootstrapDigest(held, 64<<20)
 			if e != nil {
+				return finish(e)
+			}
+			if e := checkBootstrapELF(held, info.Size(), profiles[profileIndex], readGuard); e != nil {
+				return finish(e)
+			}
+			after, e := bootstrapDigest(held, 64<<20)
+			if e != nil || after != h {
+				return finish(errors.Join(errors.New("bootstrap image changed across metadata admission"), e))
+			}
+			if e := readGuard(); e != nil {
 				return finish(e)
 			}
 			built[artifactIndex], digests[artifactIndex], item.Artifact = true, h, h
