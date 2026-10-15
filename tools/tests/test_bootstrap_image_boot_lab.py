@@ -98,7 +98,27 @@ class ImageBootTests(unittest.TestCase):
                   'construction_observation': {'direct_inputs_compared': True, 'regular_files_compared': 6,
                                                'generated_unqualified': generated, 'writer_approved': False,
                                                'native_admission': False}}
-        return result, boot, {'installed_objects': 12, 'direct_regular_files': 6}
+        lineage = {'files': 490, 'patches': 31, 'hunks': 5171, 'bytes': 19229322,
+                   'sha256': 'c' * 64, 'excluded': ['001_xserver.patch.sig', '020_xserver.patch.sig', '032_xserver.patch.sig'],
+                   'reviewed': {n: 'd' * 64 for n in LAB.REVIEWED_SOURCES},
+                   'native_admission': False, 'signed_headers_compared': 8}
+        result['report']['source_lineage'] = lineage
+        return result, boot, {'installed_objects': 12, 'direct_regular_files': 6, 'source_lineage': copy.deepcopy(lineage)}
+
+    def test_source_lineage_requires_exact_fresh_scope_and_typed_counts(self):
+        result, boot, expected = self.construction_result()
+        mutations = [('files', True), ('patches', 30), ('hunks', 1), ('bytes', 0),
+                     ('signed_headers_compared', 8.0), ('native_admission', True), ('excluded', []),
+                     ('sha256', 'e' * 64), ('reviewed', {}), ('foreign', 1)]
+        for key, value in mutations:
+            for target in ('report', 'expected'):
+                bad, exp = copy.deepcopy(result), copy.deepcopy(expected)
+                node = bad['report']['source_lineage'] if target == 'report' else exp['source_lineage']
+                node[key] = value
+                with self.subTest(key=key, target=target), self.assertRaises(ValueError):
+                    LAB.construction_observation(json.dumps(bad).encode(), boot, exp)
+        del result['report']['source_lineage']
+        with self.assertRaises(ValueError): LAB.construction_observation(json.dumps(result).encode(), boot, expected)
 
     def test_construction_diagnostic_rejects_partial_or_promoted_native_claims(self):
         result, boot, expected = self.construction_result()

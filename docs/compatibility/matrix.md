@@ -193,3 +193,10 @@ and native_admission remain false. Stock firmware lookup failed, and halt during
 rc.firsttime retained abnormal-rc/single-user messages. Complete input/writer/kernel/
 Go/entry closure, full preparation/qualification fit, native compiler admission and
 stability/personal-use acceptance remain unfinished.
+
+The [signed source-lineage diagnostic](../testing/bootstrap-source-lineage.md)
+adds in-memory reconstruction of 31 non-X official errata over authenticated
+release sources and compares eight source headers with the signed binary inventory.
+Host working evidence covers 490 selected files/5,171 exact hunks; three xenocara
+patches remain explicit exclusions. Fresh candidate native evidence is pending.
+This supplies no complete source/Go/writer/kernel/ABI/factory or compiler admission.

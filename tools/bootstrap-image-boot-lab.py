@@ -26,6 +26,35 @@ SPEC.loader.exec_module(C)
 PATCH_COMMAND = (b'(set -e; fsck -p; mount -uw /; mount -a; mkdir /mnt2; '
                  b'mount -t cd9660 -o ro /dev/cd0c /mnt2; '
                  b'/bin/sh /mnt2/image-stage.sh patch); echo NOMVIUM_STAGE_STATUS:$?\n')
+REVIEWED_SOURCES = (
+    'include/sha2.h', 'lib/libc/hash/Makefile.inc', 'lib/libc/hash/SHA256Init.3', 'lib/libc/hash/sha2.c',
+    'gnu/usr.bin/clang/clang/Makefile', 'gnu/usr.bin/clang/lld/Makefile',
+    'sys/kern/kern_event.c', 'sys/kern/kern_exec.c', 'sys/kern/kern_exit.c',
+    'sys/kern/kern_prot.c', 'sys/kern/kern_sysctl.c',
+    'sys/sys/event.h', 'sys/sys/proc.h', 'sys/sys/siginfo.h', 'sys/sys/sysctl.h',
+    'sys/sys/types.h', 'sys/sys/ucred.h', 'sys/sys/wait.h',
+)
+
+
+def source_lineage_observation(value, expected):
+    """Data equality to fresh host reconstruction; never runtime permission."""
+    keys = {'files', 'patches', 'hunks', 'bytes', 'sha256', 'excluded', 'reviewed',
+            'native_admission', 'signed_headers_compared'}
+    if type(value) is not dict or type(expected) is not dict or set(value) != keys or set(expected) != keys:
+        raise ValueError('missing/source lineage schema')
+    for result in (value, expected):
+        for name, minimum, maximum in [('files', 18, 1024), ('patches', 31, 31),
+                                       ('hunks', 31, 310000), ('bytes', 1, 128 << 20),
+                                       ('signed_headers_compared', 8, 8)]:
+            if type(result.get(name)) is not int or not minimum <= result[name] <= maximum:
+                raise ValueError('source lineage count/bound')
+        if (result['native_admission'] is not False
+                or result['excluded'] != ['001_xserver.patch.sig', '020_xserver.patch.sig', '032_xserver.patch.sig']
+                or type(result['reviewed']) is not dict or set(result['reviewed']) != set(REVIEWED_SOURCES)
+                or any(type(h) is not str or re.fullmatch('[0-9a-f]{64}', h) is None
+                       for h in [result['sha256'], *result['reviewed'].values()])):
+            raise ValueError('source lineage scope/digests')
+    if value != expected: raise ValueError('native/host source lineage disagreement')
 
 
 def clone_input(source, target, size, expected, check):
@@ -107,6 +136,7 @@ def construction_observation(frame, boot, expected):
             or any(type(bundle.get(k)) is not int or bundle[k] != 34 for k in ('source_patches', 'binary_patches'))
             or bundle.get('digests') != {name: p['sha256'] for name, p in pins.items()}):
         raise ValueError('construction audit signed bundle disagreement')
+    source_lineage_observation(bundle.get('source_lineage'), expected.get('source_lineage'))
     observed = result.get('construction_observation', {})
     if type(observed) is not dict: raise ValueError('construction observation type')
     if (observed.get('direct_inputs_compared') is not True or observed.get('native_admission') is not False
@@ -197,6 +227,9 @@ def run(construction_audit=False):
     media = json.loads(prepared.stdout)
     if not media['report']['signature_verified'] or media['report']['native_admission']:
         raise ValueError('incomplete patch media authentication')
+    if construction_audit:
+        source_lineage_observation(media.get('audit_media', {}).get('source_lineage'),
+                                   media['report'].get('source_lineage'))
     for source in (origin / 'firmware').iterdir():
         (work / 'firmware').mkdir(exist_ok=True, mode=0o700)
         shutil.copyfile(source, work / 'firmware' / source.name)

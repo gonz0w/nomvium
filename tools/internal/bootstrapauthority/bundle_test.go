@@ -19,7 +19,7 @@ import (
 	"time"
 )
 
-func syntheticBundle(t *testing.T) (string, []byte, []byte, Pins) {
+func syntheticBundle(t *testing.T, withSources ...bool) (string, []byte, []byte, Pins) {
 	t.Helper()
 	dir, e := filepath.EvalSymlinks(t.TempDir())
 	if e != nil {
@@ -71,11 +71,64 @@ func syntheticBundle(t *testing.T) (string, []byte, []byte, Pins) {
 		}
 	}
 	slices.Sort(binaries)
+	sourceProfile := len(withSources) == 1 && withSources[0]
+	sourceFiles := map[string][]byte{}
+	if sourceProfile {
+		for _, n := range reviewedSourceFiles {
+			sourceFiles[n] = []byte("old\n")
+		}
+	}
 	for n := 1; n <= 34; n++ {
 		name := binaries[n-1]
 		put(name, testArchive(t, nil, nil))
 		binary.WriteString(checksum(name))
-		put(fmt.Sprintf("%03d_fixture.patch.sig", n), sign([]byte(fmt.Sprint("source patch fixture", n)), bpriv, bid))
+		if sourceProfile {
+			patchName := strings.TrimSuffix(strings.TrimPrefix(name, "syspatch79-"), ".tgz") + ".patch.sig"
+			route := fmt.Sprintf("lib/fixture/%03d.c", n)
+			if n == 1 || n == 20 || n == 32 {
+				route = fmt.Sprintf("xserver/fixture/%03d.c", n)
+			} else {
+				sourceFiles[route] = []byte("old\n")
+			}
+			put(patchName, sign([]byte(sourcePatchFixture(route)), bpriv, bid))
+		} else {
+			put(fmt.Sprintf("%03d_fixture.patch.sig", n), sign([]byte(fmt.Sprint("source patch fixture", n)), bpriv, bid))
+		}
+	}
+	if sourceProfile {
+		for _, asset := range []string{"src.tar.gz", "sys.tar.gz"} {
+			var headers []*tar.Header
+			var data [][]byte
+			var names []string
+			for n := range sourceFiles {
+				names = append(names, n)
+			}
+			slices.Sort(names)
+			for _, n := range names {
+				if sourceArchive(n) == asset {
+					headers = append(headers, &tar.Header{Name: n, Mode: 0644, Typeflag: tar.TypeReg, Size: int64(len(sourceFiles[n]))})
+					data = append(data, sourceFiles[n])
+				}
+			}
+			put(asset, testArchive(t, headers, data))
+		}
+		var headers []*tar.Header
+		var data [][]byte
+		for _, n := range reviewedSourceFiles {
+			target := ""
+			if n == "include/sha2.h" {
+				target = "usr/include/sha2.h"
+			}
+			if strings.HasPrefix(n, "sys/sys/") {
+				target = "usr/include/" + strings.TrimPrefix(n, "sys/")
+			}
+			if target == "" {
+				continue
+			}
+			headers = append(headers, &tar.Header{Name: target, Mode: 0644, Typeflag: tar.TypeReg, Size: 4})
+			data = append(data, []byte("old\n"))
+		}
+		put("comp79.tgz", testArchive(t, headers, data))
 	}
 	put("release-manifest.sig", sign([]byte(checksum("base79.tgz")+checksum("comp79.tgz")+checksum("bsd.mp")+checksum("bsd")+checksum("miniroot79.img")+checksum("INSTALL.amd64")), bpriv, bid))
 	put("source-manifest.sig", sign([]byte(checksum("src.tar.gz")+checksum("sys.tar.gz")), bpriv, bid))

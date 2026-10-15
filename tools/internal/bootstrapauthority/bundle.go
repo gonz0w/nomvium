@@ -73,22 +73,26 @@ type heldAsset struct {
 // Every held asset remains owned by this object until Close; no descriptors leak
 // through an exported accessor or become caller-selected native executables.
 type Bundle struct {
-	root    *os.Root
-	path    string
-	initial os.FileInfo
-	uid     uint32
-	assets  map[string]heldAsset
-	indexes map[string]Inventory
-	closed  bool
+	root           *os.Root
+	path           string
+	initial        os.FileInfo
+	uid            uint32
+	assets         map[string]heldAsset
+	indexes        map[string]Inventory
+	closed         bool
+	sources        map[string]sourceFile
+	sourcePatches  []sourcePatch
+	sourceExcluded []string
 }
 type BundleReport struct {
-	Assets            int               `json:"assets"`
-	Bytes             int64             `json:"bytes"`
-	SourcePatches     int               `json:"source_patches"`
-	BinaryPatches     int               `json:"binary_patches"`
-	SignatureVerified bool              `json:"signature_verified"`
-	NativeAdmission   bool              `json:"native_admission"`
-	Digests           map[string]string `json:"digests"`
+	SourceLineage     *SourceLineageReport `json:"source_lineage,omitempty"`
+	Assets            int                  `json:"assets"`
+	Bytes             int64                `json:"bytes"`
+	SourcePatches     int                  `json:"source_patches"`
+	BinaryPatches     int                  `json:"binary_patches"`
+	SignatureVerified bool                 `json:"signature_verified"`
+	NativeAdmission   bool                 `json:"native_admission"`
+	Digests           map[string]string    `json:"digests"`
 }
 
 func digestWithCheck(r io.Reader, cap int64, check func() error) ([32]byte, int64, error) {
@@ -242,6 +246,9 @@ func VerifyBundle(directory string, baseKey, patchKey []byte, check func() error
 	return verifyBundle(directory, baseKey, patchKey, check, pins)
 }
 func verifyBundle(directory string, baseKey, patchKey []byte, check func() error, pins Pins) (result *Bundle, report BundleReport, err error) {
+	return verifyBundleProfile(directory, baseKey, patchKey, check, pins, false)
+}
+func verifyBundleProfile(directory string, baseKey, patchKey []byte, check func() error, pins Pins, sources bool) (result *Bundle, report BundleReport, err error) {
 	report.Digests = map[string]string{}
 	if check == nil {
 		return nil, report, errors.New("missing authority deadline guard")
@@ -375,8 +382,23 @@ func verifyBundle(directory string, baseKey, patchKey []byte, check func() error
 	if report.SourcePatches != 34 {
 		return nil, report, errors.New("signed source patch inventory")
 	}
-	if e := b.verifyAssets(check, &report); e != nil {
+	var selected map[string]bool
+	if sources {
+		selected, e = b.sourcePlan(baseKey, check)
+		if e != nil {
+			return nil, report, e
+		}
+		b.sources = map[string]sourceFile{}
+	}
+	if e := b.verifyAssets(check, &report, selected); e != nil {
 		return nil, report, e
+	}
+	if sources {
+		lineage, e := b.reconstructSources(check)
+		report.SourceLineage = &lineage
+		if e != nil {
+			return nil, report, e
+		}
 	}
 	if e := b.CheckRoutes(check); e != nil {
 		return nil, report, e
@@ -389,17 +411,18 @@ func verifyBundle(directory string, baseKey, patchKey []byte, check func() error
 // manifests/source bodies are checked first; archive interpretation is inert and
 // remains private until its complete compressed hash, framing and inventory pass.
 // No compiler/observer process, new window or unowned timeout goroutine exists.
-func (b *Bundle) verifyAssets(check func() error, report *BundleReport) error {
+func (b *Bundle) verifyAssets(check func() error, report *BundleReport, sources map[string]bool) error {
 	type job struct {
 		name  string
 		asset heldAsset
 	}
 	type receipt struct {
-		name   string
-		digest [32]byte
-		bytes  int64
-		index  *Inventory
-		err    error
+		name    string
+		digest  [32]byte
+		bytes   int64
+		index   *Inventory
+		sources map[string]sourceFile
+		err     error
 	}
 	abort, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -443,6 +466,12 @@ func (b *Bundle) verifyAssets(check func() error, report *BundleReport) error {
 					if e == nil {
 						r.index = &index
 					}
+				} else if sources != nil && (j.name == "src.tar.gz" || j.name == "sys.tar.gz") {
+					compressed := sha256.New()
+					input := &checkedReader{r: io.NewSectionReader(j.asset.file, 0, j.asset.pin.Bytes+1), check: checked, max: j.asset.pin.Bytes}
+					r.sources, r.err = scanSources(io.TeeReader(input, compressed), j.name, sources, checked)
+					r.bytes = input.total
+					copy(r.digest[:], compressed.Sum(nil))
 				} else {
 					r.digest, r.bytes, r.err = digestWithCheck(io.NewSectionReader(j.asset.file, 0, j.asset.pin.Bytes+1), j.asset.pin.Bytes, checked)
 				}
@@ -474,6 +503,16 @@ func (b *Bundle) verifyAssets(check func() error, report *BundleReport) error {
 				continue
 			}
 			b.indexes[r.name] = *r.index
+		}
+		for name, file := range r.sources {
+			if _, exists := b.sources[name]; exists {
+				if failure == nil {
+					failure = errors.New("duplicate source family")
+				}
+				cancel()
+				continue
+			}
+			b.sources[name] = file
 		}
 		report.Assets++
 		report.Bytes += r.bytes

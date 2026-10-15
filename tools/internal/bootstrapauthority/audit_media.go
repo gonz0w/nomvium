@@ -16,11 +16,12 @@ import (
 )
 
 type AuditMediaReport struct {
-	SHA256             string `json:"sha256"`
-	AuditImageSHA256   string `json:"audit_image_sha256"`
-	Files              int    `json:"files"`
-	InstalledObjects   int    `json:"installed_objects"`
-	DirectRegularFiles int    `json:"direct_regular_files"`
+	SourceLineage      *SourceLineageReport `json:"source_lineage,omitempty"`
+	SHA256             string               `json:"sha256"`
+	AuditImageSHA256   string               `json:"audit_image_sha256"`
+	Files              int                  `json:"files"`
+	InstalledObjects   int                  `json:"installed_objects"`
+	DirectRegularFiles int                  `json:"direct_regular_files"`
 }
 
 // WriteConstructionAuditMedia adds the complete 79-asset public bundle and a

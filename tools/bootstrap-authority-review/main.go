@@ -58,7 +58,7 @@ func run(entry time.Time, result *auditResult) (err error) {
 		}
 		base, patch, e = bootstrapauthority.ReadInstalledKeys()
 		result.InstalledKeys = e == nil
-	} else if ((len(os.Args) == 5 && os.Args[1] == "--review" || len(os.Args) == 6 && (os.Args[1] == "--prepare-media" || os.Args[1] == "--prepare-patch-media")) || len(os.Args) == 7 && os.Args[1] == "--prepare-audit-media") && runtime.GOOS != "openbsd" {
+	} else if ((len(os.Args) == 5 && (os.Args[1] == "--review" || os.Args[1] == "--review-sources") || len(os.Args) == 6 && (os.Args[1] == "--prepare-media" || os.Args[1] == "--prepare-patch-media")) || len(os.Args) == 7 && os.Args[1] == "--prepare-audit-media") && runtime.GOOS != "openbsd" {
 		result.Mode = "host-signature-review"
 		if os.Args[1] == "--prepare-media" || os.Args[1] == "--prepare-patch-media" || os.Args[1] == "--prepare-audit-media" {
 			result.Mode = "host-fixed-installer-media"
@@ -85,13 +85,17 @@ func run(entry time.Time, result *auditResult) (err error) {
 			patch, e = readReviewKey(os.Args[4])
 		}
 	} else {
-		return errors.New("usage: bootstrap-authority-review --review BUNDLE BASEKEY SYSPATCHKEY, --prepare-media/--prepare-patch-media BUNDLE BASEKEY SYSPATCHKEY NEW_DIRECTORY, --prepare-audit-media BUNDLE BASEKEY SYSPATCHKEY AUDIT_IMAGE NEW_DIRECTORY (host); or --native-audit/--native-construction-audit (fixed disposable OpenBSD fixture)")
+		return errors.New("usage: bootstrap-authority-review --review/--review-sources BUNDLE BASEKEY SYSPATCHKEY, --prepare-media/--prepare-patch-media BUNDLE BASEKEY SYSPATCHKEY NEW_DIRECTORY, --prepare-audit-media BUNDLE BASEKEY SYSPATCHKEY AUDIT_IMAGE NEW_DIRECTORY (host); or --native-audit/--native-construction-audit (fixed disposable OpenBSD fixture)")
 	}
 	if e != nil {
 		return e
 	}
 	stage := time.Now()
-	bundle, report, e := bootstrapauthority.VerifyBundle(directory, base, patch, ctx.Err)
+	verify := bootstrapauthority.VerifyBundle
+	if construction || os.Args[1] == "--prepare-audit-media" || os.Args[1] == "--review-sources" {
+		verify = bootstrapauthority.VerifyBundleSources
+	}
+	bundle, report, e := verify(directory, base, patch, ctx.Err)
 	result.Report = report
 	result.VerifyNS = time.Since(stage).Nanoseconds()
 	if e != nil {
@@ -102,6 +106,7 @@ func run(entry time.Time, result *auditResult) (err error) {
 		if os.Args[1] == "--prepare-audit-media" {
 			result.Mode = "host-fixed-construction-audit-media"
 			media, e := bundle.WriteConstructionAuditMedia(filepath.Join(mediaOutput, "patch.iso"), os.Args[5], ctx.Err)
+			media.SourceLineage = report.SourceLineage
 			result.AuditMedia = &media
 			return e
 		}
