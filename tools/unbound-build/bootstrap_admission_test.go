@@ -54,6 +54,13 @@ func newAdmissionModel(t *testing.T) *admissionModel {
 		t.Fatal(e)
 	}
 	m.b.CompilerInputs = closure.identity
+	for i := range m.ops.ImageProfiles {
+		m.ops.ImageProfiles[i] = bootstrapELFTestProfile(false)
+	}
+	m.b.ImageProfiles, e = bootstrapELFProfilesIdentity(m.ops.ImageProfiles)
+	if e != nil {
+		t.Fatal(e)
+	}
 	root, e := filepath.EvalSymlinks(t.TempDir())
 	if e != nil {
 		t.Fatal(e)
@@ -148,6 +155,7 @@ func newAdmissionModel(t *testing.T) *admissionModel {
 			if q.Stage == bootstrapBuildProbe {
 				data = []byte("probe binary")
 			}
+			data = bootstrapELFTestImage(bootstrapELFTestProfile(false), data)
 			f, e := os.OpenFile(m.a[m.artifact].path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0700)
 			if e != nil {
 				return r, e
@@ -212,7 +220,7 @@ func TestBootstrapAdmissionCompleteSequence(t *testing.T) {
 			t.Fatal("incomplete stage", i.Stage)
 		}
 	}
-	if r.Supervisor != sha256.Sum256([]byte("identical supervisor binary\x00\xff")) || r.Probe != sha256.Sum256([]byte("probe binary")) {
+	if r.Supervisor != sha256.Sum256(bootstrapELFTestImage(bootstrapELFTestProfile(false), []byte("identical supervisor binary\x00\xff"))) || r.Probe != sha256.Sum256(bootstrapELFTestImage(bootstrapELFTestProfile(false), []byte("probe binary"))) {
 		t.Fatal("wrong held digests")
 	}
 	if !r.Items[2].Result.Bootstrap.EncodedZero || len(r.Items[2].Result.Command) != 0 || r.Items[2].Result.InnerPID != 0 {
@@ -674,7 +682,7 @@ func TestBootstrapAdmissionReplayAcrossReadBoundary(t *testing.T) {
 	for _, mode := range []string{"identical", "last-byte", "shorter"} {
 		t.Run(mode, func(t *testing.T) {
 			m := newAdmissionModel(t)
-			data := bytes.Repeat([]byte{0, 0xff, 13, 10}, (32<<10)/4+17)
+			data := bootstrapELFTestImage(bootstrapELFTestProfile(false), bytes.Repeat([]byte{0, 0xff, 13, 10}, (32<<10)/4+17))
 			m.change = func(q bootstrapStageRequest, r *bootstrapStageResult) error {
 				if q.Stage == bootstrapBuildSupervisor {
 					return os.WriteFile(m.a[0].path, data, 0700)

@@ -1,8 +1,8 @@
 # Connected native bootstrap implementation
 
 One consolidated research outcome [#177](https://github.com/gonz0w/nomvium/issues/177)
-under #55/#22. Ongoing work uses `codex/native-udp-capability` in the shared
-#177 → #55 → #56 → #57 review batch; original receipts retain their historical
+under #55/#22 in the shared #177 → #55 → #56 → #57 review batch. GitHub owns
+the live branch/PR and task status; original receipts retain their historical
 branches and candidates. The
 [reviewed integration contract](../milestones/M1/NATIVE-BOOTSTRAP-INTEGRATION-TDD.md)
 is authorized by maintainer merge of PR176 and continuation. Requirements:
@@ -114,6 +114,49 @@ synthetic authority supply no OpenBSD installation or bootstrap acceptance.
 
 ## Validation boundary and remaining work
 
+### Held ELF metadata admission
+
+The coordinator now requires independently supplied supervisor, fixture and probe
+ELF profiles before any stage runs. Supervisor quarantine and replay share the
+same profile. Bounded copies and a role-ordered identity bind the expected ABI
+identity, ELF type/OSABI/version/flags, explicit linkage, loader and direct-library
+path/length/digest facts, ordered dynamic tags and dynamic flags. Missing, excessive
+or changed profiles fail before compilation. No profile is learned from an image.
+
+The program-header-only reader accepts the fixed ELF64/little-endian/amd64 target
+shape and checks file-backed executable entry geometry, bounded segment ranges,
+load alignment/nonoverlap, interpreter inventory and dynamic/string-table mappings.
+Dynamic images require the exact NUL-terminated loader path, ordered direct
+library names, tags and flag values in the prior profile. Search paths, audit/
+config/auxiliary/filter loading, SONAME, text-relocation tags and unknown dynamic
+tags fail closed. Explicit static profiles permit no interpreter/dynamic segment.
+It opens no path found in the image and never executes a target or loads a library.
+
+Limits are the existing 64 MiB held image, 128 program headers, 256 nonterminal
+dynamic entries plus termination, 16 direct libraries, 1 MiB dynamic string table
+and 1 KiB interpreter including NUL. Section tables are not parsed or allocated;
+this is not a complete ELF/kernel/loader conformance check. Format references are
+the [ELF program-header specification](https://gabi.xinuos.com/elf/07-pheader.html)
+and [dynamic-linking specification](https://gabi.xinuos.com/elf/08-dynamic.html),
+with standard-library ELF data types; they establish no installed OpenBSD facts.
+
+Each actual metadata read is bracketed by the original context/monotonic/guest/VM
+and preparation guards plus held inode/path/owner/mode/access/size/mtime checks.
+Full-image hashes before/after parsing must agree before its digest is accepted.
+A same-inode write with restored mtime therefore still fails the hash comparison.
+Metadata/hash time consumes the original preparation allocation; no 120/188/1080/
+1800-second or export limit is renewed or enlarged. Reads remain cooperative:
+regular-file sampling and hashes cannot establish absence of a malicious concurrent
+root writer or preempt blocked I/O. Native output closure and independent VM
+containment remain separate requirements.
+
+These profiles are internal policy inputs, not authentication. The future native
+producer still proves installed signatures/current bytes, actual ABI/kernel/Go/C
+agreement, held loader/library/alias resolution and the complete transitive runtime
+closure. Matching names and nonzero digests supply none of that authority. Complete
+native image composition, entry/profiles/permits/guards, ownership/qualification and
+all broader acceptance remain unfinished.
+
 The new host C fixture is built and owned by the existing bounded host harness.
 Its capsule/registry/clock agreement and synthetic owner tests establish those
 components only. They do not compile the OpenBSD-only adapter or establish actual
@@ -122,7 +165,8 @@ agreement, compiler containment or installed-source authentication.
 
 Still required in this same batch: signed installed base/patch/reboot/kernel/source/
 include/tool/Go/account closure; complete source composition, native dependency-file
-holding/attestation and ELF/authenticated tool-alias guards; consumed one-shot entry and independent VM permit;
+holding/attestation, authenticated native ELF-profile producers and tool-alias
+guards; consumed one-shot entry and independent VM permit;
 complete image main, FD11/12 and source/image/inode sealing; real bounded thread/FD/
 profile/queue/ABI guards and original deadline/cleanup reservations; Go pre-C compiler
 caller and typed original-failure qualification; diagnostic completion without an
@@ -297,3 +341,59 @@ logs below identify this follow-up before clean signed-candidate repository chec
 | `delivery-focused.jsonl` | `607347bb635c5333dab702b1d656c7f076c121f86e011de31ebbdc877311cf31` |
 | `delivery-race.log` | `f8b5ff0db8dc437afb50b6c917e236d68af32522298b1afdef9594b087766c8e` |
 | `delivery-fuzz.log` | `5937c41ab6080b742fdda1efe844b1715c93b59d0e33d94c0195d39fac73e469` |
+
+## Held-image admission host evidence
+
+This follow-up starts from verified canonical PR186 merge
+`a59238a67392aa4f74fccb42e734d50f750eeaa2`, tree
+`31b16f07f9ad3b89da01e274c99efc07d4f49310`, matching reviewed signed/DCO head
+`c83c6a74291d6a57e5af1be64e6b47dab1af198e`. The known-key GitHub signature and
+matching author DCO were independently verified; merging that component did not
+complete #177 or any broader gate. The follow-up remains in the same coordinating
+#177 → #55 → #56 → #57 capability batch, with no new helper issue.
+
+On Darwin/arm64 with pinned Go 1.27.1, 471 connected test/subtest entries passed
+without failure/skip. The same selection with `-race` passed. `FuzzBootstrapELF`
+passed a requested 15 seconds with two workers: 83,129 executions and seven new
+interesting inputs (16.190 seconds including setup/finish). The raw log retains
+the intervals with no new executions; no performance conclusion follows. Cases
+cover every compiler stage, pre-run profile binding/copy limits, foreign target/
+loader/library metadata, bounded malformed offsets/tags, short reads and original
+guard errors, same-inode mtime drift, changed bytes with restored mtime, and the
+unchanged preparation deadline.
+
+Original working1 failed because the test assumed the actual pinned Go OpenBSD
+cross-build was static: its retained dynamic-loader metadata correctly failed the
+unadmitted static profile. Working2 and the broader focused suite now require that
+exact rejection after valid target/load geometry. No expected loader or library
+authority is learned from its output, and the image is never executed. Positive
+static/dynamic admission fixtures remain synthetic; actual native C image/profile
+qualification is absent. The host build process is independently owned and its
+PID/group cleanup is checked. No OpenBSD VM, native C compile, service or network
+change was performed. Earlier native source-audit failures remain unchanged.
+
+| Implementation input | SHA256 |
+| --- | --- |
+| `tools/unbound-build/bootstrap_elf.go` | `125f3820ce3399724b72fcaac911f203b449180457f1921cf7c7234dc1f87136` |
+| `tools/unbound-build/bootstrap_elf_test.go` | `784737c03885607816ecf6c99d7f6794c2572a3789dc74dfe388a9415c58b00b` |
+| `tools/unbound-build/bootstrap_admission.go` | `880616349d529010f44d4e607eb564ca98e2a3448fac2628b8862ff2261b5bde` |
+| `tools/unbound-build/bootstrap_admission_test.go` | `2c707e33f9275b04eb97e01750a420fa7cfd0ea68a0ffda5efd2da3960b78de4` |
+
+| Original ignored log under `.tools/native-udp-batch/` | SHA256 |
+| --- | --- |
+| `image-working1.log` | `7c8b5c356565605124360bd6f11bc1caf85bff909f6449112968d0b688649970` |
+| `image-working2.log` | `2c0c76e0a8c8e9ebb0484667a9737197f83cc99366a0ed6f4fe83604fe72c462` |
+| `image-focused.jsonl` | `fda9edf29a0db6a865f368b52aeade0a79b46d3f9d934f33db3acf895bb51656` |
+| `image-race.log` | `17bb62123a765efb3890c87a42470fdcb264ca02c5242dd8143ca41441de8dbd` |
+| `image-fuzz.log` | `3caabb3dfab77cfd50038d4c1a9c5ae884c8810e5ea3515f797780b8bf088ac3` |
+
+Clean signed implementation candidate `64ce44cc88aa5d7ebc850820af5ade24db3b2489`,
+tree `c557de78f71bd23144a17d4f53a830cdf07c51f8`, passed `make verify`: 359 Python
+tests, repository/license/link/pin checks, ShellCheck, Gitleaks, Go fmt/vet/all
+tests, explicit-profile source-auditor tests, exact graph reproduction and
+configured OpenBSD cross-builds. Full-log SHA256 `ec4daf43837a18e247ad1655ad9839e7b816c679f5277e74ed3fefdd4b478a6f`.
+Contributor SSH signature and author DCO were independently checked. The
+CGO-disabled OpenBSD/amd64 test-image cross-build passed, SHA256 `041edd1570a291cc4c06abbf5f32da51067584b42a5869832fb167bef8d24868`,
+and was not executed. A documentation-only receipt descendant preserves all four
+implementation hashes above and requires its own clean repository checks; neither
+result supplies native ABI/loader/installed-profile or runtime qualification.
