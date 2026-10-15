@@ -170,6 +170,12 @@ remain unqualified. This is one construction result, not stability, performance,
 DNS or personal-use acceptance; the general DNS image is unchanged.
 
 The [official image patch/reboot chain](../testing/bootstrap-image-boot-chain.md)
-extends construction research with fixed offline patch media and bounded boot
-observations; native evidence remains candidate-specific and grants no complete
-bootstrap, kernel/source/ABI, process/profile/clock or personal-use acceptance.
+passed its fresh scoped OpenBSD 7.9/amd64 run: new official construction, all 34
+patch payloads authenticated, 31 applicable patches installed, stock relinking,
+reboot/booted-file observations, halt and both independent teardowns. Two original
+failed patch chains remain preserved; the repeated linker failure exposed a
+single-user data limit, corrected only for disposable image construction. Stock
+firmware retrieval failed without network access; halt during rc.firsttime retained
+init's abnormal-rc/single-user messages. Startup completion and background KARL
+were not exercised. Exact candidate evidence grants no complete bootstrap,
+kernel/source/ABI, process/profile/clock, stability or personal-use acceptance.
