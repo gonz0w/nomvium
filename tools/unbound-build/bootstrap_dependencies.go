@@ -47,7 +47,7 @@ type bootstrapCompilerInput struct {
 }
 
 type bootstrapDependencyClosure struct {
-	files    map[string]struct{}
+	files    map[string]bootstrapCompilerInput
 	identity [32]byte
 }
 
@@ -76,7 +76,7 @@ func newBootstrapDependencyClosure(inputs []bootstrapCompilerInput) (bootstrapDe
 	if len(inputs) == 0 || len(inputs) > bootstrapDependencyFilesMax {
 		return empty, errors.New("bootstrap compiler input count")
 	}
-	c := bootstrapDependencyClosure{files: make(map[string]struct{}, len(inputs))}
+	c := bootstrapDependencyClosure{files: make(map[string]bootstrapCompilerInput, len(inputs))}
 	rows := make([]bootstrapManifestRow, 0, len(inputs))
 	for _, input := range inputs {
 		if !bootstrapDependencyPath(input.Path) || input.SHA256 == ([32]byte{}) {
@@ -85,7 +85,7 @@ func newBootstrapDependencyClosure(inputs []bootstrapCompilerInput) (bootstrapDe
 		if _, duplicate := c.files[input.Path]; duplicate {
 			return empty, errors.New("duplicate bootstrap compiler input")
 		}
-		c.files[input.Path] = struct{}{}
+		c.files[input.Path] = input
 		name := "project/" + input.Path
 		if strings.HasPrefix(input.Path, "/") {
 			name = "installed" + input.Path

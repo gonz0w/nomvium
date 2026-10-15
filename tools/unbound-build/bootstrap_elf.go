@@ -123,6 +123,30 @@ func bootstrapELFProfilesIdentity(profiles [3]bootstrapELFProfile) ([32]byte, er
 	return out, nil
 }
 
+// Expected loader/direct-library rows must be part of the SAME immutable input
+// closure as the compiler sources. A separately hashed profile must not silently
+// introduce different bytes at a previously admitted path. Native Check still
+// authenticates the complete transitive runtime and actual held alias graph.
+func (c bootstrapDependencyClosure) checkRuntimeProfiles(profiles [3]bootstrapELFProfile) error {
+	for _, p := range profiles {
+		if _, err := p.identity(); err != nil {
+			return err
+		}
+		if p.Linkage == bootstrapELFStatic {
+			continue
+		}
+		if c.files[p.Loader.Path] != p.Loader {
+			return errors.New("ELF loader outside prior compiler input closure")
+		}
+		for _, lib := range p.Libraries {
+			if c.files[lib.File.Path] != lib.File {
+				return errors.New("ELF library outside prior compiler input closure")
+			}
+		}
+	}
+	return nil
+}
+
 // Program-header-only ELF64/LE/amd64 metadata policy. Never parses section tables,
 // loads a library, executes the image or opens any path obtained from its bytes.
 // Guarded bounded reads are cooperative; independent VM containment remains required.
