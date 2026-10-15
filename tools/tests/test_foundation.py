@@ -95,7 +95,7 @@ class FoundationTests(unittest.TestCase):
     def test_audit_profile_cannot_silently_drift_from_its_build_inputs(self):
         root = self.repo / "tools/bootstrap-authority-review"
         self.assertEqual(self.check().returncode, 0)
-        for path in (root / "default.pgo", root / "default.pgo.txt",
+        for path in (root / "audit.pgo", root / "audit.pgo.txt",
                      self.repo / "tools/internal/bootstrapauthority/inputs.json"):
             original = path.read_bytes()
             path.write_bytes(original + b"\n")
@@ -105,12 +105,16 @@ class FoundationTests(unittest.TestCase):
             path.write_bytes(original)
         meta = root / "pgo.json"
         original = meta.read_text()
-        for key, value in (("go_version", "0.0.0"), ("native_admission", True)):
+        for key, value in (("go_version", "0.0.0"), ("native_admission", True), ("automatic", True)):
             changed = json.loads(original)
             changed[key] = value
             meta.write_text(json.dumps(changed) + "\n")
             self.assertIn("profile must match pinned Go", self.check().stderr)
         meta.write_text(original)
+        automatic = root / "default.pgo"
+        automatic.write_bytes((root / "audit.pgo").read_bytes())
+        self.assertIn("profile must match pinned Go", self.check().stderr)
+        automatic.unlink()
         self.assertEqual(self.check().returncode, 0)
 
     def test_missing_stability_gate_is_rejected(self):

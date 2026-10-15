@@ -141,10 +141,11 @@ try:
     profile = json.loads((profile_root / "pgo.json").read_text())
     if (profile["go_version"] != (ROOT / ".go-version").read_text().strip() or
             profile["main_package"] != "./tools/bootstrap-authority-review" or
-            profile["development_only"] is not True or profile["native_admission"] is not False):
+            profile["development_only"] is not True or profile["native_admission"] is not False or
+            profile["automatic"] is not False or (profile_root / "default.pgo").exists()):
         error("audit PGO", "profile must match pinned Go and remain a development build hint")
-    for path, key in ((profile_root / "default.pgo", "profile_sha256"),
-                      (profile_root / "default.pgo.txt", "graph_sha256"),
+    for path, key in ((profile_root / "audit.pgo", "profile_sha256"),
+                      (profile_root / "audit.pgo.txt", "graph_sha256"),
                       (ROOT / "tools/internal/bootstrapauthority/inputs.json", "input_pins_sha256")):
         if hashlib.sha256(path.read_bytes()).hexdigest() != profile[key]:
             error("audit PGO", f"profile provenance mismatch: {key}")

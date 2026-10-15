@@ -8,5 +8,6 @@
   "original_profile_sha256": "4a160ea89060fe40cc8442b6ec692976a363ee3dbcff8788c4d2872976237453",
   "format": "Go CPU pprof; gzip protobuf; path strings sanitized",
   "development_only": true,
-  "native_admission": false
+  "native_admission": false,
+  "automatic": false
 }
