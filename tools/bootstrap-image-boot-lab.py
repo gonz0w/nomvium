@@ -79,12 +79,71 @@ def boot_observations(preboot, observed):
             'loader_sha256': after[4], 'libc_sha256': after[5], 'libcrypto_sha256': after[6]}
 
 
+def construction_observation(frame, boot, expected):
+    """Compare a bounded native diagnostic, never deserialize execution authority."""
+    if len(frame) > 65536: raise ValueError('construction audit output bound')
+    def unique(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result: raise ValueError('duplicate construction audit field')
+            result[key] = value
+        return result
+    def invalid_constant(value): raise ValueError('nonfinite construction audit number')
+    result = json.loads(frame.decode('ascii'), object_pairs_hook=unique, parse_constant=invalid_constant)
+    def integer(value, minimum, maximum):
+        return type(value) is int and minimum <= value <= maximum
+    if (type(result) is not dict or result.get('error') or result.get('mode') != 'native-construction-read-only-audit'
+            or result.get('installed_keys') is not True or result.get('installed_compared') is not False
+            or not integer(result.get('elapsed_ns'), 1, 120_000_000_000)
+            or not integer(result.get('installed_objects'), 1, 20000)
+            or result['installed_objects'] != expected['installed_objects']):
+        raise ValueError('incomplete native construction audit')
+    bundle = result.get('report', {})
+    pins = C.INPUTS.load_pins()
+    if type(bundle) is not dict: raise ValueError('construction audit bundle type')
+    if (bundle.get('signature_verified') is not True or bundle.get('native_admission') is not False
+            or type(bundle.get('assets')) is not int or bundle['assets'] != 79
+            or type(bundle.get('bytes')) is not int or bundle['bytes'] != sum(p['bytes'] for p in pins.values())
+            or any(type(bundle.get(k)) is not int or bundle[k] != 34 for k in ('source_patches', 'binary_patches'))
+            or bundle.get('digests') != {name: p['sha256'] for name, p in pins.items()}):
+        raise ValueError('construction audit signed bundle disagreement')
+    observed = result.get('construction_observation', {})
+    if type(observed) is not dict: raise ValueError('construction observation type')
+    if (observed.get('direct_inputs_compared') is not True or observed.get('native_admission') is not False
+            or observed.get('writer_approved') is not False
+            or not integer(observed.get('regular_files_compared'), 1, 20000)
+            or observed['regular_files_compared'] != expected['direct_regular_files']):
+        raise ValueError('construction audit direct comparisons incomplete')
+    generated = observed.get('generated_unqualified')
+    wanted = {'usr/libexec/ld.so': boot['loader_sha256'], 'usr/lib/libc.so.103.0': boot['libc_sha256'],
+              'usr/lib/libcrypto.so.57.2': boot['libcrypto_sha256']}
+    if type(generated) is not list or len(generated) != 3: raise ValueError('generated audit inventory')
+    seen = set()
+    for g in generated:
+        if type(g) is not dict: raise ValueError('generated observation type')
+        name = g.get('path')
+        if name not in wanted or name in seen: raise ValueError('generated audit route')
+        seen.add(name)
+        if (g.get('observed_sha256') != wanted[name]
+                or (type(g.get('signed_sha256')) is not str or re.fullmatch('[0-9a-f]{64}', g['signed_sha256']) is None)
+                or not integer(g.get('observed_bytes'), 1, 64 << 20)
+                or not integer(g.get('signed_bytes'), 1, 64 << 20)
+                or g.get('signed_asset') not in pins or type(g.get('matches_signed_bytes')) is not bool
+                or any(type(g.get(k)) is not int or g[k] != v for k, v in {'uid': 0, 'gid': 7, 'mode': 0o444, 'links': 1}.items())):
+            raise ValueError('generated candidate observation disagreement')
+        equal = g['signed_bytes'] == g['observed_bytes'] and g['signed_sha256'] == g['observed_sha256']
+        if g['matches_signed_bytes'] != equal: raise ValueError('generated signed equality claim')
+    return result
+
+
 def chain_passed(report):
+    if type(report.get('construction_audit_required', False)) is not bool: return False
     t = report.get('teardown', {})
     start, finish = t.get('created_monotonic'), t.get('finished_monotonic')
     bounded = (type(start) in (int, float) and type(finish) in (int, float)
                and math.isfinite(start) and math.isfinite(finish) and 0 <= finish - start <= 1800)
-    return (bounded and not report.get('error') and report.get('origin_passed') is True
+    return (bounded and (report.get('construction_audit_required') is not True or report.get('construction_audit_passed') is True)
+            and not report.get('error') and report.get('origin_passed') is True
             and report.get('patch_status') == '0' and report.get('reboot_observed') is True
             and report.get('guest_halted') is True and report.get('inputs_unchanged') is True
             and report.get('candidate_unchanged') is True and report.get('aggregate_bound') is True
@@ -104,7 +163,7 @@ def command(qemu, work, sockets):
     return result
 
 
-def run():
+def run(construction_audit=False):
     if sys.argv[1:]: raise ValueError('bootstrap-image-boot-lab.py takes no target/command arguments')
     started = time.monotonic()
     deadline = started + 1700
@@ -118,9 +177,19 @@ def run():
     print(f'Official image boot chain: {work}', flush=True)
     check()
     clone_input(origin / 'disk.raw', work / 'disk.raw', C.DISK_BYTES, produced['disk_sha256'], check)
-    prepared = subprocess.run(['sh', 'tools/go.sh', 'run', './tools/bootstrap-authority-review', '--prepare-patch-media',
+    prepare_mode = '--prepare-patch-media'
+    suffix = [str(work / 'media')]
+    if construction_audit:
+        audit_image = work / 'source-bound-audit'
+        subprocess.run(['sh', 'tools/go.sh', 'build', '-trimpath', '-o', str(audit_image), './tools/bootstrap-authority-review'],
+                       cwd=ROOT, check=True, timeout=120,
+                       env=os.environ | {'GOOS': 'openbsd', 'GOARCH': 'amd64', 'CGO_ENABLED': '0'})
+        prepare_mode = '--prepare-audit-media'
+        suffix = [str(audit_image), *suffix]
+    check()
+    prepared = subprocess.run(['sh', 'tools/go.sh', 'run', './tools/bootstrap-authority-review', prepare_mode,
            str(C.INPUTS.CACHE), str(ROOT / '.tools/openbsd-unbound-source/openbsd-79-base.pub'),
-           str(ROOT / '.tools/openbsd-patches/openbsd-79-syspatch.pub'), str(work / 'media')],
+           str(ROOT / '.tools/openbsd-patches/openbsd-79-syspatch.pub'), *suffix],
            cwd=ROOT, capture_output=True, timeout=135)
     (work / 'media.json').write_bytes(prepared.stdout)
     (work / 'media.stderr').write_bytes(prepared.stderr)
@@ -135,15 +204,20 @@ def run():
     qemu = Path(shutil.which('qemu-system-x86_64')).resolve(strict=True)
     inputs = [qemu, work / 'media/patch.iso', origin / 'disk.raw', *(work / 'firmware').iterdir()]
     identities = {str(p): C.digest(p) for p in inputs}
-    if identities[str(qemu)] != produced['qemu_sha256'] or C.digest(work / 'media/patch.iso') != media['patch_media_sha256']:
+    media_sha256 = media['audit_media']['sha256'] if construction_audit else media['patch_media_sha256']
+    if construction_audit and (media['audit_media']['files'] != 85 or C.digest(audit_image) != media['audit_media']['audit_image_sha256']):
+        raise ValueError('audit cross-build/media mismatch')
+    if identities[str(qemu)] != produced['qemu_sha256'] or C.digest(work / 'media/patch.iso') != media_sha256:
         raise ValueError('image-chain input drift before launch')
     head = produced['commit']
     if subprocess.check_output(['git', 'status', '--porcelain'], cwd=ROOT): raise ValueError('dirty image-chain candidate')
     report = {'commit': head, 'tree': produced['tree'], 'origin_passed': produced['passed'],
               'origin_disk_sha256': produced['disk_sha256'], 'media': media,
-              'scope': 'offline stock image patch/reboot observations; no native bootstrap admission',
+              'scope': ('offline stock image patch/reboot and selected installed-input diagnostics' if construction_audit
+                        else 'offline stock image patch/reboot observations') + '; no native bootstrap admission',
               'started': datetime.datetime.now(datetime.timezone.utc).isoformat(),
-              'native_admission': False, 'passed': False, 'input_sha256': identities}
+              'native_admission': False, 'passed': False, 'input_sha256': identities,
+              'construction_audit_required': construction_audit}
     owner = None
     with tempfile.TemporaryDirectory(prefix='nomvium-boot-', dir='/private/tmp') as short:
         sockets = Path(short)
@@ -162,7 +236,7 @@ def run():
                 serial.expect(b'Enter pathname of shell or RETURN for sh:', seconds=240)
                 serial.send(b'\n')
                 serial.expect(b'# ')
-                serial.send(PATCH_COMMAND)
+                serial.send(PATCH_COMMAND.replace(b'image-stage.sh patch)', b'image-stage.sh patch-audit)') if construction_audit else PATCH_COMMAND)
                 serial.expect(b'\r\nNOMVIUM_STAGE_STATUS:', seconds=900)
                 status = serial.expect(b'\r\n')
                 report['patch_status'] = status.decode('ascii')
@@ -178,6 +252,16 @@ def run():
                 observed = serial.expect(b'NOMVIUM_OBSERVED_END')
                 report['observations'] = boot_observations(preboot, observed)
                 report['reboot_observed'] = True
+                if construction_audit:
+                    serial.expect(b'\r\nNOMVIUM_CONSTRUCTION_AUDIT_BEGIN\r\n', seconds=135)
+                    audit_frame = serial.expect(b'NOMVIUM_CONSTRUCTION_AUDIT_END', seconds=135)
+                    (work / 'audit.json').write_bytes(audit_frame)
+                    serial.expect(b'\r\nNOMVIUM_AUDIT_STATUS:')
+                    audit_status = serial.expect(b'\r\n')
+                    report['construction_audit_status'] = audit_status.decode('ascii')
+                    if audit_status != b'0': raise ValueError('native construction audit failed; original output retained')
+                    report['construction_audit'] = construction_observation(audit_frame, report['observations'], media['audit_media'])
+                    report['construction_audit_passed'] = True
                 serial.expect(b'NOMVIUM_OBSERVATION_COMPLETE')
                 serial.expect(b'The operating system has halted.')
                 report['guest_halted'] = True

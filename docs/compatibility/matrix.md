@@ -179,3 +179,9 @@ firmware retrieval failed without network access; halt during rc.firsttime retai
 init's abnormal-rc/single-user messages. Startup completion and background KARL
 were not exercised. Exact candidate evidence grants no complete bootstrap,
 kernel/source/ABI, process/profile/clock, stability or personal-use acceptance.
+
+The [official installed-input construction audit](../testing/bootstrap-installed-inputs.md)
+connects fixed offline audit media and strict selected compiler/header/alias/relink
+comparisons with separately unqualified generated-file observations. Portable
+regressions pass; native candidate evidence is pending. It supplies no complete
+input/writer/kernel/Go/entry closure, native compiler admission or stability claim.

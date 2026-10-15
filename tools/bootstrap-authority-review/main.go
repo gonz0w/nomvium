@@ -18,6 +18,8 @@ import (
 )
 
 type auditResult struct {
+	Construction         *bootstrapauthority.ConstructionObservation    `json:"construction_observation,omitempty"`
+	AuditMedia           *bootstrapauthority.AuditMediaReport           `json:"audit_media,omitempty"`
 	PatchMediaSHA256     string                                         `json:"patch_media_sha256,omitempty"`
 	InstallerMediaSHA256 string                                         `json:"installer_media_sha256,omitempty"`
 	InstallerBootSHA256  string                                         `json:"installer_boot_sha256,omitempty"`
@@ -43,18 +45,28 @@ func run(entry time.Time, result *auditResult) (err error) {
 	var base, patch []byte
 	var e error
 	native := false
+	construction := false
 	mediaOutput := ""
-	if len(os.Args) == 2 && os.Args[1] == "--native-audit" {
+	if len(os.Args) == 2 && (os.Args[1] == "--native-audit" || os.Args[1] == "--native-construction-audit") {
 		native = true
 		result.Mode = "native-read-only-audit"
 		directory = "/var/dns-lab-bootstrap-input"
+		if os.Args[1] == "--native-construction-audit" {
+			construction = true
+			result.Mode = "native-construction-read-only-audit"
+			directory = "/home/nomvium-bootstrap-input"
+		}
 		base, patch, e = bootstrapauthority.ReadInstalledKeys()
 		result.InstalledKeys = e == nil
-	} else if (len(os.Args) == 5 && os.Args[1] == "--review" || len(os.Args) == 6 && (os.Args[1] == "--prepare-media" || os.Args[1] == "--prepare-patch-media")) && runtime.GOOS != "openbsd" {
+	} else if ((len(os.Args) == 5 && os.Args[1] == "--review" || len(os.Args) == 6 && (os.Args[1] == "--prepare-media" || os.Args[1] == "--prepare-patch-media")) || len(os.Args) == 7 && os.Args[1] == "--prepare-audit-media") && runtime.GOOS != "openbsd" {
 		result.Mode = "host-signature-review"
-		if os.Args[1] == "--prepare-media" || os.Args[1] == "--prepare-patch-media" {
+		if os.Args[1] == "--prepare-media" || os.Args[1] == "--prepare-patch-media" || os.Args[1] == "--prepare-audit-media" {
 			result.Mode = "host-fixed-installer-media"
-			mediaOutput, e = filepath.Abs(os.Args[5])
+			index := 5
+			if os.Args[1] == "--prepare-audit-media" {
+				index = 6
+			}
+			mediaOutput, e = filepath.Abs(os.Args[index])
 			if e != nil {
 				return e
 			}
@@ -73,7 +85,7 @@ func run(entry time.Time, result *auditResult) (err error) {
 			patch, e = readReviewKey(os.Args[4])
 		}
 	} else {
-		return errors.New("usage: bootstrap-authority-review --review BUNDLE BASEKEY SYSPATCHKEY or --prepare-media BUNDLE BASEKEY SYSPATCHKEY NEW_DIRECTORY (host), or --native-audit (fixed disposable OpenBSD fixture)")
+		return errors.New("usage: bootstrap-authority-review --review BUNDLE BASEKEY SYSPATCHKEY, --prepare-media/--prepare-patch-media BUNDLE BASEKEY SYSPATCHKEY NEW_DIRECTORY, --prepare-audit-media BUNDLE BASEKEY SYSPATCHKEY AUDIT_IMAGE NEW_DIRECTORY (host); or --native-audit/--native-construction-audit (fixed disposable OpenBSD fixture)")
 	}
 	if e != nil {
 		return e
@@ -87,6 +99,12 @@ func run(entry time.Time, result *auditResult) (err error) {
 	}
 	defer func() { err = errors.Join(err, bundle.Close()) }()
 	if mediaOutput != "" {
+		if os.Args[1] == "--prepare-audit-media" {
+			result.Mode = "host-fixed-construction-audit-media"
+			media, e := bundle.WriteConstructionAuditMedia(filepath.Join(mediaOutput, "patch.iso"), os.Args[5], ctx.Err)
+			result.AuditMedia = &media
+			return e
+		}
 		if os.Args[1] == "--prepare-patch-media" {
 			result.Mode = "host-fixed-patch-media"
 			result.PatchMediaSHA256, e = bundle.WritePatchMedia(filepath.Join(mediaOutput, "patch.iso"), ctx.Err)
@@ -114,7 +132,13 @@ func run(entry time.Time, result *auditResult) (err error) {
 			return e
 		}
 		stage = time.Now()
-		e = inventory.CheckInstalled(installed, ctx.Err)
+		if construction {
+			observation, observedErr := inventory.ObserveConstructionInputs(installed, ctx.Err)
+			result.Construction = &observation
+			e = observedErr
+		} else {
+			e = inventory.CheckInstalled(installed, ctx.Err)
+		}
 		if e != nil {
 			_ = errors.As(e, &result.ComparisonFailure)
 		}
@@ -123,7 +147,7 @@ func run(entry time.Time, result *auditResult) (err error) {
 		if e != nil || closeErr != nil {
 			return errors.Join(e, closeErr)
 		}
-		result.InstalledCompared = true
+		result.InstalledCompared = !construction
 	}
 	return ctx.Err()
 }

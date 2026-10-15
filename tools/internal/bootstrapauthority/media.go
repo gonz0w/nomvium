@@ -117,11 +117,11 @@ func rootRecords(files []mediaFile, starts []int64, size uint32) []byte {
 	return root
 }
 
-// Both callers supply closed, code-owned name lists; no filesystem names/offsets
+// All callers supply closed, code-owned name lists; no filesystem names/offsets
 // from supplied media determine the layout. Directory records never cross sectors.
 func namedMediaLayout(files []mediaFile, names []string) (mediaLayout, error) {
 	var l mediaLayout
-	if len(files) != len(names) || len(files) < 1 || len(files) > 64 {
+	if len(files) != len(names) || len(files) < 1 || len(files) > 96 {
 		return l, errors.New("fixed media inventory")
 	}
 	seen := map[string]bool{}
@@ -294,6 +294,9 @@ func (b *Bundle) writeMedia(output string, files []mediaFile, patch bool, check 
 	if e != nil {
 		return "", e
 	}
+	return b.writeMediaLayout(output, layout, check)
+}
+func (b *Bundle) writeMediaLayout(output string, layout mediaLayout, check func() error) (digest string, err error) {
 	f, e := os.OpenFile(output, os.O_RDWR|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, 0600)
 	if e != nil {
 		return "", e
