@@ -7,9 +7,12 @@ import (
 	"compress/gzip"
 	"crypto/sha256"
 	"errors"
+	"fmt"
 	"io"
+	"math/rand"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"testing"
@@ -356,4 +359,64 @@ func TestComparisonFailureSeparatesRouteDriftFromContent(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Whole-parser allocation behavior is a bounded resource regression, independent
+// of the private hashing implementation. The old fixed scratch per tiny member
+// allocated over 250 MiB for this input, adding avoidable native GC pressure.
+func TestTinyInstalledMembersKeepAggregateAllocationsBounded(t *testing.T) {
+	var headers []*tar.Header
+	var bodies [][]byte
+	for n := 0; n < 2000; n++ {
+		headers = append(headers, &tar.Header{Name: fmt.Sprintf("usr/include/synthetic-%04d.h", n), Typeflag: tar.TypeReg, Mode: 0444, Size: 1})
+		bodies = append(bodies, []byte("h"))
+	}
+	data := testArchive(t, headers, bodies)
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	index, e := scanInstalled(bytes.NewReader(data), "synthetic-small-header-set", func() error { return nil })
+	runtime.ReadMemStats(&after)
+	if e != nil || index.ObjectsCount() != 2000 {
+		t.Fatal(index.ObjectsCount(), e)
+	}
+	if allocated := after.TotalAlloc - before.TotalAlloc; allocated > 64<<20 {
+		t.Fatalf("small-member audit allocated %d bytes", allocated)
+	}
+}
+
+type countedArchiveInput struct {
+	input   io.Reader
+	calls   int
+	largest int
+}
+
+func (c *countedArchiveInput) Read(p []byte) (int, error) {
+	c.calls++
+	if len(p) > c.largest {
+		c.largest = len(p)
+	}
+	return c.input.Read(p)
+}
+func TestInstalledArchiveBoundsCompressedReads(t *testing.T) {
+	// Deterministic incompressible data makes this a whole gzip/tar input test,
+	// independent of codec internals or timing. No ByteReader shortcut exists.
+	body := make([]byte, 4<<20)
+	random := rand.New(rand.NewSource(1))
+	if _, e := random.Read(body); e != nil {
+		t.Fatal(e)
+	}
+	data := testArchive(t, []*tar.Header{{Name: "usr/include/synthetic-bulk.h", Typeflag: tar.TypeReg, Mode: 0444, Size: int64(len(body))}}, [][]byte{body})
+	input := &countedArchiveInput{input: bytes.NewReader(data)}
+	index, e := scanInstalled(input, "synthetic-read-count", func() error { return nil })
+	if e != nil {
+		t.Fatal(e)
+	}
+	object, ok := index.Lookup("usr/include/synthetic-bulk.h")
+	if !ok || object.SHA256 != sha256.Sum256(body) {
+		t.Fatal("incomplete large-member verification")
+	}
+	if input.calls > 128 || input.largest > 128<<10 {
+		t.Fatalf("compressed reads=%d largest=%d", input.calls, input.largest)
+	}
+	t.Logf("compressed reads=%d largest request=%d", input.calls, input.largest)
 }

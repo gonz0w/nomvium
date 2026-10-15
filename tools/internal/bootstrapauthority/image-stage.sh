@@ -11,7 +11,8 @@ key=/etc/signify/openbsd-79-syspatch.pub
 [ "$(sha256 -q "$key")" = '68aa67092732966f152fb832d2f34a256e4b0bc4759d5b74a79ead8eb8435fed' ]
 state=/var/nomvium-image-stage
 case "$1" in
-patch)
+patch|patch-audit)
+    patch_mode=$1
     umask 022
     # Stock install.sub removes data limits for kernel linking. A single-user
     # shell inherits 128 MiB, which aborts stock ld. This applies only to offline
@@ -59,7 +60,23 @@ patch)
     cp /mnt2/image-stage.sh "$state/stage.sh"
     cmp /mnt2/image-stage.sh "$state/stage.sh"
     chmod 400 "$state/expected" "$state/stage.sh"
-    printf '\n/bin/sh /var/nomvium-image-stage/stage.sh observe\n' >> /etc/rc.firsttime
+    if [ "$patch_mode" = patch-audit ]; then
+        umask 077
+        install -m 500 /mnt2/audit.bin "$state/audit"
+        [ "$(sha256 -q "$state/audit")" = "$(cat /mnt2/audit.sha256)" ]
+        mkdir /home/nomvium-bootstrap-input
+        count=0
+        while IFS= read -r name; do
+            case "$name" in ''|.|..|*[!a-zA-Z0-9._-]*) exit 1 ;; esac
+            count=$((count + 1))
+            [ "$count" -le 79 ]
+            install -m 600 "/mnt2/$name" "/home/nomvium-bootstrap-input/$name"
+        done < /mnt2/assets.lst
+        [ "$count" = 79 ]
+        printf '\n/bin/sh /var/nomvium-image-stage/stage.sh observe-audit\n' >> /etc/rc.firsttime
+    else
+        printf '\n/bin/sh /var/nomvium-image-stage/stage.sh observe\n' >> /etc/rc.firsttime
+    fi
     printf 'NOMVIUM_PREBOOT_BEGIN\n'
     sysctl -n kern.boottime
     sha256 -q /bsd
@@ -67,7 +84,7 @@ patch)
     sync
     printf 'NOMVIUM_PATCH_COMPLETE\n'
     ;;
-observe)
+observe|observe-audit)
     # Stock rc consumes rc.firsttime. This marker additionally rejects replay;
     # it is an image experiment condition, never a transferable run permit.
     mkdir "$state/observed-once"
@@ -84,6 +101,19 @@ observe)
     sha256 -q /usr/lib/libc.so.103.0
     sha256 -q /usr/lib/libcrypto.so.57.2
     printf 'NOMVIUM_OBSERVED_END\n'
+    if [ "$1" = observe-audit ]; then
+        if "$state/audit" --native-construction-audit > "$state/audit.json" 2> "$state/audit.stderr"; then
+            audit_status=0
+        else
+            audit_status=$?
+        fi
+        printf 'NOMVIUM_CONSTRUCTION_AUDIT_BEGIN\n'
+        cat "$state/audit.json"
+        printf 'NOMVIUM_CONSTRUCTION_AUDIT_END\n'
+        cat "$state/audit.stderr"
+        printf 'NOMVIUM_AUDIT_STATUS:%s\n' "$audit_status"
+        [ "$audit_status" = 0 ]
+    fi
     printf 'NOMVIUM_OBSERVATION_COMPLETE\n'
     sync
     halt

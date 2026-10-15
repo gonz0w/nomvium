@@ -87,13 +87,20 @@ func (b *Bundle) WritePatchMedia(output string, check func() error) (string, err
 	if e := b.CheckRoutes(check); e != nil {
 		return "", e
 	}
-	pins, e := PinnedInputs()
+	files, e := b.patchMediaFiles()
 	if e != nil {
 		return "", e
 	}
+	return b.writeMedia(output, files, true, check)
+}
+func (b *Bundle) patchMediaFiles() ([]mediaFile, error) {
+	pins, e := PinnedInputs()
+	if e != nil {
+		return nil, e
+	}
 	expected, e := expectedPatchList(pins)
 	if e != nil {
-		return "", e
+		return nil, e
 	}
 	var files []mediaFile
 	for _, name := range patchMediaNames() {
@@ -114,9 +121,9 @@ func (b *Bundle) WritePatchMedia(output string, check func() error) (string, err
 		}
 		a, ok := b.assets[source]
 		if !ok {
-			return "", errors.New("missing patch media asset")
+			return nil, errors.New("missing patch media asset")
 		}
 		files = append(files, mediaFile{name, a.file, a.pin.Bytes, a.digest})
 	}
-	return b.writeMedia(output, files, true, check)
+	return files, nil
 }

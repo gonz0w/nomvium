@@ -3,6 +3,7 @@
 import copy
 import hashlib
 import importlib.util
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -80,3 +81,79 @@ class ImageBootTests(unittest.TestCase):
         self.assertEqual(cmd[cmd.index('-nic') + 1], 'none')
         self.assertNotIn('-no-reboot', cmd)
         self.assertFalse(any(x in ' '.join(cmd) for x in ['hostfwd', 'virtfs', 'fsdev', 'bridge']))
+
+    def construction_result(self):
+        pins = LAB.C.INPUTS.load_pins()
+        h = 'a' * 64
+        boot = {'loader_sha256': h, 'libc_sha256': h, 'libcrypto_sha256': h}
+        generated = [{'path': name, 'signed_asset': 'base79.tgz', 'signed_bytes': 2,
+                      'signed_sha256': 'b' * 64, 'observed_bytes': 3, 'observed_sha256': h,
+                      'uid': 0, 'gid': 7, 'mode': 0o444, 'links': 1, 'matches_signed_bytes': False}
+                     for name in ('usr/libexec/ld.so', 'usr/lib/libc.so.103.0', 'usr/lib/libcrypto.so.57.2')]
+        result = {'mode': 'native-construction-read-only-audit', 'installed_keys': True,
+                  'installed_compared': False, 'elapsed_ns': 1, 'installed_objects': 12,
+                  'report': {'assets': 79, 'bytes': sum(p['bytes'] for p in pins.values()),
+                             'source_patches': 34, 'binary_patches': 34, 'signature_verified': True,
+                             'native_admission': False, 'digests': {n: p['sha256'] for n, p in pins.items()}},
+                  'construction_observation': {'direct_inputs_compared': True, 'regular_files_compared': 6,
+                                               'generated_unqualified': generated, 'writer_approved': False,
+                                               'native_admission': False}}
+        return result, boot, {'installed_objects': 12, 'direct_regular_files': 6}
+
+    def test_construction_diagnostic_rejects_partial_or_promoted_native_claims(self):
+        result, boot, expected = self.construction_result()
+        frame = json.dumps(result).encode()
+        self.assertEqual(LAB.construction_observation(frame, boot, expected), result)
+        mutations = [('installed_compared', True), ('installed_keys', False), ('error', 'failed'),
+                     ('elapsed_ns', 120_000_000_001), ('elapsed_ns', True), ('installed_objects', 11),
+                     ('report.signature_verified', False), ('report.native_admission', True),
+                     ('report.assets', 78), ('report.source_patches', 34.0), ('report.digests', {}),
+                     ('construction_observation.direct_inputs_compared', False),
+                     ('construction_observation.writer_approved', True),
+                     ('construction_observation.native_admission', True),
+                     ('construction_observation.regular_files_compared', 5),
+                     ('construction_observation.generated_unqualified', []),
+                     ('report', []), ('construction_observation', [])]
+        for key, value in mutations:
+            bad = copy.deepcopy(result)
+            node = bad
+            parts = key.split('.')
+            for part in parts[:-1]: node = node[part]
+            node[parts[-1]] = value
+            with self.subTest(key=key, value=value), self.assertRaises(ValueError):
+                LAB.construction_observation(json.dumps(bad).encode(), boot, expected)
+        for key, value in [('observed_sha256', 'c' * 64), ('signed_sha256', 'bad'), ('path', 'foreign'),
+                           ('uid', 21), ('links', 2), ('mode', 0o666), ('matches_signed_bytes', True),
+                           ('observed_bytes', 0), ('signed_asset', 'foreign')]:
+            bad = copy.deepcopy(result)
+            bad['construction_observation']['generated_unqualified'][0][key] = value
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                LAB.construction_observation(json.dumps(bad).encode(), boot, expected)
+        with self.assertRaises(ValueError): LAB.construction_observation(frame.replace(b'{', b'{"mode":"duplicate",', 1), boot, expected)
+        with self.assertRaises(ValueError): LAB.construction_observation(b' ' * 65537, boot, expected)
+
+    def test_required_construction_audit_cannot_be_skipped_by_successful_guest(self):
+        full = {'origin_passed': True, 'patch_status': '0', 'reboot_observed': True,
+                'guest_halted': True, 'inputs_unchanged': True, 'candidate_unchanged': True,
+                'aggregate_bound': True, 'owner_returncode': 0, 'construction_audit_required': True,
+                'teardown': {'created_monotonic': 1.0, 'finished_monotonic': 2.0,
+                             'bootstrap_bound': True, 'expired': False, 'kill_error': None,
+                             'returncode': -9, 'teardown_verified': True}}
+        self.assertFalse(LAB.chain_passed(full))
+        full['construction_audit_passed'] = True
+        self.assertTrue(LAB.chain_passed(full))
+        full['construction_audit_required'] = 'yes'
+        self.assertFalse(LAB.chain_passed(full))
+
+    def test_audit_cpu_is_fixed_on_both_vms_without_more_memory_or_cores(self):
+        for make_command in (LAB.C.qemu_command, LAB.command):
+            cmd = make_command(Path('/qemu'), Path('/private/work'), Path('/private/sockets'), modern_cpu=True)
+            self.assertEqual(cmd[cmd.index('-cpu') + 1], 'max')
+            self.assertEqual(cmd.count('-cpu'), 1)
+            self.assertEqual(cmd[cmd.index('-m') + 1], '2048')
+            self.assertEqual(cmd[cmd.index('-smp') + 1], '2')
+            self.assertEqual(cmd[cmd.index('-accel') + 1], 'tcg')
+            legacy = make_command(Path('/qemu'), Path('/private/work'), Path('/private/sockets'))
+            self.assertNotIn('-cpu', legacy)
+            with self.assertRaises(ValueError):
+                make_command(Path('/qemu'), Path('/private/work'), Path('/private/sockets'), modern_cpu='host')

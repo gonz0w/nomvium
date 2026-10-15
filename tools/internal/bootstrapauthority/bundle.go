@@ -93,8 +93,18 @@ type BundleReport struct {
 
 func digestWithCheck(r io.Reader, cap int64, check func() error) ([32]byte, int64, error) {
 	var result [32]byte
+	if cap < 0 || check == nil {
+		return result, 0, errors.New("invalid authority hash bound/guard")
+	}
 	h := sha256.New()
-	buffer := make([]byte, 128<<10)
+	// Thousands of tiny signed headers must not each allocate a 128-KiB
+	// scratch buffer. Keep the same ceiling and read at most cap+1 for small
+	// objects, preserving EOF/overrun/no-progress/deadline checks.
+	size := int64(128 << 10)
+	if cap < size {
+		size = cap + 1
+	}
+	buffer := make([]byte, size)
 	var n int64
 	for {
 		if e := check(); e != nil {

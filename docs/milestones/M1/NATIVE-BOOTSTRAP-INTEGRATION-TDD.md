@@ -81,9 +81,11 @@ patched running-kernel agreement, compiled ABI or native behavior observations.
 The original host audit and selected hashes are recorded in the source receipt.
 
 Subsequent installed-file measurements exposed a generated-input trust boundary.
-The [proposed provenance amendment](NATIVE-GENERATED-INPUTS-TDD.md) and its
-read-only implementation/evidence are one review batch. The amendment is not yet
-adopted and does not weaken any current admission prerequisite.
+The [accepted provenance amendment](NATIVE-GENERATED-INPUTS-TDD.md) was adopted
+for scoped disposable research in PR179. Its subsequent official construction and
+patch/reboot observations remain input-artifact evidence; they do not weaken any
+other native admission prerequisite. The [installed-input construction audit](../../testing/bootstrap-installed-inputs.md)
+keeps generated candidates explicitly unqualified while checking direct inputs.
 The moving/later sources in earlier packets remain historical reference evidence.
 
 Before native execution the fresh restricted 7.9/amd64/root fixture must supply:

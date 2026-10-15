@@ -179,3 +179,17 @@ firmware retrieval failed without network access; halt during rc.firsttime retai
 init's abnormal-rc/single-user messages. Startup completion and background KARL
 were not exercised. Exact candidate evidence grants no complete bootstrap,
 kernel/source/ABI, process/profile/clock, stability or personal-use acceptance.
+
+The [official installed-input construction audit](../testing/bootstrap-installed-inputs.md)
+connects fixed offline audit media and strict selected compiler/header/alias/relink
+comparisons with separately unqualified generated-file observations. Portable
+regressions and a fresh explicit-max-CPU OpenBSD 7.9/amd64 run passed: all 79 assets,
+5,052 selected objects, 4,760 direct regular files and namespace/alias checks in
+95.282191 seconds, with both VM teardowns and drift checks verified. Three original
+machine-default-CPU audit timeouts remain failed; a new functional emulation profile
+does not qualify the earlier profile or establish causal/performance claims. All
+three generated runtime files remain unqualified; installed_compared, writer approval
+and native_admission remain false. Stock firmware lookup failed, and halt during
+rc.firsttime retained abnormal-rc/single-user messages. Complete input/writer/kernel/
+Go/entry closure, full preparation/qualification fit, native compiler admission and
+stability/personal-use acceptance remain unfinished.

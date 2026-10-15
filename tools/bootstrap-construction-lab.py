@@ -168,11 +168,13 @@ def connect(path, owner, deadline):
     raise TimeoutError('construction control socket unavailable')
 
 
-def qemu_command(qemu, work, sockets):
+def qemu_command(qemu, work, sockets, modern_cpu=False):
+    if type(modern_cpu) is not bool: raise ValueError('fixed construction CPU selector')
     # Explicit interfaces prevent a default NIC, host mount, writable boot media
     # or ambient QEMU configuration. Only disk.raw may be written by the guest.
     return [str(qemu), '-no-user-config', '-nodefaults', '-machine', 'pc', '-accel', 'tcg',
             '-m', '2048', '-smp', '2', '-display', 'none', '-nic', 'none',
+            *(['-cpu', 'max'] if modern_cpu else []),
             '-L', str(work / 'firmware'), '-bios', str(work / 'firmware/bios-256k.bin'),
             '-device', f'VGA,romfile={work / "firmware/vgabios-stdvga.bin"}',
             '-monitor', 'none', '-no-reboot', '-S',
@@ -186,7 +188,8 @@ def qemu_command(qemu, work, sockets):
             '-drive', f'file={work / "media/install.iso"},format=raw,media=cdrom,readonly=on,if=ide,index=2']
 
 
-def run(completion=None, enclosing_deadline=None):
+def run(completion=None, enclosing_deadline=None, modern_cpu=False):
+    if type(modern_cpu) is not bool: raise ValueError('fixed construction CPU selector')
     if sys.argv[1:]: raise ValueError('bootstrap-construction-lab.py takes no target/command arguments')
     if subprocess.check_output(['git', 'status', '--porcelain'], cwd=ROOT):
         raise ValueError('construction needs a clean signed candidate')
@@ -228,6 +231,7 @@ def run(completion=None, enclosing_deadline=None):
     report = {'scope': 'official stock installation artifact only; no native bootstrap admission',
               'commit': head, 'tree': subprocess.check_output(['git', 'rev-parse', 'HEAD^{tree}'], cwd=ROOT, text=True).strip(),
               'started': datetime.datetime.now(datetime.timezone.utc).isoformat(), 'media': media,
+              'cpu_model': 'max' if modern_cpu else 'machine-default',
               'qemu_sha256': digest(qemu), 'qemu_version': subprocess.check_output([str(qemu), '--version'], text=True).splitlines()[0],
               'source': source, 'firmware': firmware_hashes, 'native_admission': False, 'passed': False}
     owner = None
@@ -241,7 +245,7 @@ def run(completion=None, enclosing_deadline=None):
                 raise TimeoutError("enclosing construction deadline exhausted before VM birth")
             with (work / 'qemu.log').open('wb') as log:
                 owner = subprocess.Popen([sys.executable, str(ROOT / 'tools/lab-supervisor.py'), str(work / 'teardown.json'),
-                         '--bootstrap-bound', '--', *qemu_command(qemu, work, sockets)],
+                         '--bootstrap-bound', '--', *qemu_command(qemu, work, sockets, modern_cpu)],
                          stdin=subprocess.PIPE, stdout=log, stderr=log)
             # This controller deadline predates VM birth and cannot extend the
             # owner's independently fixed 1800-second ceiling; reserve cleanup.
