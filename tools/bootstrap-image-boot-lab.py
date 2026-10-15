@@ -18,6 +18,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = importlib.util.spec_from_file_location('image_construction', ROOT / 'tools/bootstrap-construction-lab.py')
@@ -166,7 +167,7 @@ def construction_observation(frame, boot, expected):
     return result
 
 
-def chain_passed(report):
+def chain_controls_passed(report):
     if type(report.get('construction_audit_required', False)) is not bool: return False
     t = report.get('teardown', {})
     start, finish = t.get('created_monotonic'), t.get('finished_monotonic')
@@ -184,6 +185,38 @@ def chain_passed(report):
             and t.get('kill_error') is None and t.get('returncode') == -9 and t.get('teardown_verified') is True)
 
 
+def chain_passed(report):
+    elapsed = report.get('aggregate_elapsed_seconds')
+    return (chain_controls_passed(report) and report.get('disk_sealed') is True
+            and type(elapsed) in (int, float) and math.isfinite(elapsed) and 0 <= elapsed < 1700)
+
+
+def finalize_chain(report, work, started, deadline, trace):
+    """Seal only an eligible chain, retaining failure even at the last boundary."""
+    def check():
+        if time.monotonic() >= deadline: raise C.ConstructionDeadline('controller')
+    report['passed'] = False
+    report['disk_sealed'] = False
+    try:
+        if chain_controls_passed(report):
+            with trace.stage('final-disk-seal'):
+                check()
+                report['disk_sha256'] = C.digest(work / 'disk.raw', check)
+                check()
+                (work / 'disk.raw').chmod(0o400)
+                check()
+                report['disk_sealed'] = True
+    except (Exception, KeyboardInterrupt) as error:
+        report['error'] = type(error).__name__ + ': ' + str(error)
+    finally:
+        report['aggregate_elapsed_seconds'] = time.monotonic() - started
+        report['aggregate_bound'] = report['aggregate_elapsed_seconds'] < 1800
+        report['construction_bound'] = 0 <= report['aggregate_elapsed_seconds'] < 1700
+        if not report['construction_bound'] and not report.get('error'):
+            report['error'] = 'ConstructionDeadline: original complete image-construction deadline'
+        report['passed'] = chain_passed(report)
+
+
 def command(qemu, work, sockets, modern_cpu=False, scsi_media=False):
     result = C.qemu_command(qemu, work, sockets, modern_cpu, scsi_media)
     # The fresh clone boots directly; no installer drive remains. Reboot is an
@@ -199,10 +232,30 @@ def run(construction_audit=False):
     if sys.argv[1:]: raise ValueError('bootstrap-image-boot-lab.py takes no target/command arguments')
     started = time.monotonic()
     deadline = started + 1700
+    # Independent append-only diagnostics survive preparation failures, before a
+    # boot-chain report or even a VM exists. Neither this log nor its clock data
+    # is consumed by any admission or pass predicate.
+    trace_dir = ROOT / '.tools/bootstrap-construction-traces' / str(uuid.uuid4())
+    trace_dir.mkdir(parents=True, mode=0o700)
+    with (trace_dir / 'stages.jsonl').open('x', encoding='utf-8') as stream:
+        os.chmod(stream.name, 0o600)
+        trace = C.StageTrace(stream, started, deadline)
+        trace.write({'schema': 1, 'scope': 'host construction diagnostics only', 'native_admission': False,
+                     'commit': subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip(),
+                     'tree': subprocess.check_output(['git', 'rev-parse', 'HEAD^{tree}'], cwd=ROOT, text=True).strip()})
+        print(f'Construction stage diagnostics: {stream.name}', flush=True)
+        with trace.stage('complete-construction'):
+            result = run_chain(construction_audit, started, deadline, trace)
+        trace.write({'event': 'controller-return', 'returncode': result, 'native_admission': False})
+        return result
+
+
+def run_chain(construction_audit, started, deadline, trace):
     def check():
-        if time.monotonic() >= deadline: raise TimeoutError('original complete image-construction deadline')
+        if time.monotonic() >= deadline: raise C.ConstructionDeadline('controller')
     completion = []
-    if C.run(completion, deadline, modern_cpu=construction_audit, scsi_media=construction_audit): return 1
+    with trace.stage('official-installation'):
+        if C.run(completion, deadline, modern_cpu=construction_audit, scsi_media=construction_audit, trace=trace): return 1
     origin, produced = completion[0]
     if construction_audit and (produced.get('cpu_model') != 'max' or produced.get('media_bus') != 'virtio-scsi'):
         raise ValueError('source audit construction profile disagreement')
@@ -210,21 +263,24 @@ def run(construction_audit=False):
     work.mkdir(mode=0o700)
     print(f'Official image boot chain: {work}', flush=True)
     check()
-    clone_input(origin / 'disk.raw', work / 'disk.raw', C.DISK_BYTES, produced['disk_sha256'], check)
+    with trace.stage('sealed-input-clone'):
+        clone_input(origin / 'disk.raw', work / 'disk.raw', C.DISK_BYTES, produced['disk_sha256'], check)
     prepare_mode = '--prepare-patch-media'
     suffix = [str(work / 'media')]
     if construction_audit:
         audit_image = work / 'source-bound-audit'
-        subprocess.run(['sh', 'tools/go.sh', 'build', '-trimpath', '-o', str(audit_image), './tools/bootstrap-authority-review'],
-                       cwd=ROOT, check=True, timeout=120,
-                       env=os.environ | {'GOOS': 'openbsd', 'GOARCH': 'amd64', 'CGO_ENABLED': '0'})
+        with trace.stage('auditor-cross-build'):
+            subprocess.run(['sh', 'tools/go.sh', 'build', '-trimpath', '-o', str(audit_image), './tools/bootstrap-authority-review'],
+                           cwd=ROOT, check=True, timeout=120,
+                           env=os.environ | {'GOOS': 'openbsd', 'GOARCH': 'amd64', 'CGO_ENABLED': '0'})
         prepare_mode = '--prepare-audit-media'
         suffix = [str(audit_image), *suffix]
     check()
-    prepared = subprocess.run(['sh', 'tools/go.sh', 'run', './tools/bootstrap-authority-review', prepare_mode,
-           str(C.INPUTS.CACHE), str(ROOT / '.tools/openbsd-unbound-source/openbsd-79-base.pub'),
-           str(ROOT / '.tools/openbsd-patches/openbsd-79-syspatch.pub'), *suffix],
-           cwd=ROOT, capture_output=True, timeout=135)
+    with trace.stage('patch-media-authentication'):
+        prepared = subprocess.run(['sh', 'tools/go.sh', 'run', './tools/bootstrap-authority-review', prepare_mode,
+               str(C.INPUTS.CACHE), str(ROOT / '.tools/openbsd-unbound-source/openbsd-79-base.pub'),
+               str(ROOT / '.tools/openbsd-patches/openbsd-79-syspatch.pub'), *suffix],
+               cwd=ROOT, capture_output=True, timeout=135)
     (work / 'media.json').write_bytes(prepared.stdout)
     (work / 'media.stderr').write_bytes(prepared.stderr)
     if prepared.returncode: raise RuntimeError('patch media preparation failed')
@@ -240,7 +296,8 @@ def run(construction_audit=False):
         (work / 'firmware' / source.name).chmod(0o400)
     qemu = Path(shutil.which('qemu-system-x86_64')).resolve(strict=True)
     inputs = [qemu, work / 'media/patch.iso', origin / 'disk.raw', *(work / 'firmware').iterdir()]
-    identities = {str(p): C.digest(p) for p in inputs}
+    with trace.stage('boot-input-hashes'):
+        identities = {str(p): C.digest(p) for p in inputs}
     media_sha256 = media['audit_media']['sha256'] if construction_audit else media['patch_media_sha256']
     if construction_audit and (media['audit_media']['files'] != 85 or C.digest(audit_image) != media['audit_media']['audit_image_sha256']):
         raise ValueError('audit cross-build/media mismatch')
@@ -255,7 +312,7 @@ def run(construction_audit=False):
               'started': datetime.datetime.now(datetime.timezone.utc).isoformat(),
               'native_admission': False, 'passed': False, 'input_sha256': identities,
               'construction_audit_required': construction_audit, 'cpu_model': produced['cpu_model'],
-              'media_bus': produced['media_bus']}
+              'media_bus': produced['media_bus'], 'stage_trace': trace.stream.name}
     owner = None
     with tempfile.TemporaryDirectory(prefix='nomvium-boot-', dir='/private/tmp') as short:
         sockets = Path(short)
@@ -268,15 +325,15 @@ def run(construction_audit=False):
             with C.connect(sockets / 'serial', owner, min(deadline, time.monotonic() + 30)) as serial_socket, \
                     C.connect(sockets / 'qmp', owner, min(deadline, time.monotonic() + 30)) as qmp_socket, \
                     (work / 'console.log').open('wb') as log:
-                serial, qmp = C.Serial(serial_socket, deadline, log), C.QMP(qmp_socket, deadline)
+                serial, qmp = C.Serial(serial_socket, deadline, log, trace), C.QMP(qmp_socket, deadline)
                 qmp.command('cont')
-                serial.expect(b'boot>')
+                serial.expect(b'boot>', stage='patch-bootloader')
                 serial.send(b'boot -s\n')
-                serial.expect(b'Enter pathname of shell or RETURN for sh:', seconds=240)
+                serial.expect(b'Enter pathname of shell or RETURN for sh:', seconds=240, stage='patch-single-user-boot')
                 serial.send(b'\n')
                 serial.expect(b'# ')
                 serial.send(PATCH_COMMAND.replace(b'image-stage.sh patch)', b'image-stage.sh patch-audit)') if construction_audit else PATCH_COMMAND)
-                serial.expect(b'\r\nNOMVIUM_STAGE_STATUS:', seconds=900)
+                serial.expect(b'\r\nNOMVIUM_STAGE_STATUS:', seconds=900, stage='offline-patch-and-audit-input-copy')
                 status = serial.expect(b'\r\n')
                 report['patch_status'] = status.decode('ascii')
                 if status != b'0': raise ValueError('offline patch stage failed')
@@ -287,13 +344,13 @@ def run(construction_audit=False):
                 preboot=transcript.split(start_marker)[1].split(end_marker)[0]
                 serial.expect(b'# ')
                 serial.send(b'reboot\n')
-                serial.expect(b'\r\nNOMVIUM_OBSERVED_BEGIN\r\n', seconds=420)
+                serial.expect(b'\r\nNOMVIUM_OBSERVED_BEGIN\r\n', seconds=420, stage='patched-reboot-observation')
                 observed = serial.expect(b'NOMVIUM_OBSERVED_END')
                 report['observations'] = boot_observations(preboot, observed)
                 report['reboot_observed'] = True
                 if construction_audit:
-                    serial.expect(b'\r\nNOMVIUM_CONSTRUCTION_AUDIT_BEGIN\r\n', seconds=135)
-                    audit_frame = serial.expect(b'NOMVIUM_CONSTRUCTION_AUDIT_END', seconds=135)
+                    serial.expect(b'\r\nNOMVIUM_CONSTRUCTION_AUDIT_BEGIN\r\n', seconds=135, stage='native-source-audit')
+                    audit_frame = serial.expect(b'NOMVIUM_CONSTRUCTION_AUDIT_END', seconds=135, stage='native-audit-frame')
                     (work / 'audit.json').write_bytes(audit_frame)
                     serial.expect(b'\r\nNOMVIUM_AUDIT_STATUS:')
                     audit_status = serial.expect(b'\r\n')
@@ -302,28 +359,31 @@ def run(construction_audit=False):
                     report['construction_audit'] = construction_observation(audit_frame, report['observations'], media['audit_media'])
                     report['construction_audit_passed'] = True
                 serial.expect(b'NOMVIUM_OBSERVATION_COMPLETE')
-                serial.expect(b'The operating system has halted.')
+                serial.expect(b'The operating system has halted.', stage='patched-guest-halt')
                 report['guest_halted'] = True
         except (Exception, KeyboardInterrupt) as error:
             report['error'] = type(error).__name__ + ': ' + str(error)
         finally:
             if owner is not None:
-                owner.communicate(timeout=25)
+                cleanup_started = time.monotonic()
+                try:
+                    owner.communicate(timeout=25)
+                finally:
+                    trace.write({'event': 'owner-cleanup-wait-ended', 'stage': 'patch-owner-cleanup',
+                                 'elapsed_seconds': time.monotonic() - trace.started,
+                                 'duration_seconds': time.monotonic() - cleanup_started,
+                                 'owner_returncode': owner.poll()})
                 report['owner_returncode'] = owner.returncode
                 path = work / 'teardown.json'
                 report['teardown'] = json.loads(path.read_text()) if path.exists() else {}
-            report['inputs_unchanged'] = identities == {str(p): C.digest(p) for p in inputs}
-            report['candidate_unchanged'] = (not subprocess.check_output(['git', 'status', '--porcelain'], cwd=ROOT)
-                   and head == subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
-                   and all(C.digest(ROOT / p) == h for p, h in produced['source'].items()))
+            with trace.stage('boot-chain-drift-checks'):
+                report['inputs_unchanged'] = identities == {str(p): C.digest(p) for p in inputs}
+                report['candidate_unchanged'] = (not subprocess.check_output(['git', 'status', '--porcelain'], cwd=ROOT)
+                       and head == subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
+                       and all(C.digest(ROOT / p) == h for p, h in produced['source'].items()))
             report['aggregate_elapsed_seconds'] = time.monotonic() - started
             report['aggregate_bound'] = report['aggregate_elapsed_seconds'] < 1800
-            report['passed'] = chain_passed(report)
-            if report['passed']:
-                check()
-                report['disk_sha256'] = C.digest(work / 'disk.raw')
-                check()
-                (work / 'disk.raw').chmod(0o400)
+            finalize_chain(report, work, started, deadline, trace)
             report['finished'] = datetime.datetime.now(datetime.timezone.utc).isoformat()
             (work / 'report.json').write_text(json.dumps(report, indent=2) + '\n')
             print(json.dumps({k: report.get(k) for k in ('passed', 'native_admission', 'error')}, indent=2), flush=True)

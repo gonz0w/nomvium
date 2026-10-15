@@ -5,6 +5,7 @@ The fixed serial/QMP program is development research, never an operator command
 API. No NIC, SSH, guest egress, host filesystem share or project compiler exists.
 """
 import datetime
+from contextlib import contextmanager, nullcontext
 import hashlib
 import importlib.util
 import json
@@ -28,12 +29,77 @@ DISK_BYTES = 8 << 30
 MAX_CONSOLE_BYTES = 16 << 20
 INSTALL_COMMAND = b'cp /mnt2/install.conf /tmp/nomvium-install.conf && /install -af /tmp/nomvium-install.conf; echo NOMVIUM_INSTALL_STATUS:$?\n'
 MOUNT_COMMAND = b'mount -t cd9660 -o ro /dev/cd0c /mnt2 && ls -lan /mnt2 && echo NOMVIUM_MEDIA_MOUNTED\n'
+PROGRESS_MARKERS = (
+    (b'\r\nNOMVIUM_PATCH_INPUTS_VERIFIED\r\n', 'patch-inputs-verified'),
+    (b'\r\nNOMVIUM_PATCH_APPLICATION_COMPLETE\r\n', 'patch-application-complete'),
+    (b'\r\nNOMVIUM_AUDIT_INPUT_COPY_BEGIN\r\n', 'audit-input-copy-begin'),
+    (b'\r\nNOMVIUM_AUDIT_INPUT_COPY_END\r\n', 'audit-input-copy-end'),
+    (b'\r\nNOMVIUM_PREBOOT_END\r\n', 'preboot-observations-complete'),
+    (b'\r\nNOMVIUM_OBSERVED_BEGIN\r\n', 'reboot-observations-begin'),
+    (b'\r\nNOMVIUM_NATIVE_AUDIT_STARTED\r\n', 'native-audit-call-begin'),
+    (b'\r\nNOMVIUM_NATIVE_AUDIT_FINISHED\r\n', 'native-audit-call-end'),
+)
 
 
-def digest(path):
+class ConstructionDeadline(TimeoutError):
+    def __init__(self, limit):
+        self.limit = limit
+        super().__init__('original construction controller deadline' if limit == 'controller'
+                         else 'fixed construction console stage bound')
+
+
+class StageTrace:
+    """Bounded host observations only; never a clock, permit or acceptance input."""
+    def __init__(self, stream, started, deadline):
+        self.stream, self.started, self.deadline = stream, started, deadline
+        self.count = 0
+        self.progress_count = 0
+
+    def write(self, row):
+        self.stream.write(json.dumps(row, allow_nan=False) + '\n')
+        self.stream.flush()
+
+    def progress(self, name):
+        if name not in {name for _, name in PROGRESS_MARKERS} or self.progress_count >= 16:
+            raise ValueError('construction progress trace bound/name')
+        self.progress_count += 1
+        self.write({'event': 'guest-progress', 'stage': name,
+                    'elapsed_seconds': time.monotonic() - self.started})
+
+    @contextmanager
+    def stage(self, name):
+        # Names come only from this fixed host program, never guest output.
+        if (type(name) is not str or not 1 <= len(name) <= 64
+                or any(c not in 'abcdefghijklmnopqrstuvwxyz0123456789-' for c in name)
+                or self.count >= 64):
+            raise ValueError('construction stage trace bound/name')
+        self.count += 1
+        sequence, start = self.count, time.monotonic()
+        self.write({'sequence': sequence, 'stage': name, 'event': 'begin',
+                    'elapsed_seconds': start - self.started,
+                    'remaining_seconds': max(0, self.deadline - start)})
+        try:
+            yield
+        except BaseException as error:
+            self.write({'sequence': sequence, 'stage': name, 'event': 'failed',
+                        'elapsed_seconds': time.monotonic() - self.started,
+                        'error_type': type(error).__name__,
+                        'deadline_limit': error.limit if isinstance(error, ConstructionDeadline) else None})
+            raise
+        else:
+            self.write({'sequence': sequence, 'stage': name, 'event': 'returned',
+                        'elapsed_seconds': time.monotonic() - self.started})
+
+
+def digest(path, check=None):
     h = hashlib.sha256()
     with path.open('rb') as f:
-        while b := f.read(128 << 10): h.update(b)
+        while True:
+            if check is not None: check()
+            b = f.read(128 << 10)
+            if not b: break
+            h.update(b)
+    if check is not None: check()
     return h.hexdigest()
 
 
@@ -63,7 +129,7 @@ class Channel:
         self.total = 0
 
     def check(self):
-        if time.monotonic() >= self.deadline: raise TimeoutError('original construction VM deadline')
+        if time.monotonic() >= self.deadline: raise ConstructionDeadline('controller')
 
     def receive(self, limit):
         self.check()
@@ -127,26 +193,42 @@ class QMP(Channel):
 
 
 class Serial(Channel):
-    def __init__(self, connection, deadline, log):
+    def __init__(self, connection, deadline, log, trace=None):
         super().__init__(connection, deadline)
-        self.log = log
+        self.log, self.trace = log, trace
+        self.progress_seen, self.progress_tail = set(), b''
 
-    def expect(self, needle, seconds=60):
-        self.check()
-        until = min(self.deadline, time.monotonic() + seconds)
-        while needle not in self.buffer:
-            if time.monotonic() >= until: raise TimeoutError('fixed construction console stage bound')
-            data = self.receive(65536)
-            self.total += len(data)
-            if self.total > MAX_CONSOLE_BYTES: raise ValueError('construction console bound')
-            self.log.write(data)
-            self.log.flush()
-            self.buffer += data
-            if len(self.buffer) > 256 << 10: self.buffer = self.buffer[-(128 << 10):]
-        self.check()
-        if time.monotonic() >= until: raise TimeoutError('fixed construction console stage bound')
-        before, self.buffer = self.buffer.split(needle, 1)
-        return before
+    def record_progress(self, data):
+        if self.trace is None: return
+        framed = self.progress_tail + data
+        found = sorted((framed.find(marker), name) for marker, name in PROGRESS_MARKERS
+                       if name not in self.progress_seen and marker in framed)
+        for _, name in found:
+            self.trace.progress(name)
+            self.progress_seen.add(name)
+        self.progress_tail = framed[-(max(len(marker) for marker, _ in PROGRESS_MARKERS) - 1):]
+
+    def expect(self, needle, seconds=60, stage='console-wait'):
+        with self.trace.stage(stage) if self.trace is not None else nullcontext():
+            self.check()
+            until = min(self.deadline, time.monotonic() + seconds)
+            def check_wait():
+                now = time.monotonic()
+                if now >= self.deadline: raise ConstructionDeadline('controller')
+                if now >= until: raise ConstructionDeadline('stage')
+            while needle not in self.buffer:
+                check_wait()
+                data = self.receive(65536)
+                self.total += len(data)
+                if self.total > MAX_CONSOLE_BYTES: raise ValueError('construction console bound')
+                self.log.write(data)
+                self.log.flush()
+                self.record_progress(data)
+                self.buffer += data
+                if len(self.buffer) > 256 << 10: self.buffer = self.buffer[-(128 << 10):]
+            check_wait()
+            before, self.buffer = self.buffer.split(needle, 1)
+            return before
 
     def send(self, data):
         self.check()
@@ -201,7 +283,7 @@ def qemu_command(qemu, work, sockets, modern_cpu=False, scsi_media=False):
             *cdrom_arguments(work, scsi_media)]
 
 
-def run(completion=None, enclosing_deadline=None, modern_cpu=False, scsi_media=False):
+def run(completion=None, enclosing_deadline=None, modern_cpu=False, scsi_media=False, trace=None):
     if type(modern_cpu) is not bool: raise ValueError('fixed construction CPU selector')
     if type(scsi_media) is not bool: raise ValueError('fixed read-only media selector')
     if sys.argv[1:]: raise ValueError('bootstrap-construction-lab.py takes no target/command arguments')
@@ -214,13 +296,15 @@ def run(completion=None, enclosing_deadline=None, modern_cpu=False, scsi_media=F
     work = ROOT / '.tools/bootstrap-construction-runs' / str(uuid.uuid4())
     work.mkdir(parents=True, mode=0o700)
     print(f'Official installation construction: {work}', flush=True)
-    with (work / 'verify.log').open('wb') as log:
-        subprocess.run(['make', 'verify'], cwd=ROOT, check=True, stdout=log, stderr=subprocess.STDOUT, timeout=600)
+    with trace.stage('candidate-verification') if trace is not None else nullcontext():
+        with (work / 'verify.log').open('wb') as log:
+            subprocess.run(['make', 'verify'], cwd=ROOT, check=True, stdout=log, stderr=subprocess.STDOUT, timeout=600)
     os.umask(0o077)
-    prepared = subprocess.run(['sh', 'tools/go.sh', 'run', './tools/bootstrap-authority-review', '--prepare-media',
-          str(INPUTS.CACHE), str(ROOT / '.tools/openbsd-unbound-source/openbsd-79-base.pub'),
-          str(ROOT / '.tools/openbsd-patches/openbsd-79-syspatch.pub'), str(work / 'media')],
-          cwd=ROOT, capture_output=True, timeout=135)
+    with trace.stage('installer-media-authentication') if trace is not None else nullcontext():
+        prepared = subprocess.run(['sh', 'tools/go.sh', 'run', './tools/bootstrap-authority-review', '--prepare-media',
+              str(INPUTS.CACHE), str(ROOT / '.tools/openbsd-unbound-source/openbsd-79-base.pub'),
+              str(ROOT / '.tools/openbsd-patches/openbsd-79-syspatch.pub'), str(work / 'media')],
+              cwd=ROOT, capture_output=True, timeout=135)
     (work / 'media.json').write_bytes(prepared.stdout)
     (work / 'media.stderr').write_bytes(prepared.stderr)
     if prepared.returncode: raise RuntimeError('official media preparation failed; original output retained')
@@ -267,19 +351,20 @@ def run(completion=None, enclosing_deadline=None, modern_cpu=False, scsi_media=F
             with connect(sockets / 'serial', owner, min(deadline, time.monotonic() + 30)) as serial_socket, \
                     connect(sockets / 'qmp', owner, min(deadline, time.monotonic() + 30)) as qmp_socket, \
                     (work / 'console.log').open('wb') as console:
-                serial = Serial(serial_socket, deadline, console)
+                serial = Serial(serial_socket, deadline, console, trace)
                 qmp = QMP(qmp_socket, deadline)
-                qmp.serial_console(work)
-                serial.expect(b'boot>')
+                with trace.stage('installer-firmware') if trace is not None else nullcontext():
+                    qmp.serial_console(work)
+                serial.expect(b'boot>', stage='installer-bootloader')
                 serial.send(b'stty com0 115200\nboot\n')
-                serial.expect(b'(S)hell?')
+                serial.expect(b'(S)hell?', stage='installer-shell-choice')
                 serial.send(b's\n')
                 serial.expect(b'# ')
                 serial.send(MOUNT_COMMAND)
-                serial.expect(b'\r\nNOMVIUM_MEDIA_MOUNTED\r\n')
+                serial.expect(b'\r\nNOMVIUM_MEDIA_MOUNTED\r\n', stage='installer-media-mount')
                 serial.expect(b'# ')
                 serial.send(INSTALL_COMMAND)
-                serial.expect(b'\r\nNOMVIUM_INSTALL_STATUS:', seconds=1200)
+                serial.expect(b'\r\nNOMVIUM_INSTALL_STATUS:', seconds=1200, stage='stock-install-relink')
                 status = serial.expect(b'\r\n')
                 report['install_status'] = status.decode('ascii')
                 if status != b'0': raise ValueError('stock installer returned failure')
@@ -290,13 +375,22 @@ def run(completion=None, enclosing_deadline=None, modern_cpu=False, scsi_media=F
                     raise ValueError('stock installer completion/kernel relink missing')
                 serial.expect(b'# ')
                 serial.send(b'halt\n')
-                serial.expect(b'The operating system has halted.')
+                serial.expect(b'The operating system has halted.', stage='installer-halt')
                 report['guest_halted'] = True
         except (Exception, KeyboardInterrupt) as error:
             report['error'] = type(error).__name__ + ': ' + str(error)
         finally:
             if owner is not None:
-                owner.communicate(timeout=25)
+                cleanup_started = time.monotonic()
+                try:
+                    owner.communicate(timeout=25)
+                finally:
+                    # A diagnostic write must never prevent the teardown attempt.
+                    if trace is not None:
+                        trace.write({'event': 'owner-cleanup-wait-ended', 'stage': 'installer-owner-cleanup',
+                                     'elapsed_seconds': time.monotonic() - trace.started,
+                                     'duration_seconds': time.monotonic() - cleanup_started,
+                                     'owner_returncode': owner.poll()})
                 report['owner_returncode'] = owner.returncode
                 receipt = work / 'teardown.json'
                 report['teardown'] = json.loads(receipt.read_text()) if receipt.exists() else {}
@@ -312,8 +406,9 @@ def run(completion=None, enclosing_deadline=None, modern_cpu=False, scsi_media=F
                     report['passed'] = False
                     report['error'] = 'installed disk size changed'
                 else:
-                    report['disk_sha256'] = digest(work / 'disk.raw')
-                    (work / 'disk.raw').chmod(0o400)
+                    with trace.stage('installer-disk-seal') if trace is not None else nullcontext():
+                        report['disk_sha256'] = digest(work / 'disk.raw')
+                        (work / 'disk.raw').chmod(0o400)
             report['finished'] = datetime.datetime.now(datetime.timezone.utc).isoformat()
             (work / 'report.json').write_text(json.dumps(report, indent=2) + '\n')
             print(json.dumps({k: report.get(k) for k in ('passed', 'native_admission', 'error', 'finished')}, indent=2), flush=True)
