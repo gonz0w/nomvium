@@ -1,0 +1,358 @@
+{
+  "profile": "base79 comp79 GENERIC.MP",
+  "inputs": {
+    "base79.tgz": "923d2e03f06408d50d4848334398c6d04b5514dcac7917badfc178a0eef248de",
+    "comp79.tgz": "21a67af20aebcabf85b09f4206fc95b4cae0a35d42b154b976f0159f457724f9",
+    "bsd.mp": "869351281e616b2eea8cade78f1081babd88d646e89f57acf2938eaa54734793"
+  },
+  "patches": [
+    {
+      "patch": "syspatch79-001_xserver.tgz",
+      "applicable": false,
+      "existing_examples": [],
+      "files": 12,
+      "sha256": "88bc12b16ccdeb8e5e9eb85adaef19bc32dd6a5c28a26c4ea23e24e74cfc9733"
+    },
+    {
+      "patch": "syspatch79-002_smtpd.tgz",
+      "applicable": true,
+      "existing_examples": [
+        "usr/sbin/smtpctl",
+        "usr/sbin/smtpd"
+      ],
+      "files": 3,
+      "sha256": "69ba820443a83c671d17c27367c10708ec5dd8d4e6d0f8ce57619d247847e91f"
+    },
+    {
+      "patch": "syspatch79-003_vmd.tgz",
+      "applicable": true,
+      "existing_examples": [
+        "usr/sbin/vmd"
+      ],
+      "files": 2,
+      "sha256": "3fd13e390eed8ed9b359380a93e67699d2032551bb16fd1b319a829d93de812a"
+    },
+    {
+      "patch": "syspatch79-004_elf.tgz",
+      "applicable": true,
+      "existing_examples": [
+        "usr/share/relink/kernel/GENERIC.MP/exec_elf.o",
+        "usr/share/relink/kernel/GENERIC.MP/gap.o",
+        "usr/share/relink/kernel/GENERIC.MP/kern_exec.o"
+      ],
+      "files": 9,
+      "sha256": "3dff072325e1fe9e497d0bdb8b81b5869403a882830bf56070544acd698cbf91"
+    },
+    {
+      "patch": "syspatch79-005_sysv.tgz",
+      "applicable": true,
+      "existing_examples": [
+        "usr/share/relink/kernel/GENERIC.MP/gap.o",
+        "usr/share/relink/kernel/GENERIC.MP/kern_sysctl.o",
+        "usr/share/relink/kernel/GENERIC.MP/sysv_msg.o"
+      ],
+      "files": 13,
+      "sha256": "1b10abf919a8cb5282744ec71c686fb1b698c7fb9101b5a1e7e2853e81058e88"
+    },
+    {
+      "patch": "syspatch79-006_nfs.tgz",
+      "applicable": true,
+      "existing_examples": [
+        "usr/share/relink/kernel/GENERIC.MP/gap.o",
+        "usr/share/relink/kernel/GENERIC.MP/nfs_serv.o",
+        "usr/share/relink/kernel/GENERIC.MP/nfs_socket.o"
+      ],
+      "files": 17,
+      "sha256": "68413cf30db9f6af3bfe4155e010c5d017ac02bff880f0e2e588d32af23c9727"
+    },
+    {
+      "patch": "syspatch79-007_ipsec.tgz",
+      "applicable": true,
+      "existing_examples": [
+        "usr/share/relink/kernel/GENERIC.MP/cryptosoft.o",
+        "usr/share/relink/kernel/GENERIC.MP/gap.o",
+        "usr/share/relink/kernel/GENERIC.MP/ip_ah.o"
+      ],
+      "files": 11,
+      "sha256": "f5d995293a336823bb0fee9b16d880a2cff4fb5a3ee940456a7ed8ddac521573"
+    },
+    {
+      "patch": "syspatch79-008_npppd.tgz",
+      "applicable": true,
+      "existing_examples": [
+        "usr/sbin/npppd"
+      ],
+      "files": 2,
+      "sha256": "b4eef5bd57382688505bb3e7e83da11082a93b68820efc1c69af4aae1899e2a5"
+    },
+    {
+      "patch": "syspatch79-009_iked.tgz",
+      "applicable": true,
+      "existing_examples": [
+        "sbin/iked"
+      ],
+      "files": 2,
+      "sha256": "fdd94e8439b3812e9433127b250d7a08ee6b3b405c2aa087f87ed9d0da19d90f"
+    },
+    {
+      "patch": "syspatch79-010_ifioctl.tgz",
+      "applicable": true,
+      "existing_examples": [
+        "usr/share/relink/kernel/GENERIC.MP/gap.o",
+        "usr/share/relink/kernel/GENERIC.MP/if.o",
+        "usr/share/relink/kernel/GENERIC.MP/vers.o"
+      ],
+      "files": 7,
+      "sha256": "88b34e8b183cac68f79507efeb99075dd864ad40fe1952deab06266d54c9330f"
+    },
+    {
+      "patch": "syspatch79-011_nipledge.tgz",
+      "applicable": true,
+      "existing_examples": [
+        "usr/share/relink/kernel/GENERIC.MP/gap.o",
+        "usr/share/relink/kernel/GENERIC.MP/kern_pledge.o",
+        "usr/share/relink/kernel/GENERIC.MP/vers.o"
+      ],
+      "files": 7,
+      "sha256": "c9fec7cd93ff926db8913c00a2fc347a85e6f2ab213bbbdc4b867dfd52015ff6"
+    },
+    {
+      "patch": "syspatch79-012_kernproc.tgz",
+      "applicable": true,
+      "existing_examples": [
+        "usr/share/relink/kernel/GENERIC.MP/gap.o",
+        "usr/share/relink/kernel/GENERIC.MP/uvm_io.o",
+        "usr/share/relink/kernel/GENERIC.MP/vers.o"
+      ],
+      "files": 7,
+      "sha256": "549aaa485bc9342051360652acbc460fe40c1ba6d78e76607bb8415ee00909b9"
+    },
+    {
+      "patch": "syspatch79-013_ttyioctl.tgz",
+      "applicable": true,
+      "existing_examples": [
+        "usr/share/relink/kernel/GENERIC.MP/gap.o",
+        "usr/share/relink/kernel/GENERIC.MP/tty.o",
+        "usr/share/relink/kernel/GENERIC.MP/vers.o"
+      ],
+      "files": 7,
+      "sha256": "24d4eec903a88dbb5d765cb7adfb16cca8fa2b2fdf12bc9b3a84d312a5c415e9"
+    },
+    {
+      "patch": "syspatch79-014_expat.tgz",
+      "applicable": true,
+      "existing_examples": [
+        "usr/lib/libexpat.a",
+        "usr/lib/libexpat.so.17.0",
+        "usr/lib/libexpat_p.a"
+      ],
+      "files": 4,
+      "sha256": "7628c5f9674121d5a7c41e31c029775d1ccb0ff494dc5fd349623444cd3e0050"
+    },
+    {
+      "patch": "syspatch79-015_smtpd.tgz",
+      "applicable": true,
+      "existing_examples": [
+        "usr/sbin/smtpctl",
+        "usr/sbin/smtpd"
+      ],
+      "files": 3,
+      "sha256": "8d7bd961db6673ac993d0acd0d8991c7e5cb6bcf6ccc39d53291dbc1347ec37d"
+    },
+    {
+      "patch": "syspatch79-016_nfs.tgz",
+      "applicable": true,
+      "existing_examples": [
+        "usr/share/relink/kernel/GENERIC.MP/gap.o",
+        "usr/share/relink/kernel/GENERIC.MP/nfs_subs.o",
+        "usr/share/relink/kernel/GENERIC.MP/vers.o"
+      ],
+      "files": 7,
+      "sha256": "7273af23c183f595b14baf14bb548e2c8185c18cf1db671b5832bacfb2a5e4cc"
+    },
+    {
+      "patch": "syspatch79-017_wscons.tgz",
+      "applicable": true,
+      "existing_examples": [
+        "usr/share/relink/kernel/GENERIC.MP/gap.o",
+        "usr/share/relink/kernel/GENERIC.MP/vers.o",
+        "usr/share/relink/kernel/GENERIC.MP/wsemul_vt100.o"
+      ],
+      "files": 13,
+      "sha256": "9ba44c725d241d3f24def96701776f0f6645e1edc5efb2ff0925caf23530f403"
+    },
+    {
+      "patch": "syspatch79-018_shmat.tgz",
+      "applicable": true,
+      "existing_examples": [
+        "usr/share/relink/kernel/GENERIC.MP/gap.o",
+        "usr/share/relink/kernel/GENERIC.MP/uvm_aobj.o",
+        "usr/share/relink/kernel/GENERIC.MP/vers.o"
+      ],
+      "files": 7,
+      "sha256": "d5a47b24ca8505ae842d4701817c221e3da905f221324554b4f29792c6c569d9"
+    },
+    {
+      "patch": "syspatch79-019_expat.tgz",
+      "applicable": true,
+      "existing_examples": [
+        "usr/lib/libexpat.a",
+        "usr/lib/libexpat.so.17.0",
+        "usr/lib/libexpat_p.a"
+      ],
+      "files": 4,
+      "sha256": "1fb4ad18817d72604dd297b125ec34ad6f10cd3f92bcfbe5354371bc454f91eb"
+    },
+    {
+      "patch": "syspatch79-020_xserver.tgz",
+      "applicable": false,
+      "existing_examples": [],
+      "files": 9,
+      "sha256": "03ca85708ec7aaea6d6bf439108d31b686dc4ce16d92d958ac171def276a7e08"
+    },
+    {
+      "patch": "syspatch79-021_ldapd.tgz",
+      "applicable": true,
+      "existing_examples": [
+        "usr/sbin/ldapd"
+      ],
+      "files": 2,
+      "sha256": "6c117ad401e5edc8ab3ce656adfd477d5b61ba49073410a0ffbbd8f9d489765d"
+    },
+    {
+      "patch": "syspatch79-022_nsd.tgz",
+      "applicable": true,
+      "existing_examples": [
+        "usr/sbin/nsd",
+        "usr/sbin/nsd-checkconf",
+        "usr/sbin/nsd-checkzone"
+      ],
+      "files": 10,
+      "sha256": "bbbc3d876aaa69d9e2a3ce78ce147a65cb9e554f903ddfdbf938e65a48fc69c2"
+    },
+    {
+      "patch": "syspatch79-023_unbound.tgz",
+      "applicable": true,
+      "existing_examples": [
+        "sbin/unwind",
+        "usr/sbin/unbound",
+        "usr/sbin/unbound-anchor"
+      ],
+      "files": 13,
+      "sha256": "5297d34d5aafc921820bf58bb27adfc0023aaa6c00de64710a11d5f0feda6d2d"
+    },
+    {
+      "patch": "syspatch79-024_libressl.tgz",
+      "applicable": true,
+      "existing_examples": [
+        "usr/lib/libcrypto.a",
+        "usr/lib/libcrypto.so.57.2",
+        "usr/lib/libcrypto_p.a"
+      ],
+      "files": 13,
+      "sha256": "645865b9d2de8a38fd5ff1335edeb5218a333a4d20cf2c558b51cc2ec05b08d9"
+    },
+    {
+      "patch": "syspatch79-025_procargs.tgz",
+      "applicable": true,
+      "existing_examples": [
+        "usr/share/relink/kernel/GENERIC.MP/gap.o",
+        "usr/share/relink/kernel/GENERIC.MP/kern_sysctl.o",
+        "usr/share/relink/kernel/GENERIC.MP/vers.o"
+      ],
+      "files": 7,
+      "sha256": "5afe5a964c58e963531fe81736487c40de779906fcc7b1a138fd3e0d8d4c30ac"
+    },
+    {
+      "patch": "syspatch79-026_sysvipc.tgz",
+      "applicable": true,
+      "existing_examples": [
+        "usr/share/relink/kernel/GENERIC.MP/gap.o",
+        "usr/share/relink/kernel/GENERIC.MP/kern_sysctl.o",
+        "usr/share/relink/kernel/GENERIC.MP/sysv_shm.o"
+      ],
+      "files": 9,
+      "sha256": "67277163d811c41eb6903f80bb370277df9479e9428d778dd38324df72416342"
+    },
+    {
+      "patch": "syspatch79-027_iked.tgz",
+      "applicable": true,
+      "existing_examples": [
+        "sbin/iked"
+      ],
+      "files": 2,
+      "sha256": "8f88c472805b15c88594438c2cc93fbd57551df2eb31686137d693380a796ca7"
+    },
+    {
+      "patch": "syspatch79-028_wgbind.tgz",
+      "applicable": true,
+      "existing_examples": [
+        "usr/share/relink/kernel/GENERIC.MP/gap.o",
+        "usr/share/relink/kernel/GENERIC.MP/if_wg.o",
+        "usr/share/relink/kernel/GENERIC.MP/vers.o"
+      ],
+      "files": 7,
+      "sha256": "d13d5a8f0a150a7f8c44d6501bdca01800290daf5397c050712188532542e8de"
+    },
+    {
+      "patch": "syspatch79-029_sysvsem.tgz",
+      "applicable": true,
+      "existing_examples": [
+        "usr/share/relink/kernel/GENERIC.MP/gap.o",
+        "usr/share/relink/kernel/GENERIC.MP/sysv_sem.o",
+        "usr/share/relink/kernel/GENERIC.MP/vers.o"
+      ],
+      "files": 7,
+      "sha256": "a1923141d5430b3197ef820cd9c73c0b53dbc47af396c77ba91d5abadf110d21"
+    },
+    {
+      "patch": "syspatch79-030_uidrange.tgz",
+      "applicable": true,
+      "existing_examples": [
+        "sbin/init",
+        "usr/lib/libc.a",
+        "usr/lib/libc.so.103.0"
+      ],
+      "files": 13,
+      "sha256": "efac1dc67521716c33bbbebe42d6b2ee0481aba9b33130ecd69b5b3266d1ab28"
+    },
+    {
+      "patch": "syspatch79-031_isakmpd.tgz",
+      "applicable": true,
+      "existing_examples": [
+        "sbin/isakmpd"
+      ],
+      "files": 3,
+      "sha256": "0a1de43fcee66a9a8b5e8934ad0a1b5a245532cc4990fe841ba15ab2b968bfff"
+    },
+    {
+      "patch": "syspatch79-032_xserver.tgz",
+      "applicable": false,
+      "existing_examples": [],
+      "files": 8,
+      "sha256": "b011d60db3bc70a191b3e9710c0c2982b35b00305f066339444711d2c936fca0"
+    },
+    {
+      "patch": "syspatch79-033_expat.tgz",
+      "applicable": true,
+      "existing_examples": [
+        "usr/lib/libexpat.a",
+        "usr/lib/libexpat.so.17.0",
+        "usr/lib/libexpat_p.a"
+      ],
+      "files": 4,
+      "sha256": "abd84c9046ca2183af62592e5127dda997633c5983f8635819b69168dbc1511a"
+    },
+    {
+      "patch": "syspatch79-034_wsdisplay.tgz",
+      "applicable": true,
+      "existing_examples": [
+        "usr/share/relink/kernel/GENERIC.MP/gap.o",
+        "usr/share/relink/kernel/GENERIC.MP/vers.o",
+        "usr/share/relink/kernel/GENERIC.MP/wsdisplay.o"
+      ],
+      "files": 7,
+      "sha256": "5136d01d13b56904c3ced47030b63c0aa36af573f2e9b03cd459eb638499bf91"
+    }
+  ]
+}

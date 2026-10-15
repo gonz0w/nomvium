@@ -18,6 +18,7 @@ import (
 )
 
 type auditResult struct {
+	PatchMediaSHA256     string                                         `json:"patch_media_sha256,omitempty"`
 	InstallerMediaSHA256 string                                         `json:"installer_media_sha256,omitempty"`
 	InstallerBootSHA256  string                                         `json:"installer_boot_sha256,omitempty"`
 	Mode                 string                                         `json:"mode"`
@@ -49,9 +50,9 @@ func run(entry time.Time, result *auditResult) (err error) {
 		directory = "/var/dns-lab-bootstrap-input"
 		base, patch, e = bootstrapauthority.ReadInstalledKeys()
 		result.InstalledKeys = e == nil
-	} else if (len(os.Args) == 5 && os.Args[1] == "--review" || len(os.Args) == 6 && os.Args[1] == "--prepare-media") && runtime.GOOS != "openbsd" {
+	} else if (len(os.Args) == 5 && os.Args[1] == "--review" || len(os.Args) == 6 && (os.Args[1] == "--prepare-media" || os.Args[1] == "--prepare-patch-media")) && runtime.GOOS != "openbsd" {
 		result.Mode = "host-signature-review"
-		if os.Args[1] == "--prepare-media" {
+		if os.Args[1] == "--prepare-media" || os.Args[1] == "--prepare-patch-media" {
 			result.Mode = "host-fixed-installer-media"
 			mediaOutput, e = filepath.Abs(os.Args[5])
 			if e != nil {
@@ -86,6 +87,11 @@ func run(entry time.Time, result *auditResult) (err error) {
 	}
 	defer func() { err = errors.Join(err, bundle.Close()) }()
 	if mediaOutput != "" {
+		if os.Args[1] == "--prepare-patch-media" {
+			result.Mode = "host-fixed-patch-media"
+			result.PatchMediaSHA256, e = bundle.WritePatchMedia(filepath.Join(mediaOutput, "patch.iso"), ctx.Err)
+			return e
+		}
 		result.InstallerMediaSHA256, e = bundle.WriteInstallerMedia(filepath.Join(mediaOutput, "install.iso"), ctx.Err)
 		if e != nil {
 			return e

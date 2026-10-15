@@ -1,4 +1,4 @@
-.PHONY: tools go-toolchain hooks check lint test secrets go-check verify native-lab lab-patches lab-sources lab-bootstrap-inputs lab-bootstrap-construction
+.PHONY: tools go-toolchain hooks check lint test secrets go-check verify native-lab lab-patches lab-sources lab-bootstrap-inputs lab-bootstrap-construction lab-bootstrap-image-boot
 
 tools:
 	python3 tools/bootstrap-tools.py
@@ -13,7 +13,7 @@ check:
 	sh tools/check-repo.sh
 
 lint:
-	.tools/bin/shellcheck tools/check-repo.sh tools/go.sh tools/native/*.sh .githooks/pre-commit .githooks/commit-msg
+	.tools/bin/shellcheck tools/check-repo.sh tools/go.sh tools/native/*.sh tools/internal/bootstrapauthority/image-stage.sh .githooks/pre-commit .githooks/commit-msg
 
 test:
 	.tools/venv/bin/python3 -m unittest discover -s tools/tests -v
@@ -53,3 +53,6 @@ lab-bootstrap-inputs:
 
 lab-bootstrap-construction:
 	.tools/venv/bin/python3 tools/bootstrap-construction-lab.py
+
+lab-bootstrap-image-boot:
+	.tools/venv/bin/python3 tools/bootstrap-image-boot-lab.py

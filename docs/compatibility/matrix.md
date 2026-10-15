@@ -168,3 +168,8 @@ interrupted preflight remain recorded. The resulting unpatched disk was not
 booted; fresh boot/patch/runtime/kernel/account/entry and complete #177 admission
 remain unqualified. This is one construction result, not stability, performance,
 DNS or personal-use acceptance; the general DNS image is unchanged.
+
+The [official image patch/reboot chain](../testing/bootstrap-image-boot-chain.md)
+extends construction research with fixed offline patch media and bounded boot
+observations; native evidence remains candidate-specific and grants no complete
+bootstrap, kernel/source/ABI, process/profile/clock or personal-use acceptance.

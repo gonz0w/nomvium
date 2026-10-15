@@ -186,7 +186,7 @@ def qemu_command(qemu, work, sockets):
             '-drive', f'file={work / "media/install.iso"},format=raw,media=cdrom,readonly=on,if=ide,index=2']
 
 
-def run():
+def run(completion=None, enclosing_deadline=None):
     if sys.argv[1:]: raise ValueError('bootstrap-construction-lab.py takes no target/command arguments')
     if subprocess.check_output(['git', 'status', '--porcelain'], cwd=ROOT):
         raise ValueError('construction needs a clean signed candidate')
@@ -235,6 +235,10 @@ def run():
         sockets = Path(short)
         try:
             deadline = time.monotonic() + 1700
+            if enclosing_deadline is not None:
+                deadline = min(deadline, enclosing_deadline)
+            if deadline - time.monotonic() < 60:
+                raise TimeoutError("enclosing construction deadline exhausted before VM birth")
             with (work / 'qemu.log').open('wb') as log:
                 owner = subprocess.Popen([sys.executable, str(ROOT / 'tools/lab-supervisor.py'), str(work / 'teardown.json'),
                          '--bootstrap-bound', '--', *qemu_command(qemu, work, sockets)],
@@ -294,6 +298,8 @@ def run():
             report['finished'] = datetime.datetime.now(datetime.timezone.utc).isoformat()
             (work / 'report.json').write_text(json.dumps(report, indent=2) + '\n')
             print(json.dumps({k: report.get(k) for k in ('passed', 'native_admission', 'error', 'finished')}, indent=2), flush=True)
+    if report['passed'] and completion is not None:
+        completion.append((work, report))  # Input artifact data only; no live native authority.
     return 0 if report['passed'] else 1
 
 

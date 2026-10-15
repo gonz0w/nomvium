@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -59,8 +60,19 @@ func syntheticBundle(t *testing.T) (string, []byte, []byte, Pins) {
 		}
 	}
 	var binary strings.Builder
+	embedded, e := PinnedInputs()
+	if e != nil {
+		t.Fatal(e)
+	}
+	var binaries []string
+	for name := range embedded.Assets {
+		if strings.HasPrefix(name, "syspatch79-") {
+			binaries = append(binaries, name)
+		}
+	}
+	slices.Sort(binaries)
 	for n := 1; n <= 34; n++ {
-		name := fmt.Sprintf("syspatch79-%03d_fixture.tgz", n)
+		name := binaries[n-1]
 		put(name, testArchive(t, nil, nil))
 		binary.WriteString(checksum(name))
 		put(fmt.Sprintf("%03d_fixture.patch.sig", n), sign([]byte(fmt.Sprint("source patch fixture", n)), bpriv, bid))
