@@ -189,6 +189,7 @@ static int nv_co_run(const struct nv_co_input *input,const struct nv_co_ops *ops
   o.now==NULL||o.guard==NULL||o.call==NULL||o.write==NULL||o.pause==NULL)goto done;
  version=in.version?in.version:1;
  if((version!=1&&version!=2)||(version==1&&(in.job>4||in.exec_end_ns!=0)))goto done;
+ if(version==2&&(in.job==NV_CO_UID?in.uid==0:in.uid!=0))goto done;
  r->failed=0;cap=in.kind==1?100:3000;
  r->last=in.start_ns?in.start_ns:o.now(ctx);
  span=in.kind==1?NV_CO_NS:30*NV_CO_NS;

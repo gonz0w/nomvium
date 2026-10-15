@@ -79,6 +79,8 @@ int main(int argc,char **argv){
  else if(strcmp(argv[1],"exit-min")==0){m.mode=23;expected=1;}
  else if(strcmp(argv[1],"self-pid")==0){m.mode=24;expected=1;}
  else if(strcmp(argv[1],"pid-one")==0){m.mode=25;expected=1;}
+ else if(strcmp(argv[1],"reject-root-euid")==0){m.mode=32;in.version=2;in.start_ns=1000000;in.exec_end_ns=900000000;in.job=NV_CO_UID;in.uid=0;expected=1;}
+ else if(strcmp(argv[1],"reject-nonroot-euid")==0){m.mode=33;in.version=2;in.start_ns=1000000;in.exec_end_ns=900000000;in.uid=77;expected=1;}
  else if(strcmp(argv[1],"v2-normal")==0){in.version=2;in.start_ns=1000000;in.exec_end_ns=900000000;}
  else if(strcmp(argv[1],"v2-late")==0){in.version=2;in.start_ns=1000000;in.exec_end_ns=2000000;expected=1;}
  else if(strcmp(argv[1],"negative-event")==0){m.mode=26;expected=1;}
@@ -92,6 +94,7 @@ int main(int argc,char **argv){
  else if(strncmp(argv[1],"after-",6)==0){m.fail_op=atoi(argv[1]+6);m.fail_after=1;expected=1;}
  else return 99;
  errno=88;result=nv_co_run(&in,&ops,&m,&r);
+ if(m.mode==32||m.mode==33){if(result!=1||r.pid||r.calls||r.seq||r.bytes||m.resumes||m.mutations)return 91;return 1;}
  if(errno!=88||result!=expected||m.resumes>1||m.mutations>1)return 98;
  if((m.mode==3||m.mode==4||m.mode==10||m.mode==12||m.mode==13||m.reservation)&&m.mutations!=0)return 97;
  if(m.mode==6&&r.polls!=(in.kind==1?100U:3000U))return 96;

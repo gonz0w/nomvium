@@ -224,6 +224,73 @@ clock-domain qualification, current installed authority, complete deterministic 
 images and compiler alias wiring remain separate unfinished prerequisites. No
 OpenBSD image is executed or native bootstrap acceptance inferred here.
 
+## C-side command control integration
+
+The shared `bootstrap-controls.h` now supplies the C side of the reviewed COMMAND
+handoff. Its once-only context copies independently expected capsule/source-file
+facts and guard/digest callbacks before use. FD11/12 must arrive read-only with
+inheritance flags zero; the entry sets and observes local CLOEXEC before any
+queue, pipe or fork. Root FD4 and source/capsule/image FD10–12 are checked against
+parent ownership, private modes, exact access/descriptor flags, single links,
+nonaliasing and held metadata. Fixed `supervisor.c`/`capsule` routes use root-relative
+`fstatat(..., AT_SYMLINK_NOFOLLOW)`. Root identity is stable while directory output
+length/mtime may change; regular-file length/mtime must remain exact.
+
+The bounded capsule read retains its original return/errno and bytes separately
+from guard return/errno. Initial malformed/oversized prefixes, last read and
+truncation remain explicit. The unchanged parser must agree with every copied
+expected field and actual `getppid`; parsed values create no authority. Any failure
+is sticky: verification/reinitialization cannot repair it or repeat operations.
+Independent positive-reservation cleanup remains separate from failed ordinary
+controls. This guard does not establish a complete process FD/thread inventory.
+
+The OpenBSD-only C owner connects these checks before queue/pipe allocation and
+fork, then repeats them inside ordinary guards. It separately receives the
+expected actual source-file SHA256 and the capsule's complete source/include/
+composition closure. The still-required trusted native producer must derive those
+facts from authenticated source manifests; the capsule has no new field or
+self-issued source-file authority. Expected image/source/vector facts must match
+the typed owner binding. Actual root parent authority remains distinct from the
+expected child EUID. The C engine now rejects invalid v2 expected EUIDs before
+operations/history, matching Go: job 8 requires nonzero and other jobs require zero.
+
+Native held source/image hashing uses OpenBSD base libc `SHA2_CTX` and
+`SHA256Init/Update/End` from the previously reviewed release `sha2.h`, with fixed
+128 KiB `pread` chunks, exact lengths, before/after original guards and checked
+read/byte counters. No named hash tool, extra compiler, crypto implementation or
+new dependency is added. The native guard observes the original monotonic start,
+absolute execution/stage ends and rollback between reads; it creates no new
+execution allowance. The mandatory qualified callback still authenticates actual
+input/kernel/profile/ABI/VM authority, installed runtime/aliases and the running
+text inode against FD12. Missing native producers cannot be replaced by a nil or
+success callback. There is no complete main or connected native execution path.
+
+A bounded typed control report preserves original/last capsule bytes, read/guard/
+digest results, native last hash-read facts/counters and observed digests. It
+contains no function/context pointers or raw kernel-layout exports. The C owner
+returns it even on pre-fork failure. This is an internal result, not a new wire
+format or complete per-operation native profile receipt. A future qualified
+producer must retain it and count both bounded prefixes and all numeric/framing
+bytes within existing metadata/export reservations; the two C prefixes can each
+reach 4,097 bytes. It must not assume the Go handoff's separate 8,193-byte capsule
+reservation accounts for this C report. No export ceiling increased.
+
+Actual host C tests exercise file/route/access/inheritance checks, copied
+expectations/callbacks, bound-field mismatch, append/mtime/byte drift, sticky
+failure, original-versus-guard failure separation and independent host ownership.
+A successful self-Exec observes FD3–12 closed without spawning another child.
+Host digest callbacks compare fixed model bytes and return synthetic digest facts;
+they are not SHA256 or native authentication results. The real OpenBSD libc hash
+wrapper/native owner remains uncompiled and unexecuted. Source/API review alone
+cannot qualify it. Existing missing installed-source/ABI/profile/clock/entry and
+complete-image requirements, original native audit failure and all gates remain.
+
+The [OpenBSD stat reference](https://man.openbsd.org/stat.2) documents the target
+`st_mtim` member and no-follow behavior. The installed Darwin SDK's POSIX branch
+exposes scalar second/nanosecond names; shared host code uses those actual fields
+without changing native recipes or supplying foreign target headers. These are
+format/source references, not installed target ABI or behavior observations.
+
 ## Validation boundary and remaining work
 
 ### Held ELF metadata admission
