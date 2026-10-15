@@ -724,3 +724,82 @@ or deadline enlarged.
 A receipt-only descendant must preserve these implementation hashes and pass its
 own clean repository checks before publication. This source-bound host evidence
 does not satisfy any native acceptance criterion.
+
+## C-side control guard host receipt (2026-10-15)
+
+Clean signed implementation `b7dde38a756d37521a75cc6c57f16ffaf929cc65`, tree
+`4208dd15c2acccf791ebe1f2d38aa22e8a8ae9dc`, base `aa0710958b4ff3b658de22f0592dd73ae68522f9`.
+PR title: **feat(lab): connect C bootstrap control guards**. The base is merged PR189,
+known-key canonical signature/author DCO verified, tree
+`f35e37329bb651b2f0ede431abbd67558a0fa561` matching reviewed head
+`2d98406efa6c1374127f2efe588d631dbcda7d08`. Earlier source/native receipts remain
+bound to their own candidates.
+
+`make verify` passed 359 Python tests, repository/license/link/pin checks,
+ShellCheck, Gitleaks, Go fmt/vet/all tests, explicit-profile auditor tests, exact
+graph reproduction and configured cross-builds. Both implementation signatures
+and matching author DCO independently passed. The connected C-controls/capsule/
+owner/completion/admission/installed-file/ELF/dependency suite passed **675
+test/subtest entries with race checking**, no failures/skips. The Go
+OpenBSD/amd64 CGO-disabled test-image cross-build passed (SHA256
+`81169d9b38fbf47fa6a6825566491677cd9a1640c40e0f5840b3082e387c52af`), never executed.
+
+Existing `FuzzBootstrapCapsule` passed 617,620 executions, requested 15 seconds/two
+workers, 16.194 seconds including overhead. Original zero-progress intervals
+remain. This supplements the unchanged Go capsule codec; it is not fuzzing or
+qualifying the OpenBSD libc hash wrapper or native lifecycle.
+
+Actual host C cases cover fixed descriptor flags/access, root/route/inode/link
+checks, canonical/malformed/oversized capsules, all copied expected identities,
+callback/input snapshots, append/mtime/restored-byte drift, sticky failures,
+original read versus guard errno, and failed expected-UID rejection before C
+model operations/history. A real C self-Exec verifies FD3–12 closed with the same
+owned PID/session; no observer/command child is spawned. The existing host owner
+proves compiler/fixture sole reap and PID/group absence. Model digest callbacks
+compare fixed private bytes and return synthetic digest facts. They establish no
+SHA256, installed authentication, target ABI or native FD/thread/profile result.
+
+Initial working1/working2 preserve failed host compiles from incorrect timestamp
+member assumptions. Corrected code uses the actual Darwin SDK's POSIX field names
+without changing native recipes or target headers. Working3 onward and the broad
+checks passed. Source review then found the completion wrapper's old call shape;
+the same batch corrected it to retain the caller-owned control report and reject
+unattempted/failed controls. The first candidate verify remains separate from
+the corrected candidate. Real bounded metadata publication before its completion
+stop is still required. No fake OpenBSD headers or native success stubs were used.
+
+The OpenBSD-only SHA2 wrapper and owner source were **not compiled or executed**.
+The reviewed source reference `sha2.h` has SHA256
+`533cc52fd2f35af94a46e80cbae6bc887c7e88e3eef5d11396d382f3da29306e`; it supports API/source
+review only, not current installed provenance or native qualification. Complete
+entry/metadata export, input/source/kernel/Go/ABI/profile/clock/permit authority,
+complete C image composition, installed compiler alias/runtime closure and native
+positive/negative campaigns remain unfinished. The original native source audit
+still failed its unchanged 120-second limit; no new VM, failed-state reuse, bound
+increase, base patch, service or live-system change occurred.
+
+| Implementation input | SHA256 |
+| --- | --- |
+| `tools/native/bootstrap-controls-test.c` | `552dbf15044d34073ce649aec13c94759bbad08b83721b2605188aaeccf904dc` |
+| `tools/native/bootstrap-controls.h` | `43c305d66875f236e0ba66bb353882e3bc834b49d041586deb41d42ce0263a55` |
+| `tools/native/c-supervisor-native.c` | `66b74dcb19ff0384e1d18ed3f2e430448a23a84763833498828e3ff327239be0` |
+| `tools/native/c-supervisor-owner-test.c` | `9ed76d99e6c4775ed4dabc5bbae21a156a017e7889e7bfdc728333e1a3f4b631` |
+| `tools/native/c-supervisor-owner.h` | `64459cac87fdf2608d64509167ba5b67ab4b470a3276067d628933d38ac2cef6` |
+| `tools/unbound-build/bootstrap_controls_test.go` | `140daee7ff6f496a79f504035cb7c2302e7fc983a07b2b4bf64add29df015c13` |
+
+| Original ignored log under `.tools/native-udp-batch/` | SHA256 |
+| --- | --- |
+| `controls-working1.log` | `0059a3af9a804ccf8d2fd19ce6c56e4457c51be5991c4214b9b299bf3ebb9429` |
+| `controls-working2.log` | `0418c8cda5b796922e868526cfd7c764394996a943da48eedfd20f40469bcc06` |
+| `controls-working3.log` | `4e70ce80631b0b4873b6497cdedec7efcd3c19cb51bcdaec94001b22565fa99f` |
+| `controls-working4.log` | `53fd252e628d220774ded48fa7818de95a5c4c9f13a62905b4c7af2748159842` |
+| `controls-working5.log` | `266ff527c406040860eb9c50b74fb8ccf2709f37a9ada1c11cfa664c15bae8a9` |
+| `controls-final-race.jsonl` | `a87da4a1850cffc94fdeb4b5b8b3fb0ef13f811097e4eca7bb83067437e6095c` |
+| `controls-completion-race.jsonl` | `ce9617425e811e5d514f236abaa533523224b63c61d4654188811f00fb898f47` |
+| `controls-completion-fuzz.log` | `9ab48a7aa299f839d60fdf2daaf1580e0b571ed4ebc2f13916bca5b8dacff667` |
+| `controls-verify.log` | `e1e671a4661cc5c9a574d558fd252e1a370044dbe14b2bf09c3cd79f89440805` |
+| `controls-completion-verify.log` | `06f6ac2149066288a70dbe0238120e389f3511008d9a8a03f19d6ed7e7b2829d` |
+
+A receipt-only descendant must preserve these implementation hashes and pass its
+own clean repository checks before publication. No native acceptance criterion
+is satisfied by these host/model/cross-build observations.
