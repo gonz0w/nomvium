@@ -3,8 +3,6 @@ package main
 
 import (
 	"bytes"
-	"crypto/sha256"
-
 	"errors"
 	"fmt"
 	"math"
@@ -38,11 +36,12 @@ func cOwnerVector(job int) ([]string, bool) {
 		return []string{"./fixture", mode}, true
 	}
 	if job == 4 || job == 12 {
-		source, dep, output := "supervisor.c", "supervisor.d", "supervisor-replay"
+		stage := bootstrapReplaySupervisor
 		if job == 12 {
-			source, dep, output = "probe.c", "probe.d", "probe"
+			stage = bootstrapBuildProbe
 		}
-		return []string{"/usr/bin/cc", "-std=c99", "-O2", "-Wall", "-Wextra", "-Werror", "-MD", "-MF", dep, source, "-o", output}, true
+		r, _ := bootstrapRecipe(stage)
+		return r.argv(), true
 	}
 	return nil, false
 }
@@ -51,7 +50,7 @@ func cOwnerVectorDigest(job int) ([32]byte, error) {
 	if !ok {
 		return [32]byte{}, errors.New("unknown fixed C job")
 	}
-	return sha256.Sum256([]byte(strings.Join(append(v, "PATH=/bin:/usr/bin:/sbin:/usr/sbin", "LC_ALL=C"), "\x00") + "\x00")), nil
+	return bootstrapVectorIdentity(v), nil
 }
 func (b cOwnerBinding) valid() bool {
 	version := b.Version

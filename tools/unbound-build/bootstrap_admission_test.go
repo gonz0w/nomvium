@@ -35,7 +35,25 @@ func newAdmissionModel(t *testing.T) *admissionModel {
 	m.vm = m.now.Add(1800 * time.Second)
 	m.b = bootstrapAdmissionBinding{Inputs: sha256.Sum256([]byte("synthetic inputs")), SupervisorSource: sha256.Sum256([]byte("supervisor source")),
 		FixtureSource: sha256.Sum256([]byte("fixture source")), ProbeSource: sha256.Sum256([]byte("probe source")),
-		SupervisorVector: sha256.Sum256([]byte("same fixed supervisor vector")), FixtureVector: sha256.Sum256([]byte("fixed fixture vector")), ProbeVector: sha256.Sum256([]byte("fixed probe vector")), ABI: commandTestABI}
+		ABI: commandTestABI}
+	for _, stage := range []bootstrapStage{bootstrapBuildSupervisor, bootstrapBuildFixture, bootstrapBuildProbe} {
+		r, _ := bootstrapRecipe(stage)
+		m.ops.CompilerInputs = append(m.ops.CompilerInputs, bootstrapCompilerInput{Path: r.source, Bytes: 10, SHA256: sha256.Sum256([]byte("synthetic " + r.source))})
+		digest := bootstrapVectorIdentity(r.argv())
+		switch stage {
+		case bootstrapBuildSupervisor:
+			m.b.SupervisorVector = digest
+		case bootstrapBuildFixture:
+			m.b.FixtureVector = digest
+		case bootstrapBuildProbe:
+			m.b.ProbeVector = digest
+		}
+	}
+	closure, e := newBootstrapDependencyClosure(m.ops.CompilerInputs)
+	if e != nil {
+		t.Fatal(e)
+	}
+	m.b.CompilerInputs = closure.identity
 	root, e := filepath.EvalSymlinks(t.TempDir())
 	if e != nil {
 		t.Fatal(e)
@@ -100,6 +118,8 @@ func newAdmissionModel(t *testing.T) *admissionModel {
 			r.Primary, r.Processes = 11, 21
 		}
 		if q.Stage.compile() {
+			recipe, _ := bootstrapRecipe(q.Stage)
+			r.Dependencies = []byte(recipe.output + ": " + recipe.source + "\n")
 			r.Source, r.Vector = m.b.SupervisorSource, m.b.SupervisorVector
 			if q.Stage == bootstrapBuildFixture {
 				r.Source, r.Vector = m.b.FixtureSource, m.b.FixtureVector

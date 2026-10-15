@@ -4,6 +4,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"errors"
 	"io"
 	"os"
@@ -76,12 +77,13 @@ func bootstrapStages() [7]bootstrapStage {
 type bootstrapAdmissionBinding struct {
 	Inputs, SupervisorSource, FixtureSource, ProbeSource [32]byte
 	SupervisorVector, FixtureVector, ProbeVector         [32]byte
+	CompilerInputs                                       [32]byte
 	ABI                                                  commandOwnerABI
 }
 
 func (b bootstrapAdmissionBinding) valid() bool {
 	return b.Inputs != ([32]byte{}) && b.SupervisorSource != ([32]byte{}) && b.FixtureSource != ([32]byte{}) && b.ProbeSource != ([32]byte{}) &&
-		b.SupervisorVector != ([32]byte{}) && b.FixtureVector != ([32]byte{}) && b.ProbeVector != ([32]byte{}) && b.ABI.valid()
+		b.SupervisorVector != ([32]byte{}) && b.FixtureVector != ([32]byte{}) && b.ProbeVector != ([32]byte{}) && b.CompilerInputs != ([32]byte{}) && b.ABI.valid()
 }
 
 // The native adapter must reserve these maxima inside its own stage before any
@@ -97,6 +99,7 @@ type bootstrapStageResult struct {
 	Outer              completionReceipt
 	Command            []byte
 	Evidence, Stderr   []byte
+	Dependencies       []byte // Original -MD output; never authority to add an input.
 	Primary, Processes int
 	Bytes              int64
 	Error              string
@@ -135,6 +138,7 @@ func (r bootstrapStageResult) snapshot() bootstrapStageResult {
 	r.Outer.Output = cut(r.Outer.Output, 64<<10)
 	r.Outer.Stderr = cut(r.Outer.Stderr, 64<<10)
 	r.Command, r.Evidence, r.Stderr = cut(r.Command, 4096), cut(r.Evidence, cOwnerHistoryMax), cut(r.Stderr, 64<<10)
+	r.Dependencies = cut(r.Dependencies, bootstrapDependencyMax)
 	return r
 }
 
@@ -151,6 +155,10 @@ type bootstrapStageRequest struct {
 type bootstrapAdmissionOps struct {
 	Entry time.Time // Immutable guest-entry epoch, captured before authentication.
 	Now   func() time.Time
+	// Already authenticated before compilation; copied and bound before Run.
+	// Check/Validate must still prove current held inputs and dependency-file
+	// ownership, complete reads and output closure. These rows cannot prove that.
+	CompilerInputs []bootstrapCompilerInput
 	// Check independently revalidates installed authentication, authorization,
 	// held routes, profiles and VM ownership before/after every stage/read.
 	Check func(context.Context, bootstrapStageRequest) error
@@ -171,6 +179,7 @@ type bootstrapAdmissionItem struct {
 	Started, Finished   time.Time
 	Result              bootstrapStageResult
 	Artifact            [32]byte
+	Dependencies        [32]byte
 	Error               string
 }
 type bootstrapAdmissionReceipt struct {
@@ -282,6 +291,22 @@ func (c *bootstrapAdmission) run(ctx context.Context, b bootstrapAdmissionBindin
 	c.used = true // Failed attempts cannot reset clocks, allowances, or history.
 	if ctx == nil || !b.valid() || ops.Now == nil || ops.Check == nil || ops.Run == nil || ops.Validate == nil || ops.Hold == nil {
 		return fail(errors.New("missing trusted admission inputs/operations"))
+	}
+	closure, e := newBootstrapDependencyClosure(ops.CompilerInputs)
+	if e != nil || closure.identity != b.CompilerInputs {
+		return fail(errors.Join(errors.New("bootstrap compiler input closure binding"), e))
+	}
+	for _, s := range []bootstrapStage{bootstrapBuildSupervisor, bootstrapBuildFixture, bootstrapBuildProbe} {
+		r, _ := bootstrapRecipe(s)
+		vector := b.SupervisorVector
+		if s == bootstrapBuildFixture {
+			vector = b.FixtureVector
+		} else if s == bootstrapBuildProbe {
+			vector = b.ProbeVector
+		}
+		if _, admitted := closure.files[r.source]; !admitted || vector != bootstrapVectorIdentity(r.argv()) {
+			return fail(errors.New("bootstrap fixed compiler source/vector admission"))
+		}
 	}
 	start, pickup := ops.Entry, ops.Now()
 	if start.IsZero() || pickup.IsZero() || pickup.Before(start) || pickup.Sub(start) >= 120*time.Second || vmDeadline.IsZero() || vmDeadline.Sub(start) < 1080*time.Second || vmDeadline.Sub(start) > 1800*time.Second {
@@ -417,9 +442,13 @@ func (c *bootstrapAdmission) run(ctx context.Context, b bootstrapAdmissionBindin
 		if !item.Stage.compile() && item.Stage != bootstrapAuthenticate {
 			reserve += 47 * time.Second
 		}
+		byteReserve := int64(cOwnerHistoryMax + 4*(64<<10))
+		if item.Stage.compile() {
+			byteReserve += bootstrapDependencyMax
+		}
 		if out.PreparationUsed >= 120*time.Second || guestDeadline.Sub(last) < reserve ||
 			item.Stage.compile() && q.CompileLeft < 47*time.Second || !item.Stage.compile() && item.Stage != bootstrapAuthenticate && q.PreparationLeft < 47*time.Second ||
-			q.PrimaryLeft < item.Stage.minimumJobs() || q.ProcessesLeft < item.Stage.minimumProcesses() || q.BytesLeft < cOwnerHistoryMax+4*(64<<10) {
+			q.PrimaryLeft < item.Stage.minimumJobs() || q.ProcessesLeft < item.Stage.minimumProcesses() || q.BytesLeft < byteReserve {
 			return finish(errors.New("bootstrap complete stage/cleanup/constructor reservation"))
 		}
 		item.Attempted, item.Started = true, last
@@ -437,7 +466,7 @@ func (c *bootstrapAdmission) run(ctx context.Context, b bootstrapAdmissionBindin
 			out.CompileUsed += duration
 		}
 		out.PreparationUsed = last.Sub(start) - out.CompileUsed
-		retained := int64(len(r.Evidence) + len(r.Command) + len(r.Stderr) + len(r.Outer.Output) + len(r.Outer.Stderr))
+		retained := int64(len(r.Evidence) + len(r.Command) + len(r.Stderr) + len(r.Outer.Output) + len(r.Outer.Stderr) + len(r.Dependencies))
 		inventoryOK := r.InventoryComplete && r.Primary >= 0 && r.Processes >= r.Primary && r.Primary <= q.PrimaryLeft && r.Processes <= q.ProcessesLeft && r.Bytes >= retained && r.Bytes <= q.BytesLeft
 		if inventoryOK {
 			out.Primary += r.Primary
@@ -449,6 +478,9 @@ func (c *bootstrapAdmission) run(ctx context.Context, b bootstrapAdmissionBindin
 		}
 		if runErr != nil || clockErr != nil || r.Error != "" {
 			return finish(errors.Join(runErr, clockErr, admissionResultError(r.Error)))
+		}
+		if !item.Stage.compile() && len(r.Dependencies) != 0 {
+			return finish(errors.New("noncompiler stage supplied dependencies"))
 		}
 		if r.Truncated || !inventoryOK || r.Primary < item.Stage.minimumJobs() || r.Processes < item.Stage.minimumProcesses() || r.Binding != b || len(r.Evidence) == 0 || len(r.Evidence) > cOwnerHistoryMax || len(r.Command) > 4096 || len(r.Stderr) > 64<<10 ||
 			len(r.Outer.Output) > 64<<10 || len(r.Outer.Stderr) > 64<<10 || len(r.Bootstrap.History) > 4096 || len(r.Outer.Outer.History) > 4096 ||
@@ -462,6 +494,16 @@ func (c *bootstrapAdmission) run(ctx context.Context, b bootstrapAdmissionBindin
 			return finish(e)
 		}
 		if item.Stage.compile() {
+			if e := closure.check(r.Dependencies, item.Stage); e != nil {
+				return finish(e)
+			}
+			if item.Stage == bootstrapReplaySupervisor && !bytes.Equal(r.Dependencies, out.Items[2].Result.Dependencies) {
+				return finish(errors.New("bootstrap replay dependency bytes differ"))
+			}
+			item.Dependencies = sha256.Sum256(r.Dependencies)
+			if e := clock(); e != nil {
+				return finish(e)
+			}
 			source, vector := b.SupervisorSource, b.SupervisorVector
 			if item.Stage == bootstrapBuildFixture {
 				source, vector = b.FixtureSource, b.FixtureVector
