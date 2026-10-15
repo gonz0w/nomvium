@@ -11,6 +11,10 @@ Split broad planning outcomes into reviewed implementation slices before coding.
 Batch related implementation slices, tests, documentation and evidence into one
 coherent PR under the workflow's review-batch guidance. Multiple bounded issues
 may share a PR; continue suitable open work instead of opening a PR per helper.
+Treat the observable capability as the review boundary. Continue authorized work
+after opening a draft PR; finishing a helper, experiment or receipt does not require
+a merge request. A blocked native run does not block independent approved code or
+tests in the batch. Inspect unfinished active/Validation work when Ready is empty.
 Keep explicit approval boundaries and each issue's acceptance criteria intact.
 Sign canonical commits and annotated tags; include author DCO sign-off with
 `git commit -S -s`. Signatures and DCO trailers serve different purposes.

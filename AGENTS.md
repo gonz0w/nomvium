@@ -48,3 +48,12 @@
     open PR within authorized scope, preserving explicit approval boundaries,
     individual issue criteria/blockers and fresh candidate evidence. Do not split
     PRs merely at each helper, codec, fixture or evidence update.
+18. The maintainer reiterated on 2026-10-15 that PR creation must not become an
+    automatic stopping point. Work toward one declared observable capability
+    across related issues on the same branch. Keep an early review PR draft while
+    continuing authorized work; request merge review at the capability boundary.
+    A failed native gate blocks its dependent execution/acceptance, not independent
+    authorized implementation or tests. Inspect unfinished work inside an active
+    or Validation issue even when the Ready queue is empty. Preserve real approval,
+    authority and native prerequisites. Fold batching-guidance changes into the
+    capability PR rather than opening a separate process-only PR.
