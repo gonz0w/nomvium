@@ -1,11 +1,13 @@
 # Generated native-input provenance amendment
 
-Status: Proposed for maintainer review in the consolidated bootstrap-input PR.
+Status: Adopted for scoped disposable research by maintainer merge of
+[PR179](https://github.com/gonz0w/nomvium/pull/179), canonical commit
+`5aab126efe7622bbbca062b1ba16dbef2100c432`, with the reviewed candidate tree.
 Owner: Cam. Date: 2026-10-14. Refs [#177](https://github.com/gonz0w/nomvium/issues/177),
 [#55](https://github.com/gonz0w/nomvium/issues/55) and
 [#22](https://github.com/gonz0w/nomvium/issues/22).
 Requirements: LIMIT-02, LIMIT-04–LIMIT-05, CONTROL-03, PROBE-08, M1-01 and M1-09.
-Decision: [proposed provenance ADR](../../adr/0002-native-bootstrap-input-provenance.md).
+Decision: [accepted research provenance ADR](../../adr/0002-native-bootstrap-input-provenance.md).
 This amends the input-provenance portion of the
 [reviewed integration Test Design](NATIVE-BOOTSTRAP-INTEGRATION-TDD.md).
 The [read-only implementation and original evidence](../../testing/bootstrap-input-authority.md)
@@ -25,10 +27,10 @@ were produced from the selected signed relink inputs. Do not silently promote th
 fixture into the missing compiler/runtime authority. Do not change the existing
 [general DNS fixture pin](../../../tools/openbsd-image.json) in this PR.
 
-Merging this proposed amendment would approve scoped disposable implementation and
+Maintainer merge approved scoped disposable implementation and
 qualification of the chain below. It would not approve an existing generated image,
 a source-only proof stub, a compiler invocation before its input guards, a product
-backend or personal use. The current PR is mergeable as a read-only research and
+backend or personal use. PR179 merged as a read-only research and
 trust-design result; it does not satisfy or close the complete #177 outcome. This
 is a newly evidenced authority decision, so it is a review boundary within that
 issue, rather than another helper issue or a claim of completed native integration.
@@ -80,10 +82,12 @@ does not supply that retained authority. Only fixed generated paths with a compl
 chain can use candidate-specific hashes; all other installed checks remain strict.
 
 The proposed media digest above is already present in the authenticated amd64
-release manifest used by this audit. The current 76-asset verifier does not include
-or download that media and supplies no image-construction capability. Length/pin
-adoption and the fixed media/setup implementation must be reviewed in the subsequent
-implementation diff, without changing the unrelated general lab by implication.
+release manifest used by this audit. PR179's 76-asset verifier did not include
+or download that media and supplied no image-construction capability. Subsequent
+length/pin adoption and fixed media/setup implementation are reviewed with the
+[official construction evidence](../../testing/bootstrap-input-construction.md),
+without changing the unrelated general lab by implication. That input artifact
+still supplies no complete native factory or generated-runtime admission.
 
 ## Bounds and accounting
 

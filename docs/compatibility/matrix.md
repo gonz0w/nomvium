@@ -157,3 +157,14 @@ requalification before support is claimed. Refresh the release target at M1 entr
 See the [native lab](../testing/native-lab.md) for fixture boundaries and the
 required patch refresh. Local functional results do not qualify recursive DNSSEC,
 filtering, management, DHCP integration or personal deployment.
+
+[Official-rooted installation construction](../testing/bootstrap-input-construction.md)
+passed on signed candidate `2514e0c51120fbb49d5cb09558b46bba8aae564e`: official
+miniroot plus signed sets, fixed seven-file CD, stock native verification/install/
+unique-kernel relink/halt, independent SIGKILL/sole reap/absence in 416.777s, all
+source/tool/media drift checks and subsequent artifact seal. All 79 assets were
+host authenticated before VM birth. Three original failed native runs and an
+interrupted preflight remain recorded. The resulting unpatched disk was not
+booted; fresh boot/patch/runtime/kernel/account/entry and complete #177 admission
+remain unqualified. This is one construction result, not stability, performance,
+DNS or personal-use acceptance; the general DNS image is unchanged.

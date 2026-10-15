@@ -33,7 +33,7 @@ class OfficialRedirect(urllib.request.HTTPRedirectHandler):
 
 def load_pins():
     pins = json.loads(PINS_PATH.read_text())
-    if pins['release'] != '7.9' or pins['architecture'] != 'amd64' or len(pins['assets']) != 76:
+    if pins['release'] != '7.9' or pins['architecture'] != 'amd64' or len(pins['assets']) != 79:
         raise ValueError('unexpected acquisition inventory')
     for name, pin in pins['assets'].items():
         if (not name or Path(name).name != name or any(c not in 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-' for c in name)

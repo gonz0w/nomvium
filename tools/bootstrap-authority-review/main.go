@@ -18,19 +18,21 @@ import (
 )
 
 type auditResult struct {
-	Mode              string                                         `json:"mode"`
-	InstalledKeys     bool                                           `json:"installed_keys"`
-	VerifyNS          int64                                          `json:"verify_ns"`
-	InventoryNS       int64                                          `json:"inventory_ns"`
-	CompareNS         int64                                          `json:"compare_ns"`
-	ElapsedNS         int64                                          `json:"elapsed_ns"`
-	Report            bootstrapauthority.BundleReport                `json:"report"`
-	InstalledObjects  int                                            `json:"installed_objects"`
-	ArchiveMembers    int                                            `json:"archive_members"`
-	ExpandedBytes     int64                                          `json:"expanded_bytes"`
-	InstalledCompared bool                                           `json:"installed_compared"`
-	Error             string                                         `json:"error,omitempty"`
-	ComparisonFailure *bootstrapauthority.InstalledComparisonFailure `json:"comparison_failure,omitempty"`
+	InstallerMediaSHA256 string                                         `json:"installer_media_sha256,omitempty"`
+	InstallerBootSHA256  string                                         `json:"installer_boot_sha256,omitempty"`
+	Mode                 string                                         `json:"mode"`
+	InstalledKeys        bool                                           `json:"installed_keys"`
+	VerifyNS             int64                                          `json:"verify_ns"`
+	InventoryNS          int64                                          `json:"inventory_ns"`
+	CompareNS            int64                                          `json:"compare_ns"`
+	ElapsedNS            int64                                          `json:"elapsed_ns"`
+	Report               bootstrapauthority.BundleReport                `json:"report"`
+	InstalledObjects     int                                            `json:"installed_objects"`
+	ArchiveMembers       int                                            `json:"archive_members"`
+	ExpandedBytes        int64                                          `json:"expanded_bytes"`
+	InstalledCompared    bool                                           `json:"installed_compared"`
+	Error                string                                         `json:"error,omitempty"`
+	ComparisonFailure    *bootstrapauthority.InstalledComparisonFailure `json:"comparison_failure,omitempty"`
 }
 
 func run(entry time.Time, result *auditResult) (err error) {
@@ -40,14 +42,25 @@ func run(entry time.Time, result *auditResult) (err error) {
 	var base, patch []byte
 	var e error
 	native := false
+	mediaOutput := ""
 	if len(os.Args) == 2 && os.Args[1] == "--native-audit" {
 		native = true
 		result.Mode = "native-read-only-audit"
 		directory = "/var/dns-lab-bootstrap-input"
 		base, patch, e = bootstrapauthority.ReadInstalledKeys()
 		result.InstalledKeys = e == nil
-	} else if len(os.Args) == 5 && os.Args[1] == "--review" && runtime.GOOS != "openbsd" {
+	} else if (len(os.Args) == 5 && os.Args[1] == "--review" || len(os.Args) == 6 && os.Args[1] == "--prepare-media") && runtime.GOOS != "openbsd" {
 		result.Mode = "host-signature-review"
+		if os.Args[1] == "--prepare-media" {
+			result.Mode = "host-fixed-installer-media"
+			mediaOutput, e = filepath.Abs(os.Args[5])
+			if e != nil {
+				return e
+			}
+			if e = os.Mkdir(mediaOutput, 0700); e != nil {
+				return e
+			}
+		}
 		directory, e = filepath.Abs(os.Args[2])
 		if e == nil {
 			directory, e = filepath.EvalSymlinks(directory)
@@ -59,7 +72,7 @@ func run(entry time.Time, result *auditResult) (err error) {
 			patch, e = readReviewKey(os.Args[4])
 		}
 	} else {
-		return errors.New("usage: bootstrap-authority-review --review BUNDLE BASEKEY SYSPATCHKEY (host), or --native-audit (fixed disposable OpenBSD fixture)")
+		return errors.New("usage: bootstrap-authority-review --review BUNDLE BASEKEY SYSPATCHKEY or --prepare-media BUNDLE BASEKEY SYSPATCHKEY NEW_DIRECTORY (host), or --native-audit (fixed disposable OpenBSD fixture)")
 	}
 	if e != nil {
 		return e
@@ -72,6 +85,14 @@ func run(entry time.Time, result *auditResult) (err error) {
 		return e
 	}
 	defer func() { err = errors.Join(err, bundle.Close()) }()
+	if mediaOutput != "" {
+		result.InstallerMediaSHA256, e = bundle.WriteInstallerMedia(filepath.Join(mediaOutput, "install.iso"), ctx.Err)
+		if e != nil {
+			return e
+		}
+		result.InstallerBootSHA256, e = bundle.WriteInstallerBoot(filepath.Join(mediaOutput, "miniroot79.img"), ctx.Err)
+		return e
+	}
 	stage = time.Now()
 	inventory, e := bundle.InstalledInventory(ctx.Err)
 	result.InventoryNS = time.Since(stage).Nanoseconds()

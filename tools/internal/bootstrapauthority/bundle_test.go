@@ -51,7 +51,7 @@ func syntheticBundle(t *testing.T) (string, []byte, []byte, Pins) {
 		pins.Assets[name] = Asset{Bytes: int64(len(body)), SHA256: fmt.Sprintf("%x", sha256.Sum256(body))}
 	}
 	checksum := func(name string) string { return fmt.Sprintf("SHA256 (%s) = %s\n", name, pins.Assets[name].SHA256) }
-	for _, n := range []string{"base79.tgz", "comp79.tgz", "bsd.mp", "src.tar.gz", "sys.tar.gz"} {
+	for _, n := range []string{"base79.tgz", "comp79.tgz", "bsd.mp", "bsd", "miniroot79.img", "INSTALL.amd64", "src.tar.gz", "sys.tar.gz"} {
 		if n == "base79.tgz" || n == "comp79.tgz" {
 			put(n, testArchive(t, []*tar.Header{{Name: "usr/include", Typeflag: tar.TypeDir, Mode: 0755}}, [][]byte{nil}))
 		} else {
@@ -65,7 +65,7 @@ func syntheticBundle(t *testing.T) (string, []byte, []byte, Pins) {
 		binary.WriteString(checksum(name))
 		put(fmt.Sprintf("%03d_fixture.patch.sig", n), sign([]byte(fmt.Sprint("source patch fixture", n)), bpriv, bid))
 	}
-	put("release-manifest.sig", sign([]byte(checksum("base79.tgz")+checksum("comp79.tgz")+checksum("bsd.mp")), bpriv, bid))
+	put("release-manifest.sig", sign([]byte(checksum("base79.tgz")+checksum("comp79.tgz")+checksum("bsd.mp")+checksum("bsd")+checksum("miniroot79.img")+checksum("INSTALL.amd64")), bpriv, bid))
 	put("source-manifest.sig", sign([]byte(checksum("src.tar.gz")+checksum("sys.tar.gz")), bpriv, bid))
 	put("syspatch-manifest.sig", sign([]byte(binary.String()), ppriv, pid))
 	return dir, base, patch, pins
@@ -78,7 +78,7 @@ func TestBundleAuthenticationAndDrift(t *testing.T) {
 		t.Fatal(e)
 	}
 	defer b.Close()
-	if r.Assets != 76 || r.SourcePatches != 34 || r.BinaryPatches != 34 || !r.SignatureVerified || r.NativeAdmission {
+	if r.Assets != 79 || r.SourcePatches != 34 || r.BinaryPatches != 34 || !r.SignatureVerified || r.NativeAdmission {
 		t.Fatalf("unjustified authority report: %+v", r)
 	}
 	if e = b.RecheckBytes(check); e != nil {
@@ -154,7 +154,7 @@ func TestEmbeddedPinsIndependentAndNativeKeyBoundary(t *testing.T) {
 	}
 	delete(first.Assets, "base79.tgz")
 	again, e := PinnedInputs()
-	if e != nil || len(again.Assets) != 76 {
+	if e != nil || len(again.Assets) != 79 {
 		t.Fatal("mutable embedded policy")
 	}
 	if _, _, e = ReadInstalledKeys(); e == nil && (runtime.GOOS != "openbsd" || runtime.GOARCH != "amd64" || os.Geteuid() != 0) {

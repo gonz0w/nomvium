@@ -1,6 +1,9 @@
 # Official input root for generated native-bootstrap images
 
-Status: Proposed for maintainer review. Date: 2026-10-14. Decision owner: Cam.
+Status: Accepted for scoped disposable research by maintainer merge of
+[PR179](https://github.com/gonz0w/nomvium/pull/179), canonical commit
+`5aab126efe7622bbbca062b1ba16dbef2100c432` (reviewed tree unchanged).
+Date: 2026-10-14. Decision owner: Cam.
 Scope: disposable M1 research under
 [#177](https://github.com/gonz0w/nomvium/issues/177).
 Evidence: [authenticated input audit and exact failed native receipts](../testing/bootstrap-input-authority.md).
@@ -15,12 +18,12 @@ installed generated objects. The precise libc receipt shows stable held-file and
 route metadata with same-length different content. Neither that difference nor a
 matching candidate digest establishes how generation happened.
 
-The current experimental VM comes from the pinned anyvm builder image. Its checked
+The original general experimental VM comes from the pinned anyvm builder image. Its checked
 image digest identifies the fixture; the current harness does not establish the
 complete official installation and generation lineage needed for compiler/runtime
-admission. That missing premise is a security decision requiring review.
+admission. PR179 reviewed and adopted the official input-root decision below.
 
-## Proposed decision
+## Accepted research decision
 
 Use official signed installer media and selected sets as the input root for the
 cold-bootstrap qualification fixture. Preserve independently owned construction,
@@ -41,20 +44,23 @@ The same signed UID 21/writable-directory facts require independent writer/accou
 qualification; do not normalize the installed metadata to make it pass.
 
 The associated Test Design specifies the exact boundary and observable negative
-and positive gates. Its proposed installer digest is traced to the already
-verified amd64 release manifest; media acquisition/length/pin adoption and image
-construction remain unimplemented. Existing time, ownership, job/process, four
+and positive gates. The selected installer digest is traced to the independently
+verified amd64 release manifest. The subsequent construction evidence records
+measured pins and an actual stock installation artifact; the complete fresh
+patch/boot/generated-runtime admission chain remains unimplemented. Existing time, ownership, job/process, four
 compiler, cleanup and privacy limits stay unchanged.
 
 ## Consequences
 
-The consolidated PR can merge the read-only verifier, reproducible acquisition,
-precise refusal diagnostics, owner guards and this proposed decision/Test Design.
-Maintainer adoption authorizes scoped implementation and qualification of the new
-input chain; it does not accept a generated image or close #177.
+PR179 merged the read-only verifier, reproducible acquisition, precise refusal
+diagnostics, owner guards and this research decision/Test Design. Maintainer
+adoption authorizes scoped implementation and qualification of the new input
+chain; it does not accept a generated image or close #177. The subsequent
+[official installation construction](../testing/bootstrap-input-construction.md)
+supplies candidate-specific input-artifact evidence only.
 
 The existing general DNS lab image remains unchanged for historical experiments.
-Current code supplies no native input factory, compiler permission, complete
+The construction receipt supplies no native input factory, compiler permission, complete
 bootstrap, constructor/eight-arm or broader DNS/stability/release acceptance.
 Base software patches, ASLR disabling, copied/chmodded base tools and successful
 placeholder guards remain prohibited. No runtime dependency, external service,

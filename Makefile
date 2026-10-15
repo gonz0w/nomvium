@@ -1,4 +1,4 @@
-.PHONY: tools go-toolchain hooks check lint test secrets go-check verify native-lab lab-patches lab-sources lab-bootstrap-inputs
+.PHONY: tools go-toolchain hooks check lint test secrets go-check verify native-lab lab-patches lab-sources lab-bootstrap-inputs lab-bootstrap-construction
 
 tools:
 	python3 tools/bootstrap-tools.py
@@ -50,3 +50,6 @@ lab-patches:
 
 lab-bootstrap-inputs:
 	.tools/venv/bin/python3 tools/bootstrap-authority-inputs.py fetch
+
+lab-bootstrap-construction:
+	.tools/venv/bin/python3 tools/bootstrap-construction-lab.py
