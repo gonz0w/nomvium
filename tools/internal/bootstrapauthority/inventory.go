@@ -83,6 +83,7 @@ type checkedReader struct {
 	check func() error
 	total int64
 	max   int64
+	reads int
 }
 
 func (r *checkedReader) Read(p []byte) (int, error) {
@@ -92,6 +93,7 @@ func (r *checkedReader) Read(p []byte) (int, error) {
 	if len(p) > 128<<10 {
 		p = p[:128<<10]
 	}
+	r.reads++
 	n, e := r.r.Read(p)
 	r.total += int64(n)
 	if r.total > r.max {
@@ -112,6 +114,7 @@ func scanInstalled(input io.Reader, asset string, check func() error) (Inventory
 	expanded := &checkedReader{r: z, check: check, max: 2 << 30}
 	t := tar.NewReader(expanded)
 	seen := map[string]bool{}
+	var scratch []byte
 	for {
 		h, e := t.Next()
 		if e == io.EOF {
@@ -155,7 +158,10 @@ func scanInstalled(input io.Reader, asset string, check func() error) (Inventory
 		}
 		switch h.Typeflag {
 		case tar.TypeReg, tar.TypeRegA:
-			hash, n, e := digestWithCheck(t, h.Size, check)
+			if scratch == nil {
+				scratch = make([]byte, 128<<10)
+			}
+			hash, n, e := digestWithBuffer(t, h.Size, check, scratch)
 			if e != nil || n != h.Size {
 				return inventory, errors.Join(errors.New("installed object length"), e)
 			}
@@ -324,6 +330,7 @@ func (i Inventory) checkInstalled(root *os.Root, check func() error, observation
 	}
 	verifiedFiles := map[string]os.FileInfo{}
 	aliases := map[string]os.FileInfo{}
+	var scratch []byte
 	names := make([]string, 0, len(i.objects))
 	for name := range i.objects {
 		names = append(names, name)
@@ -380,7 +387,10 @@ func (i Inventory) checkInstalled(root *os.Root, check func() error, observation
 			if e != nil {
 				return e
 			}
-			digest, n, readErr := digestWithCheck(f, content.Bytes, check)
+			if scratch == nil {
+				scratch = make([]byte, 128<<10)
+			}
+			digest, n, readErr := digestWithBuffer(f, content.Bytes, check, scratch)
 			after, statErr := f.Stat()
 			closeErr := f.Close()
 			route, routeErr := root.Lstat(name)

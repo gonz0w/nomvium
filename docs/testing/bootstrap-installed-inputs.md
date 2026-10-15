@@ -12,6 +12,11 @@ remains bound to its own candidate and scope.
 
 ## Observable outcome and limits
 
+The subsequent [signed source reconstruction](bootstrap-source-lineage.md) adds
+in-memory official source/errata reconstruction and eight signed source/binary
+header comparisons to this diagnostic. Earlier receipts below remain bound to
+their original candidates; their 95-second audit did not exercise this addition.
+
 Connect the existing installed-key/signed-bundle comparison to a freshly constructed,
 patched and reboot-observed official disk. This remains a read-only diagnostic of
 selected compiler/header/link/relink inputs. It does not grant compiler or runtime

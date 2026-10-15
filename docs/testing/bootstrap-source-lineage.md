@@ -1,0 +1,431 @@
+# Signed source reconstruction for the installed-input audit
+
+Scoped disposable research for [#177](https://github.com/gonz0w/nomvium/issues/177),
+Refs [#55](https://github.com/gonz0w/nomvium/issues/55) and
+[#22](https://github.com/gonz0w/nomvium/issues/22). Requirements LIMIT-02,
+LIMIT-04–LIMIT-05, CONTROL-03, PROBE-08, M1-01 and M1-09. Authority remains the
+[adopted provenance amendment](../milestones/M1/NATIVE-GENERATED-INPUTS-TDD.md),
+[ADR0002](../adr/0002-native-bootstrap-input-provenance.md) and
+[complete integration contract](../milestones/M1/NATIVE-BOOTSTRAP-INTEGRATION-TDD.md).
+PR182 merged at `753e0b1ec76c844a29f63e087de5bb4d699eb746`; its known-key canonical
+signature, author DCO and reviewed tree were independently verified.
+
+## Outcome and boundary
+
+The earlier [installed-input audit](bootstrap-installed-inputs.md) authenticated
+signed source archives and patch bodies but did not interpret their combined
+contents. The new source profile reconstructs the complete non-X errata footprint
+and the 18 source files selected by the earlier release-source review, in memory.
+It then compares eight reconstructed source headers against the independently
+authenticated binary-set header inventory. Native installed comparisons follow
+in the same diagnostic window. It never modifies installed OpenBSD software,
+extracts source archives, invokes patch(1) or runs a guest project C compiler.
+
+This is selected source lineage, not complete source/build dependency closure,
+running-kernel/source/ABI agreement, generated-runtime provenance, writer/account
+approval, installed Go authority, retained native factory or compiler admission.
+All native_admission and writer_approved fields remain false. Descriptors close
+after observation. The complete #177 criteria and broader gates remain open.
+
+## Interpretation and limits
+
+The existing two joined readers retain complete compressed SHA256, gzip trailer,
+archive framing, route and original deadline checks. The source profile additionally
+interprets src.tar.gz and sys.tar.gz during those same reads; the legacy
+VerifyBundle and strict CheckInstalled behavior is unchanged. No cached index or
+earlier serialized report substitutes for current authentication.
+
+All 34 signed source patch bodies are parsed. Exactly 001_xserver, 020_xserver
+and 032_xserver are excluded from reconstruction because this base/comp profile
+installs no X sets and has no authenticated xenocara source archive. Their X-server
+and libXfont2 paths remain explicit exclusions, never a successful reconstruction.
+The other 31 patches apply in frozen lexical/numeric order. The resulting selection
+contains 490 files and 5,171 hunks, including the affected kernel, libc, LibreSSL,
+Unbound and NSD sources. It does not imply adoption of any project resolver patch.
+
+The inert unified-diff interpreter requires canonical Index paths, identical old/new
+header routes, bounded ordered nonoverlapping line ranges, exact old and new line
+coordinates and every context/removal byte. It performs no search, offset, fuzz,
+reverse, already-applied fallback, rename, creation/deletion or no-newline extension.
+Unexpected syntax, ambiguous duplicate paths, unsupported patches or mismatch stop
+the profile. Signed human instructions are data and are never executed.
+
+Source bounds: compressed assets retain their fixed pins and 512 MiB ceiling;
+expanded archive 2 GiB, 200,000 members, selected route 512 bytes, selected count
+1,024, individual file 4 MiB, selected bytes 128 MiB per archive and reconstructed
+aggregate 128 MiB. Each patch retains the existing 16 MiB signed-input ceiling,
+200,000 lines, 1,024 file deltas and 10,000 hunks. Reads stay at most 128 KiB and
+all readers join before failure returns. No parser output supplies a filesystem
+target, shell argument, executable or observer PID.
+
+A versioned ordered SHA256 transcript binds both signed source-archive digests,
+all 31 signed patch digests and each selected route's source family, original hash,
+final length/hash and ordered patch chain. The report exports only the aggregate
+digest/counts, three exclusions and final hashes for the 18 reviewed files.
+It exports no account contents or host inventory. Eight source headers (sha2.h
+and sys/{event,proc,siginfo,sysctl,types,ucred,wait}.h) must match the authenticated
+binary-set contents. Complete installed include/resource-header and alias checks
+remain independently required by the installed audit.
+
+The fixed host --review-sources profile permits read-only review without a VM.
+The existing --prepare-audit-media profile includes the fresh source reconstruction
+in its expected observation data. The no-argument native construction audit must
+independently reproduce the exact typed counts, exclusions, reviewed hashes and
+transcript before its direct installed comparison can pass. Missing, additional,
+promoted or different data rejects the host diagnostic; equality supplies data
+corroboration only. Its actual VM/owner and construction provenance remain separate.
+
+## Test Design and evidence
+
+The same implementation batch tests:
+
+- Exact insertion/deletion and multiple hunks; changed context/old/new coordinates,
+  offsets, already-applied input, truncation, overlap, overflow, malformed framing,
+  duplicate routes, traversal, unsupported rows and expiration all reject.
+- Source archive duplicate/traversal/family routes, selected links/special files,
+  unsafe selected modes, missing files, compressed corruption/trailer and deadline
+  failure reject before a usable lineage is returned.
+- Signed synthetic full-bundle reconstruction, deterministic repeated results,
+  ordered dependent patches, missing footprint, report-map independence, held asset
+  drift and source/binary header mismatch. Fixture signatures use ephemeral keys;
+  they establish synthetic behavior, not installed native authentication.
+- Host report validation rejects changed counts, Boolean/float integer aliases,
+  missing/additional fields, foreign reviewed paths, exclusions, digest differences
+  and promoted native authority in either expected or guest data.
+- Bounded source-patch fuzz, relevant race tests, complete repository checks and
+  OpenBSD cross-build. Those gates establish their respective host/build behavior.
+
+The initial host working attempt rejected patch-family classification: signed
+020_xserver includes libXfont2 as well as xserver. The correction recognizes both
+fixed xenocara families without excluding any non-X patch. The original failure
+is retained in ignored source-host-working1.json/.stderr. Subsequent fresh host
+working reconstruction passed 490 files, 31 patches, 5,171 hunks and 19,229,322
+final selected bytes; all eight signed source/binary headers agreed. Transcript:
+`52d93608b771cb80b14b2344090fef28fb8ced5f2c4f47fcb81e91aefeb3e92d`.
+
+An independent host scratch-tree comparison used /usr/bin/patch
+2.0-12u11-Apple, all 31 authenticated official diffs and fuzz level zero. Every
+hunk applied without offset or fuzz, and all 490 final file results reproduced
+the exact ordered transcript above. Only ignored scratch source files changed;
+no installed base software or runtime was patched. This is a host reference
+comparison, not native OpenBSD authentication or a tracking/runtime dependency.
+Raw output remains in ignored source-reference-patch.log, with the comparison
+summary in source-reference-result.json.
+
+Candidate-specific native evidence below remains failed. Host results do not
+substitute for unfinished native reconstruction/comparison. Earlier failed native
+receipts, including the three 120-second machine-default audit failures and stock
+firmware/startup limitations, remain preserved in their original documents.
+
+Use the existing `make lab-bootstrap-installed-inputs` runner for the next fresh
+candidate. Keep preparation 120 s, four compiler invocations/188 s, guest 1080 s,
+host VM 1800 s and complete construction cutoff 1700 s unchanged. A standalone
+source/installed audit does not establish remaining qualification fit. A deadline
+failure stays failed and cannot resume, borrow time or authorize compilation.
+
+## Preparation cost diagnostics and bounded allocation
+
+The original expanded native audit below expired before completing source
+verification. This same review batch reduces allocation in owned source/header
+scanners without changing compressed bytes, signatures, archive checks, source
+selection, patch interpretation, the two joined readers or any deadline.
+
+Each serial installed scanner/comparison owns one lazily allocated 128-KiB
+hash scratch. Hash state starts afresh for every file; the scratch is never
+shared across workers, pooled globally or used to cache bytes/digests. Selected
+source files allocate their already bounded signed tar length once and require a
+complete read. Patched source output reserves its checked final length while
+retaining all context, coordinate and intermediate/final bound checks.
+
+The expanded source profile exports at most 79 sorted diagnostic work rows:
+asset name, elapsed monotonic duration, bytes read, compressed-reader call count
+where applicable and failure text. Partial and cancelled reads keep their rows;
+failed work cannot publish complete signature/source authority. Legacy profiles
+omit these rows. Durations overlap between the existing two readers and must not
+be summed as wall time. Read counts measure underlying compressed-reader calls,
+including EOF/error attempts; they are not guest device operations. These inert
+facts neither restart a window nor grant admission. Reports remain below the
+existing 64-KiB native output ceiling.
+
+Whole-parser resource regressions verify all 1,024 distinct 32-KiB installed
+members below a 16-MiB allocation ceiling and all 192 distinct 64-KiB selected
+source members below 24 MiB. The same tests against prior parser source through
+an ignored Go build overlay fail at 43,249,376 and 26,870,240 allocated bytes,
+respectively. An initial overlay build failed because the older reader lacked the
+new diagnostic field; the retry adds only that unused field to the ignored old
+source. Neither failed run is represented as a successful candidate test. The
+current parser checks pass, including byte/hash independence, sorted/complete
+work accounting, caller report mutation, failure retention and bounded JSON.
+
+A read-only Go test overlay profiled the same real 79-asset bundle on Darwin/arm64
+Apple M5 Max with GOMAXPROCS=4, one iteration and the unchanged 120-second guard.
+Baseline signed head bf3932c9ca54e107b03e8a6f748d9a81500616bc allocated
+597,130,944 bytes/5,055,139 allocations in 7,562,493,750 ns. The changed working
+parser allocated 465,328,904 bytes/5,042,742 allocations in 6,658,655,333 ns.
+Both required all 490 files and the same exact source transcript. About 22% fewer
+allocated bytes is a host observation; one profiled timing pair is neither a
+performance comparison nor native qualification. CPU samples are dominated by
+Go gzip/flate and buffered input; allocation samples also identify source-buffer
+growth and repeated hash/output buffers. No base or standard-library patch, extra
+reader, dependency or cached-authority shortcut is introduced. Ignored cost-before/
+cost-after CPU, memory and test artifacts retain the measurements. Fresh native
+candidate evidence must separately determine whether the fixed window fits.
+
+The initial sandboxed make verify failed on prohibited localhost UDP bindings
+and ps child-state observation; its raw output remains cost-working-verify.log.
+The unrestricted working candidate passed make verify: 349 Python tests, complete
+Go fmt/vet/tests, configured OpenBSD cross-builds, ShellCheck, Gitleaks and repository
+checks. Relevant race checks passed. Two-worker/15-second source-patch fuzz passed
+690,064 executions; source-archive fuzz passed 362,604. These host checks supply no
+native result. Exact frozen candidate and subsequent native receipts are separate.
+
+## Original IDE-media failures and separate SCSI-media profile
+
+Signed candidate `5b0a3fa393dbfabd91ffaa4d1b2142cd2e90cd8f`, tree
+`fc6c4297155adaf210d161575af41a94f07f1952`, failed twice before the project
+source/installed auditor could run. These are failed stock-installation results,
+not successful source diagnostics or qualified hardware support:
+
+- Run `d1d4dc51-c315-417c-9252-933149611101`: official installer verified its
+  manifest/kernel files, then panicked during base79.tgz verification at about 9%.
+  Raw console retains `wdc_atapi_start: not ready, st = 50`, fatal protection fault,
+  trap type 4/code 0 and pc `ffffffff810071a1`. No installation artifact was sealed.
+- Independent fresh run `aeff27b0-4b97-4b3f-9ea2-d0d72805925e`, same signed
+  candidate/profile: the same warning and panic occurred around 84% of base79.tgz
+  verification. Its different disk/VM did not resume the first failure.
+
+Both used the explicit max CPU, two CPUs/2048 MiB and IDE read-only CD. Each
+controller retained `EOFError: owned VM channel ended`; owner returned 0, QEMU
+returned -9 with sole reap/group absence verified, no expiry/signal error.
+Media/source/candidate/QEMU/firmware checks all passed. Owner durations were
+67.062738917 s and 124.128217167 s respectively. Neither reached patching, reboot
+observations, source reconstruction or installed comparisons. The cause remains
+unresolved; the preceding ATAPI warning does not establish causality.
+
+The next fixed functional profile presents the fixed read-only CD layout through
+virtio-scsi-pci/scsi-cd on both independently owned VMs. Both pinned installer
+RAMDISK_CD and GENERIC configurations include vioscsi and SCSI CD support. CPU,
+core/memory/read/asset/time limits, public asset bytes/allowlist, private disk, owner and
+no-NIC/no-share policies are unchanged. Normal legacy construction/boot entry
+points retain their IDE defaults. The source/installed audit entry selects the
+new explicit profile and records media_bus=virtio-scsi. Every media/auditor image
+is bound to its fresh candidate and independently hashed. Typed selectors and
+both complete command vectors are regression-tested; no supplied device, path,
+command or writable media selector is introduced.
+
+This is a separate profile experiment, not repair of either failed VM, a proven
+root-cause diagnosis, retrospective IDE qualification, adoption of accelerated
+hardware under #53 or a stability/performance claim. No base patch, ASLR change,
+new driver or guest kernel rebuild is applied. An eventual source-audit success
+would still leave both IDE failures and complete native acceptance open.
+
+Signed sys.tar.gz source references (host review only):
+
+- sys/arch/amd64/conf/GENERIC: `1eb0f47fa7eae400ff130c60813ee612a5696a312830a1403b59ffc7526d7147`.
+
+- sys/arch/amd64/conf/RAMDISK_CD: `7b9c3b64e95725518a92992b9ecd57f21f8adb710dc0e4e20c768096bde4a1aa`.
+
+Original raw record SHA256 values:
+
+| Run | Record | SHA256 |
+| --- | --- | --- |
+| d1d4dc51-c315-417c-9252-933149611101 | report.json | `5b64c49043c99fd26c1e2d4a58c499d34bab9572018d062907b0092df951991f` |
+| d1d4dc51-c315-417c-9252-933149611101 | console.log | `b2817ca4105f4ef4c6888701f9bd160e046a4d200dbec65c50b9bc9ec12e7f0d` |
+| d1d4dc51-c315-417c-9252-933149611101 | qemu.log | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| d1d4dc51-c315-417c-9252-933149611101 | teardown.json | `f5f4cad067c86af4e0ab99f15d1d652fe686990aadeb973ed95de3314a687a38` |
+| d1d4dc51-c315-417c-9252-933149611101 | verify.log | `6c560d2dbc82d6dc417368b7d0cf51dd2ed6070f5cf110c1b29b890068285506` |
+| d1d4dc51-c315-417c-9252-933149611101 | media.json | `1b8180032119503de2862f873bb586cfcbb383a6b8de89f9ab4ab0b040f0cdef` |
+| aeff27b0-4b97-4b3f-9ea2-d0d72805925e | report.json | `3b9667dcc33054827848931ca166f028214863428291e42ab4d82c64bb7a90bf` |
+| aeff27b0-4b97-4b3f-9ea2-d0d72805925e | console.log | `4c7961ec369be41441936740ab0b208e21aefd96c915f581ac455fdf62d4fe3d` |
+| aeff27b0-4b97-4b3f-9ea2-d0d72805925e | qemu.log | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| aeff27b0-4b97-4b3f-9ea2-d0d72805925e | teardown.json | `f3c56526069f0402a70446fe9595e54f969324f0e8a6973095e90883f4459ec1` |
+| aeff27b0-4b97-4b3f-9ea2-d0d72805925e | verify.log | `33f7b8a0bcf16a2f39831a42b3efe53d140cfdaf358b0041188cfb4da0026450` |
+| aeff27b0-4b97-4b3f-9ea2-d0d72805925e | media.json | `8c9a91768d47fdd9bc6c3eb8187a2c799c486cc2440dd8a3b30959a982b65fd4` |
+
+## Fresh SCSI-profile native receipt: deadline failure
+
+Candidate `49dec8fcb5c30c979bb367f188cfc79ddc73aa6a`, tree
+`873c7380f1167d122fe83ce39ec7ea073efe4d3b`, base
+`753e0b1ec76c844a29f63e087de5bb4d699eb746`, run
+`c80fb263-b262-42a9-8782-913612dd287c`. Exact profile: OpenBSD 7.9/amd64,
+QEMU 11.1.1 TCG/max, two CPUs/2048 MiB, fixed virtio-SCSI read-only CDs on both
+fresh VMs. This is a new functional profile; both IDE failures remain unresolved.
+
+The first stock installation, unique-kernel relink, status 0 and OS halt passed.
+Its independent owner returned 0; QEMU -9/sole reap/group absence were verified,
+with no expiry/signal error, in 804.045768334 s. All source/candidate/media/QEMU/
+firmware checks passed. The 8-GiB input disk was sealed mode 0400, SHA256
+`afb699a9ae018ab95da4ce8518fe739ac1c6e31dd77ee5d77d26c87519ec7889`.
+No kernel/process/clock/permit authority transfers from that VM to its clone.
+
+The second VM authenticated all 34 official patch payloads; exact 31 applicable
+patches installed and pending lists were empty before/after the real reboot.
+Stock kernel relinking completed. The fixed 85-file audit media independently
+reproduced the host source transcript/eight header matches. Its SHA256 is
+`81df8fb596e875cf383a4ac01693bce4da6be1e2888a6ffbedf1335bfda6cf1d`;
+the source-bound auditor is
+`491b33c4c8603cf841e1b79fbd8bea287b7de016c1a0f3c63e90aa20e5aaba7f`.
+Actual vioscsi0/scsi CD attachment appeared in the guest console. Boot time changed
+from 1792073278 to 1792073742, observed GENERIC.MP#16. Selected, /bsd.booted and
+pre-KARL /bsd hashes agreed:
+`ccfcf8d8e5027d38045d1d2000fc8c8d4c0e42f3e782fea94c5b01008bfbdf38`.
+These are boot/file observations, not independently qualified running-kernel/ABI facts.
+
+The native audit **FAILED**, status 1: `sys.tar.gz: context deadline exceeded`.
+Verify time was 119947430999 ns; total 120020786999 ns. It completed only 42
+asset digests/371,018,638 bytes before cancellation; base79.tgz, sys.tar.gz and the
+later digest-report rows were incomplete. The signed patch bodies/manifests had
+been checked, but complete bundle signature_verified remained false. Installed
+inventory/count/compare were zero, no source_lineage result was published, and
+native reconstruction, the eight source-header comparisons and direct installed
+comparison did not run. No project C compiler ran. No generated-file observation,
+writer approval, native factory or compiler admission is supplied.
+
+The outer controller retained `ValueError: native construction audit failed;
+original output retained`. This failed second guest did not reach its requested
+OS halt or final disk seal. Its owner returned 0; QEMU -9/sole reap/group absence
+were verified, no expiry/signal error, duration 668.739641500 s. Candidate, source,
+media, QEMU, firmware and original sealed disk remained unchanged. Aggregate
+through independent teardown/drift checks was 1610.807595625 s, within the original
+1700-second construction cutoff and 1800-second ceiling. Verified cleanup does
+not make the failed audit pass. Both VMs are destroyed; the failed disk is not
+resumed. Stock firmware lookup also failed in the network-isolated guest.
+
+The native failure is an active preparation-time blocker for #177. Resolve that
+cost on an appropriate qualified fixture before connecting the native factory or
+compiler. Do not replace native authentication with an old JSON/index, borrow a
+window, reduce checked input coverage or raise the adopted limits to claim success.
+A changed qualification premise requires its reviewed Test Design; no alternative
+budget or hardware acceptance is adopted here. The earlier 95-second audit did
+not reconstruct sources and cannot satisfy this expanded profile.
+
+Clean candidate make verify passed 349 Python tests, Go fmt/vet/tests, configured
+OpenBSD cross-builds, ShellCheck, Gitleaks and repository checks. Relevant race
+passed; two-worker/15-second patch fuzz passed 635,423 executions, and source-archive
+fuzz passed 568,249. Those Go checks ran at
+`5b0a3fa393dbfabd91ffaa4d1b2142cd2e90cd8f`; Go package/embedded/module/toolchain
+inputs are identical in the later SCSI-profile candidate. The latter changes
+Python control/tests and evidence only. Publication receipt updates do not rebind
+any native candidate. Signatures and author DCO are independently checked for
+review. All five #177 complete-bootstrap criteria remain unchecked; broader
+constructor/eight-arm, DNS/security/recovery/performance/stability/release and
+personal-use gates remain open.
+
+Native raw record SHA256 values:
+
+| Record | SHA256 |
+| --- | --- |
+| report.json | `2ef4cdf75cdaef37dceb565fb0e88ab5980b6f4c8aea2d5629553f28e03d214f` |
+| console.log | `aee4d90ce1bd8f061d53feb79640ce4c0267378b4b80ea658fc189a439a54a72` |
+| teardown.json | `5dc53a7193ddd065dd99c8fa34101a4ae7f95a62a6ec6941351a53596bd96dd5` |
+| verify.log | `1feb4451e9d9c8eb650f426c0315b8685da1e384b29bb97c045bc68f0c092148` |
+| media.json | `bc47942e7c6a8fd06258dd136245852d72dd75ef0dbd3bc113b694e06bc8ada5` |
+| boot-chain/report.json | `1b9456cd36c743d80805a8fe204d199117dff6f95b177d95d34649975a6e38ff` |
+| boot-chain/console.log | `8ebb43a0302fcaa8b0beeb9b8244dd8e7f3937fc3cfe4fda9872e5153bdd17f3` |
+| boot-chain/teardown.json | `d8d77113018d1f53379d44fcf8bb7a8201d1972b4a1ea4887a7b05befa5f9d68` |
+| boot-chain/media.json | `bd7838140a9771bdfed284df09ed2fa68238eee99d2fee73993625c2e358907f` |
+| boot-chain/audit.json | `2a1bf21fdeb5c85e36ad2476838bf9a4a254482322b0c34bda388628851bdc92` |
+| boot-chain/source-bound-audit | `491b33c4c8603cf841e1b79fbd8bea287b7de016c1a0f3c63e90aa20e5aaba7f` |
+
+## Frozen allocation candidate: native deadline remains failed
+
+Signed candidate `2c483b48924dcbb71d16c174531a0e7bbfa0fb6b`, tree
+`7dda76ba22a8e38322b22d5b8bd5f6f6034b88a3`, base
+`753e0b1ec76c844a29f63e087de5bb4d699eb746`, run
+`392e1cea-a7eb-42b5-8dbe-67ca06536905`. The fixed OpenBSD 7.9/amd64,
+QEMU 11.1.1 TCG/max, two CPUs/2048 MiB and virtio-SCSI media profile is unchanged.
+No asset/read/time limit or authentication/namespace check was relaxed.
+
+Clean frozen-candidate make verify passed all 349 Python tests, Go fmt/vet/tests,
+configured OpenBSD cross-builds, ShellCheck, Gitleaks and repository checks.
+All four contributor SSH signatures and author DCO trailers passed separately.
+The frozen host review authenticated all 79 assets/1,028,171,603 bytes, retained
+490 files/31 non-X patches/5,171 hunks/19,229,322 final selected bytes and all eight
+source/binary header matches. Its exact source transcript is unchanged. The 79
+sorted work rows fit in the 15,729-byte complete JSON output, below 64 KiB.
+Frozen host report SHA256:
+`2c45a0e2dadb806ce68a57f81c02409570942f32047c8e5e4dbfbb5653f4c3e7`.
+Relevant race and source patch/archive fuzz checks above use identical Go inputs.
+An additional two-worker/15-second installed-archive fuzz passed 589,899 executions.
+
+Stock installation, unique-kernel relink, status 0, OS halt and disk sealing passed.
+Its owner took 468.473015167 s; the sealed 8-GiB disk is mode 0400, SHA256
+`58264bd2ad75a536aea1f376b2d07020c2b88e160e7416850d3db8a907423126`.
+The second fresh VM authenticated all 34 official binary payloads, installed the
+exact 31 applicable patches, observed empty pending lists, completed stock relink
+and reboot/file observations. The fixed 85-file media SHA256 is
+`d28606a7a5fdbe9fc2390ff3b82cebb32bfd610267350b94768445f940388345`;
+its source-bound auditor is
+`e05d04222599fc0d9235a88a0dba388abda94b1da1b6f008c668fe74b7a770b6`.
+Boot times changed from 1792076717 to 1792077075, observing GENERIC.MP#16.
+Selected, booted and pre-KARL file hashes agreed:
+`46c00d4b8715097dc8b155005fb644f93f5adb0f70e893910d13499496729ed7`.
+These remain file observations, not qualified running-kernel/source/ABI authority.
+
+The expanded native audit **FAILED**, status 1, with
+`syspatch79-030_uidrange.tgz: installed object length` followed by
+`context deadline exceeded`. Verification took 119993145999 ns; total elapsed
+120049474999 ns. It completed 73 asset digests/944,343,207 bytes and retained 78
+attempted work rows. Complete signature_verified and native_admission remain
+false; no source_lineage result was published, installed inventory/count/compare
+remain zero and no project C compiler ran. In particular, completed source-archive
+reading is not the complete reconstructed source/header result.
+
+The new diagnostic rows expose overlapping reader work, not independent device
+measurements or a controlled comparison with earlier runs:
+
+| Asset | Elapsed ns | Compressed bytes read | Reader calls | Result |
+| --- | ---: | ---: | ---: | --- |
+| base79.tgz | 107792151999 | 535342217 | 4085 | complete pinned bytes |
+| src.tar.gz | 82851733999 | 204451355 | 1560 | complete pinned bytes |
+| comp79.tgz | 23912968000 | 91020082 | 695 | complete pinned bytes |
+| sys.tar.gz | 11327276000 | 38797312 | 296 | deadline failure |
+| syspatch79-030_uidrange.tgz | 1465872000 | 5767168 | 44 | deadline failure |
+
+The sys source archive stopped at 38,797,312 of 68,411,189 compressed bytes;
+uidrange stopped at 5,767,168 of 9,649,703. Three subsequent patch jobs retained
+zero-byte deadline rows, and the final wsdisplay job was not attempted. Both
+readers joined before return. The outer controller preserved its original
+ValueError. The failed second guest did not reach OS halt or a final disk seal.
+Its independent owner took 550.311286667 s. Both owners returned 0; QEMU -9/sole
+reap/group absence passed, with no expiry or signal error. All candidate/source/
+media/QEMU/firmware/original-disk drift checks passed. Aggregate elapsed time was
+1130.230428042 s, below the original 1700-second cutoff and 1800-second ceiling.
+Both VMs are destroyed, the failed disk is not resumed and no native authority
+transfers. Stock network-isolated firmware lookup also failed as before.
+
+A subsequent ignored host-only overlay probed buffering expanded gzip output.
+Initial paired runs overlapped and are not timing evidence. A sequential isolated
+one-iteration pair produced 6,660,583,917 ns/464,940,408 bytes for the frozen parser
+and 6,697,925,584 ns/470,419,264 bytes for the probe, each requiring the unchanged
+source transcript. This supplies no useful measured improvement and no native
+result; the probe was not adopted, committed or run in a VM. No base/Go standard-library patch, new parser dependency or runtime service
+is introduced.
+
+The current native preparation-time blocker remains unresolved. Preserve every
+older failure; neither host allocation savings nor the larger partial completed
+asset count supplies a performance claim or native acceptance. Resolve full
+current authentication cost within the original window before factory/compiler
+wiring. Complete input/dependency/kernel/source/ABI/Go/account/writer/entry closure,
+VM-bound factory/profile/clock/permit authority and real four-compile/quarantine/
+replay/probe qualification remain required. All five #177 criteria stay open;
+#55/#22/#53, DNS/security/recovery/performance/stability/release and personal-use
+acceptance remain separate. This review batch closes no issue.
+
+Raw candidate-specific record SHA256 values:
+
+| Record | SHA256 |
+| --- | --- |
+| report.json | `434a166b7578cfb89739b0637480c18a09843fa99c1daad3e8d5ba92bbc9f4ec` |
+| console.log | `105d8b5cf606dd3c3496503e0486ba166bbd0dab80d8cc4d20942412d0afc5fe` |
+| qemu.log | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| teardown.json | `8943ba4b2e8c51408564cd1305370ae84e86098661146e62a47036076aa9f7f8` |
+| verify.log | `f6037bddf3f098457444257b5d896344e920b957c9e703ba60ea962a38c22781` |
+| media.json | `0a19298e3a13a64958bb3de89f8d4e70f01160df94a650ed509d850289436c6f` |
+| boot-chain/report.json | `ced6680b9956dcc89732de08c2f66814844d1bd9a75699ec709a704a01446a1d` |
+| boot-chain/console.log | `e7f3bd66f645792559b4d052eaae9a21f0f9a2958d81f0416e503fb2410bf3f5` |
+| boot-chain/qemu.log | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| boot-chain/teardown.json | `e04eba34894651be87b2a81ba07292bf90374f0602141c270d21d6927ba88009` |
+| boot-chain/media.json | `d124c0eb5c480a949f7dd2a44559c30e9fe948db6343ebf62e365de36a4ab37f` |
+| boot-chain/audit.json | `25490293a7dbd0a8764597f4551e743168c8200b93a57c82485cd9b5598fa0e9` |
+| boot-chain/source-bound-audit | `e05d04222599fc0d9235a88a0dba388abda94b1da1b6f008c668fe74b7a770b6` |

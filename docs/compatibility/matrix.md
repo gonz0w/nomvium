@@ -193,3 +193,28 @@ and native_admission remain false. Stock firmware lookup failed, and halt during
 rc.firsttime retained abnormal-rc/single-user messages. Complete input/writer/kernel/
 Go/entry closure, full preparation/qualification fit, native compiler admission and
 stability/personal-use acceptance remain unfinished.
+
+The [signed source-lineage diagnostic](../testing/bootstrap-source-lineage.md)
+adds in-memory reconstruction of 31 non-X official errata over authenticated
+release sources and compares eight source headers with the signed binary inventory.
+Host working evidence covers 490 selected files/5,171 exact hunks; three xenocara
+patches remain explicit exclusions. Two fresh IDE-media stock installations
+panicked before the new auditor ran; both failures and verified cleanups remain
+preserved. A separate fixed virtio-SCSI read-only profile completed installation, patching
+and reboot, but its expanded native source audit FAILED at the unchanged 120-second
+limit while processing sys.tar.gz. Only 42 asset digests completed; no native source
+reconstruction, source-header comparison or installed comparison ran. Both VM
+teardowns and drift checks passed. This preparation-time blocker remains open;
+the SCSI run does not qualify IDE, diagnose its cause or admit a compiler.
+This supplies no complete source/Go/writer/kernel/ABI/factory or compiler admission.
+
+The same source-lineage review batch reduces owned scanner/source/output
+allocations and adds bounded per-asset diagnostic work rows while preserving
+complete authentication, the two joined readers and all original limits. Synthetic
+resource/failure regressions, race/three bounded parser fuzz checks and real-bundle
+host review retain identical source results. A fresh signed-candidate native run
+again FAILED at the original 120-second audit limit: 73 complete asset digests,
+78 attempted diagnostic rows, incomplete sys.tar.gz/uidrange, no source-lineage or
+installed comparison. Both VM cleanups and drift checks passed. Host allocation
+savings and a larger partial count supply no performance or native-acceptance
+claim; all earlier failures and complete bootstrap gates remain open.

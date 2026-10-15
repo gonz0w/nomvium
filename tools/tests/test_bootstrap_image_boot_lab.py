@@ -98,7 +98,27 @@ class ImageBootTests(unittest.TestCase):
                   'construction_observation': {'direct_inputs_compared': True, 'regular_files_compared': 6,
                                                'generated_unqualified': generated, 'writer_approved': False,
                                                'native_admission': False}}
-        return result, boot, {'installed_objects': 12, 'direct_regular_files': 6}
+        lineage = {'files': 490, 'patches': 31, 'hunks': 5171, 'bytes': 19229322,
+                   'sha256': 'c' * 64, 'excluded': ['001_xserver.patch.sig', '020_xserver.patch.sig', '032_xserver.patch.sig'],
+                   'reviewed': {n: 'd' * 64 for n in LAB.REVIEWED_SOURCES},
+                   'native_admission': False, 'signed_headers_compared': 8}
+        result['report']['source_lineage'] = lineage
+        return result, boot, {'installed_objects': 12, 'direct_regular_files': 6, 'source_lineage': copy.deepcopy(lineage)}
+
+    def test_source_lineage_requires_exact_fresh_scope_and_typed_counts(self):
+        result, boot, expected = self.construction_result()
+        mutations = [('files', True), ('patches', 30), ('hunks', 1), ('bytes', 0),
+                     ('signed_headers_compared', 8.0), ('native_admission', True), ('excluded', []),
+                     ('sha256', 'e' * 64), ('reviewed', {}), ('foreign', 1)]
+        for key, value in mutations:
+            for target in ('report', 'expected'):
+                bad, exp = copy.deepcopy(result), copy.deepcopy(expected)
+                node = bad['report']['source_lineage'] if target == 'report' else exp['source_lineage']
+                node[key] = value
+                with self.subTest(key=key, target=target), self.assertRaises(ValueError):
+                    LAB.construction_observation(json.dumps(bad).encode(), boot, exp)
+        del result['report']['source_lineage']
+        with self.assertRaises(ValueError): LAB.construction_observation(json.dumps(result).encode(), boot, expected)
 
     def test_construction_diagnostic_rejects_partial_or_promoted_native_claims(self):
         result, boot, expected = self.construction_result()
@@ -136,12 +156,16 @@ class ImageBootTests(unittest.TestCase):
         full = {'origin_passed': True, 'patch_status': '0', 'reboot_observed': True,
                 'guest_halted': True, 'inputs_unchanged': True, 'candidate_unchanged': True,
                 'aggregate_bound': True, 'owner_returncode': 0, 'construction_audit_required': True,
+                'cpu_model': 'max', 'media_bus': 'virtio-scsi',
                 'teardown': {'created_monotonic': 1.0, 'finished_monotonic': 2.0,
                              'bootstrap_bound': True, 'expired': False, 'kill_error': None,
                              'returncode': -9, 'teardown_verified': True}}
         self.assertFalse(LAB.chain_passed(full))
         full['construction_audit_passed'] = True
         self.assertTrue(LAB.chain_passed(full))
+        full['media_bus'] = 'ide'
+        self.assertFalse(LAB.chain_passed(full))
+        full['media_bus'] = 'virtio-scsi'
         full['construction_audit_required'] = 'yes'
         self.assertFalse(LAB.chain_passed(full))
 
@@ -157,3 +181,28 @@ class ImageBootTests(unittest.TestCase):
             self.assertNotIn('-cpu', legacy)
             with self.assertRaises(ValueError):
                 make_command(Path('/qemu'), Path('/private/work'), Path('/private/sockets'), modern_cpu='host')
+
+    def test_scsi_media_profile_is_readonly_and_fixed_on_both_vm_vectors(self):
+        for make_command, count, name in ((LAB.C.qemu_command, 3, 'install.iso'), (LAB.command, 2, 'patch.iso')):
+            cmd = make_command(Path('/qemu'), Path('/private/work'), Path('/private/sockets'),
+                               modern_cpu=True, scsi_media=True)
+            drives = [cmd[i+1] for i, arg in enumerate(cmd) if arg == '-drive']
+            self.assertEqual(len(drives), count)
+            media = [d for d in drives if 'media=cdrom' in d]
+            self.assertEqual(media, [f'file=/private/work/media/{name},format=raw,media=cdrom,readonly=on,if=none,id=media-cd'])
+            self.assertIn('virtio-scsi-pci,id=media-scsi', cmd)
+            self.assertIn('scsi-cd,drive=media-cd,bus=media-scsi.0', cmd)
+            self.assertFalse(any('if=ide' in d for d in drives))
+            self.assertEqual(cmd[cmd.index('-cpu')+1], 'max')
+            self.assertEqual(cmd[cmd.index('-smp')+1], '2')
+            self.assertEqual(cmd[cmd.index('-m')+1], '2048')
+            self.assertEqual(cmd[cmd.index('-nic')+1], 'none')
+            legacy = make_command(Path('/qemu'), Path('/private/work'), Path('/private/sockets'))
+            self.assertFalse(any('media-scsi' in v for v in legacy))
+            self.assertTrue(any('media=cdrom,readonly=on,if=ide,index=2' in v for v in legacy))
+            with self.assertRaises(ValueError):
+                make_command(Path('/qemu'), Path('/private/work'), Path('/private/sockets'), scsi_media='yes')
+
+    def test_fixed_media_selector_cannot_be_a_filename_or_write_toggle(self):
+        for scsi, patched in [('path.iso', False), (False, 'path.iso'), (1, False), (False, 1)]:
+            with self.assertRaises(ValueError): LAB.C.cdrom_arguments(Path('/private/work'), scsi, patched)
