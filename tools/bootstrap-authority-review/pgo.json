@@ -1,0 +1,12 @@
+{
+  "go_version": "1.27.1",
+  "main_package": "./tools/bootstrap-authority-review",
+  "source_commit": "bf3932c9ca54e107b03e8a6f748d9a81500616bc",
+  "profile_sha256": "4e6484e24b73186e2ff3f9c57acd1b5e97c6994b6be8287da597e65abeca9817",
+  "graph_sha256": "28aa0aaeb6c16357eb721016e47d3ae906ff6131133ef35ba7c67ac84467d2bc",
+  "input_pins_sha256": "70e57e52d60013d40e4a89f48c492195fa9dc3a53f7498eba1404bd50e7f3d89",
+  "original_profile_sha256": "4a160ea89060fe40cc8442b6ec692976a363ee3dbcff8788c4d2872976237453",
+  "format": "Go CPU pprof; gzip protobuf; path strings sanitized",
+  "development_only": true,
+  "native_admission": false
+}

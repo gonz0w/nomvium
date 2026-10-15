@@ -24,8 +24,11 @@ secrets:
 go-check:
 	@test -z "$$(sh tools/go.sh fmt ./...)"
 	sh tools/go.sh vet ./...
-	sh tools/go.sh test -count=1 ./...
+	sh tools/go.sh test -pgo=off -count=1 ./...
+	sh tools/go.sh test -pgo=tools/bootstrap-authority-review/default.pgo -count=1 ./tools/internal/bootstrapauthority ./tools/bootstrap-authority-review
 	@mkdir -p .tools/build
+	sh tools/go.sh tool preprofile -i tools/bootstrap-authority-review/default.pgo -o .tools/build/audit-profile.txt
+	cmp tools/bootstrap-authority-review/default.pgo.txt .tools/build/audit-profile.txt
 	sh tools/go.sh build -trimpath -o .tools/build/go-smoke ./tools/go-smoke
 	.tools/build/go-smoke
 	GOOS=openbsd GOARCH=amd64 sh tools/go.sh build -trimpath -o .tools/build/go-smoke-openbsd-amd64 ./tools/go-smoke

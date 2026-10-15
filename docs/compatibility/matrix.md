@@ -218,3 +218,12 @@ again FAILED at the original 120-second audit limit: 73 complete asset digests,
 installed comparison. Both VM cleanups and drift checks passed. Host allocation
 savings and a larger partial count supply no performance or native-acceptance
 claim; all earlier failures and complete bootstrap gates remain open.
+
+The source-auditor follow-up experiments with a frozen, provenance-bound Go PGO
+build hint for the existing gzip byte-read path. No parser, byte/signature/archive/
+namespace/metadata/alias/guard or time/worker bound changes. Go/catalog drift and
+profile/graph corruption reject repository verification; both optimized and
+unoptimized behavioral checks are required. Host compiler output confirms hot
+byte-call inlining, but mixed host timings establish no native improvement. Prior
+native failures remain failed until separately identified fresh candidate evidence.
+This adds no runtime library, base patch, native factory or compiler authority.

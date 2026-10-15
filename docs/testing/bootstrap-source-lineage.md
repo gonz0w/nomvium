@@ -429,3 +429,98 @@ Raw candidate-specific record SHA256 values:
 | boot-chain/media.json | `d124c0eb5c480a949f7dd2a44559c30e9fe948db6343ebf62e365de36a4ab37f` |
 | boot-chain/audit.json | `25490293a7dbd0a8764597f4551e743168c8200b93a57c82485cd9b5598fa0e9` |
 | boot-chain/source-bound-audit | `e05d04222599fc0d9235a88a0dba388abda94b1da1b6f008c668fe74b7a770b6` |
+
+## Compiler-guided archive cost experiment
+
+PR183 merged at b623fbfa05d509ab798dfbcb3a296034426529ea. Known-key canonical
+signature, author DCO and the unchanged reviewed tree were independently checked.
+Its 120-second failure remains authoritative. This follow-up stays within #177's
+adopted disposable research and original runtime/worker/read/time bounds.
+
+The Go 1.27.1 compiler supports profile-guided optimization (PGO) through a main
+package's default.pgo. This development-only auditor now includes one frozen
+profile of complete verification of the existing public 79-asset bundle. It is
+compile-time data, not an executable, runtime library, authenticated input index,
+permit or native acceptance receipt. Go gzip/tar and every project parser, digest,
+signature, namespace, metadata, alias and guard check are unchanged. The compiler
+uses observed hot calls to conditionally inline bufio.Reader.ReadByte inside
+flate.huffSym/moreBits; an unmatched concrete receiver retains the original call.
+No base or standard-library source is patched and no reader/deadline is added.
+
+Profile provenance is in tools/bootstrap-authority-review/pgo.json. The raw source
+profile came from signed bf3932c9ca54e107b03e8a6f748d9a81500616bc, pinned Go 1.27.1,
+Darwin/arm64 Apple M5 Max, GOMAXPROCS=4, one complete 79-asset verification through
+an ignored Go test overlay, with the original 120-second guard. It required 490
+files and the unchanged source transcript before recording success. This host
+profile is a compiler hint, not an OpenBSD workload/ABI/performance qualification.
+There is no query history, operator data or generated fixture credential.
+
+A bounded one-off transformation replaced only absolute source/executable path
+strings in the pprof string table. The Go tool's preprocessed call graph is
+byte-identical before/after: default.pgo.txt is its readable 6,440-byte review
+representation. The retained CPU profile is 13,043 bytes. Both representations,
+public input catalog and exact Go version are tied by repository provenance checks;
+make verify also regenerates the compiler graph and compares it byte-for-byte
+with the readable review copy.
+Corruption/catalog drift and Go-version/authority-promotion mutations fail those
+checks. A Go/catalog upgrade requires explicit profile refresh and requalification.
+The profile grants no authority over that catalog or any runtime observation.
+
+The Go build command expects CPU pprof input. An initial attempt to feed its
+internal preprocessed text format directly to -pgo failed before execution; that
+format is retained only for review, never passed as default.pgo. An initial path
+sanitization assertion also rejected a remaining temporary executable path before
+writing a candidate profile; the corrected transformation strips that path and
+preserves the exact compiler call graph. Original failed host probes stay ignored.
+
+A separate privately owned byte-cursor prototype did not show useful host gains
+and was not adopted. Host PGO timings varied: unprofiled samples included
+7,668,200,209 / 7,451,988,542 ns; original-profile samples included 7,114,804,542 /
+6,801,876,375 ns, while sanitized-profile samples were 7,925,331,958 /
+7,914,536,667 ns. The serialized compiler graph is identical. These limited host
+samples are not a controlled performance result or a prediction that the native
+window fits. Actual OpenBSD candidate evidence is required; do not retire earlier
+failures or reduce authentication based on these observations.
+
+The same batch's Test Design runs the complete existing behavioral/regression
+suite with PGO off, and the source-auditor/core positive and hostile-input suite
+with the frozen PGO profile. Relevant race and bounded parser fuzz checks must
+also exercise that profile. Fresh signed-candidate OpenBSD construction, patching,
+reboot and direct source/installed audit retain all original independent teardown,
+drift, output and aggregate bounds. Only that new receipt can establish its scoped
+native result; complete #177 input/kernel/Go/account/writer/factory/qualification,
+M1/#53/DNS/security/recovery/stability/release and personal-use gates remain open.
+
+The retained host benchmark now makes that fixed public workload repeatable:
+
+```sh
+sh tools/go.sh test -pgo=off ./tools/internal/bootstrapauthority -run '^$' \
+  -bench '^BenchmarkReviewSourceCost$' -benchtime=1x -benchmem \
+  -cpuprofile .tools/audit-refresh.cpu
+sh tools/go.sh tool preprofile -i .tools/audit-refresh.cpu \
+  -o .tools/audit-refresh-graph.txt
+```
+
+Prepare the existing checksum-pinned public lab assets first; missing input is a
+failed benchmark, not a successful skipped observation. The host benchmark rejects
+OpenBSD execution as outside its profiling scope; it never replaces the owned
+native audit. Refresh profiles deliberately: remove absolute source/executable
+path strings, reproduce an identical Go-preprocessed graph, retain original/raw
+hashes, update the profile/graph/catalog/Go provenance together and repeat both
+build modes and native qualification. Do not edit sampled weights to obtain a
+favorable result. The readable graph is not accepted by the Go build -pgo flag.
+
+Working checks passed 350 Python tests and the Go behavioral suite with PGO off
+and with the frozen profile. Profile drift/authority mutations reject correctly;
+compiler graph reproduction passed separately after the Makefile gate was added.
+Relevant profile-guided race checks passed; two-worker/15-second patch/source/
+installed archive fuzz passed 539,672 / 547,135 / 556,237 executions. These checks
+precede the added nonexecuted host benchmark; no non-test Go implementation or
+profile changed. Both host and OpenBSD cross-build compiler output confirm the
+hot-call inlining; the OpenBSD build information records -pgo=default.pgo,
+CGO_ENABLED=0 and amd64. Native execution and acceptance remain separate below.
+
+The retained benchmark passed the complete fixed corpus in both modes before
+freezing: off 13,951,550,667 ns / 465,030,880 allocated bytes; PGO 10,510,303,125 ns /
+464,722,296 bytes. Host timing variability across all the samples above remains
+large; this pair is not a controlled performance result or native acceptance.
