@@ -195,7 +195,7 @@ func TestCOwnerCompletionActualHandoff(t *testing.T) {
 			proofs, reserves := []int{}, 0
 			s.ReserveBytes = func(n int64) error {
 				reserves++
-				if n != cOwnerHistoryMax+4*(64<<10) {
+				if n != cOwnerHistoryMax+1+4*((64<<10)+1) {
 					return errors.New("missing output reservation")
 				}
 				return nil
@@ -279,6 +279,39 @@ func TestCOwnerCompletionDeniesBeforeLaunch(t *testing.T) {
 			out, e := runner.runCOwner(context.Background(), s)
 			if e == nil || out.Outer.Outer.PID != 0 {
 				t.Fatalf("launched denied capability %+v %v", out, e)
+			}
+		})
+	}
+}
+
+func TestCOwnerCompletionRefusesUnreservedFailureSentinels(t *testing.T) {
+	for _, bootstrap := range []bool{false, true} {
+		t.Run(fmt.Sprint(bootstrap), func(t *testing.T) {
+			var s cOwnerCompletionSpec
+			if bootstrap {
+				s = coBootstrapSpec(t)
+			} else {
+				s = coCompletionSpec(t, "normal")
+			}
+			// Historical allowance excluded failed stream/history sentinels and
+			// one of the two capsule sentinels. Refuse before provenance or birth.
+			oldAllowance := int64(cOwnerHistoryMax + 4*(64<<10))
+			if bootstrap {
+				oldAllowance += 2*bootstrapCapsuleMax + 1
+			}
+			full := errors.New("failure originals exceed remaining export allowance")
+			reserves, proofs := 0, 0
+			s.ReserveBytes = func(n int64) error {
+				reserves++
+				if n > oldAllowance {
+					return full
+				}
+				return nil
+			}
+			s.Provenance = func(int) error { proofs++; return nil }
+			r, e := new(completionRunner).runCOwner(context.Background(), s)
+			if !errors.Is(e, full) || reserves != 1 || proofs != 0 || r.Outer.Outer.PID != 0 || r.Outer.OutputReadAttempted || r.Outer.StderrReadAttempted {
+				t.Fatal("unreserved failure evidence birthed child", reserves, proofs, e)
 			}
 		})
 	}

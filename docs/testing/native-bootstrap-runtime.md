@@ -1278,6 +1278,22 @@ Native 1/30-second C qualification and all broader gates remain open. No origina
 failed source audit or historical limitation is retired by this implementation.
 
 
+## Failure publication retention and proposed native transport
+
+The [completion owner](supervisor-completion.md#failed-publication-originals) now
+retains original held stdout/stderr on failure before stop/read, after independent
+outer cleanup. It rejects unsafe evidence, follows no changed path, records each
+attempt, retains bounded overflow prefixes and preserves first bytes/errors
+without checker invocation or retry. C handoff preflight also reserves every
+stream/history/capsule overflow sentinel inside existing caps.
+
+The [proposed transport Test Design](../milestones/M1/NATIVE-COMPLETION-TRANSPORT-TDD.md)
+reviews the complete remaining wire/reader/comparison/accounting/native boundary;
+its fixed grammar is not adopted or implemented. In particular the shared typed
+publisher and test marker still do not supply native transport. Real profile,
+installed authority, clock/permit, complete main and coordinator/replay remain
+unfinished. No native campaign or acceptance is inferred from host failure tests.
+
 ## Go qualification host receipt (2026-10-15)
 
 Clean signed implementation `9174ef99eb3295bb17a5bdd084284ccf2af34322`, tree

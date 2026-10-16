@@ -308,6 +308,15 @@ actual unreaped direct child, sole wait owner and original private group/session
 permit cleanup. ECHILD/foreign/early reap/lost reservation forbids further mutation;
 Go does not signal/adopt a reported inner PID. Independent VM teardown handles escape.
 
+## Completion transport amendment awaiting review
+
+The [proposed complete completion publication contract](NATIVE-COMPLETION-TRANSPORT-TDD.md)
+addresses the remaining typed C snapshot encoding, fixed held stdout transport,
+Go reader/comparison, failure originals and native test gates as one connected
+change. It is not adopted by this packet or supplied by the shared model publisher.
+Explicit maintainer review precedes its new wire implementation. Existing caller
+capsule/history/clock contracts and all native authority/acceptance gates remain.
+
 ## Shared clocks and evidence version
 
 Go and C job deadlines must share the original reservation. Initial C inert clock
