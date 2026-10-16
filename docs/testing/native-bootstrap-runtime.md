@@ -27,8 +27,8 @@ contract. They reject extra, duplicated, reordered, ambiguous, overflowed or
 role/phase/credential-inconsistent fields. Canonical sorted file-manifest identity
 composition binds file names, byte counts and hashes without changing input order.
 These operations transport already authenticated facts; they supply no authority,
-process reservation or proof that a target is still owned. FD11/12 transport and
-instance sealing are still missing.
+process reservation or proof that a target is still owned. The Go v2 handoff now supplies sealed FD11/12 transport; complete native
+entry, instance authority and report publication remain missing.
 
 The C and Go fixed registry agrees for all twelve jobs, preserving keys 1–4 and
 adding dependency output to the two full compiler recipes. Key11 uses the compile
@@ -1144,3 +1144,85 @@ dedicated native diagnostic entry/report publication, complete main/permit and
 coordinator wiring, actual 1/30-second native qualification and artifact/replay
 admission remain unfinished. The original failed source audit and all earlier
 failed/skipped evidence remain unchanged.
+
+
+## C qualification inventory host receipt (2026-10-15)
+
+Clean signed implementation `1f90f273f07df13da2e2560018f2caeddfa7a6e8`, tree
+`ef094b76656b4b7dd474d84989fba20bc82eb682`, base `4ca0060ef1186000e2f5c3963918e6e5a5d39d5e`.
+PR title: **feat(lab): connect fixed C qualification inventory**. The #177 → #55 → #56 → #57 capability remains
+incomplete; keep the review artifact Draft and continue related approved work.
+The maintainer's PR192 canonical merge has the exact reviewed tree
+`098e12444da6994e7945c925c4da2802d023abfd`; known-key canonical signature and
+matching author DCO were independently verified.
+
+The clean implementation passed `make verify`: 359 Python tests, repository
+content/configuration/license/link/pin checks, ShellCheck, Gitleaks, Go fmt/vet/
+all tests, explicit-profile auditor tests, exact graph reproduction and configured
+cross-builds. The contributor SSH signature and matching author DCO separately
+passed. The connected bootstrap/C-owner/completion suite passed **1170
+test/subtest entries with race checking**, no failures or skips.
+
+`FuzzCOwnerQualification` passed **14 executions** with 15 seconds
+requested and two workers (16.206 seconds including overhead).
+Original long zero-progress intervals remain in the log. This is a small bounded
+mutation sample, not broad fuzz coverage, a throughput result or native evidence.
+The Go OpenBSD/amd64 CGO-disabled test-image cross-build passed, SHA256
+`1370d08cf4b00471e7fa50afabba7b295794e44c690ab2f04d6acf1a8011ca17`; it was not executed and did not compile
+the OpenBSD-only native C adapter.
+
+Behavioral checks cover the complete fixed order, every failure cutoff, missing/
+mixed later bindings before any callback, mutation of caller/callback facts,
+independent receipt buffers, original-error retention, raw/history/capsule/summary
+repairs, bounded overflow prefixes, payload-floor accounting and late cancellation.
+Two actual host sequences exercise ten successfully compared handoffs and a later
+pre-birth provenance rejection; both reject interleaving or further work after
+failure as applicable, release the lock, and verify every born outer process's
+stop, kill, sole reap and independently observed PID/group absence. All inner C
+histories/status/clock/ABI/profile/authority in these inventory tests are models.
+
+The first working check failed because the existing Go history fixture hardcoded
+END ordinal 1. The second handoff correctly rejected that original mismatch; the
+failed log remains. The fixture now serializes the bound ordinal without changing
+production framing/validation. Corrected working2 and working3 passed. No failure
+was repaired into admission, and no native campaign or failed VM was reused.
+
+Shared private Project verification retained 109 unique issues (40 open/69 closed),
+five unchanged view filters and matching single status/phase/priority/milestone
+fields with native parent/blocker links. #177 remains In progress with all five
+criteria unchecked; #55–#57 remain blocked Backlog, #53 Review/unfrozen and
+#22 Validation. No new issue, closed gate, paid synchronization or Actions workflow.
+
+The inventory is **not** a complete native qualification/coordinator capability.
+The whole reservation, installed authority, native Go qualification, C entry/
+permit/profile/clock and report publication, actual 1/30-second behavior and
+artifact/replay admission remain open. The original 120-second source-audit
+failure and all historical failed/skipped limitations are unchanged. No increased
+bound, service/live-system change, public publication, base daemon patch or
+DNS/stability/release/personal-use acceptance occurred.
+
+| Implementation input | SHA256 |
+| --- | --- |
+| `docs/compatibility/matrix.md` | `be343ea34fe5f95d6e87e460c36899340972e3f028c1bf356a6d305003a746a3` |
+| `docs/testing/native-bootstrap-runtime.md` | `f764870a45ee56bb3085b0b4b496186049a870004075807fc118b24c784504c4` |
+| `tools/unbound-build/c_owner_completion.go` | `315d277a045e09b3edde38e825916c0ab6288630cfac21c04a49de6671e7ca98` |
+| `tools/unbound-build/c_owner_inventory.go` | `7892e43661054c1b9b36c2655b3624033d2c76a46ef1784e861bdb0f5b038bef` |
+| `tools/unbound-build/c_owner_inventory_test.go` | `e1e86beee8389fec3b5407544a523b46be819332dec645372c0c18e7b19dbe48` |
+| `tools/unbound-build/c_owner_qualification_test.go` | `a5814cd88a2fc4f8baf7f9f999ef40286f67c7da10000ffa15191269d04f266a` |
+
+| Retained local log | SHA256 |
+| --- | --- |
+| `inventory-base-signature.log` | `e75f5bc91d28c6cd1425a6da1f72f99390e1bb1527ea4dcb9c996e8e0c1c68ed` |
+| `inventory-fuzz.log` | `902d2cbc3c827d0a2be2abd6978f25a56b1ef6d7905a96404883fa755ddea08c` |
+| `inventory-implementation-dco.log` | `d8131b63d1ce6fe7c920f51c239ff5f993b999fa60d5b9848376867583c2c3ab` |
+| `inventory-implementation-signature.log` | `2468d55df8b2246797d490c93726c770cd0e07e51fbe383e1aabbd12d2f45844` |
+| `inventory-openbsd-build.log` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| `inventory-verify.log` | `7d76944f4bceb775d2f8ac649bed82ef997e5dba47c54a1aca0ddb2103276437` |
+| `inventory-working1.log` | `4a429ca80a048fb00b118e304c86d1cc4fc94ac6371e1d2192836cf4dfb37116` |
+| `inventory-working2.log` | `e4c14e1b9e7c75f5cdf9ab154e5d076c4b7a42ed66e85d51df5f5ff05de75f9b` |
+| `inventory-working3.log` | `ec4a431f063208b1fd1f578bd55b7ca67e56add8f7a38f20d5769142b38ba2c0` |
+| `inventory-race.jsonl` | `dae0896e644cb63dd2905bfbcd35b02a927300986249d629b365e4c8fc62da59` |
+
+A receipt-only descendant must retain the implementation/test bytes identified
+above and pass its own clean required checks before publication. Its updated
+documentation does not rebind any earlier native receipt.
