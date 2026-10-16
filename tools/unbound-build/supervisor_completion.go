@@ -45,6 +45,9 @@ type completionReceipt struct {
 	Outer          bootstrapReceipt
 	Output, Stderr []byte
 	Error          string
+	// One snapshot per stream, including a refused/failed read. A later failure
+	// cannot retry or replace the first prefix; empty and unattempted differ.
+	OutputReadAttempted, StderrReadAttempted bool
 }
 
 type completionRunner struct{ mu sync.Mutex }
@@ -156,6 +159,37 @@ func completionRead(f *os.File) ([]byte, error) {
 	return b, e
 }
 
+// Failure export reads only the original held private inode, even after a
+// namespace/context guard has failed. It follows no path and supplies no signal,
+// wait, admission or ordinary guard authority. VM teardown still bounds blocked
+// filesystem calls. Keep one overflow byte and any prefix returned on error.
+func completionFailureRead(r bootstrapRoute, uid uint32) ([]byte, error) {
+	private := func() (os.FileInfo, error) {
+		st, e := r.file.Stat()
+		if e != nil {
+			return nil, e
+		}
+		owner, ok := st.Sys().(*syscall.Stat_t)
+		access, ae := bootstrapAccess(r.file)
+		flags, fe := bootstrapDescriptorFlags(r.file)
+		if !ok || !os.SameFile(st, r.initial) || st.Mode() != 0600 || !st.Mode().IsRegular() ||
+			owner.Uid != uid || owner.Nlink != 1 || st.Size() < 0 || ae != nil || access != syscall.O_RDWR || fe != nil || flags != syscall.FD_CLOEXEC {
+			return nil, errors.Join(errors.New("unsafe held completion failure evidence"), ae, fe)
+		}
+		return st, nil
+	}
+	before, e := private()
+	if e != nil {
+		return nil, e
+	}
+	b, original := completionRead(r.file)
+	after, e := private()
+	if e == nil && (before.Size() != after.Size() || !before.ModTime().Equal(after.ModTime())) {
+		e = errors.New("completion failure evidence changed during read")
+	}
+	return b, errors.Join(original, e)
+}
+
 // One serialized synchronous operation, no exposed owner/resume/adoption method.
 // Nil error is outer completion plus checker agreement, never inner/native admission.
 func (runner *completionRunner) run(ctx context.Context, kind completionKind, input completionSpec, check func(int, []byte, []byte) error) (out completionReceipt, err error) {
@@ -262,6 +296,24 @@ func (runner *completionRunner) runLocked(ctx context.Context, kind completionKi
 		return out, e
 	}
 	c.process, c.pid, c.result.PID = p, p.Pid, p.Pid
+	// Registered before cleanup so failure-only export runs AFTER cleanup, while
+	// caller descriptors are still held. Never call the checker on this path or
+	// replace bytes/read failures already observed in ordinary completion.
+	defer func() {
+		if err == nil {
+			return
+		}
+		if !out.OutputReadAttempted {
+			out.OutputReadAttempted = true
+			out.Output, e = completionFailureRead(routes.files[1], routes.uid)
+			err = errors.Join(err, e)
+		}
+		if !out.StderrReadAttempted {
+			out.StderrReadAttempted = true
+			out.Stderr, e = completionFailureRead(routes.files[2], routes.uid)
+			err = errors.Join(err, e)
+		}
+	}()
 	// Always clean a born owner, even a late launch/stop/check failure.
 	defer func() {
 		out.Outer, e = c.cleanup()
@@ -282,10 +334,12 @@ func (runner *completionRunner) runLocked(ctx context.Context, kind completionKi
 	if e := c.checked(ctx, "completion-read-before"); e != nil {
 		return out, c.fail(e)
 	}
+	out.OutputReadAttempted = true
 	out.Output, e = completionRead(s.Launch.Files[1])
 	if e != nil {
 		return out, c.fail(e)
 	}
+	out.StderrReadAttempted = true
 	out.Stderr, e = completionRead(s.Launch.Files[2])
 	if e != nil {
 		return out, c.fail(e)

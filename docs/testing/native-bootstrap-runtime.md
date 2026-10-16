@@ -1278,6 +1278,22 @@ Native 1/30-second C qualification and all broader gates remain open. No origina
 failed source audit or historical limitation is retired by this implementation.
 
 
+## Failure publication retention and proposed native transport
+
+The [completion owner](supervisor-completion.md#failed-publication-originals) now
+retains original held stdout/stderr on failure before stop/read, after independent
+outer cleanup. It rejects unsafe evidence, follows no changed path, records each
+attempt, retains bounded overflow prefixes and preserves first bytes/errors
+without checker invocation or retry. C handoff preflight also reserves every
+stream/history/capsule overflow sentinel inside existing caps.
+
+The [proposed transport Test Design](../milestones/M1/NATIVE-COMPLETION-TRANSPORT-TDD.md)
+reviews the complete remaining wire/reader/comparison/accounting/native boundary;
+its fixed grammar is not adopted or implemented. In particular the shared typed
+publisher and test marker still do not supply native transport. Real profile,
+installed authority, clock/permit, complete main and coordinator/replay remain
+unfinished. No native campaign or acceptance is inferred from host failure tests.
+
 ## Go qualification host receipt (2026-10-15)
 
 Clean signed implementation `9174ef99eb3295bb17a5bdd084284ccf2af34322`, tree
@@ -1555,3 +1571,106 @@ sync or DNS/stability/release/personal-use acceptance occurred. The original
 A receipt-only descendant must preserve the hardened implementation/test bytes
 and pass its own clean required repository checks before publication. Updating
 documentation does not rebind earlier native observations to the new candidate.
+
+
+## Failure publication host receipt (2026-10-16)
+
+Clean signed implementation `a5d7dba9beca594cde2f106642af312201dd4aa7`, tree
+`800d5fa6ff7d6ee04c9dee89aa14d6005d4ae8ca`, base `224bdae1ad01abeec5528d9f3ef7d73847fc5aff`.
+Actual PR title: **fix(lab): retain failed completion publication evidence**. This advances
+#177 → #55 → #56 → #57 in one connected Draft. PR195's canonical merge
+matches reviewed tree `808554a30fbf1077190f824d7227e6664ca5d21b`;
+known-key canonical signature and author DCO independently verified.
+
+Clean `make verify` passed repository/configuration/license/link/pin checks,
+ShellCheck, Gitleaks, **359 Python tests**, Go fmt/vet/all tests, explicit-profile
+auditor tests, exact graph reproduction and configured cross-builds. Contributor
+SSH signature and matching author DCO passed separately. The connected suite
+passed **1333 test/subtest entries with race checking**, no failures/skips. The
+Go OpenBSD/amd64 CGO-disabled test cross-build passed, SHA256
+`25ac8a7b4efe3889bcc8f908f8e27bea6ef5746f2e7c5c6ff4f09c724c8c6b5c`; never executed. No parser
+implementation changed, so no new parser-fuzz result is claimed. The native-only
+C adapter remains uncompiled/unexecuted.
+
+Actual host outer fixtures retain stdout/stderr after early terminal exit or
+pre-read guard/context failure, refuse unsafe/closed/linked output independently
+of safe stderr, follow the original held inode after namespace replacement,
+retain both 64 KiB overflow prefixes and keep first bytes after a later attempted
+repair. Offset preservation and insufficient prelaunch export reservation are
+checked. These tests exercise failure export/cleanup, not a new native wire or
+inner C/ABI behavior. Attempted-empty reads stay distinct from unattempted ones.
+History/four stream/two v2 capsule overflow sentinels are all reserved before
+provenance or child birth, without changing any existing per-file/aggregate cap.
+
+The first working fixture run **failed**: a fast overflow-then-exit case hit the
+existing pre-identity ownership/cleanup uncertainty (unproven reap/absence), and
+an overflow-repair fixture incorrectly expected ordinary reading before the
+route-size guard. That raw log remains failed; no clean-teardown exception or
+retry was introduced. Corrected fixtures separate overflowing stopped owners
+from narrow early terminal exits and independently exercise later attempted
+repair after the normal read. Working2 and the broader working3 passed. An
+initial ignored design-audit script failed to recognize the existing symbolic
+capsule array bound; the corrected source field inventory passed. Those audit
+results are source review, not compiled layout or wire conformance.
+
+The independently rerun actual Darwin pending race retained
+elapsed=30.012967333s, polls=1296, original Error
+`bootstrap monotonic deadline`. Its separate actual host inventory **failed at
+zero with SIGKILL EPERM**, leaving later jobs unattempted. Passing regressions
+preserve that failure; they do not supply native qualification or retire it.
+The original failed 120-second native source audit, unsealed disk and all
+historical failed/skipped cases likewise remain authoritative. No native VM
+campaign, failed-VM reuse, cap increase or repeated failed source audit occurred.
+
+The [complete transport amendment](../milestones/M1/NATIVE-COMPLETION-TRANSPORT-TDD.md)
+remains **Proposed, not adopted or implemented**. A source field/type inventory
+checks its binding/capsule/owner/control rows against current C declarations:
+232 numeric tokens, thirteen 65-byte arrays and five 29-token value rows.
+Conservative body ceiling23989 bytes and complete packet36927 fit the existing
+65536-byte cap. This audit neither encodes bytes nor authenticates native widths.
+The amendment explicitly separates pre-publication snapshots from future
+write/guard/stop results, which cannot certify themselves in that snapshot.
+Explicit maintainer adoption precedes dependent wire encoding/reader work;
+other already-approved related work may continue in the same Draft.
+
+Real installed authority, native input/profile/clock/permit producers, complete
+main, adopted wire implementation, whole qualification/coordinator/replay and all
+broader gates remain open. No new dependency/Action/paid sync, daemon patch,
+installed service, public publication or live DNS/DHCP/network change. #177's five
+criteria stay unchecked/In progress; #55–#57 blocked Backlog, #53 Review/unfrozen,
+#22 Validation. Repository design/evidence and GitHub live state remain separate.
+
+| Implementation input | SHA256 |
+| --- | --- |
+| `docs/compatibility/matrix.md` | `1e828be270bde740e0775eddffe4e73660d4be69ad3d935d8042850bc20afc1c` |
+| `docs/milestones/M1/NATIVE-BOOTSTRAP-INTEGRATION-TDD.md` | `a6001e57c8904742fa57963f0e4abb2be368718072273ca980c6417a82cff1eb` |
+| `docs/milestones/M1/NATIVE-COMPLETION-TRANSPORT-TDD.md` | `9f1f4bc3b9075ff8645a4f994d27716a3d2abb6e8d3a624d2e3539873f756fb6` |
+| `docs/milestones/M1/README.md` | `2b1d1fac8e62d47c2308e46e542db9a3cd64f96ec95d430e6a2f10f7773f31e5` |
+| `docs/testing/native-bootstrap-runtime.md` | `44f20ec3b2b0a63542ef60b0297ffb22242e262382b27561b569bedbfc6d32b3` |
+| `docs/testing/supervisor-completion.md` | `306de6ac8d38990bf777534d7cabc7e75ace4a1638558364af8c132fcc41391a` |
+| `tools/unbound-build/c_owner_bootstrap_test.go` | `cd82a0e8f757e247d342b99573ebb282ebfd5d141f38c1e0be67cdf58b1ba454` |
+| `tools/unbound-build/c_owner_completion.go` | `46f291e194596ec899f82881184150c8b8dc4f2084d58c36646d8a1f5d3a5dc3` |
+| `tools/unbound-build/c_owner_completion_test.go` | `6dbe18656362f4489899c944add21e226e9a8e110de1f410c426d4125be7a0ff` |
+| `tools/unbound-build/supervisor_completion.go` | `b17e4ed5e285484f7b4bb683502a5964fbcb857608ca22c03423ac0237ba042c` |
+| `tools/unbound-build/supervisor_completion_test.go` | `829e0f7503763e35968aedf3898f9952b0f58195819be3d38b7872356dcd6f0d` |
+
+| Retained local log | SHA256 |
+| --- | --- |
+| `publication-project-before.log` | `f22a0f3a42c173e4414229bdca580f45eb44848677fe9842c7a986f0da478081` |
+| `publication-design-audit.log` | `d0e4cdfced33709d97830161c2e9754f455dfc27ed33e68e67c47b3ba98e776b` |
+| `publication-design-audit-final.log` | `9242aba1aa5b142e48c8c45e6bd79e7ecb748190033621ab8ed270597f7fbb03` |
+| `publication-implementation-signature.log` | `2468d55df8b2246797d490c93726c770cd0e07e51fbe383e1aabbd12d2f45844` |
+| `publication-implementation-verify.log` | `8ce62f11cd181acd839c97e62c897636cac252ddfaed73d0e10054fbb887edd6` |
+| `publication-openbsd-build.log` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| `publication-doc-check.log` | `d3c69c297fb2975af5e35b596d45f28f43028ff0adbc9c467fbd02ca729c39d5` |
+| `publication-implementation-dco.log` | `d8131b63d1ce6fe7c920f51c239ff5f993b999fa60d5b9848376867583c2c3ab` |
+| `publication-design-audit-fixed.log` | `9242aba1aa5b142e48c8c45e6bd79e7ecb748190033621ab8ed270597f7fbb03` |
+| `publication-working3.log` | `e1d27fa3eaa63ddb0d5b37781613b7526eaf81270a35b4fc856773c6c576bd3d` |
+| `publication-verify.log` | `8ce62f11cd181acd839c97e62c897636cac252ddfaed73d0e10054fbb887edd6` |
+| `publication-working2.log` | `de49961893c3b62533d3251b9a677225b354b55483896ce0e1e215e961bfb697` |
+| `publication-working1.log` | `e90ba0f03f8f4e7d6dfd94c76fa6a75e845925b762fa2e42126db4dbb5d74cfe` |
+| `publication-race.jsonl` | `89afbe2426d093cf0e286f95fc5433ea5be79015028eacfa2ef801532f1debf0` |
+
+A receipt-only descendant preserves these implementation/test bytes and must
+pass fresh final clean checks/signatures/DCO. It does not rebind earlier native
+receipts or promote the proposed transport design.

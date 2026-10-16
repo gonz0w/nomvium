@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -25,6 +26,18 @@ func TestSupervisorCompletionFixture(t *testing.T) {
 	}
 	mode := os.Args[len(os.Args)-1]
 	switch mode {
+	case "partial-publication-exit", "exact-publication-exit", "oversize-publication":
+		n := len("partial-publication\n")
+		if mode == "exact-publication-exit" {
+			n = 64 << 10
+		} else if mode == "oversize-publication" {
+			n = (64 << 10) + 23
+		}
+		fmt.Fprint(os.Stdout, strings.Repeat("p", n))
+		fmt.Fprint(os.Stderr, strings.Repeat("e", n))
+		if mode != "oversize-publication" {
+			os.Exit(17) // Publication failure must not invent completion SIGSTOP.
+		}
 	case "early-zero":
 		os.Exit(0)
 	case "early-nonzero":
@@ -292,5 +305,130 @@ func TestSupervisorCompletionReservationFailureNoMutation(t *testing.T) {
 	r, e := m.c.cleanup()
 	if e == nil || !r.OwnershipLost || r.KillAttempted || r.Reaped {
 		t.Fatal("denied reservation mutated target", r, e)
+	}
+}
+
+func TestSupervisorCompletionFailedPublicationOriginals(t *testing.T) {
+	for _, mode := range []string{"partial-publication-exit", "exact-publication-exit", "oversize-publication", "denied-before-read", "cancelled-before-read", "namespace-replaced", "unsafe-output", "linked-output", "closed-output", "checker-repair"} {
+		t.Run(mode, func(t *testing.T) {
+			fixture := mode
+			if !strings.HasSuffix(mode, "-exit") && mode != "oversize-publication" {
+				fixture = "stderr"
+			}
+			if mode == "checker-repair" {
+				fixture = "complete"
+			}
+			s := completionFixtureSpec(t, fixture)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			denied := errors.New("original publication guard denied")
+			s.Launch.Guard = func(stage string) error {
+				if stage != "completion-read-before" || strings.HasSuffix(mode, "-exit") || mode == "oversize-publication" || mode == "checker-repair" {
+					return nil
+				}
+				switch mode {
+				case "cancelled-before-read":
+					cancel()
+				case "namespace-replaced":
+					path := filepath.Join(s.Launch.Dir, "output")
+					if e := os.Rename(path, path+"-old"); e != nil {
+						t.Fatal(e)
+					}
+					if e := os.WriteFile(path, []byte("unrelated replacement\n"), 0600); e != nil {
+						t.Fatal(e)
+					}
+				case "unsafe-output":
+					if e := s.Launch.Files[1].Chmod(0644); e != nil {
+						t.Fatal(e)
+					}
+				case "linked-output":
+					if e := os.Link(filepath.Join(s.Launch.Dir, "output"), filepath.Join(s.Launch.Dir, "output-alias")); e != nil {
+						t.Fatal(e)
+					}
+				case "closed-output":
+					if e := s.Launch.Files[1].Close(); e != nil {
+						t.Fatal(e)
+					}
+				}
+				return denied
+			}
+			repaired := false
+			if mode == "checker-repair" {
+				s.Reservation = func(stage string) error {
+					if stage == "cleanup-reservation" && !repaired {
+						repaired = true
+						if e := s.Launch.Files[1].Truncate(0); e != nil {
+							t.Fatal(e)
+						}
+						if _, e := s.Launch.Files[1].WriteAt([]byte("repaired\n"), 0); e != nil {
+							t.Fatal(e)
+						}
+						if _, e := s.Launch.Files[2].WriteAt([]byte("later failure diagnostic\n"), 0); e != nil {
+							t.Fatal(e)
+						}
+					}
+					return nil
+				}
+			}
+			called := false
+			r, e := new(completionRunner).run(ctx, completionOrdinary, s, func(int, []byte, []byte) error {
+				called = true
+				return denied
+			})
+			if e == nil || r.Error == "" || called != (mode == "checker-repair") || !r.OutputReadAttempted || !r.StderrReadAttempted {
+				t.Fatalf("failure lost/promoted: %+v %v checker=%v", r, e, called)
+			}
+			completionAssertAbsent(t, r)
+			switch mode {
+			case "partial-publication-exit", "exact-publication-exit", "oversize-publication":
+				n := len("partial-publication\n")
+				if mode == "exact-publication-exit" {
+					n = 64 << 10
+				} else if mode == "oversize-publication" {
+					n = (64 << 10) + 1
+				}
+				if !bytes.Equal(r.Output, bytes.Repeat([]byte{'p'}, n)) || !bytes.Equal(r.Stderr, bytes.Repeat([]byte{'e'}, n)) ||
+					(mode != "oversize-publication" && (r.Outer.Stopped || r.Outer.KillAttempted || r.Outer.TerminalRaw != 17<<8)) ||
+					(mode == "oversize-publication" && (!r.Outer.KillSent || r.Outer.TerminalRaw != uint32(syscall.SIGKILL))) {
+					t.Fatal("original terminal publication evidence changed")
+				}
+				if mode == "oversize-publication" && strings.Count(r.Error, "completion output cap") != 2 {
+					t.Fatal("both stream overflow failures not retained", r.Error)
+				}
+			case "checker-repair":
+				if !repaired || string(r.Output) != "complete\n" || len(r.Stderr) != 0 || !errors.Is(e, denied) {
+					t.Fatal("failed read retried or original prefix replaced", len(r.Output), r.Error)
+				}
+			case "unsafe-output", "linked-output", "closed-output":
+				if r.Output != nil || string(r.Stderr) != "failed\n" || !errors.Is(e, denied) {
+					t.Fatal("unsafe output exported or independent stderr lost", r.Error)
+				}
+			default:
+				if string(r.Output) != "complete\n" || string(r.Stderr) != "failed\n" || !errors.Is(e, denied) {
+					t.Fatal("original held failure output lost", r.Error)
+				}
+			}
+		})
+	}
+}
+
+func TestSupervisorCompletionFailureReadHeldOffset(t *testing.T) {
+	s := completionFixtureSpec(t, "complete")
+	routes, e := openCompletionRoutes(s)
+	if e != nil {
+		t.Fatal(e)
+	}
+	defer routes.close()
+	file := s.Launch.Files[1]
+	if _, e = file.Write([]byte("original held prefix\n")); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = file.Seek(3, io.SeekStart); e != nil {
+		t.Fatal(e)
+	}
+	data, e := completionFailureRead(routes.files[1], routes.uid)
+	offset, se := file.Seek(0, io.SeekCurrent)
+	if e != nil || se != nil || string(data) != "original held prefix\n" || offset != 3 {
+		t.Fatal("failure read changed original offset/data", offset, e, se)
 	}
 }

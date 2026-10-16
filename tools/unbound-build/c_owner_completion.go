@@ -226,9 +226,11 @@ func (runner *completionRunner) runCOwnerCheckedLocked(ctx context.Context, inpu
 		return out, errors.New("bootstrap controls require v2 binding")
 	}
 	// Reserve all output maxima before launch, inside caller's unchanged aggregate.
-	byteReserve := int64(cOwnerHistoryMax + 4*(64<<10))
+	// Each of the four command/outer streams can retain one overflow sentinel
+	// as failed evidence. Reserve those actual bytes before a child is born.
+	byteReserve := int64(cOwnerHistoryMax + 1 + 4*((64<<10)+1))
 	if s.Bootstrap != nil {
-		byteReserve += 2*bootstrapCapsuleMax + 1
+		byteReserve += 2 * (bootstrapCapsuleMax + 1)
 	}
 	if e = s.ReserveBytes(byteReserve); e != nil {
 		return out, e

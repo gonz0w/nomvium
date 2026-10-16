@@ -75,6 +75,31 @@ callback operations are not preemptible and require independent VM/guest/phase
 inventories for native use. No budget extension, compile retry or phase borrowing
 is introduced.
 
+## Failed publication originals
+
+A born owner that fails before the normal stopped-output read now retains a
+bounded failure snapshot after outer cleanup. Each still-unread stdout/stderr
+stream is attempted once, using only its originally held inode with private
+0600 owner/single-link/read-write/CLOEXEC checks before and after the read.
+Namespace replacement is never followed. Unsafe/closed output remains refused
+while the independent safe stderr can still be retained. Existing read prefixes
+and errors are never retried or replaced, even if cleanup changes file contents.
+Read-at offsets stay unchanged; each failed stream may retain one overflow byte.
+Attempted-empty and unattempted reads are separate scalar facts.
+
+This restricted export does not require a now-failed ordinary namespace/context
+guard and does not provide interpretation, signal/wait authority, successful
+cleanup or native admission. The original owner failure remains failed; only the
+normal stopped path may invoke its checker. Independent VM teardown still bounds
+blocked filesystem operations and uncertain ownership. The C handoff reserves
+all four stream overflow sentinels, the history sentinel and both v2 capsule
+sentinels before provenance/birth, inside the unchanged aggregate limit.
+
+The [proposed complete transport amendment](../milestones/M1/NATIVE-COMPLETION-TRANSPORT-TDD.md)
+reviews C encoding, sealed Go decoding/comparison, raw failure evidence, accounting
+and native tests together. It remains unadopted; this failure-retention change
+implements no wire protocol or native producer.
+
 ## Evidence and remaining gates
 
 Disposable Darwin outer fixtures exercise both profiles, no resume, kill-before-

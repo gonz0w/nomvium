@@ -82,7 +82,7 @@ func TestCOwnerBootstrapActualSealedHandoff(t *testing.T) {
 	reserves := 0
 	s.ReserveBytes = func(n int64) error {
 		reserves++
-		if n != cOwnerHistoryMax+4*(64<<10)+2*bootstrapCapsuleMax+1 {
+		if n != cOwnerHistoryMax+1+4*((64<<10)+1)+2*(bootstrapCapsuleMax+1) {
 			return errors.New("capsule failure-prefix reservation missing")
 		}
 		return nil

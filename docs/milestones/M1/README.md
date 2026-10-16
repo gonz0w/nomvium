@@ -22,6 +22,11 @@ registry work stays in the same implementation branch/PR through real installed
 input authority, native wiring and qualification. Internal steps are not PRs.
 The batch remains incomplete; host/model checks do not satisfy its native criteria.
 
+The [proposed completion transport amendment](NATIVE-COMPLETION-TRANSPORT-TDD.md)
+reviews the remaining C publication/Go reader, failure semantics and acceptance
+boundary together under #177. Its new wire contract is not adopted or implemented;
+ordinary bounded failure-file retention remains independent authorized research.
+
 The [complete native-bootstrap integration packet](NATIVE-BOOTSTRAP-INTEGRATION-TDD.md),
 [#175](https://github.com/gonz0w/nomvium/issues/175), reviews installed source/tool
 authentication, fixed image/entry/caller/credential/clock contracts and full native
