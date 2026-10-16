@@ -39,6 +39,7 @@ type bootstrapStep struct {
 	Error         string
 }
 type bootstrapReceipt struct {
+	Execution                                              bootstrapExecutionEvidence // Original owner-local bounds/cause, never native authority.
 	PID, Group, Session                                    int
 	Stopped, Registered, Resumed, Observed                 bool
 	StopRaw, TerminalRaw                                   uint32
@@ -69,6 +70,7 @@ type bootstrapOwner struct {
 	failure        error
 	polls          int
 	finished       bool
+	pendingClean   bool // Only the exact observe bound, with no later owner failure.
 }
 
 var errBootstrapBusy = errors.New("concurrent bootstrap owner operation")
@@ -100,6 +102,7 @@ func startBootstrapOwner(s bootstrapLaunch, factory func() (bootstrapOps, error)
 		return nil, errors.Join(errors.New("invalid bootstrap clock"), ops.close())
 	}
 	c := &bootstrapOwner{ops: ops, guard: s.Guard, deadline: now.Add(30 * time.Second), last: now}
+	c.result.Execution.Start, c.result.Execution.Deadline = now, c.deadline
 	if e := c.checked(context.Background(), "launch"); e != nil {
 		return nil, errors.Join(e, ops.close())
 	}
@@ -133,44 +136,65 @@ func (c *bootstrapOwner) record(s bootstrapStep) {
 }
 func (c *bootstrapOwner) fail(e error) error {
 	if e != nil {
+		c.pendingClean = false
 		c.failure = errors.Join(c.failure, e)
 		c.result.Error = c.failure.Error()
 	}
 	return c.failure
 }
-func (c *bootstrapOwner) clock(until time.Time) error {
+func (c *bootstrapOwner) clockCause(until time.Time) (bootstrapRejectionCause, error) {
 	now := c.ops.now()
-	if now.IsZero() || now.Before(c.last) || !now.Before(until) {
-		return errors.New("bootstrap monotonic deadline")
+	if now.IsZero() || now.Before(c.last) {
+		return bootstrapNoRejection, errors.New("bootstrap monotonic deadline")
 	}
+	// An expired but normalized observation still advances the last-seen clock.
+	// Cleanup must not accept rollback behind that actual failed observation.
 	c.last = now
-	return nil
+	if !now.Before(until) {
+		return bootstrapExecutionDeadline, errors.New("bootstrap monotonic deadline")
+	}
+	return bootstrapNoRejection, nil
 }
+func (c *bootstrapOwner) clock(until time.Time) error { _, e := c.clockCause(until); return e }
 func (c *bootstrapOwner) checked(ctx context.Context, stage string) error {
+	_, e := c.checkedCause(ctx, stage)
+	return e
+}
+func (c *bootstrapOwner) checkedCause(ctx context.Context, stage string) (bootstrapRejectionCause, error) {
 	if c.finished || c.result.Reaped || c.result.OwnershipLost {
-		return errors.New("bootstrap child not reserved")
+		return bootstrapNoRejection, errors.New("bootstrap child not reserved")
 	}
 	if c.failure != nil {
-		return c.failure
+		return bootstrapNoRejection, c.failure
 	}
 	if ctx == nil {
-		return errors.New("missing bootstrap context")
+		return bootstrapNoRejection, errors.New("missing bootstrap context")
 	}
 	if e := ctx.Err(); e != nil {
-		return e
+		return bootstrapNoRejection, e
 	}
-	if e := c.clock(c.deadline); e != nil {
-		return e
+	if cause, e := c.clockCause(c.deadline); e != nil {
+		return cause, e
 	}
-	e := c.guard(stage)
-	if e != nil {
+	if e := c.guard(stage); e != nil {
 		c.record(bootstrapStep{Stage: "guard:" + stage, Result: -1, Errno: bootstrapErrno(e), Error: e.Error()})
-		return e
+		return bootstrapNoRejection, e
 	}
 	if e := ctx.Err(); e != nil {
-		return e
+		return bootstrapNoRejection, e
 	}
-	return c.clock(c.deadline)
+	return c.clockCause(c.deadline)
+}
+func (c *bootstrapOwner) rejectExecution(cause bootstrapRejectionCause, point string, e error) error {
+	clean := c.failure == nil && cause != bootstrapNoRejection && !c.result.Observed
+	c.fail(e)
+	if clean {
+		c.result.Execution.Cause, c.result.Execution.Point, c.result.Execution.FailureAt = cause, point, c.last
+		failure := c.failure
+		c.record(bootstrapStep{Stage: "execution-bound", Result: int(cause), Error: e.Error()})
+		c.pendingClean = c.failure == failure // A history-cap failure must not acquire the exception.
+	}
+	return c.failure
 }
 func (c *bootstrapOwner) poll() error {
 	c.polls++
@@ -323,11 +347,11 @@ func (c *bootstrapOwner) observe(ctx context.Context) error {
 		return c.fail(errors.New("reordered/duplicate bootstrap event"))
 	}
 	for {
-		if e := c.checked(ctx, "event-before"); e != nil {
-			return c.fail(e)
+		if cause, e := c.checkedCause(ctx, "event-before"); e != nil {
+			return c.rejectExecution(cause, "event-before", e)
 		}
 		if e := c.poll(); e != nil {
-			return c.fail(e)
+			return c.rejectExecution(bootstrapExecutionPollCap, "event-poll", e)
 		}
 		n, batch, e := c.ops.observe()
 		v := batch[0]
@@ -348,8 +372,8 @@ func (c *bootstrapOwner) observe(ctx context.Context) error {
 			c.result.Observed = true
 			return c.fail(c.checked(ctx, "event-after"))
 		}
-		if e := c.checked(ctx, "event-after"); e != nil {
-			return c.fail(e)
+		if cause, e := c.checkedCause(ctx, "event-after"); e != nil {
+			return c.rejectExecution(cause, "event-after", e)
 		}
 		c.ops.pause(10 * time.Millisecond)
 	}
@@ -478,12 +502,17 @@ func (c *bootstrapOwner) cleanup() (bootstrapReceipt, error) {
 	if c.result.Observed && c.result.Reaped && uint32(c.result.Event.Data) != c.result.TerminalRaw {
 		c.fail(errors.New("bootstrap event/reap raw mismatch"))
 	}
-	c.fail(c.ops.close())
+	closeError := c.ops.close()
+	c.record(bootstrapStep{Stage: "queue-close", Result: bootstrapResult(closeError), Errno: bootstrapErrno(closeError)})
+	c.fail(closeError)
 	if c.process != nil {
-		c.fail(c.process.Release())
+		releaseError := c.process.Release()
+		c.record(bootstrapStep{Stage: "release", Result: bootstrapResult(releaseError), Errno: bootstrapErrno(releaseError)})
+		c.fail(releaseError)
 	}
 	c.fail(c.clock(cleanupUntil))
 	c.result.EncodedZero = c.failure == nil && c.result.Stopped && c.result.Registered && c.result.Resumed && c.result.Observed && c.result.KillSent && c.result.Reaped && c.result.Absent && c.result.TerminalRaw == 0
+	c.result.Execution.Finished, c.result.Execution.Polls, c.result.Execution.CleanRejection = c.last, c.polls, c.pendingClean
 	c.finished = true
 	return c.snapshot(), c.failure
 }

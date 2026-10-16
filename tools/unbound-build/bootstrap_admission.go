@@ -128,6 +128,8 @@ func (r bootstrapStageResult) snapshot() bootstrapStageResult {
 	r.Bootstrap.Error = textCap(r.Bootstrap.Error, 4096)
 	r.Outer.Error = textCap(r.Outer.Error, 4096)
 	r.Outer.Outer.Error = textCap(r.Outer.Outer.Error, 4096)
+	r.Bootstrap.Execution.Point = textCap(r.Bootstrap.Execution.Point, 128)
+	r.Outer.Outer.Execution.Point = textCap(r.Outer.Outer.Execution.Point, 128)
 	r.Bootstrap.History = append([]bootstrapStep(nil), r.Bootstrap.History...)
 	r.Outer.Outer.History = append([]bootstrapStep(nil), r.Outer.Outer.History...)
 	for _, history := range [][]bootstrapStep{r.Bootstrap.History, r.Outer.Outer.History} {
@@ -152,7 +154,7 @@ func (r bootstrapStageResult) retainedPayloadBytes() int64 {
 	for _, data := range [][]byte{r.Evidence, r.Command, r.Stderr, r.Outer.Output, r.Outer.Stderr, r.Dependencies} {
 		total += int64(len(data))
 	}
-	for _, text := range []string{r.Error, r.Bootstrap.Error, r.Outer.Error, r.Outer.Outer.Error} {
+	for _, text := range []string{r.Error, r.Bootstrap.Error, r.Outer.Error, r.Outer.Outer.Error, r.Bootstrap.Execution.Point, r.Outer.Outer.Execution.Point} {
 		total += int64(len(text))
 	}
 	for _, history := range [][]bootstrapStep{r.Bootstrap.History, r.Outer.Outer.History} {

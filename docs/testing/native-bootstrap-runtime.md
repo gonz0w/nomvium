@@ -1226,3 +1226,151 @@ DNS/stability/release/personal-use acceptance occurred.
 A receipt-only descendant must retain the implementation/test bytes identified
 above and pass its own clean required checks before publication. Its updated
 documentation does not rebind any earlier native receipt.
+
+
+## Typed Go qualification comparison and inventory
+
+The fixed Go caller now has an internal `qualifyNative` path distinct from its
+original diagnostic inventory. It runs the same seven fixed self-child modes
+under the same caller lock, fresh preparation, sealed argv, provenance/route/
+context guards and positive reservation. No compiler or operator-selected command
+is introduced. Independent value-only queue and per-mode raw expectations are
+required before any queue allocation; a trusted installed/native producer for
+those facts is still missing.
+
+The owner captures its original start/deadline, finished clock, shared poll count
+and exact observation-bound cause/point/time. Only observation's own execution
+deadline or shared poll exhaustion can mark a pending rejection clean; a guard
+error with the same text cannot. Any later owner failure revokes the mark while
+retaining the original cause/history/error. Normalized expired clock samples
+advance the last-seen clock, so cleanup cannot roll back behind the failed sample.
+Queue close and actual process-handle release outcomes remain in the history.
+
+The comparison checks every retained operation in order: narrow stop, private
+identities, exact registration receipt, authorized resume, bounded pending or
+terminal observations, original raw status, group kill before sole reap, paired
+PID/group absence and successful queue close/release where attempted. Queue
+flags/filter/token, extra events, counters, copied booleans and timestamps must
+agree. The original 30-second execution window, 3000 shared execution polls,
+500 reap polls, 200 paired absence iterations and seven-second cleanup envelope
+remain unchanged. A poll-cap comparison reports its actual duration; it does not
+pretend to be a full-duration deadline test.
+
+A successful pending comparison retains its original nonempty Error, typed bound
+and failed history and has no terminal observation or EncodedZero. The existing
+diagnostic inventory and ordinary status checker still reject it. The typed
+inventory keeps that original failure in its final item while separately reporting
+comparison completion. Each item is copied and rechecked before advancement; a
+nil adapter error or copied Matched flag cannot repair inconsistent evidence.
+Unexpected failure, cancellation or truncation stops with later modes unattempted,
+without retry/resume. Existing history/text limits retain one overflow prefix and
+explicit truncation. Payload floors count failed/copied text and the new execution
+point in both Go and shared C/stage snapshots; native scalar/framing/whole-export
+accounting remains separate within the unchanged 128 MiB ceiling.
+
+These are ownership/encoded-status comparisons, not native admission or full
+signed exit status: zero and exit 256 can still alias in Go's raw wait encoding.
+Copied receipts cannot authenticate a caller, source, live ownership, clock domain
+or installed input/profile. Complete stage reservation, native source/Go/kernel/
+queue/ABI agreement, C diagnostic entry/control-report publication, complete
+main/profile/clock/permit and coordinator/replay admission remain unfinished.
+Native 1/30-second C qualification and all broader gates remain open. No original
+failed source audit or historical limitation is retired by this implementation.
+
+
+## Go qualification host receipt (2026-10-15)
+
+Clean signed implementation `9174ef99eb3295bb17a5bdd084284ccf2af34322`, tree
+`a7d4826bdeb6c79cd5522391b2fecb7b282feb72`, base `ff44c24d55c1cf48a0852cb96532a071ac843c0a`.
+PR title: **feat(lab): compare fixed Go qualification outcomes**. This continues the incomplete
+#177 → #55 → #56 → #57 capability batch; keep its review artifact Draft.
+PR193's canonical merge matches reviewed tree
+`e6656c6e351eddd09f0dbdfb43239fc294bd5132`; known-key canonical signature and
+matching author DCO independently verified.
+
+The clean implementation passed `make verify`: repository content/configuration/
+license/link/pin checks, ShellCheck, Gitleaks, **359 Python tests**, Go fmt/vet/all
+tests, explicit-profile auditor tests, exact graph reproduction and configured
+cross-builds. Contributor SSH signature and author DCO separately passed. The
+connected bootstrap/C-owner/completion suite passed **1253 test/subtest
+entries with race checking**, no test failures/skips. A passing regression that
+checks failed diagnostic retention does not turn that underlying diagnostic green.
+
+`FuzzBootstrapGoQualification` passed 274,704 executions, 15 seconds
+requested/two workers (15.261 seconds including overhead).
+Original observations remain in its log; no performance/native claim. The Go
+OpenBSD/amd64 CGO-disabled test-image cross-build passed, SHA256
+`ce4ce146a9aa57ad716a61f130136f3e181cb78cdba93dea575d097ae6213928`; never executed. It did not compile
+the OpenBSD-only C adapter.
+
+The signed race candidate's actual Darwin pending case retained
+`elapsed=30.020307042s`, `polls=944`, original Error
+`bootstrap monotonic deadline`, clean group kill/sole reap and independently
+observed PID/group absence. No terminal event or EncodedZero was invented. Its
+separate actual host inventory **failed at zero with SIGKILL EPERM**, kept
+comparison incomplete and left all later modes unattempted; the regression verifies
+that failure, not a host/native qualification exception. The earlier working host
+case retained 30.022173416 seconds/1386 polls and the same failed inventory.
+These distinct observations remain host evidence only; neither is OpenBSD native
+qualification, compiled/source agreement or complete inventory acceptance.
+
+Models cover all seven modes, both observation deadline points and the independent
+shared poll-cap rejection. The zero-time model poll-cap case retains elapsed zero
+and cannot masquerade as real thirty-second behavior. Regressions reject
+guard-text spoofing, earlier/extra/reordered operations, wrong identities/queue/
+raw/counters/cause/time, context cancellation, lost ownership, cleanup denial,
+clock rollback behind an expired sample, malformed/truncated/copied receipts,
+changed comparison flags and later work after failure. Full model inventories,
+every failure cutoff, alias isolation and shared stage/C payload bounds are
+checked. All four preliminary working checks passed; their underlying host EPERM
+failure remains explicitly retained.
+
+The shared Project audit retains private visibility, 109 unique issues (40 open/
+69 closed), five unchanged view filters and matching single workflow status/
+phase/priority/milestone fields and native parent/blocker links. #177 remains
+In progress with all five criteria unchecked; #55–#57 blocked Backlog, #53
+Review/unfrozen, #22 Validation. No new helper issue or accepted broader gate.
+
+This code supplies a typed comparison path, not installed/native authentication
+or compiler authority. The original Go diagnostic pending remains failed; raw
+zero still aliases exit 256 and supplies no full signed C status. Whole native
+reservation and complete scalar/framing/export accounting, installed source/Go/
+kernel/queue/ABI/profile/clock facts, dedicated C diagnostic entry/report
+publication, complete main/permit and coordinator/replay admission remain missing.
+No native VM campaign, native C build/execution or repeated failed VM was used.
+The original 120-second source-audit failure and historical failed/skipped gates
+remain unchanged. No raised limit, runtime dependency, Actions workflow, paid sync,
+base daemon patch, live-system/service change or native/DNS/stability/release/
+personal-use acceptance occurred.
+
+| Implementation input | SHA256 |
+| --- | --- |
+| `docs/compatibility/matrix.md` | `7d6a95806ade773f9a81cc740b7f8dccd56bfc4fd63c8933a3d6e6d362acc5ad` |
+| `docs/testing/bootstrap-fixed-caller.md` | `0a0df4fbeb45e57519514880c11f634399ca0f1958bd54422412cf8c2b54d0cf` |
+| `docs/testing/native-bootstrap-runtime.md` | `cb0c5270e3b28a1f3bc3f2a214961f718fbbc58937af9cb014f0cc0f60f954e1` |
+| `tools/unbound-build/bootstrap_admission.go` | `dd54dcbf38392db2a136a152c420dd1eb021420179318b4c1716363061a19bd2` |
+| `tools/unbound-build/bootstrap_caller.go` | `dc54dc1bbf402ac2309dd216939059fe7a4b0ffa3e01103dd177790563a3c0e1` |
+| `tools/unbound-build/bootstrap_caller_darwin_test.go` | `22bdf86801c20b09125dadb2af50ec10646b44c172c7e1194ba2d5217c0b1c1a` |
+| `tools/unbound-build/bootstrap_event.go` | `9704b0cec7fe8ed79347c4a99e89a746ebaec1147348b756a9fd9c35eb520f3d` |
+| `tools/unbound-build/bootstrap_go_qualification.go` | `5869ac08951bcbf8fd4512479510dd0d51a797aadcb2f953e14d5fc8a483425f` |
+| `tools/unbound-build/bootstrap_go_qualification_test.go` | `42be8b502dd9f83fb6c106d20ad77899791a0267a220c4e1d802ea7fe6ad3322` |
+| `tools/unbound-build/c_owner_inventory.go` | `b334a20cde36404c5a8a26ca198280f6b67aec7590670195ddb7d5d1572b7447` |
+
+| Retained local log | SHA256 |
+| --- | --- |
+| `goqual-base-signature.log` | `1923b20d8c96945abc50e2c64754eaede012a83a85d0568e4797b36ff8d5db60` |
+| `goqual-fuzz.log` | `6be326efc642072688bd9f1d85b562f7ed512671ef32876cf54365ba9fe185c4` |
+| `goqual-implementation-dco.log` | `d8131b63d1ce6fe7c920f51c239ff5f993b999fa60d5b9848376867583c2c3ab` |
+| `goqual-implementation-signature.log` | `2468d55df8b2246797d490c93726c770cd0e07e51fbe383e1aabbd12d2f45844` |
+| `goqual-openbsd-build.log` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| `goqual-project-check.log` | `f22a0f3a42c173e4414229bdca580f45eb44848677fe9842c7a986f0da478081` |
+| `goqual-verify.log` | `898b3553a147fea09a9a63b51acf5eb731d5e451255aeecf5528d66120e3ad9f` |
+| `goqual-working1.log` | `563bc7bf63f92e1a416c93f2f9cd4142d8cea96042eee2f0eb58d42377edc3d0` |
+| `goqual-working2.log` | `c350972ce16e5c7ff31905fd3f3495e7a74e4ea0e460e50a375926967b58e6cf` |
+| `goqual-working3.log` | `e1bda784373f34ca392f3b1f7c55aa28ed76ea37a7f4fe0222ca3fce03b0d9f1` |
+| `goqual-working4.log` | `b036c7107a4a7a1e2588251c5eeac6eb2ce4d920861876897e1739db1e07e194` |
+| `goqual-race.jsonl` | `68fe099938b3b1f03c3f7c89d53f7529ea3aaf67c73090c49ea4f8d5971788bd` |
+
+A receipt-only descendant must preserve these implementation/test bytes and pass
+its own clean required repository checks before publication. Updated documentation
+does not rebind earlier native observations to this candidate.

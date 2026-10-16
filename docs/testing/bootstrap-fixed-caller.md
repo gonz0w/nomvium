@@ -56,6 +56,11 @@ than inventing a typed errno from text. Consistency checks cannot authenticate
 records, reconstruct chronology or qualify installed queue flags/ABI/provenance.
 Native observations and the trusted caller remain separate prerequisites.
 
+The later [typed Go qualification comparison](native-bootstrap-runtime.md#typed-go-qualification-comparison-and-inventory)
+adds exact original-history/queue/raw/bound checking and a separate fixed inventory.
+Its expected pending comparison preserves the owner failure and does not relax
+this ordinary diagnostic checker or establish native authority.
+
 ## Routes and trust
 
 The caller receives a separately authenticated expected executable SHA-256 and
