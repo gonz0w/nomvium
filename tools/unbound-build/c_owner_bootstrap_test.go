@@ -33,6 +33,9 @@ func coBootstrapSpecJob(t *testing.T, job int) cOwnerCompletionSpec {
 	s.Binding.Input = sha256.Sum256([]byte("synthetic complete source/include/composition closure"))
 	s.Binding.Version = 2
 	s.Binding.ExecEnd = 1001000000
+	if job == 11 {
+		s.Binding.ExecEnd = 30001000000
+	}
 	c := capsuleTestCommand(job)
 	s.Binding.Job = job
 	s.Binding.Kind = cOwnerKind(job)

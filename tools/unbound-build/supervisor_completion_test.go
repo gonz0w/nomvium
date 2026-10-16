@@ -235,7 +235,7 @@ func TestSupervisorCompletionActualFailures(t *testing.T) {
 	}
 }
 func TestSupervisorCompletionPrebirthRejection(t *testing.T) {
-	for _, mode := range []string{"kind", "context", "checker", "guard", "reservation", "digest", "aliased", "nonfresh", "cancelled", "busy", "controls-without-handoff", "incomplete-controls"} {
+	for _, mode := range []string{"kind", "context", "checker", "guard", "reservation", "digest", "aliased", "nonfresh", "cancelled", "busy", "controls-without-handoff", "incomplete-controls", "diagnostic-without-qualification"} {
 		t.Run(mode, func(t *testing.T) {
 			s := completionFixtureSpec(t, "complete")
 			kind := completionOrdinary
@@ -244,6 +244,8 @@ func TestSupervisorCompletionPrebirthRejection(t *testing.T) {
 			defer cancel()
 			check := completionCheck
 			switch mode {
+			case "diagnostic-without-qualification":
+				s.diagnosticEmptyOutput = true
 			case "kind":
 				kind = 0
 			case "context":

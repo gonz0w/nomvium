@@ -347,6 +347,63 @@ exposes scalar second/nanosecond names; shared host code uses those actual field
 without changing native recipes or supplying foreign target headers. These are
 format/source references, not installed target ABI or behavior observations.
 
+## Fixed C qualification comparison and handoff
+
+The internal `c_owner_qualification.go` comparison follows the reviewed ten C
+fixture entries: zero, 17, 256, -1, INT_MIN, INT_MAX, distinct effective UID,
+SIGKILL, ordinary pending and compile-profile pending. It requires v2, the fixed
+job/vector/profile, independently expected child EUID and separately supplied
+qualified ABI, killed-code/signal and raw encodings. These value-only facts are
+copied before callbacks. Unknown raw encodings fail before reservation/launch;
+no expected value is learned from the history being checked. Host model constants
+do not establish installed OpenBSD encodings or authentication.
+
+The ordinary history checker and the qualification comparison share the full
+original-history lifecycle validator. Both reparse original bytes, reject mutable
+parsed fields, and check every earlier guard/clock/operation/queue/exec-channel/
+waitid/kill/reap/absence witness and existing inventories. Qualification requires
+the exact fixed full signed status/code/EUID and independently expected raw value
+in both original event and sole reap. Its complete failed END and failed command
+summary remain failed. Full 256/raw-zero, negative and signal cases can match
+their expected behavior but can never pass ordinary full-zero command admission.
+
+Pending requires a complete failed history, genuine exec and channel-EOF witnesses,
+earlier no-event waitid observations, no terminal/exit witness, and exactly the
+recorded before-call or after-call execution-deadline failure. Denied guards,
+unexpected call failures, early poll exhaustion, invented zero/summaries, lost
+ownership, failed cleanup or later repairs cannot substitute. Independent reserved
+group kill precedes the sole SIGKILL reap and separate PID/group absence. Execution
+100/3,000, reap 500 and combined absence 200 poll ceilings and the original v2 end
+remain unchanged. The checker additionally rejects C history beyond its original
+10/40-second outer completion envelope; cleanup retains its separate 5/2-second
+ceilings. No timestamp, deadline or execution allowance is renewed.
+
+The shared C engine now emits a command summary only after an actual terminal
+observation; a pending waitid is retained in history and does not create a terminal
+`NV_STOP_OWNER`. BEGIN/STEP/END and nineteen-column summary formats are unchanged.
+The existing unwired native completion wrapper still needs its dedicated diagnostic
+entry and bounded control-report publication before stop; this change does not
+supply either or connect a native main.
+
+`runCOwnerQualification` uses the same sealed FD11/12 transport, source/route/
+provenance guards, pre-launch byte reservation, immutable originals and independent
+outer owner as ordinary C completion. Only its two fixed pending jobs permit empty
+outer output, and their checker requires a complete failed history without summary.
+Generic completion and ordinary C entry reject an injected empty-output exception.
+Post-check drift, cancellation, route-close or outer-cleanup failure clears the
+comparison's Matched flag and retains first-read evidence. Nil error means only
+expected behavior plus outer cleanup; CommandFailed and the original failed END
+remain explicit. Go never signals or adopts the reported inner PID.
+
+Shared C models emit all ten cases using synthetic inner calls/clocks/ABI facts;
+an owned host Go self-child exercises all ten sealed handoffs and actual outer
+SIGSTOP/SIGKILL/reap/PID-group absence. No simulated clock jump or nil-delay model
+establishes a full-duration native observation. In particular, early poll-cap
+exhaustion stays a rejection, and the Go diagnostic inventory remains diagnostic.
+Native installed-input/profile/ABI/raw/clock authentication, actual 1/30-second
+qualification, complete Go/C qualification inventories, entry/control metadata
+publication, compiler/replay integration and broader acceptance remain unfinished.
+
 ## Validation boundary and remaining work
 
 ### Held ELF metadata admission

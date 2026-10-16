@@ -2,8 +2,10 @@
 /* All inner calls, constants, time, identity and authority here are synthetic. */
 #include <stdlib.h>
 #include "c-supervisor-owner.h"
-struct model { unsigned tick, count[14]; int mode, fail_op, fail_after, reservation, mutations, resumes; };
-static uint64_t now(void *ctx){struct model *m=ctx;m->tick++;if(m->mode==13&&m->tick==5)return 1;return UINT64_C(1000000)*m->tick;}
+struct model { unsigned tick, count[14]; int mode, fail_op, fail_after, reservation, mutations, resumes, qualification, job; };
+static uint32_t qualification_raw(int job){return job==2?4352:job==5||job==7?UINT32_MAX-255:job==9||job==10||job==11?9:0;}
+static int qualification_status(int job){return job==2?17:job==3?256:job==5?-1:job==6?INT_MIN:job==7?INT_MAX:job==9?9:0;}
+static uint64_t now(void *ctx){struct model *m=ctx;m->tick++;if(m->mode==13&&m->tick==5)return 1;return UINT64_C(1000000)*m->tick*(m->qualification&&(m->job==10||m->job==11)&&m->mode!=40?10:1);}
 static int guard(void *ctx,enum nv_co_op op,int after,int reserve,int pid){
  struct model *m=ctx;(void)pid;
  if(reserve&&m->reservation)return -1;
@@ -44,6 +46,11 @@ static void call(void *ctx,enum nv_co_op op,int pid,struct nv_co_value *v){
  case NV_CO_REAP:if(m->mode==26)v->raw=UINT32_MAX-255;if(m->mode==27)v->raw=UINT32_C(2147483648);if(m->mode==28)v->raw=UINT32_MAX;v->result=pid;v->raw_present=1;v->terminal=1;if(m->mode==17&&m->count[op]<4){v->result=0;v->raw_present=0;}if(m->mode==18){v->result=-1;v->error=10;v->raw_present=0;}break;
  case NV_CO_PID:case NV_CO_GROUP:v->result=-1;v->error=3;if(m->mode==19&&op==NV_CO_PID&&m->count[op]==1)v->result=0;if(m->mode==20&&op==NV_CO_GROUP)v->error=1;break;
  }
+ if(m->qualification){
+  if(op==NV_CO_EVENT&&m->count[op]==1){v->event[0].fflags=m->job>=10?1:3;v->event[0].data=m->job>=10?0:(m->job==5||m->job==7)?-256:(int64_t)qualification_raw(m->job);}
+  if(op==NV_CO_OBSERVE){v->uid=m->job==8?77:0;v->code=m->job==9?2:1;v->status=qualification_status(m->job);if(m->job>=10)v->pid=v->signo=0;}
+  if(op==NV_CO_REAP)v->raw=qualification_raw(m->job);
+ }
 }
 static ssize_t sink(void *ctx,const char *s,size_t n){struct model *m=ctx;if(m->mode==6)return (ssize_t)n;return fwrite(s,1,n,stdout)==n?(ssize_t)n:-1;}
 static void pause_model(void *ctx){(void)ctx;}
@@ -51,11 +58,20 @@ static void summary(const struct nv_co_report *r){char line[4096];int n=nv_co_su
 int main(int argc,char **argv){
  struct nv_co_input in={0};struct nv_co_ops ops={now,guard,call,sink,pause_model};struct nv_co_report r;struct model m={0};
  int expected=0,result;
- if(argc!=2)return 99;
+ if(argc!=2&&argc!=3)return 99;
  in.outer=456;in.ordinal=1;in.job=NV_CO_ZERO;in.kind=1;in.chld=20;in.exited=1;in.killed=2;in.dumped=3;
  in.stop_signal=19;in.eintr=4;in.eagain=35;in.echild=10;in.esrch=3;in.filter=-5;in.receipt_flags=16384;in.event_flags=3;in.exec_note=1;in.exit_note=2;
  memset(in.artifact,'a',64);memset(in.vector,'b',64);memset(in.input,'c',64);
- if(strcmp(argv[1],"normal")==0){}
+ if(argc==3){if(strlen(argv[2])!=64)return 99;memcpy(in.vector,argv[2],65);if(!nv_co_hex(in.vector))return 99;}
+ if(strncmp(argv[1],"qual-",5)==0){
+  static const char *const modes[10]={"qual-zero","qual-17","qual-alias","qual-negative","qual-minimum","qual-maximum","qual-uid","qual-signal","qual-pending","qual-compile-pending"};
+  static const int jobs[10]={1,2,3,5,6,7,8,9,10,11};int found=0;
+  for(unsigned i=0;i<10;i++)if(strcmp(argv[1],modes[i])==0){in.job=jobs[i];found=1;}
+  if(strcmp(argv[1],"qual-pending-early")==0){in.job=10;m.mode=40;found=1;}
+  if(!found||argc!=3)return 99;
+  m.qualification=1;m.job=in.job;in.version=2;in.start_ns=1000000;in.kind=in.job==11?2:1;in.exec_end_ns=in.kind==2?UINT64_C(30001000000):UINT64_C(1001000000);in.uid=in.job==8?77:0;expected=in.job==1||in.job==8?0:1;
+ }
+ else if(strcmp(argv[1],"normal")==0){}
  else if(strcmp(argv[1],"fork-fail")==0){m.mode=1;expected=1;}
  else if(strcmp(argv[1],"alias")==0){m.mode=2;expected=1;}
  else if(strcmp(argv[1],"echild")==0){m.mode=3;expected=1;}

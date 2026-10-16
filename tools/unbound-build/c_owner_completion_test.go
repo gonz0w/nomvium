@@ -108,6 +108,13 @@ func TestCOwnerCompletionFixture(t *testing.T) {
 	end[2] = strconv.Itoa(b.Outer)
 	lines[len(lines)-2] = strings.Join(end, "\t")
 	switch os.Args[index+1] {
+	case "v2-qualification":
+		history, modeledSummary := coQualificationSeed(b)
+		if history == nil {
+			os.Exit(107)
+		}
+		lines = strings.Split(string(history), "\n")
+		summary = modeledSummary
 	case "alias":
 		summary = []byte(strings.Replace(string(summary), "\t1\t0\t0\t0\t123", "\t1\t256\t0\t0\t123", 1))
 		row := strings.Split(lines[9], "\t")
