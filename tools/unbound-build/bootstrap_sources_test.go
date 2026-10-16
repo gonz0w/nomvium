@@ -258,7 +258,7 @@ func TestBootstrapSourcesAdmissionAndRetainedBudget(t *testing.T) {
 			if strings.HasPrefix(mode, "late-") || mode == "budget" {
 				m.change = func(q bootstrapStageRequest, r *bootstrapStageResult) error {
 					if q.Stage == bootstrapAuthenticate {
-						if q.BytesLeft != (128<<20)-m.sourceBytes {
+						if q.BytesLeft != ((128<<20)-1)-m.sourceBytes {
 							t.Fatal("sources/maps absent from initial reservation")
 						}
 						switch mode {
@@ -285,7 +285,7 @@ func TestBootstrapSourcesAdmissionAndRetainedBudget(t *testing.T) {
 					t.Fatal("receipt alias")
 				}
 			} else if mode == "budget" {
-				admissionStoppedAt(t, m, r, e, bootstrapQualifyGo, false)
+				admissionStoppedAt(t, m, r, e, bootstrapAuthenticate, true)
 			} else if e == nil || r.PolicyAccepted || r.Compiles != 0 || len(m.called) != 0 {
 				t.Fatal("unbound sources reached a stage", e)
 			}

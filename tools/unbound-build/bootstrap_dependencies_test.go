@@ -277,7 +277,7 @@ func TestBootstrapAdmissionDependencyAccounting(t *testing.T) {
 			return nil
 		}
 		r, e := m.run(context.Background())
-		admissionStoppedAt(t, m, r, e, bootstrapBuildSupervisor, false)
+		admissionStoppedAt(t, m, r, e, bootstrapQualifyGo, true)
 		if r.Compiles != 0 || len(m.called) != 2 {
 			t.Fatal("compiler started without complete dependency allowance")
 		}

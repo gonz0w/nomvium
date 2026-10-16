@@ -34,6 +34,9 @@ func newAdmissionModel(t *testing.T) *admissionModel {
 	t.Helper()
 	m := &admissionModel{now: time.Unix(1000, 0)}
 	m.vm = m.now.Add(1800 * time.Second)
+	for i, stage := range bootstrapStages() {
+		m.ops.Inventory[i] = bootstrapStageReservation{Primary: stage.minimumJobs(), Processes: stage.minimumProcesses(), Bytes: stage.minimumBytes()}
+	}
 	m.b = bootstrapAdmissionBinding{Inputs: sha256.Sum256([]byte("synthetic inputs")), ABI: commandTestABI}
 	m.ops.ProjectSources = bootstrapSourcesModelFiles()
 	sources, e := newBootstrapSources(m.ops.ProjectSources)
@@ -812,7 +815,13 @@ func TestBootstrapAdmissionCompleteStageReservations(t *testing.T) {
 				return nil
 			}
 			r, e := m.run(context.Background())
-			admissionStoppedAt(t, m, r, e, bootstrapQualifyGo, mode == "reported-zero")
+			if mode == "reported-zero" {
+				admissionStoppedAt(t, m, r, e, bootstrapQualifyGo, true)
+			} else {
+				// An earlier stage cannot spend later reservations, even if its
+				// reported totals would still fit the global limits by themselves.
+				admissionStoppedAt(t, m, r, e, bootstrapAuthenticate, true)
+			}
 		})
 	}
 }
@@ -848,7 +857,7 @@ func TestBootstrapAdmissionSeparatesLogicalJobsAndProcesses(t *testing.T) {
 		return nil
 	}
 	r, e = m.run(context.Background())
-	admissionStoppedAt(t, m, r, e, bootstrapReplaySupervisor, false)
+	admissionStoppedAt(t, m, r, e, bootstrapQualifyC, true)
 }
 
 func TestBootstrapAdmissionInheritsEntryEpoch(t *testing.T) {

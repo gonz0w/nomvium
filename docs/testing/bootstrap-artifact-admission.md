@@ -1,10 +1,10 @@
 # Compiler bootstrap artifact admission coordinator
 
-Scoped research outcome [#173](https://github.com/gonz 0 w/nomvium/issues/173), under
-#55/#22. LIMIT-02, LIMIT-04–LIMIT-05, CONTROL-03, PROBE-08 and M 1-01/M 1-09 follow
-the reviewed [bootstrap Test Design](../milestones/M 1/NATIVE-COMPILER-BOOTSTRAP-TDD.md),
-[constructor packet](../milestones/M 1/NATIVE-STOP-CONSTRUCTOR-TDD.md) and
-[C supervisor contract](../milestones/M 1/C-SUPERVISOR-TDD.md). PR 172's merge and
+Scoped research outcome [#173](https://github.com/gonz0w/nomvium/issues/173), under
+#55/#22. LIMIT-02, LIMIT-04–LIMIT-05, CONTROL-03, PROBE-08 and M1-01/M1-09 follow
+the reviewed [bootstrap Test Design](../milestones/M1/NATIVE-COMPILER-BOOTSTRAP-TDD.md),
+[constructor packet](../milestones/M1/NATIVE-STOP-CONSTRUCTOR-TDD.md) and
+[C supervisor contract](../milestones/M1/C-SUPERVISOR-TDD.md). PR 172's merge and
 continuation authorize this isolated research component. Policy, inventory,
 artifact checks, behavioral tests and evidence form one review batch.
 
@@ -151,10 +151,41 @@ reviewed ten C command qualifications plus one inert ABI/clock job (11/21), rais
 the complete floor to 22/34 and requiring the original guest-entry epoch. The prior
 14/19 synthetic receipt is historical. Actual larger native qualification inventories
 must still fit 32 primary/64 processes.
-Complete reported export/output inventories fit 128 MiB and must cover retained byte
-streams. Stage evidence fits the existing 8,200,192-byte history cap; command records
+Complete reported export/output inventories remain strictly below 128 MiB and
+must cover retained byte streams. Stage evidence fits the existing 8,200,192-byte history cap; command records
 fit 4 KiB; each metadata/stderr/output stream fits 64 KiB. Native producers must also
 enforce finer per-file, row, poll and job limits before writing or launching.
+
+The connected coordinator now requires a value-only seven-stage inventory plan
+before any stage callback. It copies the complete plan on entry and retains the
+original declarations in both success and failure receipts. Each stage reserves
+upper allowances for primary jobs, controlled processes and exported bytes.
+Preflight checks every stage, including later qualification/replay/probe, before
+`Run`: the complete plan plus already-retained source/composition payload must
+fit 32 jobs, 64 processes and strictly less than 128 MiB. Bounds are checked before
+subtraction, so negative/maximum-width claims cannot wrap into available capacity.
+No earlier stage can borrow a later reservation or resize the plan after a callback.
+
+Each fixed request carries its frozen stage reservation alongside remaining
+aggregate/time allowances. A result that exceeds its own job/process/byte
+reservation fails at that stage, even if its reported totals would fit the global
+limit. Known complete actual failure counts remain counted and original results
+remain retained; both the original producer error and an overrun error survive.
+No later validation, artifact hold or stage follows an overrun. Unknown/invalid
+censuses still mark the aggregate incomplete. An exact byte count of 128 MiB is
+rejected: the prior portable inclusive edge did not implement the reviewed strict
+ceiling. The highest permitted aggregate byte count is 134,217,727, including all
+already-retained source originals/maps and declared stage evidence.
+
+Per-stage byte floors include the history, four stream and two capsule overflow
+sentinels, plus compiler dependency output. They are conservative one-owner
+minimums, not estimates of a complete ten-case C inventory or native framing.
+The trusted native producer must declare all larger real qualification/profile/
+controller/descendant and failed/copied/export evidence before execution, then
+independently enforce and validate that inventory. The model plan is not native
+reservation evidence, containment, input authority or proof that the sequence fits
+its unchanged time/export limits. No process owner, syscall, parser or wire format
+is added; the proposed transport amendment remains unadopted/unimplemented.
 
 Cancelled contexts, zero/backward/late clocks, late validators/held reads,
 insufficient reserves, callback errors, missing originals, unknown/oversized

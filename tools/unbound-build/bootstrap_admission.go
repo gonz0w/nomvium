@@ -72,6 +72,48 @@ func bootstrapStages() [7]bootstrapStage {
 	return [7]bootstrapStage{bootstrapAuthenticate, bootstrapQualifyGo, bootstrapBuildSupervisor, bootstrapBuildFixture, bootstrapQualifyC, bootstrapReplaySupervisor, bootstrapBuildProbe}
 }
 
+// Complete per-stage upper allowances supplied by the trusted native producer,
+// not counts learned from child output or an operator-selected process budget.
+// Native Check/Validate still authenticate the real complete inventory. These
+// value-only reservations cannot prove containment or make a minimum native.
+type bootstrapStageReservation struct {
+	Primary, Processes int
+	Bytes              int64
+}
+
+// The reviewed aggregate export ceiling is strictly less than 128 MiB.
+const bootstrapExportLimit int64 = (128 << 20) - 1
+
+func (s bootstrapStage) minimumBytes() int64 {
+	// Include failed history/stream/capsule overflow sentinels. This is only a
+	// one-owner evidence floor; complete multi-job native stages need more.
+	n := int64(cOwnerHistoryMax + 1 + 4*((64<<10)+1) + 2*(bootstrapCapsuleMax+1))
+	if s.compile() {
+		n += bootstrapDependencyMax
+	}
+	return n
+}
+
+func checkBootstrapReservations(plan [7]bootstrapStageReservation, retained int64) error {
+	if retained < 0 || retained > bootstrapExportLimit {
+		return errors.New("bootstrap source/export reservation")
+	}
+	jobs, processes, remaining := 32, 64, bootstrapExportLimit-retained
+	for i, stage := range bootstrapStages() {
+		r := plan[i]
+		// Subtract only after bounds checks: even an invalid maximum-size claim
+		// must not overflow arithmetic or borrow a later stage's allowance.
+		if r.Primary < stage.minimumJobs() || r.Processes < stage.minimumProcesses() || r.Processes < r.Primary ||
+			r.Primary > jobs || r.Processes > processes || r.Bytes < stage.minimumBytes() || r.Bytes > remaining {
+			return errors.New("bootstrap complete inventory reservation")
+		}
+		jobs -= r.Primary
+		processes -= r.Processes
+		remaining -= r.Bytes
+	}
+	return nil
+}
+
 // Independent authenticated identities; no identity is learned from a child
 // banner or compiled artifact. Native construction of these inputs is pending.
 type bootstrapAdmissionBinding struct {
@@ -173,11 +215,15 @@ type bootstrapStageRequest struct {
 	GuestDeadline, VMDeadline    time.Time
 	PrimaryLeft, ProcessesLeft   int
 	BytesLeft                    int64
+	Reserved                     bootstrapStageReservation
 }
 
 type bootstrapAdmissionOps struct {
 	Entry time.Time // Immutable guest-entry epoch, captured before authentication.
 	Now   func() time.Time
+	// Fixed array copied before callbacks. The complete declared stage plan must
+	// fit before any Run, including source originals/maps already retained.
+	Inventory [7]bootstrapStageReservation
 	// Already authenticated before compilation; copied and bound before Run.
 	// Check/Validate must still prove current held inputs and dependency-file
 	// ownership, complete reads and output closure. These rows cannot prove that.
@@ -213,6 +259,7 @@ type bootstrapAdmissionItem struct {
 }
 type bootstrapAdmissionReceipt struct {
 	Sources                      bootstrapSourceSet
+	Reserved                     [7]bootstrapStageReservation
 	InventoryComplete            bool
 	Items                        [7]bootstrapAdmissionItem
 	PolicyAccepted               bool // Not native qualification or constructor authority.
@@ -301,6 +348,7 @@ type bootstrapAdmission struct {
 // unowned timeout goroutine is spawned. Late callbacks fail the stage after their
 // original result is retained; actual owners enforce execution/cleanup deadlines.
 func (c *bootstrapAdmission) run(ctx context.Context, b bootstrapAdmissionBinding, paths [4]string, vmDeadline time.Time, ops bootstrapAdmissionOps) (out bootstrapAdmissionReceipt, err error) {
+	out.Reserved = ops.Inventory
 	for i, s := range bootstrapStages() {
 		out.Items[i].Stage = s
 	}
@@ -342,6 +390,9 @@ func (c *bootstrapAdmission) run(ctx context.Context, b bootstrapAdmissionBindin
 	}
 	if sources.Units[0].Source != b.SupervisorSource || sources.Units[1].Source != b.FixtureSource || sources.Units[2].Source != b.ProbeSource {
 		return fail(errors.New("bootstrap complete source composition binding"))
+	}
+	if e := checkBootstrapReservations(out.Reserved, out.Bytes); e != nil {
+		return fail(e)
 	}
 	var profiles [3]bootstrapELFProfile
 	for i := range profiles {
@@ -412,7 +463,8 @@ func (c *bootstrapAdmission) run(ctx context.Context, b bootstrapAdmissionBindin
 	request := func(s bootstrapStage) bootstrapStageRequest {
 		return bootstrapStageRequest{Stage: s, Binding: b, Supervisor: digests[0], Fixture: digests[1], PreparationLeft: 120*time.Second - out.PreparationUsed,
 			CompileLeft: 188*time.Second - out.CompileUsed, GuestDeadline: guestDeadline, VMDeadline: vmDeadline,
-			PrimaryLeft: 32 - out.Primary, ProcessesLeft: 64 - out.Processes, BytesLeft: (128 << 20) - out.Bytes}
+			PrimaryLeft: 32 - out.Primary, ProcessesLeft: 64 - out.Processes, BytesLeft: bootstrapExportLimit - out.Bytes,
+			Reserved: out.Reserved[int(s)-1]}
 	}
 	clock := func() error {
 		t := ops.Now()
@@ -500,13 +552,9 @@ func (c *bootstrapAdmission) run(ctx context.Context, b bootstrapAdmissionBindin
 		if !item.Stage.compile() && item.Stage != bootstrapAuthenticate {
 			reserve += 47 * time.Second
 		}
-		byteReserve := int64(cOwnerHistoryMax + 4*(64<<10))
-		if item.Stage.compile() {
-			byteReserve += bootstrapDependencyMax
-		}
 		if out.PreparationUsed >= 120*time.Second || guestDeadline.Sub(last) < reserve ||
 			item.Stage.compile() && q.CompileLeft < 47*time.Second || !item.Stage.compile() && item.Stage != bootstrapAuthenticate && q.PreparationLeft < 47*time.Second ||
-			q.PrimaryLeft < item.Stage.minimumJobs() || q.ProcessesLeft < item.Stage.minimumProcesses() || q.BytesLeft < byteReserve {
+			q.PrimaryLeft < q.Reserved.Primary || q.ProcessesLeft < q.Reserved.Processes || q.BytesLeft < q.Reserved.Bytes {
 			return finish(errors.New("bootstrap complete stage/cleanup/constructor reservation"))
 		}
 		item.Attempted, item.Started = true, last
@@ -534,8 +582,12 @@ func (c *bootstrapAdmission) run(ctx context.Context, b bootstrapAdmissionBindin
 		} else {
 			out.InventoryComplete = false
 		}
-		if runErr != nil || clockErr != nil || r.Error != "" {
-			return finish(errors.Join(runErr, clockErr, admissionResultError(r.Error)))
+		var reservationErr error
+		if r.Primary > q.Reserved.Primary || r.Processes > q.Reserved.Processes || r.Bytes > q.Reserved.Bytes {
+			reservationErr = errors.New("bootstrap stage exceeded reserved inventory")
+		}
+		if runErr != nil || clockErr != nil || r.Error != "" || reservationErr != nil {
+			return finish(errors.Join(runErr, clockErr, admissionResultError(r.Error), reservationErr))
 		}
 		if !item.Stage.compile() && len(r.Dependencies) != 0 {
 			return finish(errors.New("noncompiler stage supplied dependencies"))
