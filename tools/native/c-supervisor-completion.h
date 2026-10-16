@@ -60,14 +60,15 @@ static inline int nv_co_completion_clock(const struct nv_co_completion_ops *o,
 }
 static inline int nv_co_completion_guard(const struct nv_co_completion_ops *o,
  void *ctx,struct nv_co_completion_report *r,const struct nv_co_completion_record *record,
- const struct nv_co_completion_record *original,int point) {
+ const struct nv_co_completion_record *original,int point,
+ const struct nv_co_publication *publication,const struct nv_co_publication *published) {
  int after;struct nv_co_completion_guard_step *step;
  if(r->guard_steps>=5)return 1;step=&r->steps[r->guard_steps++];step->point=point;
- if(memcmp(record,original,sizeof(*record))!=0){r->changed=1;return 1;}
+ if(memcmp(record,original,sizeof(*record))!=0||(publication!=NULL&&memcmp(publication,published,sizeof(*publication))!=0)){r->changed=1;return 1;}
  step->before_attempted=1;if(nv_co_completion_clock(o,ctx,r,&step->before,&step->before_errno))return 1;
  r->guard_attempted=step->guard_attempted=1;r->guard_result=step->guard_result=o->qualified(ctx);r->guard_errno=step->guard_errno=errno;
  step->after_attempted=1;after=nv_co_completion_clock(o,ctx,r,&step->after,&step->after_errno);
- if(memcmp(record,original,sizeof(*record))!=0){r->changed=1;return 1;}
+ if(memcmp(record,original,sizeof(*record))!=0||(publication!=NULL&&memcmp(publication,published,sizeof(*publication))!=0)){r->changed=1;return 1;}
  return r->guard_result!=0||after;
 }
 /* This is completion eligibility only. The Go qualifier must still validate the
@@ -109,6 +110,7 @@ static inline int nv_co_complete(const struct nv_co_input *binding,
  int native_result,int diagnostic,const struct nv_co_completion_ops *operations,
  void *ctx,struct nv_co_completion_report *out) {
  struct nv_co_completion_record record,original;struct nv_co_completion_ops o;
+ struct nv_co_publication publication,published;
  uint64_t allowance;int n,after,ambient=errno;
  if(out==NULL||out->used)return 1;
  memset(out,0,sizeof(*out));out->used=out->failed=1;
@@ -143,24 +145,26 @@ static inline int nv_co_complete(const struct nv_co_input *binding,
  n=nv_co_summary(record.summary,sizeof(record.summary),owner);if(n<1)goto done;record.summary_length=(size_t)n;
  }
  memcpy(&original,&record,sizeof(original));
- if(nv_co_completion_guard(&o,ctx,out,&record,&original,1))goto done;
+ if(nv_co_completion_guard(&o,ctx,out,&record,&original,1,NULL,NULL))goto done;
  /* Publish original bounded values even when eligibility will reject them.
   * No retry for short/EINTR/oversized or later failed publication. */
  out->publish_attempted=1;
- o.publish(ctx,&record,NV_CO_METADATA_MAX-record.summary_length,&out->publication);
- out->published=out->publication.result;out->publish_errno=out->publication.error;
- after=nv_co_completion_guard(&o,ctx,out,&record,&original,2);
+ memset(&publication,0,sizeof(publication));
+ o.publish(ctx,&record,NV_CO_METADATA_MAX-record.summary_length,&publication);
+ memcpy(&published,&publication,sizeof(published));out->publication=published;
+ out->published=published.result;out->publish_errno=published.error;
+ after=nv_co_completion_guard(&o,ctx,out,&record,&original,2,&publication,&published);
  if(after||out->publication.attempted!=1||out->publication.complete!=1||out->publication.expected<1||
  out->publication.expected>NV_CO_METADATA_MAX-record.summary_length||out->published<1||
  (uint64_t)out->published!=out->publication.expected)goto done;
  if(!nv_co_completion_eligible(&record))goto done;
  if(record.summary_length) {
-  if(nv_co_completion_guard(&o,ctx,out,&record,&original,3))goto done;
+  if(nv_co_completion_guard(&o,ctx,out,&record,&original,3,&publication,&published))goto done;
   out->summary_attempted=1;out->summary_result=o.write(ctx,record.summary,record.summary_length);out->summary_errno=errno;
-  after=nv_co_completion_guard(&o,ctx,out,&record,&original,4);
+  after=nv_co_completion_guard(&o,ctx,out,&record,&original,4,&publication,&published);
   if(after||out->summary_result!=(int64_t)record.summary_length)goto done;
  }
- if(nv_co_completion_guard(&o,ctx,out,&record,&original,5))goto done;
+ if(nv_co_completion_guard(&o,ctx,out,&record,&original,5,&publication,&published))goto done;
  out->stop_attempted=1;out->stop_result=o.stop(ctx);out->stop_errno=errno;out->stop_returned=1;
  /* SIGSTOP must not return in an admitted job. The independent outer owner kills
   * and reaps it. Unexpected resume/failure never becomes success or a retry. */

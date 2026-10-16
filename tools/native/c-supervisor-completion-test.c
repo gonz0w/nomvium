@@ -11,7 +11,7 @@ struct completion_model {
  const char *mode;char *history;size_t length;
  struct nv_co_input binding;struct nv_boot_capsule capsule;
  struct nv_boot_control_report controls;struct nv_co_completion_record published;
- const struct nv_co_completion_record *exposed;
+ const struct nv_co_completion_record *exposed;struct nv_co_publication *exposed_publication;
  struct nv_co_completion_ops *original_ops;
  uint64_t clock;unsigned guards,publishes,writes,stops;
 };
@@ -29,15 +29,16 @@ static int completion_guard(void *ctx) {
  struct completion_model *m=ctx;m->guards++;
  if(m->guards==1&&strcmp(m->mode,"mutate-inputs")==0){m->binding.ordinal++;m->capsule.ordinal++;m->controls.failed=1;m->original_ops->stop=NULL;}
  if(m->guards==1&&strcmp(m->mode,"guard-denied")==0){errno=EACCES;return -1;}
+ if(m->publishes&&strcmp(m->mode,"publish-repair")==0){m->exposed_publication->expected=1;}
  if(m->publishes&&strcmp(m->mode,"late-guard-denied")==0){errno=EACCES;return -1;}
  if(m->publishes&&strcmp(m->mode,"late-mutation")==0)((struct nv_co_completion_record *)(void *)m->exposed)->controls.used=0;
  errno=99;return 0;
 }
 static void completion_publish(void *ctx,const struct nv_co_completion_record *r,size_t cap,struct nv_co_publication *out) {
- struct completion_model *m=ctx;m->publishes++;m->published=*r;m->exposed=r;
+ struct completion_model *m=ctx;m->publishes++;m->published=*r;m->exposed=r;m->exposed_publication=out;
  out->attempted=out->complete=1;out->expected=1;out->result=1;out->error=77;
  if(strcmp(m->mode,"publish-mutation")==0)((struct nv_co_completion_record *)(void *)r)->owner.observe.status=0;
- if(strcmp(m->mode,"publish-short")==0){out->expected=2;return;}
+ if(strcmp(m->mode,"publish-short")==0||strcmp(m->mode,"publish-repair")==0){out->expected=2;return;}
  if(strcmp(m->mode,"publish-empty")==0){out->expected=out->result=0;return;}
  if(strcmp(m->mode,"publish-error")==0){out->error=EINTR;out->result=-1;out->complete=0;return;}
  if(strcmp(m->mode,"publish-overflow")==0){out->expected=cap+1;out->result=(int64_t)cap+1;return;}
@@ -118,6 +119,7 @@ int main(int argc,char **argv) {
   if(nv_co_complete(&m.binding,&m.capsule,source,&owner,&m.controls,result,diagnostic,&ops,&m,&out)!=1||calls!=m.guards+m.publishes+m.writes+m.stops)return 91;}
  if(m.publishes&&(m.published.binding.ordinal!=1||m.published.owner.failed!=owner.failed))return 90;
  if(strcmp(m.mode,"invented-summary")==0&&m.published.summary_length!=0)return 89;
+ if(strcmp(m.mode,"publish-repair")==0&&(!out.changed||out.publication.expected!=2||out.publication.result!=1))return 89;
  if(out.guard_steps>5)return 89;
  if(m.stops) {
   unsigned expected=m.writes?5:3;

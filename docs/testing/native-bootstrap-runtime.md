@@ -1412,7 +1412,9 @@ Bounded typed publication precedes summary and self-stop, even when the original
 record will be rejected for completion. Its producer must compute the complete
 encoded size before writing, enforce the remaining 64 KiB metadata/output cap
 including the unchanged summary, and retain actual attempt/result/errno. The
-policy requires a positive exact complete write: zero, positive short, EINTR,
+policy freezes the original acknowledgment before later guards and rejects
+changes to its retained buffer. It requires a positive exact complete write:
+zero, positive short, EINTR,
 error, oversize, late or mutated publication cannot be repaired/retried. Later
 input/buffer mutation, failed guard, short/failed summary write or unknown cleanup
 forbids stop. The encoding and truthful operation reporting remain the trusted

@@ -84,7 +84,7 @@ func TestCOwnerCompletionPolicyFixedOutcomes(t *testing.T) {
 }
 func TestCOwnerCompletionPolicyFaultsAndNoRetry(t *testing.T) {
 	binary := commandTerminalFixtureSource(t, "c-supervisor-completion-test.c")
-	for _, mode := range []string{"mutate-inputs", "publish-mutation", "late-mutation", "write-mutation", "publish-short", "publish-empty", "publish-error", "publish-overflow", "publish-late", "publish-rollback", "guard-denied", "late-guard-denied", "clock-zero", "expired", "short-stage", "overflow-start", "missing-publisher", "write-short", "write-error", "write-late", "stop-error", "control-failed", "changed-capsule", "bad-hash", "wrong-image", "oversize-control", "bad-raw-prefix", "lost", "history-failed", "kill-failed", "bad-count", "invented-summary", "native-disagrees"} {
+	for _, mode := range []string{"mutate-inputs", "publish-mutation", "late-mutation", "write-mutation", "publish-short", "publish-repair", "publish-empty", "publish-error", "publish-overflow", "publish-late", "publish-rollback", "guard-denied", "late-guard-denied", "clock-zero", "expired", "short-stage", "overflow-start", "missing-publisher", "write-short", "write-error", "write-late", "stop-error", "control-failed", "changed-capsule", "bad-hash", "wrong-image", "oversize-control", "bad-raw-prefix", "lost", "history-failed", "kill-failed", "bad-count", "invented-summary", "native-disagrees"} {
 		t.Run(mode, func(t *testing.T) {
 			v := cCompletionModelRun(t, binary, mode, "diagnostic", 3)
 			stop := int64(0)
@@ -100,7 +100,7 @@ func TestCOwnerCompletionPolicyFaultsAndNoRetry(t *testing.T) {
 			if mode == "publish-error" && (v[8] != 4 || v[9] != -1) {
 				t.Fatal("original EINTR publication lost/retried", v)
 			}
-			if mode == "publish-short" && (v[9] != 1 || v[3] != 0) {
+			if (mode == "publish-short" || mode == "publish-repair") && (v[9] != 1 || v[3] != 0) {
 				t.Fatal("short publication repaired", v)
 			}
 			if mode == "publish-late" || mode == "publish-rollback" || mode == "clock-zero" || mode == "expired" || mode == "write-late" {
