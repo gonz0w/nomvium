@@ -53,7 +53,7 @@ func coQualificationSeed(b cOwnerBinding) ([]byte, []byte) {
 	change(9, map[int]string{18: fmt.Sprint(b.UID), 19: fmt.Sprint(expected.code), 20: fmt.Sprint(expected.status)})
 	change(11, map[int]string{14: fmt.Sprint(expected.raw)})
 	end := strings.Split(lines[len(lines)-1], "\t")
-	end[2] = fmt.Sprint(b.Outer)
+	end[2], end[3] = fmt.Sprint(b.Outer), fmt.Sprint(b.Ordinal)
 	if expected.failed {
 		end[9] = "1"
 	}
