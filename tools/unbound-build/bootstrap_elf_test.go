@@ -311,6 +311,7 @@ func TestBootstrapELFProfileSnapshotsAndBounds(t *testing.T) {
 		t.Fatal(closureError)
 	}
 	m.b.CompilerInputs = closure.identity
+	m.rebindSources(t)
 
 	var e error
 	m.b.ImageProfiles, e = bootstrapELFProfilesIdentity(m.ops.ImageProfiles)
@@ -471,6 +472,7 @@ func TestBootstrapAdmissionRuntimeClosureBeforeStages(t *testing.T) {
 				t.Fatal(err)
 			}
 			m.b.CompilerInputs = closure.identity
+			m.rebindSources(t)
 			r, err := m.run(context.Background())
 			if err == nil || r.PolicyAccepted || len(m.called) != 0 {
 				t.Fatal("runtime mismatch reached a stage", r, err)

@@ -187,37 +187,40 @@ type bootstrapManifestRow struct {
 }
 
 func bootstrapManifestIdentity(rows []bootstrapManifestRow) ([32]byte, error) {
+	data, err := bootstrapManifestData(rows)
+	if err != nil {
+		return [32]byte{}, err
+	}
+	return sha256.Sum256(data), nil
+}
+
+func bootstrapManifestData(rows []bootstrapManifestRow) ([]byte, error) {
 	if len(rows) == 0 || len(rows) > 20000 {
-		return [32]byte{}, errors.New("bootstrap manifest row bound")
+		return nil, errors.New("bootstrap manifest row bound")
 	}
 	sorted := slices.Clone(rows)
 	slices.SortFunc(sorted, func(a, b bootstrapManifestRow) int { return strings.Compare(a.Name, b.Name) })
-	h := sha256.New()
-	total := 0
+	var data []byte
 	for i, row := range sorted {
 		if len(row.Name) == 0 || len(row.Name) > 1024 || row.SHA256 == ([32]byte{}) || i > 0 && sorted[i-1].Name == row.Name {
-			return [32]byte{}, errors.New("bootstrap manifest identity")
+			return nil, errors.New("bootstrap manifest identity")
 		}
 		for _, c := range []byte(row.Name) {
 			if c < 33 || c > 126 || c == '\\' {
-				return [32]byte{}, errors.New("bootstrap manifest name")
+				return nil, errors.New("bootstrap manifest name")
 			}
 		}
 		for _, p := range strings.Split(row.Name, "/") {
 			if p == "" || p == "." || p == ".." {
-				return [32]byte{}, errors.New("bootstrap manifest route")
+				return nil, errors.New("bootstrap manifest route")
 			}
 		}
-		line := fmt.Sprintf("%s\t%d\t%x\n", row.Name, row.Bytes, row.SHA256)
-		total += len(line)
-		if total > 4<<20 {
-			return [32]byte{}, errors.New("bootstrap manifest byte bound")
+		data = fmt.Appendf(data, "%s\t%d\t%x\n", row.Name, row.Bytes, row.SHA256)
+		if len(data) > 4<<20 {
+			return nil, errors.New("bootstrap manifest byte bound")
 		}
-		_, _ = h.Write([]byte(line))
 	}
-	var out [32]byte
-	copy(out[:], h.Sum(nil))
-	return out, nil
+	return data, nil
 }
 
 // Original inert clock observation, interpreted only after actual owned outer

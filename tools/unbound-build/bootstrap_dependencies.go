@@ -49,6 +49,7 @@ type bootstrapCompilerInput struct {
 type bootstrapDependencyClosure struct {
 	files    map[string]bootstrapCompilerInput
 	identity [32]byte
+	manifest []byte
 }
 
 // Only unescaped canonical paths are accepted in this fixed private namespace.
@@ -93,10 +94,11 @@ func newBootstrapDependencyClosure(inputs []bootstrapCompilerInput) (bootstrapDe
 		rows = append(rows, bootstrapManifestRow{Name: name, Bytes: input.Bytes, SHA256: input.SHA256})
 	}
 	var err error
-	c.identity, err = bootstrapManifestIdentity(rows)
+	c.manifest, err = bootstrapManifestData(rows)
 	if err != nil {
 		return empty, err
 	}
+	c.identity = sha256.Sum256(c.manifest)
 	return c, nil
 }
 
