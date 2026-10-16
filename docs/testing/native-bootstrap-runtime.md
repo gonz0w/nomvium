@@ -1573,6 +1573,26 @@ and pass its own clean required repository checks before publication. Updating
 documentation does not rebind earlier native observations to the new candidate.
 
 
+## Complete job, process and export reservation
+
+The unwired [admission coordinator](bootstrap-artifact-admission.md#reservations-and-failed-evidence)
+now freezes a complete seven-stage value-only plan before any execution callback.
+It checks the whole job/process/export inventory, including source/composition
+payload already retained, against the existing 32/64 and strict sub-128-MiB bounds.
+Each stage receives its fixed upper allowance; reports exceeding it fail at that
+stage without borrowing future allowances. Original failed declarations/results
+and complete actual reported counts remain visible; unknown censuses stay unknown.
+Negative/overflowed plans and oversubscribed later stages reject before any job.
+
+This corrects the prior portable inclusive 128-MiB edge without increasing a cap.
+One-owner stream/history/capsule overflow floors and compiler dependency reserves
+are not a complete native multi-job inventory or transport/framing estimate.
+Trusted native planning, enforcement, process/profile/descendant observations and
+whole export validation remain required. No runtime wire or native authority is
+implemented, and all preparation/compiler/guest/VM/cleanup time limits remain.
+The transport Test Design is still proposed; no adoption is inferred from a
+component merge or continued independent approved inventory work.
+
 ## Failure publication host receipt (2026-10-16)
 
 Clean signed implementation `a5d7dba9beca594cde2f106642af312201dd4aa7`, tree
