@@ -23,7 +23,7 @@ func bootstrapSourceRoots() [3][]string {
 }
 
 func bootstrapProjectSourceNames() []string {
-	names := []string{"bootstrap-capsule.h", "bootstrap-controls.h", "bootstrap-registry.h", "c-supervisor-owner.h", "stop-metadata-abi.h", "stop-wait-abi.h", "stop-resource-abi.h", "stop-metadata-records.h", "stop-capability-records.h"}
+	names := []string{"bootstrap-capsule.h", "bootstrap-controls.h", "bootstrap-registry.h", "c-supervisor-owner.h", "c-supervisor-completion.h", "stop-metadata-abi.h", "stop-wait-abi.h", "stop-resource-abi.h", "stop-metadata-records.h", "stop-capability-records.h"}
 	for _, roots := range bootstrapSourceRoots() {
 		names = append(names, roots...)
 	}

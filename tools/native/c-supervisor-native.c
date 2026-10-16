@@ -26,7 +26,7 @@ NV_CO_PROC_WIDTH(p_pid);NV_CO_PROC_WIDTH(p_ppid);NV_CO_PROC_WIDTH(p__pgid);NV_CO
  * native driver must authenticate bytes/installed ABI/profile/namespace/phase
  * budgets independently before connecting this internal API. No supplied argv. */
 #include "bootstrap-registry.h"
-#include "bootstrap-controls.h"
+#include "c-supervisor-completion.h"
 #include <sha2.h>
 typedef char nv_co_offset_width[sizeof(off_t)*CHAR_BIT==64&&(off_t)-1<0?1:-1];
 typedef char nv_co_sha_text[SHA256_DIGEST_STRING_LENGTH==65?1:-1];
@@ -39,6 +39,11 @@ struct nv_co_native_input {
  int files[7];
  int (*qualified)(void *,enum nv_co_op,int,int);
  int (*reserved)(void *,enum nv_co_op,int,int);
+ /* Actual completion-phase profile/route/VM authority and reviewed bounded
+  * metadata transport remain mandatory producer work, never zero-return stubs. */
+ int (*completion_qualified)(void *);
+ void (*publish_completion)(void *,const struct nv_co_completion_record *,size_t,struct nv_co_publication *);
+
  void *authority;
 };
 struct nv_co_native {
@@ -226,6 +231,14 @@ static ssize_t nv_co_native_write(void *ctx,const char *b,size_t n) {
  struct nv_co_native *c=ctx;return write(c->in.files[4],b,n);
 }
 static void nv_co_native_pause(void *ctx) {struct timespec t={0,10000000};(void)ctx;(void)nanosleep(&t,NULL);}
+static void nv_co_native_abi(struct nv_co_input *b) {
+ b->chld=SIGCHLD;b->exited=CLD_EXITED;b->killed=CLD_KILLED;b->dumped=CLD_DUMPED;
+ b->stop_signal=SIGSTOP;b->eintr=EINTR;b->eagain=EAGAIN;b->echild=ECHILD;b->esrch=ESRCH;
+ b->filter=EVFILT_PROC;b->receipt_flags=EV_ERROR;b->exec_flags=EV_ADD|EV_ENABLE|EV_CLEAR|EV_RECEIPT;
+ b->exit_flags=b->exec_flags|EV_EOF|EV_ONESHOT;
+ b->event_flags=b->exit_flags;
+ b->exec_note=NOTE_EXEC;b->exit_note=NOTE_EXIT;
+}
 /* Typed internal entry, no target/argv/duration/authority learned from receipts.
  * Native driver authentication of fixed executable/source/vector digests is
  * mandatory and deliberately external, not silently inferred from fstat. */
@@ -243,12 +256,7 @@ int nv_c_supervisor_native(const struct nv_co_native_input *input,struct nv_co_r
  if(c.in.qualified(c.in.authority,NV_CO_PREFLIGHT,0,0)!=0)goto done;
  /* Refuse supplied ABI constants; actual compiled values are independently
   * authenticated by the native driver before this function can be connected. */
- c.in.binding.chld=SIGCHLD;c.in.binding.exited=CLD_EXITED;c.in.binding.killed=CLD_KILLED;c.in.binding.dumped=CLD_DUMPED;
- c.in.binding.stop_signal=SIGSTOP;c.in.binding.eintr=EINTR;c.in.binding.eagain=EAGAIN;c.in.binding.echild=ECHILD;c.in.binding.esrch=ESRCH;
- c.in.binding.filter=EVFILT_PROC;c.in.binding.receipt_flags=EV_ERROR;c.in.binding.exec_flags=EV_ADD|EV_ENABLE|EV_CLEAR|EV_RECEIPT;
- c.in.binding.exit_flags=c.in.binding.exec_flags|EV_EOF|EV_ONESHOT;
- c.in.binding.event_flags=c.in.binding.exit_flags;
- c.in.binding.exec_note=NOTE_EXEC;c.in.binding.exit_note=NOTE_EXIT;
+ nv_co_native_abi(&c.in.binding);
  for(int fd=0;fd<3;fd++){
   if(fstat(fd,&c.outer[fd])!=0||c.outer[fd].st_size!=0)goto done;
   for(int prior=0;prior<fd;prior++)if(c.outer[fd].st_dev==c.outer[prior].st_dev&&c.outer[fd].st_ino==c.outer[prior].st_ino)goto done;
@@ -280,17 +288,40 @@ done:
  errno=ambient;return result;
 }
 
-/* Complete-image integration still requires bounded control-report publication
- * before the completion stop; no complete main/native caller is connected.
- * Caller keeps the fixed native image alive only at a completion stop after
- * proven inner cleanup and complete records. No resume or service entry exists. */
-int nv_c_supervisor_complete(const struct nv_co_native_input *input,struct nv_boot_control_report *controls) {
- struct nv_co_report report={0};char summary[4096];int n;
- if(controls==NULL)return 1;
- (void)nv_c_supervisor_native(input,&report,controls);
- if(!report.clean||report.lost||report.history_failed||!controls->used||!controls->live||controls->failed)return 1;
- n=nv_co_summary(summary,sizeof(summary),&report);
- if(n<1||write(1,summary,(size_t)n)!=n)return 1;
- if(kill(getpid(),SIGSTOP)!=0)return 1;
- return 1; /* Unexpected resume stays failed, never a second job. */
+/* Fixed native adapters for the shared completion policy. There is no raw
+ * structure export, guessed metadata wire layout or new descriptor mapping. */
+struct nv_co_native_completion {struct nv_co_native_input in;};
+static int nv_co_native_completion_guard(void *ctx) {
+ struct nv_co_native_completion *c=ctx;
+ if(getpid()!=c->in.binding.outer||getppid()!=c->in.capsule.parent||getuid()!=0||geteuid()!=0){errno=EPERM;return -1;}
+ return c->in.completion_qualified(c->in.authority);
+}
+static void nv_co_native_completion_publish(void *ctx,const struct nv_co_completion_record *record,size_t cap,struct nv_co_publication *out) {
+ struct nv_co_native_completion *c=ctx;
+ c->in.publish_completion(c->in.authority,record,cap,out);
+}
+static ssize_t nv_co_native_completion_write(void *ctx,const char *bytes,size_t count) {(void)ctx;return write(1,bytes,count);}
+static int nv_co_native_completion_stop(void *ctx) {(void)ctx;return kill(getpid(),SIGSTOP);}
+static int nv_co_native_complete(const struct nv_co_native_input *input,struct nv_boot_control_report *controls,
+ int diagnostic,struct nv_co_completion_report *out) {
+ struct nv_co_native_completion c;struct nv_co_report owner={0};struct nv_co_completion_report completed={0};
+ const struct nv_co_completion_ops ops={nv_co_native_now,nv_co_native_completion_guard,nv_co_native_completion_publish,nv_co_native_completion_write,nv_co_native_completion_stop};
+ int result;
+ if(out==NULL||out->used)return 1;
+ /* Reserve once even before invoking native/authority callbacks. Reentry cannot
+  * create a second command, including after failed preflight or publication. */
+ memset(out,0,sizeof(*out));out->used=out->failed=1;
+ if(controls==NULL)return 1;memset(controls,0,sizeof(*controls));
+ if(input==NULL||input->completion_qualified==NULL||input->publish_completion==NULL)return 1;
+ c.in=*input;nv_co_native_abi(&c.in.binding);
+ result=nv_c_supervisor_native(&c.in,&owner,controls);
+ (void)nv_co_complete(&c.in.binding,&c.in.capsule,c.in.source_file,&owner,controls,result,diagnostic,&ops,&c,&completed);
+ *out=completed;
+ return 1; /* No return/resume from a completed stop is successful. */
+}
+int nv_c_supervisor_complete(const struct nv_co_native_input *input,struct nv_boot_control_report *controls,struct nv_co_completion_report *out) {
+ return nv_co_native_complete(input,controls,0,out);
+}
+int nv_c_supervisor_diagnostic_complete(const struct nv_co_native_input *input,struct nv_boot_control_report *controls,struct nv_co_completion_report *out) {
+ return nv_co_native_complete(input,controls,1,out);
 }

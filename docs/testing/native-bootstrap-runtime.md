@@ -115,7 +115,7 @@ synthetic authority supply no OpenBSD installation or bootstrap acceptance.
 ## Deterministic project source assembly
 
 The internal `bootstrap_sources.go` assembles the three fixed compiler source
-names from seventeen registered project files. Supervisor order combines the
+names from eighteen registered project files. Supervisor order combines the
 existing inert clock/metadata/wait/resource sources and owner; fixture and probe
 use their existing fixed sources. Generated files contain literal project
 `#include` directives, preserving originals and normal compiler include/guard
@@ -129,7 +129,7 @@ Original project bytes must match independently expected sizes and SHA256s;
 enumerating/hashing this checkout is only a host test premise. Missing, duplicate,
 extra, foreign, changed or oversized inputs fail before any stage runs. The
 preparation bounds are at most 32 registered files, 256 KiB/file and 4 MiB total;
-current membership is exactly seventeen. Failed originals retain bounded prefixes,
+current membership is exactly eighteen. Failed originals retain bounded prefixes,
 declared count, original supplied-buffer lengths and explicit overflow/truncation
 instead of disappearing. Buffer lengths are not fabricated native read results;
 native I/O originals remain the trusted producer's duty. Truncated names own their
@@ -1374,3 +1374,67 @@ personal-use acceptance occurred.
 A receipt-only descendant must preserve these implementation/test bytes and pass
 its own clean required repository checks before publication. Updated documentation
 does not rebind earlier native observations to this candidate.
+
+
+## Guarded C completion and diagnostic publication policy
+
+The shared `c-supervisor-completion.h` now connects ordinary and dedicated
+diagnostic completion after the owner returns. OpenBSD-only source adapters use
+the same policy through `nv_c_supervisor_complete` and
+`nv_c_supervisor_diagnostic_complete`. These remain **native-uncompiled and
+unqualified**: complete main/profile/permit/clock/input authority and a reviewed
+metadata encoder/transport are still missing. No control-report wire format or
+new inherited descriptor mapping is introduced. The supervisor source closure
+now registers this eighteenth original header under unchanged 32-file/256 KiB/
+4 MiB source limits; it still cannot be linked/admitted as a complete native image.
+
+Completion copies the input binding, capsule, owner/control reports and callbacks
+before invoking producers. The bounded pointer-free publication record preserves
+original full status, failure flags, typed capsule bytes/digests and safe prefix
+lengths. The control snapshot keeps original declared lengths and bounded retained
+prefixes, including a 4097-byte overflow, instead of copying an invalid length
+past its buffers. Fixed-size data is never raw-structure/padding wire output.
+Publication consumers must use the bounded prefixes while retaining declared
+lengths/failure facts in their reviewed encoding.
+
+The completion allowance is the smaller of the original capsule stage end and
+original C start plus 10/40 seconds. It is not measured afresh after cleanup.
+Zero/backward/expired samples stop work; a normalized expiry remains the last-seen
+clock. At most five fixed guard steps retain attempted before/after clock samples
+and raw errno, qualification result/errno and fixed operation point. A separate
+mandatory completion-phase producer must check real held routes, source/image,
+root/parent identity, profile, instance, phase/VM and export authority; it cannot
+reuse or waive an expired execution guard. Native adapters themselves additionally
+check actual self PID, Go parent PID and root real/effective UID. No stub producer
+is installed, and missing callbacks fail before a native command is started.
+
+Bounded typed publication precedes summary and self-stop, even when the original
+record will be rejected for completion. Its producer must compute the complete
+encoded size before writing, enforce the remaining 64 KiB metadata/output cap
+including the unchanged summary, and retain actual attempt/result/errno. The
+policy requires a positive exact complete write: zero, positive short, EINTR,
+error, oversize, late or mutated publication cannot be repaired/retried. Later
+input/buffer mutation, failed guard, short/failed summary write or unknown cleanup
+forbids stop. The encoding and truthful operation reporting remain the trusted
+producer's duty; a typed acknowledgment does not authenticate native bytes.
+
+Ordinary completion additionally requires successful full zero/clean history and
+a genuine terminal summary. Diagnostic completion permits the fixed qualification
+jobs' original failed outcomes after complete retained history and proven cleanup;
+compiler jobs cannot use that route. Pending may omit the summary; inconsistent
+nonterminal facts cannot manufacture one. A diagnostic stop is not a matched
+qualification: Go must still check every original history row and expected
+cause/status/raw fact, rejecting unexpected failures/early terminal results.
+The only native stop binding is `kill(getpid(), SIGSTOP)`. The independent Go
+outer owner kills and reaps it; any return/resume stays failed. Completion is
+once-only, with no second publication, signal or job after a failed attempt.
+
+Host tests compile the shared policy and existing owner model with real host C
+headers. Inner operations, ABI, hashes, clocks and typed publication remain models.
+Separate fixed model images exercise actual C self-stop, summary/empty-summary
+behavior and Go outer kill/reap/independent absence for zero, alias and both pending
+profiles. Their `PUBLICATION_MODEL` marker is test-only and does not encode the
+control report or qualify native transport. No target headers/layouts or native
+profile facts are fabricated. All existing 1/30-second C execution/poll, cleanup,
+preparation/compiler/guest/VM and export limits, original failed source audit and
+broader acceptance gates remain unchanged.
