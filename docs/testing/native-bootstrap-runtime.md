@@ -347,6 +347,63 @@ exposes scalar second/nanosecond names; shared host code uses those actual field
 without changing native recipes or supplying foreign target headers. These are
 format/source references, not installed target ABI or behavior observations.
 
+## Fixed C qualification comparison and handoff
+
+The internal `c_owner_qualification.go` comparison follows the reviewed ten C
+fixture entries: zero, 17, 256, -1, INT_MIN, INT_MAX, distinct effective UID,
+SIGKILL, ordinary pending and compile-profile pending. It requires v2, the fixed
+job/vector/profile, independently expected child EUID and separately supplied
+qualified ABI, killed-code/signal and raw encodings. These value-only facts are
+copied before callbacks. Unknown raw encodings fail before reservation/launch;
+no expected value is learned from the history being checked. Host model constants
+do not establish installed OpenBSD encodings or authentication.
+
+The ordinary history checker and the qualification comparison share the full
+original-history lifecycle validator. Both reparse original bytes, reject mutable
+parsed fields, and check every earlier guard/clock/operation/queue/exec-channel/
+waitid/kill/reap/absence witness and existing inventories. Qualification requires
+the exact fixed full signed status/code/EUID and independently expected raw value
+in both original event and sole reap. Its complete failed END and failed command
+summary remain failed. Full 256/raw-zero, negative and signal cases can match
+their expected behavior but can never pass ordinary full-zero command admission.
+
+Pending requires a complete failed history, genuine exec and channel-EOF witnesses,
+earlier no-event waitid observations, no terminal/exit witness, and exactly the
+recorded before-call or after-call execution-deadline failure. Denied guards,
+unexpected call failures, early poll exhaustion, invented zero/summaries, lost
+ownership, failed cleanup or later repairs cannot substitute. Independent reserved
+group kill precedes the sole SIGKILL reap and separate PID/group absence. Execution
+100/3,000, reap 500 and combined absence 200 poll ceilings and the original v2 end
+remain unchanged. The checker additionally rejects C history beyond its original
+10/40-second outer completion envelope; cleanup retains its separate 5/2-second
+ceilings. No timestamp, deadline or execution allowance is renewed.
+
+The shared C engine now emits a command summary only after an actual terminal
+observation; a pending waitid is retained in history and does not create a terminal
+`NV_STOP_OWNER`. BEGIN/STEP/END and nineteen-column summary formats are unchanged.
+The existing unwired native completion wrapper still needs its dedicated diagnostic
+entry and bounded control-report publication before stop; this change does not
+supply either or connect a native main.
+
+`runCOwnerQualification` uses the same sealed FD11/12 transport, source/route/
+provenance guards, pre-launch byte reservation, immutable originals and independent
+outer owner as ordinary C completion. Only its two fixed pending jobs permit empty
+outer output, and their checker requires a complete failed history without summary.
+Generic completion and ordinary C entry reject an injected empty-output exception.
+Post-check drift, cancellation, route-close or outer-cleanup failure clears the
+comparison's Matched flag and retains first-read evidence. Nil error means only
+expected behavior plus outer cleanup; CommandFailed and the original failed END
+remain explicit. Go never signals or adopts the reported inner PID.
+
+Shared C models emit all ten cases using synthetic inner calls/clocks/ABI facts;
+an owned host Go self-child exercises all ten sealed handoffs and actual outer
+SIGSTOP/SIGKILL/reap/PID-group absence. No simulated clock jump or nil-delay model
+establishes a full-duration native observation. In particular, early poll-cap
+exhaustion stays a rejection, and the Go diagnostic inventory remains diagnostic.
+Native installed-input/profile/ABI/raw/clock authentication, actual 1/30-second
+qualification, complete Go/C qualification inventories, entry/control metadata
+publication, compiler/replay integration and broader acceptance remain unfinished.
+
 ## Validation boundary and remaining work
 
 ### Held ELF metadata admission
@@ -949,3 +1006,93 @@ service, live-system change or broader DNS/stability/release acceptance occurred
 A receipt-only descendant must preserve these implementation source hashes and
 pass its own clean required repository checks before publication. Native gates
 remain open; this host/model/cross-build receipt closes no acceptance criterion.
+
+
+## C qualification comparison host receipt (2026-10-15)
+
+Clean signed implementation `8c10428a7bea0f2496fa9c286545628eead04d14`, tree
+`51a00c1c80d8a818a9d55a72249c8130f6b23546`, base `1255295cd7dd07bc6e66ea325983f1a7eda1678b`.
+PR title: **feat(lab): preserve expected C qualification failures**. Work remains in the consolidated
+#177 → #55 → #56 → #57 capability batch, with all native acceptance criteria open.
+Merged PR191's canonical known-key signature and author DCO independently passed;
+its tree `f8e8c73551a542e12f2f12bdbcafa4a8d6a44388` matches reviewed head
+`2a1c4c2d25e2592aebc448def151baa95dc3ec8b`. Earlier source/native receipts retain
+their own candidate bindings.
+
+`make verify` passed 359 Python tests, repository/license/link/pin checks,
+ShellCheck, Gitleaks, Go fmt/vet/all tests, explicit-profile auditor tests,
+exact graph reproduction and configured cross-builds. Contributor signature and
+matching author DCO independently passed. The connected bootstrap/C-owner/
+supervisor-completion suite passed **1116 test/subtest entries with race
+checking**, no failures/skips. The Go OpenBSD/amd64 CGO-disabled test-image
+cross-build passed (SHA256 `e72985f8ec8c2428fc9627c2c630538c8d35f625c1ecb304b3a3b2a61dd9c5b6`),
+never executed.
+
+`FuzzCOwnerQualification` passed 1,562 executions across the
+fixed ten-job selector/seed inventory, 16.304 seconds including overhead.
+`FuzzCOwnerHistory` passed 126,417 executions,
+16.234 seconds including overhead. Each requested 15 seconds/two workers;
+original long zero-progress intervals remain recorded. These are bounded fuzz
+observations, not throughput, native execution or full-duration qualification.
+
+The actual owned host C compiler builds the shared C model. All ten cases emit
+real shared-engine histories over synthetic inner operations, ABI/raw expectations
+and clocks. Zero/distinct-UID cases remain successful model commands; 17/256/-1/
+INT_MIN/INT_MAX/SIGKILL and both pending cases retain failed END/status facts.
+The C model's early poll-cap case remains rejected by qualification; pending
+waitid does not manufacture a terminal command summary. The independent Go seed
+also exercises before-call/after-call deadline failures, wrong causes, changed
+status/EUID/raw/queue/guard/clock/order/END and parsed-field repairs.
+
+Actual private Go self-children exercise all ten sealed FD11/12 handoffs with
+modeled inner histories, real outer stop/kill/reap and PID/group absence. Facts
+are frozen before callbacks; unknown expectations/compiler jobs/ABI mismatch and
+injected empty-output exceptions reject before child birth. Ordinary admission
+rejects failed and empty-summary qualification results. Late cancellation and
+same-size held-history mutation clear Matched while retaining originals and
+proving separate outer cleanup. No reported inner PID is adopted or signalled.
+
+Working1 preserves the failed Go test compile from an unused import; working2–4
+and fresh candidate checks passed after correction. No such host/model result
+establishes current installed source/kernel/header/tool/Go/account provenance,
+native raw/code/clock/profile agreement, a real 1/30-second failed observation,
+a complete Go/C native qualification inventory or artifact/replay admission.
+The native adapter remains **uncompiled/unexecuted** and lacks its dedicated
+qualification completion entry, bounded control-report publication and complete
+main/profile/permit wiring. The original 120-second native source-audit failure
+is unchanged. No new VM, failed-state reuse, bounds increase, base patch, service,
+live-system change or native/DNS/stability/release/personal-use acceptance occurred.
+
+| Implementation input | SHA256 |
+| --- | --- |
+| `tools/native/c-supervisor-owner-test.c` | `05cfc31ce349140d17b2ac676ca79111fe106c83b42f5aab3953492664137ffe` |
+| `tools/native/c-supervisor-owner.h` | `97b80e7480f69d92aca11cddd9f7dc7081f21680ad921ce3dbec7dfc25ed0746` |
+| `tools/unbound-build/c_owner_bootstrap_test.go` | `28b46684e9c367a0675a7cb17495891f0e120243bc09289b4ee0893364f1bf2d` |
+| `tools/unbound-build/c_owner_completion.go` | `b2acf16f119ef7d90fde7790df4611395c9ec59a2163b51a223b2917edf90793` |
+| `tools/unbound-build/c_owner_completion_test.go` | `4ff4cbae766428676c42ff6161d9376f7539ce8afa21bae9847c470b752404c9` |
+| `tools/unbound-build/c_owner_history.go` | `112b49068b6c8865d60702914c7153e116742fb134a3a343d09855d16098f86e` |
+| `tools/unbound-build/c_owner_qualification.go` | `8007093e4a040044eb7b9cae6d9a03185f624a9c44f11a2a948ce12d3cec6537` |
+| `tools/unbound-build/c_owner_qualification_test.go` | `08adf8942320376c1cce05d5546d4d486658c0fb82de7af9cfd73c3381a5a861` |
+| `tools/unbound-build/supervisor_completion.go` | `1b1dde490a844d9a6ab6700368cd31e77a9165cdc5fd73c0d07dbe8775373c7d` |
+| `tools/unbound-build/supervisor_completion_test.go` | `dd27b810b15920b5aef3247ef6e2f9b89cc4de6ea7a89bcdba85d188ed46be1d` |
+
+| Original ignored log under `.tools/native-udp-batch/` | SHA256 |
+| --- | --- |
+| `qualification-base-dco.log` | `d8131b63d1ce6fe7c920f51c239ff5f993b999fa60d5b9848376867583c2c3ab` |
+| `qualification-base-signature.log` | `7d11cd065c0038966392ccb51298bb268c8bffd09c13e6151d0116ef2df108d6` |
+| `qualification-fuzz.log` | `19d7f8e46f4f6d87d9ae2df158df3f07f749106f9c3f07151a22054886fbdc43` |
+| `qualification-history-fuzz.log` | `dd2d8319f93add4f311737e363bf15017b0d8f3fe554d0a3dde81ab5cf942122` |
+| `qualification-implementation-dco.log` | `d8131b63d1ce6fe7c920f51c239ff5f993b999fa60d5b9848376867583c2c3ab` |
+| `qualification-implementation-signature.log` | `2468d55df8b2246797d490c93726c770cd0e07e51fbe383e1aabbd12d2f45844` |
+| `qualification-openbsd-build.log` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| `qualification-race.jsonl` | `ad7b4d5cd815fabc75cb64a8b8592eca346bf544223180dedfa5e5c3b500d323` |
+| `qualification-verify.log` | `ce7c9fed2d1d1d21f8f2eb9363074edcabfe5c0f79291f6df58482ccaedd60d4` |
+| `qualification-working1.log` | `8a40cbf54d7714f58d52ce0a581a3a6c16854e08a6aca8d96c49f41a5e3d0e52` |
+| `qualification-working2.log` | `c677ea2c52d61de7b08f47886ba45dfbf1ed1b7afd413c6706f61899fde74885` |
+| `qualification-working3.log` | `f6dfacc15e9b7844bedd7e598af59e13806315f048423b0536ae8107f543dafa` |
+| `qualification-working4.log` | `b24465c12f70ff2224619bfc9c449ab2d02e0ca9aa19eefe9057f2e7b438b384` |
+
+A receipt-only descendant must preserve these implementation source hashes and
+pass its own clean required repository checks. The PR records that final source/
+tree/base/title and separate signature/DCO result. Expected failed comparison is
+not a successful command, authenticated native qualification or phase acceptance.

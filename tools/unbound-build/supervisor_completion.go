@@ -33,11 +33,12 @@ func (k completionKind) budget() (time.Duration, bool) {
 }
 
 type completionSpec struct {
-	Launch         bootstrapLaunch    // Trusted fixed supervisor vector; native caller remains unwired.
-	Expected       [32]byte           // Independently authenticated executable bytes, not self-derived authority.
-	Reservation    func(string) error // Separate positive sole-wait/group trust for cleanup only.
-	bootstrapFiles *[2]*os.File       // Fixed v2 FD11 capsule / FD12 held image, sealed by C handoff.
-	nativeFiles    *[7]*os.File       // Sealed by the fixed C-owner handoff; no operator FD/vector API.
+	diagnosticEmptyOutput bool               // Sealed v2 C pending qualification only; never ordinary completion.
+	Launch                bootstrapLaunch    // Trusted fixed supervisor vector; native caller remains unwired.
+	Expected              [32]byte           // Independently authenticated executable bytes, not self-derived authority.
+	Reservation           func(string) error // Separate positive sole-wait/group trust for cleanup only.
+	bootstrapFiles        *[2]*os.File       // Fixed v2 FD11 capsule / FD12 held image, sealed by C handoff.
+	nativeFiles           *[7]*os.File       // Sealed by the fixed C-owner handoff; no operator FD/vector API.
 }
 type completionReceipt struct {
 	Kind           completionKind
@@ -158,6 +159,10 @@ func completionRead(f *os.File) ([]byte, error) {
 // One serialized synchronous operation, no exposed owner/resume/adoption method.
 // Nil error is outer completion plus checker agreement, never inner/native admission.
 func (runner *completionRunner) run(ctx context.Context, kind completionKind, input completionSpec, check func(int, []byte, []byte) error) (out completionReceipt, err error) {
+	if input.diagnosticEmptyOutput {
+		e := errors.New("diagnostic output requires fixed C qualification entry")
+		return completionReceipt{Kind: kind, Error: e.Error()}, e
+	}
 	if !runner.mu.TryLock() {
 		e := errors.New("completion runner busy")
 		return completionReceipt{Kind: kind, Error: e.Error()}, e
@@ -186,6 +191,9 @@ func (runner *completionRunner) runLocked(ctx context.Context, kind completionKi
 	s.Launch.Args = append([]string(nil), input.Launch.Args...)
 	if input.bootstrapFiles != nil && input.nativeFiles == nil {
 		return out, errors.New("C controls without fixed handoff")
+	}
+	if input.diagnosticEmptyOutput && (input.nativeFiles == nil || input.bootstrapFiles == nil) {
+		return out, errors.New("diagnostic completion lacks sealed C handoff")
 	}
 	var controls [2]*os.File
 	if input.bootstrapFiles != nil {
@@ -285,7 +293,7 @@ func (runner *completionRunner) runLocked(ctx context.Context, kind completionKi
 	if e := c.checked(ctx, "completion-read-after"); e != nil {
 		return out, c.fail(e)
 	}
-	if len(out.Output) == 0 || len(out.Stderr) != 0 {
+	if !s.diagnosticEmptyOutput && len(out.Output) == 0 || len(out.Stderr) != 0 {
 		return out, c.fail(errors.New("missing completion output or nonempty stderr"))
 	}
 	if e := check(c.pid, append([]byte(nil), out.Output...), append([]byte(nil), out.Stderr...)); e != nil {

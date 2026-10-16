@@ -321,6 +321,10 @@ func (a cOwnerABI) valid() bool {
 	return a.Command.valid() && a.Stop > 0 && a.StopRaw > 0 && a.EINTR > 0 && a.EAGAIN > 0 && a.Filter < 0 && a.ReceiptFlags > 0 && a.ExecNote > 0 && a.ExitNote > 0 && a.ExecNote&a.ExitNote == 0
 }
 func checkCOwnerHistory(h cOwnerHistory, summary []byte, b cOwnerBinding, a cOwnerABI) error {
+	return checkCOwnerEvidence(h, summary, b, a, cOwnerEvidenceExpectation{code: a.Command.CLDExited, raw: a.Command.ExitZeroStatus})
+}
+
+func checkCOwnerEvidence(h cOwnerHistory, summary []byte, b cOwnerBinding, a cOwnerABI, expected cOwnerEvidenceExpectation) error {
 	if !a.valid() || len(h.original) == 0 || len(h.original) > cOwnerHistoryMax || len(h.Steps) > cOwnerRowsMax || !bytes.Equal(h.original, []byte(strings.Join(historyLines(h), "\n")+"\n")) {
 		return errors.New("C history mutated or missing original")
 	}
@@ -336,11 +340,12 @@ func checkCOwnerHistory(h cOwnerHistory, summary []byte, b cOwnerBinding, a cOwn
 			return errors.New("C parsed operation mutated")
 		}
 	}
-	if h.Failed || h.VM || !h.Clean || !h.Summary || h.Child < 2 {
+	if h.Failed != expected.failed || h.VM || !h.Clean || h.Summary == expected.pending || h.Child < 2 {
 		return errors.New("C owner failed/incomplete; retain original evidence")
 	}
 	stage, execSeen, exitSeen, eof, polls := 0, false, false, false, 0
 	terminalSeen := false
+	deadlineSeen := false
 	var raw uint32
 	var lastObserve, lastKill, lastReap, lastPID, lastGroup *cOwnerStep
 	var last uint64
@@ -350,11 +355,23 @@ func checkCOwnerHistory(h cOwnerHistory, summary []byte, b cOwnerBinding, a cOwn
 	for i := range h.Steps {
 		s := &h.Steps[i]
 		f := s.Fields
-		if !s.Attempted || f[6] != "0" || f[11] != "0" || f[5] == "-" || f[10] == "-" {
+		if f[5] == "-" || s.Op < 10 && deadlineSeen {
 			return errors.New("C guard/clock not successful")
 		}
 		before, _ := coUint(f[5], 64)
 		after, _ := coUint(f[10], 64)
+		deadlineRow := expected.pending && s.Op >= 7 && s.Op <= 9 && stage == 6 && !exitSeen && !terminalSeen && execSeen && eof &&
+			(!s.Attempted && before >= h.Deadline && f[6] == "-" && f[7] == "-" && f[10] == "-" && f[11] == "-" && f[12] == "-" ||
+				s.Attempted && before < h.Deadline && f[6] == "0" && after >= h.Deadline && f[11] == "-" && f[12] == "-")
+		if !deadlineRow && (!s.Attempted || f[6] != "0" || f[11] != "0" || f[10] == "-") {
+			return errors.New("C guard/clock not successful")
+		}
+		if deadlineRow {
+			deadlineSeen = true
+			if !s.Attempted {
+				after = before
+			}
+		}
 		if before == 0 || after < before || s.Event != 1 && before < last {
 			return errors.New("C clock order")
 		}
@@ -363,6 +380,13 @@ func checkCOwnerHistory(h cOwnerHistory, summary []byte, b cOwnerBinding, a cOwn
 		}
 		if before < h.Start {
 			return errors.New("C time predates actual job start")
+		}
+		whole := uint64(10 * 1000000000)
+		if b.Kind == completionCompile {
+			whole = 40 * 1000000000
+		}
+		if h.Start > math.MaxUint64-whole || after >= h.Start+whole {
+			return errors.New("C evidence exceeds original outer completion envelope")
 		}
 		origin, seconds := executionStart, uint64(1)
 		if b.Kind == completionCompile {
@@ -381,7 +405,7 @@ func checkCOwnerHistory(h cOwnerHistory, summary []byte, b cOwnerBinding, a cOwn
 			origin, seconds = absenceStart, 2
 		}
 		span := seconds * 1000000000
-		if origin > math.MaxUint64-span || after >= origin+span || s.Op < 10 && after >= h.Deadline {
+		if origin > math.MaxUint64-span || !deadlineRow && (after >= origin+span || s.Op < 10 && after >= h.Deadline) {
 			return errors.New("C recorded phase time ceiling")
 		}
 		if s.Op == 11 {
@@ -404,6 +428,9 @@ func checkCOwnerHistory(h cOwnerHistory, summary []byte, b cOwnerBinding, a cOwn
 		}
 		if s.Op > 2 && f[13] != target || s.Op <= 2 && f[13] != "-" {
 			return errors.New("C target changed")
+		}
+		if deadlineRow && !s.Attempted {
+			continue
 		}
 		ret := coValue(f[8])
 		switch s.Op {
@@ -486,7 +513,7 @@ func checkCOwnerHistory(h cOwnerHistory, summary []byte, b cOwnerBinding, a cOwn
 			}
 			if ret == 0 {
 				if f[16] != "0" || f[17] != "0" {
-					if f[16] != strconv.Itoa(h.Child) || f[17] != strconv.Itoa(a.Command.SIGCHLD) || f[18] != strconv.FormatUint(uint64(b.UID), 10) || f[19] != strconv.Itoa(a.Command.CLDExited) || f[20] != "0" {
+					if expected.pending || f[16] != strconv.Itoa(h.Child) || f[17] != strconv.Itoa(a.Command.SIGCHLD) || f[18] != strconv.FormatUint(uint64(b.UID), 10) || f[19] != strconv.Itoa(expected.code) || f[20] != strconv.Itoa(expected.status) {
 						return errors.New("C original terminal witness failed")
 					}
 					terminalSeen = true
@@ -496,7 +523,11 @@ func checkCOwnerHistory(h cOwnerHistory, summary []byte, b cOwnerBinding, a cOwn
 			}
 			lastObserve = s
 		case 10:
-			if stage != 6 || !execSeen || !exitSeen || !eof || !terminalSeen || lastObserve == nil || ret != 0 {
+			complete := execSeen && exitSeen && eof && terminalSeen
+			if expected.pending {
+				complete = deadlineSeen && execSeen && !exitSeen && eof && !terminalSeen
+			}
+			if stage != 6 || !complete || lastObserve == nil || ret != 0 {
 				return errors.New("C kill-before-terminal evidence")
 			}
 			stage = 7
@@ -506,7 +537,7 @@ func checkCOwnerHistory(h cOwnerHistory, summary []byte, b cOwnerBinding, a cOwn
 				return errors.New("C sole reap order")
 			}
 			lastReap = s
-			if ret == int64(h.Child) && f[15] == "1" && f[14] == strconv.FormatUint(uint64(raw), 10) {
+			if ret == int64(h.Child) && f[15] == "1" && f[14] == strconv.FormatUint(uint64(expected.raw), 10) && (expected.pending || raw == expected.raw) {
 				stage = 8
 			} else if ret != 0 && !(ret == -1 && coValue(f[9]) == int64(a.EINTR)) {
 				return errors.New("C terminal reap")
@@ -540,12 +571,20 @@ func checkCOwnerHistory(h cOwnerHistory, summary []byte, b cOwnerBinding, a cOwn
 	if stage != 10 || polls > cap || lastObserve == nil || lastKill == nil || lastReap == nil || lastPID == nil || lastGroup == nil {
 		return errors.New("C history lifecycle/cap incomplete")
 	}
+	if expected.pending {
+		if len(summary) != 0 || !deadlineSeen {
+			return errors.New("pending qualification invented summary or lacks deadline witness")
+		}
+		return nil
+	}
 	r, e := parseCommandOwner(summary, h.Child, a.Command)
 	if e != nil {
 		return e
 	}
-	if e = checkCommandOwner(r, h.Child, b.UID, a.Command); e != nil {
-		return e
+	if !expected.failed {
+		if e = checkCommandOwner(r, h.Child, b.UID, a.Command); e != nil {
+			return e
+		}
 	}
 	want := []string{"NV_STOP_OWNER", "1", strconv.Itoa(h.Child), lastObserve.Fields[8], "0"}
 	want = append(want, lastObserve.Fields[16:21]...)

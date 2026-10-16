@@ -30,8 +30,10 @@ source/release/patch/tool/include/kernel/ABI/credential/profile qualification.
 The shared owner copies input scalars/digests and the callback table before the
 first operation. It has no retarget, any-child wait, recursive observer or supplied
 argv/duration/signal surface. Native targets come from actual fork only. C image
-completion occurs only after clean inner cleanup, full history and summary;
-failed diagnostic completion remains failed. Go's outer SIGKILL never supplies
+ordinary completion occurs only after clean inner cleanup, full history and a
+terminal summary. The subsequent [fixed qualification comparison](native-bootstrap-runtime.md#fixed-c-qualification-comparison-and-handoff)
+keeps expected failures failed and checks pending histories without inventing a
+terminal summary; its native diagnostic entry remains unwired. Go's outer SIGKILL never supplies
 inner full-status zero. Unexpected C resume is failed, without another job.
 
 ## Fixed native registry and guards

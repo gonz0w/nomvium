@@ -250,7 +250,9 @@ static int nv_co_run(const struct nv_co_input *input,const struct nv_co_ops *ops
 cleanup:
  nv_co_cleanup(&in,&o,ctx,r);
  if(!terminal||!exec_seen||!exit_seen||!eof||!r->clean||!r->observed||r->observe.code!=in.exited||r->observe.status!=0||r->reap.raw!=exit_raw||r->reap.raw!=0)r->failed=1;
- r->summary=r->pid>0&&r->observed;
+ /* A pending waitid is original diagnostic evidence, not a terminal command
+  * summary. Dedicated qualification completion uses the complete failed history. */
+ r->summary=r->pid>0&&r->observed&&terminal;
 end:
  nv_co_num(child,r->pid>0,r->pid);
  n=snprintf(b,sizeof(b),"NV_C_OWNER_END\t1\t%d\t%d\t%u\t%u\t%u\t%s\t%d\t%d\t%d\t%d\n",in.outer,in.ordinal,r->seq,r->calls,r->rows,child,r->summary,r->failed,r->lost,r->clean);

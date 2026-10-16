@@ -25,6 +25,7 @@ type cOwnerCompletionSpec struct {
 	Bootstrap    *cOwnerBootstrapHandoff // Required for v2; nil only for historical v1 fixtures.
 }
 type cOwnerCompletionReceipt struct {
+	Qualification                         cOwnerQualificationResult // Comparison only; failed command evidence stays failed.
 	Outer                                 completionReceipt
 	History, CommandOutput, CommandStderr []byte
 	Capsule                               []byte // Original bounded held FD11 bytes, including failed handoffs.
@@ -163,10 +164,25 @@ func cOwnerRead(r bootstrapRoute) ([]byte, error) {
 // Outer cleanup never adopts an inner PID. Parsed fork lineage can be sealed only
 // after the trusted qualified producer and fixed binding/inode provenance agree.
 func (runner *completionRunner) runCOwner(ctx context.Context, input cOwnerCompletionSpec) (out cOwnerCompletionReceipt, err error) {
+	return runner.runCOwnerChecked(ctx, input, nil)
+}
+
+// Fixed v2 qualification route only. Nil error means expected diagnostic
+// behavior and independent outer cleanup, never a successful inner command.
+func (runner *completionRunner) runCOwnerQualification(ctx context.Context, input cOwnerCompletionSpec, facts cOwnerQualificationFacts) (cOwnerCompletionReceipt, error) {
+	return runner.runCOwnerChecked(ctx, input, &facts)
+}
+
+func (runner *completionRunner) runCOwnerChecked(ctx context.Context, input cOwnerCompletionSpec, qualification *cOwnerQualificationFacts) (out cOwnerCompletionReceipt, err error) {
 	if !runner.mu.TryLock() {
 		return out, errors.New("completion runner busy")
 	}
 	defer runner.mu.Unlock()
+	defer func() {
+		if err != nil {
+			out.Qualification.Matched = false
+		}
+	}()
 	if ctx == nil {
 		return out, errors.New("missing C completion context")
 	}
@@ -177,13 +193,23 @@ func (runner *completionRunner) runCOwner(ctx context.Context, input cOwnerCompl
 	s.Outer.Launch.Args = append([]string(nil), input.Outer.Launch.Args...)
 	s.Bootstrap = input.Bootstrap.snapshot()
 	vector, e := cOwnerVectorDigest(s.Binding.Job)
-	if e != nil || s.Binding.Outer != 0 || s.Binding.Vector != vector || s.Binding.Artifact != s.Outer.Expected || s.Executable == ([32]byte{}) || s.Provenance == nil || s.ReserveBytes == nil || !s.ABI.valid() || s.Outer.nativeFiles != nil || s.Outer.bootstrapFiles != nil || s.Outer.Launch.Guard == nil {
+	if e != nil || s.Binding.Outer != 0 || s.Binding.Vector != vector || s.Binding.Artifact != s.Outer.Expected || s.Executable == ([32]byte{}) || s.Provenance == nil || s.ReserveBytes == nil || !s.ABI.valid() || s.Outer.nativeFiles != nil || s.Outer.bootstrapFiles != nil || s.Outer.diagnosticEmptyOutput || s.Outer.Launch.Guard == nil {
 		return out, errors.New("incomplete fixed C handoff")
 	}
 	b := s.Binding
 	b.Outer = 2
 	if !b.valid() {
 		return out, errors.New("invalid fixed C binding")
+	}
+	var fixed cOwnerQualificationFacts
+	if qualification != nil {
+		fixed = *qualification
+		if fixed.Owner != s.ABI {
+			return out, errors.New("qualification and owner ABI disagree")
+		}
+		if _, e := fixed.expectation(b); e != nil {
+			return out, e
+		}
 	}
 	var capsuleExpected []byte
 	if s.Binding.Version == 2 {
@@ -268,6 +294,7 @@ func (runner *completionRunner) runCOwner(ctx context.Context, input cOwnerCompl
 	if s.Bootstrap != nil {
 		s.Outer.bootstrapFiles = &[2]*os.File{s.Bootstrap.CapsuleFile, s.Bootstrap.ImageFile}
 	}
+	s.Outer.diagnosticEmptyOutput = qualification != nil && (s.Binding.Job == 10 || s.Binding.Job == 11)
 	out.Outer, err = runner.runLocked(ctx, s.Binding.Kind, s.Outer, func(actual int, summary, stderr []byte) error {
 		if e := s.Provenance(actual); e != nil {
 			return e
@@ -284,7 +311,12 @@ func (runner *completionRunner) runCOwner(ctx context.Context, input cOwnerCompl
 		if e != nil {
 			return e
 		}
-		if e = checkCOwnerHistory(h, summary, b, s.ABI); e != nil {
+		if qualification != nil {
+			out.Qualification, e = checkCOwnerQualification(h, summary, b, fixed)
+		} else {
+			e = checkCOwnerHistory(h, summary, b, s.ABI)
+		}
+		if e != nil {
 			return e
 		}
 		// Qualification jobs have no command output; compiler diagnostics are errors.
