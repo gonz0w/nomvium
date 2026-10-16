@@ -1694,3 +1694,107 @@ criteria stay unchecked/In progress; #55–#57 blocked Backlog, #53 Review/unfro
 A receipt-only descendant preserves these implementation/test bytes and must
 pass fresh final clean checks/signatures/DCO. It does not rebind earlier native
 receipts or promote the proposed transport design.
+
+
+## Inventory reservation host receipt (2026-10-16)
+
+Clean corrected signed candidate `5ebc008ca94c42f51a2c5b1cf0c3a0f191b935d0`, tree
+`65ea982771220561d714dfdc001e2e806598ff1c`, base `ac624330ebb8a97d3a1b7a0212388be70f4c0ee8`.
+Actual PR title: **feat(lab): reserve complete bootstrap stage inventories**. This continues
+#177 → #55 → #56 → #57 in one connected Draft. PR196's canonical merge matches
+reviewed tree `170ab638e495a649d5da6a650b1b2d65f3126ff9`; known-key canonical
+signature and author DCO independently verified. Its component merge does not
+adopt the still-proposed transport contract or close any native criterion.
+
+Clean `make verify` passed repository/configuration/license/link/pin checks,
+ShellCheck, Gitleaks, **359 Python tests**, Go fmt/vet/all tests, explicit-profile
+auditor tests, exact graph reproduction and configured cross-builds. Both
+contributor SSH signatures and author DCOs passed separately. The connected
+bootstrap/C-owner/completion suite passed **1362 test/subtest entries with race
+checking**, no failures/skips. Go OpenBSD/amd64 CGO-disabled test cross-build
+passed, SHA256 `b197da057a988bf9f3f8ba358cf1fb169d0d86d692e657d42407297c92af8669`;
+never executed. No native-only C source compiled/executed and no parser changed;
+no new parser-fuzz result is claimed.
+
+The internal policy now freezes a seven-stage value-only job/process/export plan
+before any stage callback, checks the entire declaration with retained source/
+composition payload, and passes each request its fixed stage allowance. Tests
+reject missing/later/aggregate oversubscription and negative/maximum-width claims
+before callbacks, accept the exact model 32-job/64-process/134217727-byte boundary,
+and reject exactly 128 MiB under the reviewed strict ceiling. Attempts to borrow
+future allowances fail at the offending stage. Known complete failed counts and
+both producer/overrun errors survive; unknown censuses remain incomplete. Callback
+changes cannot rewrite the copied plan/request; prior source/artifact/input and
+clock/recovery regressions remain required.
+
+These reservation tests use real disposable held files with **synthetic** stage,
+count, timing and authority observations, launching no compiler/qualification
+child. One-owner history/stream/capsule overflow and dependency byte floors are
+not a complete native ten-case qualification/framing inventory. Trusted native
+planning, per-operation enforcement, source/profile/descendant/containment and
+whole export validation still must establish actual larger counts and fit. No
+new native planner, budget authority, permit, wire codec or acceptance is supplied.
+Existing 120/188/1080/1700/1800 time bounds, 32/64 counts, per-file/source/history/
+poll/cleanup limits remain; the inclusive portable 128-MiB edge is corrected to
+the unchanged reviewed strict sub-128-MiB requirement.
+
+The initial working coordinator check **failed** because older regressions
+expected a later stage to reject already-overspent allowances. Working2 and
+working3 passed after asserting rejection at the earlier offending stage.
+The initial signed candidate `aef7012807838a8a222bdbe410d03bfa4c904d56`, tree
+`3596e1d909cae189c057a5837ef388f5038bfa41`, then **failed full/race verification**:
+three source-budget subtests retained the old inclusive BytesLeft assertion and
+later-rejection expectation (1358 race passes, three subtests plus their parent
+failed). Their original logs remain distinct. Working4 and the corrected signed
+candidate above passed with explicit strict-edge/earlier-rejection assertions;
+no acceptance criterion was weakened or failed result rebound to a later source.
+
+The separately rerun actual Darwin pending race retained
+elapsed=30.023270333s, polls=1296, original Error
+`bootstrap monotonic deadline`. Its separate actual host inventory **failed at
+zero with SIGKILL EPERM** and left later modes unattempted. Passing failure-
+retention regressions do not turn that diagnostic into qualification. Historical
+unproven host identity/cleanup, failed 120-second native source audit, unsealed disk
+and all other failed/skipped limits remain. No native campaign, failed-VM reuse,
+identical failed-source rerun or cap increase occurred.
+
+The full native installed input/profile/clock/permit/main producers, adopted
+metadata transport, whole qualification/coordinator/replay, constructor/eight-arm/
+DNS/security/stability/load/release/personal-use gates remain open. No new helper
+issue, dependency/Action/paid synchronization, daemon patch, installed service,
+public publication or live DNS/DHCP/network change. #177's five criteria stay
+unchecked/In progress; #55–#57 blocked Backlog, #53 Review/unfrozen, #22 Validation.
+Git retains authoritative design/evidence; GitHub tracks live status/dependencies.
+
+| Corrected candidate input | SHA256 |
+| --- | --- |
+| `docs/compatibility/matrix.md` | `be10506eba7d588fcea91bda75ffa759aa9772c0fa21f2ffdaa812795e690d69` |
+| `docs/testing/bootstrap-artifact-admission.md` | `1d9d01b52b43178a07aba27ac6f1353f1a5558c2fba14e0b931811201b72baa9` |
+| `docs/testing/native-bootstrap-runtime.md` | `378b82af4a756bbf2d7ca6fde38c33fd4661177e58f22acbd94c5387742ee26a` |
+| `tools/unbound-build/bootstrap_admission.go` | `bb9d12c4d01e9ddf4d51cc2ef95df375bb7cc5372330670787cbb8b9bd9d94e3` |
+| `tools/unbound-build/bootstrap_admission_test.go` | `3fcbe38b3427566849178abd260c873469005820a6783ed8cd199e1ab779bb91` |
+| `tools/unbound-build/bootstrap_dependencies_test.go` | `d3b96586b3fde02787926573380f15a52a20c90baf63b4a6f8137c18980fcadc` |
+| `tools/unbound-build/bootstrap_reservation_test.go` | `bddd7de17eec7b5558e3eac265a850b4a1d247f888c325c79926a3922aa4a3a2` |
+| `tools/unbound-build/bootstrap_sources_test.go` | `1dbf1e3f753e6083a6b6571f763ac2d3109af8fe3ab4232a2d1ba43beef7de9a` |
+
+| Retained local log | SHA256 |
+| --- | --- |
+| `reservation-working4.log` | `219c469ec9474248a26262f15af08c4b4d5e52cdb9dce6bdd726460226378e61` |
+| `reservation-implementation-dco.log` | `d8131b63d1ce6fe7c920f51c239ff5f993b999fa60d5b9848376867583c2c3ab` |
+| `reservation-working1.log` | `ac4f6fb024f97f56947d081aef5d152a0a09972322699adb016abd69b9d8b396` |
+| `reservation-fixed-verify.log` | `03a5b2cde355a8f50e9de18ec3e172aff8c012856f55330eb1e62f8eb6b05167` |
+| `reservation-working3.log` | `a0da5aaf55ee2467ea3853ce0686dd89b230ca02219f4ab48c3a847f8f39d3f7` |
+| `reservation-fixed-race.jsonl` | `1e8716319ebdeb9d07cfd931f1884085ce828fdf4d02ecffabbca618170ca4e9` |
+| `reservation-working2.log` | `2bf52323d072d98d598fcbf39211434b2093d7ac07d4736a85ae659948317298` |
+| `reservation-fixed-signatures.log` | `99f7288869d1e8725683201c0a8d874528b584e928a76c895553a8956570f0aa` |
+| `reservation-project-before.log` | `f22a0f3a42c173e4414229bdca580f45eb44848677fe9842c7a986f0da478081` |
+| `reservation-fixed-dco.log` | `a70e65e078c115c1c17c997b27eaab8bf7e6065b54926a05eaac0c91ccd81186` |
+| `reservation-doc-check.log` | `d3c69c297fb2975af5e35b596d45f28f43028ff0adbc9c467fbd02ca729c39d5` |
+| `reservation-openbsd-build.log` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| `reservation-verify.log` | `2322b90567d98dd274434b6162ffc49192510587fecf2ee680a4a15c1c0dbe17` |
+| `reservation-race.jsonl` | `f7da1a25ac2c97a675b65dea0dddc7f313a2579c7ca03afb285e3dd07fa369b5` |
+| `reservation-implementation-signature.log` | `2468d55df8b2246797d490c93726c770cd0e07e51fbe383e1aabbd12d2f45844` |
+
+A receipt-only descendant retains these implementation/test bytes and requires
+fresh final clean repository checks, signatures and author DCO. It supplies no
+new native execution or adoption of the proposed transport contract.
