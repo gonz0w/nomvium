@@ -1096,3 +1096,51 @@ A receipt-only descendant must preserve these implementation source hashes and
 pass its own clean required repository checks. The PR records that final source/
 tree/base/title and separate signature/DCO result. Expected failed comparison is
 not a successful command, authenticated native qualification or phase acceptance.
+
+
+## Fixed C qualification inventory
+
+The internal `completionRunner.inventoryCOwner` connects the sealed v2 handoff
+for exactly jobs 1, 2, 3, 5, 6, 7, 8, 9, 10 and 11, in that order. The runner
+lock remains held through the whole sequence; another completion or inventory
+cannot interleave. This is a diagnostic implementation, not native admission.
+Inert ABI/clock/profile reads and all compiler jobs remain separate prerequisites
+with their own honest job/process accounting.
+
+Before any handoff, the inventory copies all argument slices, capsule expectations
+and child-EUID values and checks every fixed job/vector/profile, consecutive
+ordinal, independent ABI/raw expectation and capsule binding. All items must bind
+the same supervisor/fixture/source identities and input/namespace/ABI/VM facts.
+Callbacks receive another copy; they cannot rewrite the frozen comparison inputs.
+Held descriptors remain caller-owned and every handoff still verifies their real
+routes, permissions, flags, bytes and provenance. Preliminary shape comparison
+does not authenticate those facts or replace per-operation guards.
+
+Each attempted handoff retains an independent snapshot before another callback
+can reuse its buffers. The inventory reparses the original history and rechecks
+the complete qualification comparison, capsule and last capsule read, command
+output/stderr, separate outer stop/kill/reap/absence and original errors. A copied
+`Matched` flag or nil callback error cannot advance it. Intentional command
+failures remain failed in their histories and comparison results; pending still
+has no terminal summary. An unexpected failure, cancellation, truncation, drift
+or uncertain cleanup stops immediately, preserves the failed item and leaves
+later fixed items explicitly unattempted. There is no retry or resume.
+
+Existing per-file/history/text bounds apply to snapshots, with one overflow byte
+or row retained and truncation flagged. Text prefixes own their storage. The
+retained-payload counter includes all copied byte buffers, diagnostic text and
+outer history strings, including failures. It is a floor, not a serialized
+export total; native integration must also count scalar/framing bytes, other
+stages and failed exports. Attempts count handoff calls, not actual process
+births. `Complete` reports ten successful diagnostic comparisons only.
+
+No deadline is projected or renewed here: all per-job absolute ends are the
+original caller inputs. The native producer must reserve the entire declared
+time/process/export inventory before entry, inside the existing preparation and
+128 MiB export ceiling, and enforce each finer bound through its guards and
+reservations. The inventory does not supply that still-missing authority.
+Installed authentication, Go native qualification, C inert/profile/clock producers,
+dedicated native diagnostic entry/report publication, complete main/permit and
+coordinator wiring, actual 1/30-second native qualification and artifact/replay
+admission remain unfinished. The original failed source audit and all earlier
+failed/skipped evidence remain unchanged.

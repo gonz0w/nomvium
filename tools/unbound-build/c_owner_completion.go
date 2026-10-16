@@ -178,6 +178,11 @@ func (runner *completionRunner) runCOwnerChecked(ctx context.Context, input cOwn
 		return out, errors.New("completion runner busy")
 	}
 	defer runner.mu.Unlock()
+	return runner.runCOwnerCheckedLocked(ctx, input, qualification)
+}
+
+// runner.mu is held across one handoff or the complete fixed inventory.
+func (runner *completionRunner) runCOwnerCheckedLocked(ctx context.Context, input cOwnerCompletionSpec, qualification *cOwnerQualificationFacts) (out cOwnerCompletionReceipt, err error) {
 	defer func() {
 		if err != nil {
 			out.Qualification.Matched = false
