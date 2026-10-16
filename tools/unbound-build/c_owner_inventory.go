@@ -43,7 +43,7 @@ func (r cOwnerInventory) retainedPayloadBytes() int64 {
 	total := int64(len(r.Error))
 	for _, item := range r.Items {
 		v := item.Receipt
-		total += int64(len(item.Error) + len(v.HistoryError) + len(v.Outer.Error) + len(v.Outer.Outer.Error))
+		total += int64(len(item.Error) + len(v.HistoryError) + len(v.Outer.Error) + len(v.Outer.Outer.Error) + len(v.Outer.Outer.Execution.Point))
 		for _, b := range [][]byte{v.History, v.CommandOutput, v.CommandStderr, v.Capsule, v.CapsuleLastRead, v.Outer.Output, v.Outer.Stderr} {
 			total += int64(len(b))
 		}
@@ -71,6 +71,7 @@ func (r cOwnerCompletionReceipt) inventorySnapshot() (cOwnerCompletionReceipt, b
 	r.Capsule, r.CapsuleLastRead = cut(r.Capsule, bootstrapCapsuleMax), cut(r.CapsuleLastRead, bootstrapCapsuleMax)
 	r.Outer.Output, r.Outer.Stderr = cut(r.Outer.Output, 64<<10), cut(r.Outer.Stderr, 64<<10)
 	r.HistoryError, r.Outer.Error, r.Outer.Outer.Error = text(r.HistoryError, 4096), text(r.Outer.Error, 4096), text(r.Outer.Outer.Error, 4096)
+	r.Outer.Outer.Execution.Point = text(r.Outer.Outer.Execution.Point, 128)
 	h := r.Outer.Outer.History
 	truncated = truncated || len(h) > 4096 || r.CapsuleTruncated
 	r.Outer.Outer.History = slices.Clone(h[:min(len(h), 4097)])

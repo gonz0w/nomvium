@@ -217,3 +217,76 @@ func TestBootstrapQualificationHostGuards(t *testing.T) {
 		})
 	}
 }
+
+// Compiled Darwin queue expectations and independently fixed host exit encodings.
+// These values do not authenticate OpenBSD installed inputs or native behavior.
+func bootstrapGoHostFacts() bootstrapGoQualificationFacts {
+	f := bootstrapGoTestFacts()
+	f.Filter = syscall.EVFILT_PROC
+	f.ReceiptFlags = syscall.EV_ERROR | syscall.EV_ADD | syscall.EV_CLEAR | syscall.EV_RECEIPT
+	f.ReceiptFflags = syscall.NOTE_EXIT | syscall.NOTE_EXITSTATUS
+	f.ExitFlags = syscall.EV_ADD | syscall.EV_CLEAR | syscall.EV_RECEIPT | syscall.EV_EOF | syscall.EV_ONESHOT
+	f.ExitFflags = syscall.NOTE_EXIT | syscall.NOTE_EXITSTATUS
+	return f
+}
+func TestBootstrapGoQualificationHostPending(t *testing.T) {
+	q := bootstrapQualificationHost(t)
+	q.mu.Lock()
+	r, comparison, e := q.runQualifiedLocked(context.Background(), "pending", bootstrapGoHostFacts(), bootstrapQualificationHostQueue, bootstrapQualificationHostArgs)
+	q.mu.Unlock()
+	if e != nil || !comparison.Matched || !comparison.Pending || comparison.Cause != bootstrapExecutionDeadline || comparison.Elapsed < 30*time.Second || comparison.Elapsed > 37*time.Second || r.Error == "" || r.Observed || r.EncodedZero || !r.Execution.CleanRejection {
+		t.Fatalf("actual pending was not a clean rejection: %+v %+v %v", r, comparison, e)
+	}
+	if !r.Reaped || !r.Absent || !errors.Is(syscall.Kill(r.PID, 0), syscall.ESRCH) || !errors.Is(syscall.Kill(-r.PID, 0), syscall.ESRCH) {
+		t.Fatal("actual pending child/group survived")
+	}
+	if bootstrapQualificationStatus("pending", r) == nil {
+		t.Fatal("expected failure became ordinary success")
+	}
+	t.Logf("actual Darwin pending: elapsed=%s polls=%d original_error=%q; OpenBSD remains unqualified", comparison.Elapsed, comparison.Polls, r.Error)
+}
+func TestBootstrapGoQualificationHostInventory(t *testing.T) {
+	q := bootstrapQualificationHost(t)
+	facts := bootstrapGoHostFacts()
+	proof := q.proof
+	q.proof = func(stage string) error {
+		if stage == "preflight" {
+			// The inventory freezes value-only facts before any callback can mutate ours.
+			facts.Raw[0].Known = false
+			if _, e := q.qualifyInventory(context.Background(), bootstrapGoHostFacts(), bootstrapQualificationHostQueue, bootstrapQualificationHostArgs); e == nil {
+				t.Fatal("interleaved host qualifier")
+			}
+		}
+		return proof(stage)
+	}
+	out, e := q.qualifyInventory(context.Background(), facts, bootstrapQualificationHostQueue, bootstrapQualificationHostArgs)
+	for i, item := range out.Items {
+		if i >= out.Attempts {
+			if item.Attempted || item.Receipt.PID != 0 {
+				t.Fatal("attempt after failure")
+			}
+			continue
+		}
+		r := item.Receipt
+		if !r.Reaped || !r.Absent || !errors.Is(syscall.Kill(r.PID, 0), syscall.ESRCH) || !errors.Is(syscall.Kill(-r.PID, 0), syscall.ESRCH) {
+			t.Fatal("host inventory child/group survived", item.Mode)
+		}
+	}
+	if e != nil {
+		// Darwin can deny SIGKILL to the already-exited group. It remains FAILED,
+		// with no comparison/sequence promotion and no accepted native exception.
+		last := out.Items[out.Attempts-1]
+		denied := false
+		for _, row := range last.Receipt.History {
+			if row.Stage == "kill" && row.Errno == int(syscall.EPERM) {
+				denied = true
+			}
+		}
+		if !denied || out.Complete || last.Comparison.Matched || last.Error == "" {
+			t.Fatalf("unexpected host failure: %+v %v", out, e)
+		}
+		t.Logf("actual Darwin inventory failed at %s: %v; later jobs unattempted, no native acceptance", last.Mode, e)
+	} else if !out.Complete || out.Attempts != 7 || !out.Items[6].Comparison.Matched || out.Items[6].Receipt.Error == "" || out.Items[6].Error == "" {
+		t.Fatal("complete comparison erased failed pending", out.Attempts, e)
+	}
+}

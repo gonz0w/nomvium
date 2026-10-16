@@ -359,6 +359,10 @@ func (q *bootstrapQualification) run(ctx context.Context, m bootstrapMode, facto
 
 // q.mu must remain held, including across a complete fixed-mode inventory.
 func (q *bootstrapQualification) runLocked(ctx context.Context, m bootstrapMode, factory func() (bootstrapOps, error), args func(string, bootstrapMode) []string) (result bootstrapReceipt, err error) {
+	return q.runEvidenceLocked(ctx, m, factory, args, false)
+}
+
+func (q *bootstrapQualification) runEvidenceLocked(ctx context.Context, m bootstrapMode, factory func() (bootstrapOps, error), args func(string, bootstrapMode) []string, compare bool) (result bootstrapReceipt, err error) {
 	if _, ok := bootstrapModeStatus(m); !ok || ctx == nil || factory == nil {
 		return result, errors.New("invalid qualification invocation")
 	}
@@ -420,6 +424,17 @@ func (q *bootstrapQualification) runLocked(ctx context.Context, m bootstrapMode,
 	}
 	result, e = c.cleanup()
 	err = errors.Join(err, e)
+	if compare {
+		// Only this invocation's exact observe-bound rejection may be compared.
+		// All later context/preparation/cleanup failures still return normally.
+		if err != nil && !(m == "pending" && c.pendingClean && result.Execution.CleanRejection) {
+			return result, err
+		}
+		if e := ctx.Err(); e != nil {
+			return result, errors.Join(err, e)
+		}
+		return result, nil
+	}
 	if err != nil {
 		return result, err
 	}

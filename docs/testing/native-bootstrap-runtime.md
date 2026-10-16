@@ -1226,3 +1226,53 @@ DNS/stability/release/personal-use acceptance occurred.
 A receipt-only descendant must retain the implementation/test bytes identified
 above and pass its own clean required checks before publication. Its updated
 documentation does not rebind any earlier native receipt.
+
+
+## Typed Go qualification comparison and inventory
+
+The fixed Go caller now has an internal `qualifyNative` path distinct from its
+original diagnostic inventory. It runs the same seven fixed self-child modes
+under the same caller lock, fresh preparation, sealed argv, provenance/route/
+context guards and positive reservation. No compiler or operator-selected command
+is introduced. Independent value-only queue and per-mode raw expectations are
+required before any queue allocation; a trusted installed/native producer for
+those facts is still missing.
+
+The owner captures its original start/deadline, finished clock, shared poll count
+and exact observation-bound cause/point/time. Only observation's own execution
+deadline or shared poll exhaustion can mark a pending rejection clean; a guard
+error with the same text cannot. Any later owner failure revokes the mark while
+retaining the original cause/history/error. Normalized expired clock samples
+advance the last-seen clock, so cleanup cannot roll back behind the failed sample.
+Queue close and actual process-handle release outcomes remain in the history.
+
+The comparison checks every retained operation in order: narrow stop, private
+identities, exact registration receipt, authorized resume, bounded pending or
+terminal observations, original raw status, group kill before sole reap, paired
+PID/group absence and successful queue close/release where attempted. Queue
+flags/filter/token, extra events, counters, copied booleans and timestamps must
+agree. The original 30-second execution window, 3000 shared execution polls,
+500 reap polls, 200 paired absence iterations and seven-second cleanup envelope
+remain unchanged. A poll-cap comparison reports its actual duration; it does not
+pretend to be a full-duration deadline test.
+
+A successful pending comparison retains its original nonempty Error, typed bound
+and failed history and has no terminal observation or EncodedZero. The existing
+diagnostic inventory and ordinary status checker still reject it. The typed
+inventory keeps that original failure in its final item while separately reporting
+comparison completion. Each item is copied and rechecked before advancement; a
+nil adapter error or copied Matched flag cannot repair inconsistent evidence.
+Unexpected failure, cancellation or truncation stops with later modes unattempted,
+without retry/resume. Existing history/text limits retain one overflow prefix and
+explicit truncation. Payload floors count failed/copied text and the new execution
+point in both Go and shared C/stage snapshots; native scalar/framing/whole-export
+accounting remains separate within the unchanged 128 MiB ceiling.
+
+These are ownership/encoded-status comparisons, not native admission or full
+signed exit status: zero and exit 256 can still alias in Go's raw wait encoding.
+Copied receipts cannot authenticate a caller, source, live ownership, clock domain
+or installed input/profile. Complete stage reservation, native source/Go/kernel/
+queue/ABI agreement, C diagnostic entry/control-report publication, complete
+main/profile/clock/permit and coordinator/replay admission remain unfinished.
+Native 1/30-second C qualification and all broader gates remain open. No original
+failed source audit or historical limitation is retired by this implementation.
