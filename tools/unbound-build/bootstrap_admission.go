@@ -117,6 +117,7 @@ func checkBootstrapReservations(plan [7]bootstrapStageReservation, retained int6
 // Independent authenticated identities; no identity is learned from a child
 // banner or compiled artifact. Native construction of these inputs is pending.
 type bootstrapAdmissionBinding struct {
+	VM, Controller                                       [32]byte
 	Inputs, SupervisorSource, FixtureSource, ProbeSource [32]byte
 	SupervisorVector, FixtureVector, ProbeVector         [32]byte
 	CompilerInputs                                       [32]byte
@@ -125,7 +126,7 @@ type bootstrapAdmissionBinding struct {
 }
 
 func (b bootstrapAdmissionBinding) valid() bool {
-	return b.Inputs != ([32]byte{}) && b.SupervisorSource != ([32]byte{}) && b.FixtureSource != ([32]byte{}) && b.ProbeSource != ([32]byte{}) &&
+	return b.VM != ([32]byte{}) && b.Controller != ([32]byte{}) && b.Inputs != ([32]byte{}) && b.SupervisorSource != ([32]byte{}) && b.FixtureSource != ([32]byte{}) && b.ProbeSource != ([32]byte{}) &&
 		b.SupervisorVector != ([32]byte{}) && b.FixtureVector != ([32]byte{}) && b.ProbeVector != ([32]byte{}) && b.CompilerInputs != ([32]byte{}) && b.ImageProfiles != ([32]byte{}) && b.ABI.valid()
 }
 
@@ -208,19 +209,20 @@ func (r bootstrapStageResult) retainedPayloadBytes() int64 {
 }
 
 type bootstrapStageRequest struct {
-	Stage                        bootstrapStage
-	Binding                      bootstrapAdmissionBinding
-	Supervisor, Fixture          [32]byte
-	PreparationLeft, CompileLeft time.Duration
-	GuestDeadline, VMDeadline    time.Time
-	PrimaryLeft, ProcessesLeft   int
-	BytesLeft                    int64
-	Reserved                     bootstrapStageReservation
+	Stage                            bootstrapStage
+	Binding                          bootstrapAdmissionBinding
+	Supervisor, Fixture              [32]byte
+	PreparationLeft, CompileLeft     time.Duration
+	GuestDeadline, HostGuardDeadline time.Time
+	PrimaryLeft, ProcessesLeft       int
+	BytesLeft                        int64
+	Reserved                         bootstrapStageReservation
 }
 
 type bootstrapAdmissionOps struct {
-	Entry time.Time // Immutable guest-entry epoch, captured before authentication.
-	Now   func() time.Time
+	Entry  time.Time // Immutable guest-entry epoch, captured before authentication.
+	Now    func() time.Time
+	Permit *bootstrapRunPermit // Required once-consumed object; no raw host timestamp.
 	// Fixed array copied before callbacks. The complete declared stage plan must
 	// fit before any Run, including source originals/maps already retained.
 	Inventory [7]bootstrapStageReservation
@@ -258,6 +260,7 @@ type bootstrapAdmissionItem struct {
 	Error               string
 }
 type bootstrapAdmissionReceipt struct {
+	Permit                       bootstrapPermitReceipt
 	Sources                      bootstrapSourceSet
 	Reserved                     [7]bootstrapStageReservation
 	InventoryComplete            bool
@@ -347,7 +350,7 @@ type bootstrapAdmission struct {
 // All callbacks are trusted bounded/cooperative native producer operations. No
 // unowned timeout goroutine is spawned. Late callbacks fail the stage after their
 // original result is retained; actual owners enforce execution/cleanup deadlines.
-func (c *bootstrapAdmission) run(ctx context.Context, b bootstrapAdmissionBinding, paths [4]string, vmDeadline time.Time, ops bootstrapAdmissionOps) (out bootstrapAdmissionReceipt, err error) {
+func (c *bootstrapAdmission) run(ctx context.Context, b bootstrapAdmissionBinding, paths [4]string, ops bootstrapAdmissionOps) (out bootstrapAdmissionReceipt, err error) {
 	out.Reserved = ops.Inventory
 	for i, s := range bootstrapStages() {
 		out.Items[i].Stage = s
@@ -368,6 +371,11 @@ func (c *bootstrapAdmission) run(ctx context.Context, b bootstrapAdmissionBindin
 		return out, errors.New(out.Error)
 	}
 	c.used = true // Failed attempts cannot reset clocks, allowances, or history.
+	var permitErr error
+	out.Permit, permitErr = ops.Permit.consume(b, out.Reserved, ops.Entry)
+	if permitErr != nil {
+		return fail(permitErr)
+	}
 	if ctx == nil || !b.valid() || ops.Now == nil || ops.Check == nil || ops.Run == nil || ops.Validate == nil || ops.Hold == nil {
 		return fail(errors.New("missing trusted admission inputs/operations"))
 	}
@@ -418,8 +426,9 @@ func (c *bootstrapAdmission) run(ctx context.Context, b bootstrapAdmissionBindin
 		}
 	}
 	start, pickup := ops.Entry, ops.Now()
-	if start.IsZero() || pickup.IsZero() || pickup.Before(start) || pickup.Sub(start) >= 120*time.Second || vmDeadline.IsZero() || vmDeadline.Sub(start) < 1080*time.Second || vmDeadline.Sub(start) > 1800*time.Second {
-		return fail(errors.New("independent VM deadline lacks guest allowance"))
+	hostGuardDeadline := out.Permit.HostGuardDeadline
+	if start.IsZero() || pickup.IsZero() || pickup.Before(start) || pickup.Sub(start) >= 120*time.Second || hostGuardDeadline.IsZero() || hostGuardDeadline.Sub(start) < 1080*time.Second || hostGuardDeadline.Sub(start) > 1800*time.Second {
+		return fail(errors.New("bootstrap entry/projected host allowance"))
 	}
 	guestDeadline, last := start.Add(1080*time.Second), pickup
 	observed := pickup
@@ -462,14 +471,14 @@ func (c *bootstrapAdmission) run(ctx context.Context, b bootstrapAdmissionBindin
 	}
 	request := func(s bootstrapStage) bootstrapStageRequest {
 		return bootstrapStageRequest{Stage: s, Binding: b, Supervisor: digests[0], Fixture: digests[1], PreparationLeft: 120*time.Second - out.PreparationUsed,
-			CompileLeft: 188*time.Second - out.CompileUsed, GuestDeadline: guestDeadline, VMDeadline: vmDeadline,
+			CompileLeft: 188*time.Second - out.CompileUsed, GuestDeadline: guestDeadline, HostGuardDeadline: hostGuardDeadline,
 			PrimaryLeft: 32 - out.Primary, ProcessesLeft: 64 - out.Processes, BytesLeft: bootstrapExportLimit - out.Bytes,
 			Reserved: out.Reserved[int(s)-1]}
 	}
 	clock := func() error {
 		t := ops.Now()
 		observed = t
-		if t.IsZero() || t.Before(last) || !t.Before(guestDeadline) || !t.Before(vmDeadline) {
+		if t.IsZero() || t.Before(last) || !t.Before(guestDeadline) || !t.Before(hostGuardDeadline) {
 			return errors.New("bootstrap admission monotonic deadline")
 		}
 		last = t

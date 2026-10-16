@@ -1696,6 +1696,25 @@ pass fresh final clean checks/signatures/DCO. It does not rebind earlier native
 receipts or promote the proposed transport design.
 
 
+## Consumed permit and original guest epoch
+
+The unwired coordinator now requires the [single-use permit consumer](bootstrap-artifact-admission.md#single-use-permit-and-conservative-clock-projection)
+in place of its raw deadline argument. Independently expected VM/permit and
+controller-image identities, complete binding and stage plan are copied/bound
+before callbacks. An attempted run consumes its object even when input validation
+fails; another coordinator cannot reuse it. A conservative guest-domain guard
+subtracts the complete transfer/entry and host-teardown allowances before
+projecting from the original guest entry. At least 1080 seconds must remain at
+issuance. Preflight time and clock-domain/epoch changes cannot create a new window.
+
+This policy cannot issue/authenticate a native run permit or stop a paused guest's
+independent host clock. Real host measurement/control, bounded transfer proof,
+fixed one-shot entry, durable anti-replay and actual installed/native authority
+remain missing. New private-object construction from copied facts is not durable
+replay prevention; the native issuer must prevent it. No wire/FD mapping, runtime
+default allowance, service or native campaign is supplied. The transport proposal
+remains unadopted/unimplemented and all native/broader gates stay open.
+
 ## Inventory reservation host receipt (2026-10-16)
 
 Clean corrected signed candidate `5ebc008ca94c42f51a2c5b1cf0c3a0f191b935d0`, tree

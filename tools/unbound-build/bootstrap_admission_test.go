@@ -18,26 +18,27 @@ import (
 // Real disposable held files, synthetic owner/status/authentication observations.
 // These tests launch no child and establish no installed OpenBSD qualification.
 type admissionModel struct {
-	c           bootstrapAdmission
-	b           bootstrapAdmissionBinding
-	a           [4]bootstrapArtifact
-	ops         bootstrapAdmissionOps
-	now, vm     time.Time
-	called      []bootstrapStage
-	requests    []bootstrapStageRequest
-	artifact    int
-	change      func(bootstrapStageRequest, *bootstrapStageResult) error
-	sourceBytes int64
+	c              bootstrapAdmission
+	b              bootstrapAdmissionBinding
+	a              [4]bootstrapArtifact
+	ops            bootstrapAdmissionOps
+	now, hostGuard time.Time
+	called         []bootstrapStage
+	requests       []bootstrapStageRequest
+	artifact       int
+	change         func(bootstrapStageRequest, *bootstrapStageResult) error
+	sourceBytes    int64
+	permitPrepared bool
 }
 
 func newAdmissionModel(t *testing.T) *admissionModel {
 	t.Helper()
 	m := &admissionModel{now: time.Unix(1000, 0)}
-	m.vm = m.now.Add(1800 * time.Second)
+	m.hostGuard = m.now.Add(1680 * time.Second) // Model 1800 remaining minus 100 transfer/entry and 20 teardown.
 	for i, stage := range bootstrapStages() {
 		m.ops.Inventory[i] = bootstrapStageReservation{Primary: stage.minimumJobs(), Processes: stage.minimumProcesses(), Bytes: stage.minimumBytes()}
 	}
-	m.b = bootstrapAdmissionBinding{Inputs: sha256.Sum256([]byte("synthetic inputs")), ABI: commandTestABI}
+	m.b = bootstrapAdmissionBinding{VM: sha256.Sum256([]byte("synthetic VM/permit instance")), Controller: sha256.Sum256([]byte("synthetic controller image")), Inputs: sha256.Sum256([]byte("synthetic inputs")), ABI: commandTestABI}
 	m.ops.ProjectSources = bootstrapSourcesModelFiles()
 	sources, e := newBootstrapSources(m.ops.ProjectSources)
 	if e != nil {
@@ -116,7 +117,7 @@ func newAdmissionModel(t *testing.T) *admissionModel {
 	m.ops.Entry = m.now
 	m.ops.Now = func() time.Time { return m.now }
 	m.ops.Check = func(ctx context.Context, q bootstrapStageRequest) error {
-		if q.Binding != m.b || q.VMDeadline != m.vm || q.GuestDeadline != time.Unix(1000, 0).Add(1080*time.Second) {
+		if q.Binding != m.b || q.HostGuardDeadline != m.hostGuard || q.GuestDeadline != time.Unix(1000, 0).Add(1080*time.Second) {
 			return errors.New("synthetic independent binding rejection")
 		}
 		return ctx.Err()
@@ -194,11 +195,22 @@ func newAdmissionModel(t *testing.T) *admissionModel {
 	return m
 }
 func (m *admissionModel) run(ctx context.Context) (bootstrapAdmissionReceipt, error) {
+	// Test-only issuance once, after model setup and before any callback. These
+	// durations/identities are synthetic, not adopted native allowance defaults.
+	if !m.permitPrepared {
+		m.preparePermit()
+	}
 	var paths [4]string
 	for i, a := range m.a {
 		paths[i] = a.path
 	}
-	return m.c.run(ctx, m.b, paths, m.vm, m.ops)
+	return m.c.run(ctx, m.b, paths, m.ops)
+}
+
+func (m *admissionModel) preparePermit() {
+	m.permitPrepared = true
+	facts := bootstrapPermitFacts{Binding: m.b, Inventory: m.ops.Inventory, HostRemaining: m.hostGuard.Sub(m.ops.Entry) + 120*time.Second, TransferEntry: 100 * time.Second, HostTeardown: 20 * time.Second}
+	m.ops.Permit = newBootstrapRunPermit(facts, m.ops.Entry)
 }
 
 func admissionStoppedAt(t *testing.T, m *admissionModel, r bootstrapAdmissionReceipt, e error, stage bootstrapStage, attempted bool) {
@@ -512,10 +524,10 @@ func TestBootstrapAdmissionClockBudgetAndCancellation(t *testing.T) {
 			stage, attempted := bootstrapAuthenticate, true
 			switch mode {
 			case "vm-short":
-				m.vm = m.now.Add(1079 * time.Second)
+				m.hostGuard = m.now.Add(1079 * time.Second)
 				attempted = false
 			case "vm-long":
-				m.vm = m.now.Add(1801 * time.Second)
+				m.hostGuard = m.now.Add(1801 * time.Second)
 				attempted = false
 			case "cancel-before":
 				cancel()
