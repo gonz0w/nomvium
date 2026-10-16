@@ -40,7 +40,8 @@ struct nv_boot_control_report {
  int digest_attempted,digest_fd,digest_result,digest_errno;
  int64_t hash_offset,hash_wanted,hash_result;uint64_t hash_reads,hash_bytes;
  int64_t read_result;
- size_t original_length,last_length;
+ size_t original_length,last_length; /* Original declared lengths, including invalid ones. */
+ size_t original_retained,last_retained; /* Bounded prefixes, never raw-structure wire data. */
  char original[NV_BOOT_CAPSULE_MAX+1],last[NV_BOOT_CAPSULE_MAX+1];
  char observed_image[65],observed_source[65];
 };
@@ -56,7 +57,10 @@ static inline void nv_boot_controls_report(const struct nv_boot_controls *c,
  out->hash_offset=c->hash_offset;out->hash_wanted=c->hash_wanted;out->hash_result=c->hash_result;
  out->hash_reads=c->hash_reads;out->hash_bytes=c->hash_bytes;
  out->original_length=c->original_length;out->last_length=c->last_length;
- memcpy(out->original,c->original,c->original_length);memcpy(out->last,c->last,c->last_length);
+ out->original_retained=c->original_length>sizeof(out->original)?sizeof(out->original):c->original_length;
+ out->last_retained=c->last_length>sizeof(out->last)?sizeof(out->last):c->last_length;
+ if(c->original_length>NV_BOOT_CAPSULE_MAX||c->last_length>NV_BOOT_CAPSULE_MAX)out->truncated=1;
+ memcpy(out->original,c->original,out->original_retained);memcpy(out->last,c->last,out->last_retained);
  memcpy(out->observed_image,c->observed_image,65);memcpy(out->observed_source,c->observed_source,65);
 }
 static inline int nv_boot_control_hex(const char p[65]) {

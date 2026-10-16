@@ -115,7 +115,7 @@ synthetic authority supply no OpenBSD installation or bootstrap acceptance.
 ## Deterministic project source assembly
 
 The internal `bootstrap_sources.go` assembles the three fixed compiler source
-names from seventeen registered project files. Supervisor order combines the
+names from eighteen registered project files. Supervisor order combines the
 existing inert clock/metadata/wait/resource sources and owner; fixture and probe
 use their existing fixed sources. Generated files contain literal project
 `#include` directives, preserving originals and normal compiler include/guard
@@ -129,7 +129,7 @@ Original project bytes must match independently expected sizes and SHA256s;
 enumerating/hashing this checkout is only a host test premise. Missing, duplicate,
 extra, foreign, changed or oversized inputs fail before any stage runs. The
 preparation bounds are at most 32 registered files, 256 KiB/file and 4 MiB total;
-current membership is exactly seventeen. Failed originals retain bounded prefixes,
+current membership is exactly eighteen. Failed originals retain bounded prefixes,
 declared count, original supplied-buffer lengths and explicit overflow/truncation
 instead of disappearing. Buffer lengths are not fabricated native read results;
 native I/O originals remain the trusted producer's duty. Truncated names own their
@@ -1374,3 +1374,184 @@ personal-use acceptance occurred.
 A receipt-only descendant must preserve these implementation/test bytes and pass
 its own clean required repository checks before publication. Updated documentation
 does not rebind earlier native observations to this candidate.
+
+
+## Guarded C completion and diagnostic publication policy
+
+The shared `c-supervisor-completion.h` now connects ordinary and dedicated
+diagnostic completion after the owner returns. OpenBSD-only source adapters use
+the same policy through `nv_c_supervisor_complete` and
+`nv_c_supervisor_diagnostic_complete`. These remain **native-uncompiled and
+unqualified**: complete main/profile/permit/clock/input authority and a reviewed
+metadata encoder/transport are still missing. No control-report wire format or
+new inherited descriptor mapping is introduced. The supervisor source closure
+now registers this eighteenth original header under unchanged 32-file/256 KiB/
+4 MiB source limits; it still cannot be linked/admitted as a complete native image.
+
+Completion copies the input binding, capsule, owner/control reports and callbacks
+before invoking producers. The bounded pointer-free publication record preserves
+original full status, failure flags, typed capsule bytes/digests and safe prefix
+lengths. The control snapshot keeps original declared lengths and bounded retained
+prefixes, including a 4097-byte overflow, instead of copying an invalid length
+past its buffers. Fixed-size data is never raw-structure/padding wire output.
+Publication consumers must use the bounded prefixes while retaining declared
+lengths/failure facts in their reviewed encoding.
+
+The completion allowance is the smaller of the original capsule stage end and
+original C start plus 10/40 seconds. It is not measured afresh after cleanup.
+Zero/backward/expired samples stop work; a normalized expiry remains the last-seen
+clock. At most five fixed guard steps retain attempted before/after clock samples
+and raw errno, qualification result/errno and fixed operation point. A separate
+mandatory completion-phase producer must check real held routes, source/image,
+root/parent identity, profile, instance, phase/VM and export authority; it cannot
+reuse or waive an expired execution guard. Native adapters themselves additionally
+check actual self PID, Go parent PID and root real/effective UID. No stub producer
+is installed, and missing callbacks fail before a native command is started.
+
+Bounded typed publication precedes summary and self-stop, even when the original
+record will be rejected for completion. Its producer must compute the complete
+encoded size before writing, enforce the remaining 64 KiB metadata/output cap
+including the unchanged summary, and retain actual attempt/result/errno. The
+policy freezes the original acknowledgment before later guards and rejects
+changes to its retained buffer. It requires a positive exact complete write:
+zero, positive short, EINTR,
+error, oversize, late or mutated publication cannot be repaired/retried. Later
+input/buffer mutation, failed guard, short/failed summary write or unknown cleanup
+forbids stop. The encoding and truthful operation reporting remain the trusted
+producer's duty; a typed acknowledgment does not authenticate native bytes.
+
+Ordinary completion additionally requires successful full zero/clean history and
+a genuine terminal summary. Diagnostic completion permits the fixed qualification
+jobs' original failed outcomes after complete retained history and proven cleanup;
+compiler jobs cannot use that route. Pending may omit the summary; inconsistent
+nonterminal facts cannot manufacture one. A diagnostic stop is not a matched
+qualification: Go must still check every original history row and expected
+cause/status/raw fact, rejecting unexpected failures/early terminal results.
+The only native stop binding is `kill(getpid(), SIGSTOP)`. The independent Go
+outer owner kills and reaps it; any return/resume stays failed. Completion is
+once-only, with no second publication, signal or job after a failed attempt.
+
+Host tests compile the shared policy and existing owner model with real host C
+headers. Inner operations, ABI, hashes, clocks and typed publication remain models.
+Separate fixed model images exercise actual C self-stop, summary/empty-summary
+behavior and Go outer kill/reap/independent absence for zero, alias and both pending
+profiles. Their `PUBLICATION_MODEL` marker is test-only and does not encode the
+control report or qualify native transport. No target headers/layouts or native
+profile facts are fabricated. All existing 1/30-second C execution/poll, cleanup,
+preparation/compiler/guest/VM and export limits, original failed source audit and
+broader acceptance gates remain unchanged.
+
+
+## C completion policy host receipt (2026-10-15)
+
+Clean signed hardened implementation `7a99fc40aef0115e41f7b05199de6d01e4639f05`, tree
+`cb66cd7a1f2b004838d6579730eba823e7756927`, base `603ccad90885c838e7731252f676adea6d6e0b13`.
+PR title: **feat(lab): guard C diagnostic completion publication**. Continue the incomplete
+#177 → #55 → #56 → #57 capability in the same Draft. PR194's canonical merge
+matches reviewed tree `3c65942c9879a05d574487e901a024f513988040`; known-key signature
+and author DCO independently verified.
+
+The clean hardened implementation passed `make verify`: repository content/
+configuration/license/link/pin checks, ShellCheck, Gitleaks, **359 Python tests**,
+Go fmt/vet/all tests, explicit-profile auditor tests, exact graph reproduction and
+configured cross-builds. Both contributor SSH signatures and matching author DCO
+separately passed. The connected bootstrap/C-owner/completion suite passed
+**1318 test/subtest entries with race checking**, no failures/skips.
+
+`FuzzBootstrapSourceIdentity` passed 368,761 executions, 15 seconds
+requested/two workers (15.257 seconds including overhead).
+Its original progress observations remain; this is no performance claim. Go
+OpenBSD/amd64 CGO-disabled test-image cross-build passed, SHA256
+`43aa4315982b7e5592b8deca99c7abfc7dfa1939569d119dbbd6a6d432217ef9`; it was never executed and did not
+compile the OpenBSD-only native C adapter.
+
+Shared C policy/owner models cover all twelve job keys at ordinary/diagnostic
+boundaries, signed/nonzero/alias/signal/pending facts, once-only completion and
+failed publication/guard/clock/summary/cleanup. Faults include zero/positive-short/
+EINTR/oversize output, callback/input/buffer/result mutation, backward/expired/
+zero clocks, invalid counter/profile/digest/capsule facts, unsafe declared buffer
+lengths and unexpected stop return. Guard tests retain actual attempted raw
+samples/errno and points; fixed arrays never grow. The eighteen-input source
+closure remains bound to every original and the exact 4 MiB/per-file limits.
+
+Four fresh model images exercise **actual host C self-stop** and the independent
+Go owner's kill, sole reap and observed PID/group absence: zero, alias and both
+pending profiles. Their inner operations, ABI/full status, hashes, clocks and
+publication values are synthetic. The marker `PUBLICATION_MODEL` is test-only; it
+does not encode controls, exercise native FD11 transport, qualify OpenBSD or
+measure real 1/30-second C pending behavior. Existing actual Darwin pending/error
+regressions were rerun; a passing failed-inventory regression does not promote its
+underlying SIGKILL EPERM to successful qualification.
+
+Working2 failed a test-only output-field count and nested-main macro embedding;
+working3 then exposed the reused compiler-key12 model's pending classification.
+Working4 passed after correcting that model. Working5 exposed the source-boundary
+fixture's old seventeen-file arithmetic; working6 preserves the same 4 MiB/256 KiB
+caps with positive bytes for all eighteen originals. Working7 passed with exact
+positive-short-write checks. All initial logs remain, including actual failed
+compiler exit/cleanup observations. No runtime limit was enlarged to pass a test.
+
+Initial signed `becb234cbf0f64f021fad5c5ae1e9591942af648` passed its own full/race/
+source-fuzz checks. Review then found that a producer's retained acknowledgment
+pointer could be changed during a later guard. The hardened candidate freezes
+the original result immediately, checks the retained buffer at later boundaries,
+rejects short-write repair and preserves expected=2/result=1 in its regression.
+Working8 and fresh hardened full/race/fuzz checks passed; the earlier candidate's
+original successful logs remain separately identified and are not rebound.
+
+Project verification retains private visibility, 109 unique issues (40 open/69
+closed), five unchanged views and matching status/phase/priority/milestone fields
+and native parent/blocker links. #177 stays In progress with all five criteria
+unchecked; #55–#57 blocked Backlog, #53 Review/unfrozen, #22 Validation. No new
+helper/replacement issue or broader accepted gate.
+
+**Native publication is not implemented by the model acknowledgment.** A reviewed
+encoder/transport, real completion-phase profile/route/source/image/instance/VM
+authority, complete main/permit and installed input/Go/kernel/ABI/clock agreement
+remain required. The policy's bounded typed values are not a raw-structure wire
+format or authorization token. Go must still check the complete original history
+and expected qualification result after observing the actual outer stop.
+No native C build/run, VM campaign, failed-VM reuse, repeated source-audit run,
+raised bound, base daemon patch, service/live-system change, dependency/Action/paid
+sync or DNS/stability/release/personal-use acceptance occurred. The original
+120-second source-audit failure and all earlier failed/skipped limits remain.
+
+| Hardened implementation input | SHA256 |
+| --- | --- |
+| `docs/compatibility/matrix.md` | `5ce4267a3bd404896e131afd3b1de9d603e15469db39b587bc74a6cd0bd398a0` |
+| `docs/testing/c-supervisor-capability.md` | `b12ca0778b406fe5cce5cdaca352b36484ec344f46aa902c6b0dcf441d8d0d8b` |
+| `docs/testing/native-bootstrap-runtime.md` | `36ea9fa571ab81aa9cd2f8ac508e28fd7b03fe4ed2961d96f25d372f93795dd7` |
+| `tools/native/bootstrap-controls.h` | `c9d1e3b29a59a7b3b337b12f6ca8aa0b3be033fd1001c6e5000f79b8157c8c71` |
+| `tools/native/c-supervisor-completion-test.c` | `986c04ba8364611a4a6f5f3949b42ddfb6a137c1ab68bdbeade5d8cc50512abe` |
+| `tools/native/c-supervisor-completion.h` | `0104595957cc9ea5bb16cc7e8c12bc4a532b1ca1e17e2a954795a62cefd0a61c` |
+| `tools/native/c-supervisor-native.c` | `073a043ecee6c2df5ac746823d15ca81c032b240bc40d1114396d4a0e23a454b` |
+| `tools/unbound-build/bootstrap_sources.go` | `9705c56211401b81b89a5ddfd764b904c8224812ffb9af633df2feef99076f45` |
+| `tools/unbound-build/bootstrap_sources_test.go` | `a912d93489e744d00952071b28b705463f99ae947ec89bd2f3c7888d520e72a3` |
+| `tools/unbound-build/c_completion_policy_test.go` | `0a7adefed52c6a8f056896a8cb6a67902d960e8522550f1511a5da3c06202df7` |
+
+| Retained local log | SHA256 |
+| --- | --- |
+| `diagnostic-base-signature.log` | `35963621164005b0d3fcb75e9e081f1b432f0c57d6f06fe8aeaaa31650f760eb` |
+| `diagnostic-implementation-dco.log` | `a70e65e078c115c1c17c997b27eaab8bf7e6065b54926a05eaac0c91ccd81186` |
+| `diagnostic-implementation-signature.log` | `99f7288869d1e8725683201c0a8d874528b584e928a76c895553a8956570f0aa` |
+| `diagnostic-initial-openbsd-build.log` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| `diagnostic-initial-source-fuzz.log` | `09dc047fffd91213016acaeb80415b272b98881504820daa3323cc8c32955018` |
+| `diagnostic-initial-verify.log` | `51d6d395a08dbd6a01d398da9b5f522b2a1dd1053982f2d38907d9c8443b6103` |
+| `diagnostic-openbsd-build.log` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| `diagnostic-project-check.log` | `f22a0f3a42c173e4414229bdca580f45eb44848677fe9842c7a986f0da478081` |
+| `diagnostic-source-fuzz.log` | `c017e2e9170b4ee0052d36b580fa616ce9db1d445fe5b7a035cb73258b4dcb2d` |
+| `diagnostic-verify.log` | `11b883e856532df0ef179e109cc0fcbfc8c4ffd43f63987757da11420331742b` |
+| `diagnostic-working1.log` | `361e551a9c7f23c5b464e725f016c50c859251fb9f6d2b93207e4ea044e9a79b` |
+| `diagnostic-working2.log` | `6ec3fd100a069edfdc1192438aa432b3e3830a2a730c6b2b6999b82d6ba6ae1d` |
+| `diagnostic-working3.log` | `e84e740bb5d21743a93b2ba66ea372c0f6d18a54526796a4da49a79173975f0e` |
+| `diagnostic-working4.log` | `c4997de1735151988023ea2988bad4244e2feb928524827906a9e31ea6bf5904` |
+| `diagnostic-working5.log` | `09c22267c6c4bdddb581b6713a63416b04543c7336ca5b6e3bee1f87d43e8c63` |
+| `diagnostic-working6.log` | `1a3fadccafc66cf734d7c078ab199cd84b0087caa3e4aeba86d1e109be1b90bb` |
+| `diagnostic-working7.log` | `6d4a811064111a0e22d7eafd85a7cc3d3fb64713fd870f7f8d72a75d3afb6d65` |
+| `diagnostic-working8.log` | `11403126f40e59758a11b38548edd22c2f25be6bb2cb12957f70d205a5b072a7` |
+| `diagnostic-race.jsonl` | `754e0eb0700ec296b512f10bc706fe0e83a3f1c32dbcbd08e1c746ddbeceb399` |
+| `diagnostic-initial-race.jsonl` | `8c10b9e4aaab8431bc76cb4c3254598ec6d8a44fe6a94915f42a989af9d9367d` |
+
+A receipt-only descendant must preserve the hardened implementation/test bytes
+and pass its own clean required repository checks before publication. Updating
+documentation does not rebind earlier native observations to the new candidate.

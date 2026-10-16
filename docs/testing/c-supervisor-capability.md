@@ -33,7 +33,9 @@ argv/duration/signal surface. Native targets come from actual fork only. C image
 ordinary completion occurs only after clean inner cleanup, full history and a
 terminal summary. The subsequent [fixed qualification comparison](native-bootstrap-runtime.md#fixed-c-qualification-comparison-and-handoff)
 keeps expected failures failed and checks pending histories without inventing a
-terminal summary; its native diagnostic entry remains unwired. Go's outer SIGKILL never supplies
+terminal summary. The later [guarded completion policy](native-bootstrap-runtime.md#guarded-c-completion-and-diagnostic-publication-policy)
+adds shared ordinary/diagnostic policy and native adapter hooks; real completion
+profile/transport producers and the complete native caller remain unwired. Go's outer SIGKILL never supplies
 inner full-status zero. Unexpected C resume is failed, without another job.
 
 ## Fixed native registry and guards
