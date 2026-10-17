@@ -170,19 +170,14 @@ def construction_observation(frame, boot, expected):
 def chain_controls_passed(report):
     if type(report.get('construction_audit_required', False)) is not bool: return False
     t = report.get('teardown', {})
-    start, finish = t.get('created_monotonic'), t.get('finished_monotonic')
-    bounded = (type(start) in (int, float) and type(finish) in (int, float)
-               and math.isfinite(start) and math.isfinite(finish) and 0 <= finish - start <= 1800)
     audit_passed = (report.get('construction_audit_passed') is True
                     and report.get('cpu_model') == 'max' and report.get('media_bus') == 'virtio-scsi')
-    return (bounded and (report.get('construction_audit_required') is not True or audit_passed)
+    return (C.OWNER.bootstrap_teardown_passed(t) and (report.get('construction_audit_required') is not True or audit_passed)
             and not report.get('error') and report.get('origin_passed') is True
             and report.get('patch_status') == '0' and report.get('reboot_observed') is True
             and report.get('guest_halted') is True and report.get('inputs_unchanged') is True
             and report.get('candidate_unchanged') is True and report.get('aggregate_bound') is True
-            and type(report.get('owner_returncode')) is int and report['owner_returncode'] == 0
-            and t.get('bootstrap_bound') is True and t.get('expired') is False
-            and t.get('kill_error') is None and t.get('returncode') == -9 and t.get('teardown_verified') is True)
+            and type(report.get('owner_returncode')) is int and report['owner_returncode'] == 0)
 
 
 def chain_passed(report):

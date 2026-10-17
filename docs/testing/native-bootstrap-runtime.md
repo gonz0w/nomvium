@@ -62,6 +62,45 @@ must still be counted. The limits remain 32/64, four compiles, preparation120s,
 compiles188s, guest1080s and hostVM1800s. The synthetic policy is not a native
 inventory or independent host/guest-clock permit implementation.
 
+## Original host VM envelope and current receipt admission
+
+The independent development [VM owner](../../tools/lab-supervisor.py) now carries
+one checked host monotonic epoch from before child creation through cleanup.
+Birth, started-receipt I/O, selector setup, controller waiting and selector close
+consume that epoch. It checks every later sample against the last valid sample,
+rejects nonfinite/negative/unrepresentable clocks, and keeps the first clock failure
+sticky. Reaching the original 1780-second work cutoff initiates SIGKILL before the
+sole-owner wait; no PID-releasing poll or post-reap signal is introduced.
+
+Selector waits and cleanup waits use the remaining original deadline. Reaping is
+at most five seconds, absence observation at most ten seconds/200 probes, all
+inside the unchanged 1800-second lifetime with its existing 20-second reservation.
+An exhausted valid clock grants no new wait allowance. If the clock is broken,
+a fixed existing five-second emergency reap is still attempted; timing is then
+unproven and exit status must fail. Unknown wait/absence, failed kill, expiry,
+late cleanup or a later clock failure cannot produce successful owner status.
+Original kill errno, wait error, absence errno/count, child-reaped state, clock
+error and pre-write cleanup deadline result remain distinct in the host receipt.
+
+The receipt cannot certify its own future write or process exit. A final sample
+after receipt publication also gates owner exit status; late publication fails
+without rewriting the earlier snapshot as if it observed the future. The three
+current bootstrap audit/construction/patch-boot controllers require both observed
+zero owner exit and the shared strict receipt check: all current fields, exact
+1800-second original deadline, finite ordered samples with finish strictly before
+expiry, exact SIGKILL return, positive PID, proved reap/absence and no failed
+clock/wait/signal facts. Missing current fields fail closed. Historical receipts
+retain their original schemas, candidates and admission results; they are not
+rewritten or promoted to current admission.
+
+This closes host supervision/accounting gaps, not the native permit issuer. Python
+receipt/selector I/O and process scheduling are not hard real-time primitives;
+outer controller timeouts and honest uncertain outcomes remain necessary. No
+native one-shot entry, durable anti-replay store, transfer budget/default, clock
+qualification or metadata wire is added. The original 120-second source-audit
+failure and unsealed disk still block dependent native execution. All other
+120/188/1080/1700, 32/64 and strict sub-128-MiB/source bounds remain unchanged.
+
 ## Compiler dependency admission
 
 The internal coordinator now requires a pre-bound compiler input closure and

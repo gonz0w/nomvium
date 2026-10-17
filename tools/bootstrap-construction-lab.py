@@ -9,7 +9,6 @@ from contextlib import contextmanager, nullcontext
 import hashlib
 import importlib.util
 import json
-import math
 import os
 from pathlib import Path
 import shutil
@@ -22,6 +21,9 @@ import time
 import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
+OWNER_SPEC = importlib.util.spec_from_file_location('bootstrap_host_owner', ROOT / 'tools/lab-supervisor.py')
+OWNER = importlib.util.module_from_spec(OWNER_SPEC)
+OWNER_SPEC.loader.exec_module(OWNER)
 SPEC = importlib.util.spec_from_file_location('construction_inputs', ROOT / 'tools/bootstrap-authority-inputs.py')
 INPUTS = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(INPUTS)
@@ -105,20 +107,13 @@ def digest(path, check=None):
 
 def construction_passed(report):
     t = report.get('teardown', {})
-    created, finished = t.get('created_monotonic'), t.get('finished_monotonic')
-    measured = (type(created) in (int, float) and type(finished) in (int, float)
-                and math.isfinite(created) and math.isfinite(finished)
-                and 0 <= finished - created <= 1800)
-    return (measured and not report.get('error') and report.get('install_status') == '0'
+    return (OWNER.bootstrap_teardown_passed(t) and not report.get('error') and report.get('install_status') == '0'
             and report.get('installer_completed') is True and report.get('guest_halted') is True
             and report.get('installer_relink_completed') is True
             and report.get('media_unchanged') is True and report.get('source_unchanged') is True
             and report.get('candidate_unchanged') is True
             and report.get('firmware_unchanged') is True and report.get('qemu_unchanged') is True
-            and type(report.get('owner_returncode')) is int and report['owner_returncode'] == 0
-            and t.get('bootstrap_bound') is True and t.get('expired') is False
-            and t.get('kill_error') is None and t.get('returncode') == -9
-            and t.get('teardown_verified') is True)
+            and type(report.get('owner_returncode')) is int and report['owner_returncode'] == 0)
 
 
 class Channel:
