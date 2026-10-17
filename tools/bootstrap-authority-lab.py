@@ -17,6 +17,9 @@ import time
 import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
+OWNER_SPEC = importlib.util.spec_from_file_location('bootstrap_host_owner', ROOT / 'tools/lab-supervisor.py')
+OWNER = importlib.util.module_from_spec(OWNER_SPEC)
+OWNER_SPEC.loader.exec_module(OWNER)
 SPEC = importlib.util.spec_from_file_location('authority_lab_base', ROOT / 'tools/dns-lab.py')
 LAB = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(LAB)
@@ -27,9 +30,7 @@ def campaign_passed(report):
     teardown = report.get('teardown', {})
     return (report.get('audit_passed') is True and not report.get('error')
             and type(report.get('owner_returncode')) is int and report['owner_returncode'] == 0
-            and teardown.get('teardown_verified') is True
-            and teardown.get('bootstrap_bound') is True and teardown.get('expired') is False
-            and teardown.get('kill_error') is None and teardown.get('returncode') == -9
+            and OWNER.bootstrap_teardown_passed(teardown)
             and report.get('baseline_unchanged') is True and report.get('source_unchanged') is True)
 
 

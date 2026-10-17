@@ -51,6 +51,7 @@ class BootstrapVMOwnerTests(unittest.TestCase):
                 self.assertEqual(process.returncode, 0)
                 result = json.loads(record.read_text())
                 self.assertEqual(result['returncode'], -9)
+                self.assertTrue(OWNER.bootstrap_teardown_passed(result))
                 self.assertTrue(result['teardown_verified'])
                 self.assertFalse(result['expired'])
                 self.assertLess(result['finished_monotonic'], start['deadline_monotonic'])
@@ -177,3 +178,290 @@ runpy.run_path(sys.argv[0],run_name="__main__")
             self.assertTrue(result['teardown_verified'])
             with self.assertRaises(ProcessLookupError):
                 os.kill(result['pid'], 0)
+
+
+class BootstrapHostEnvelopeTests(unittest.TestCase):
+    """Actual host cleanup with injected clock faults; no native timing proof."""
+
+    def test_invalid_or_unrepresentable_epoch_rejected_before_child_birth(self):
+        for value in (float('nan'), float('inf'), -float('inf'), -1, 1e30):
+            with self.subTest(value=value), mock.patch.object(OWNER.time, 'monotonic', return_value=value), \
+                    mock.patch.object(OWNER.subprocess, 'Popen') as born:
+                previous = {n: signal.getsignal(n) for n in (signal.SIGTERM, signal.SIGINT, signal.SIGCHLD)}
+                try:
+                    with mock.patch.object(sys, 'argv', ['owner', '/unused', '--bootstrap-bound', '--', 'unused']):
+                        with self.assertRaises(ValueError):
+                            OWNER.main()
+                    born.assert_not_called()
+                finally:
+                    for number, handler in previous.items():
+                        signal.signal(number, handler)
+
+    def test_later_rollback_and_nonfinite_observations_stay_failed(self):
+        for invalid in (109, float('nan'), float('inf'), -float('inf')):
+            with self.subTest(invalid=invalid):
+                clock = OWNER.BootstrapClock(100)
+                with mock.patch.object(OWNER.time, 'monotonic', side_effect=[110, invalid, 120, 121]):
+                    self.assertEqual(clock.read(), 110)
+                    self.assertIsNone(clock.read())
+                    original = clock.error
+                    self.assertEqual(clock.read(), 120)
+                    self.assertEqual(clock.remaining(5, clock.deadline), 0)
+                    self.assertEqual(clock.error, original)
+                    self.assertEqual(clock.deadline, 1900)
+
+    def test_remaining_clamps_to_original_absolute_bound(self):
+        clock = OWNER.BootstrapClock(100)
+        with mock.patch.object(OWNER.time, 'monotonic', side_effect=[1879.9, 1899.75, 1900, 1901]):
+            self.assertAlmostEqual(clock.remaining(0.2, clock.work_deadline), 0.1)
+            self.assertEqual(clock.remaining(5, clock.deadline), 0.25)
+            self.assertEqual(clock.remaining(5, clock.deadline), 0)
+            self.assertEqual(clock.remaining(5, clock.deadline), 0)
+        self.assertEqual(clock.created, 100)
+        self.assertEqual(clock.deadline, 1900)
+
+    def actual_owner(self, mode):
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as temporary:
+            work = Path(temporary)
+            record, ready = work / 'owner.json', work / 'ready'
+            created = time.monotonic()
+            child = subprocess.Popen([sys.executable, '-c',
+                'import time;from pathlib import Path;'
+                f'Path({str(ready)!r}).write_text("ready");time.sleep(60)'],
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
+                start_new_session=True)
+            until = time.monotonic() + 5
+            while not ready.exists() and time.monotonic() < until:
+                time.sleep(0.01)
+            if not ready.exists():
+                os.killpg(child.pid, signal.SIGKILL)
+                child.communicate(timeout=5)
+                self.fail('host child did not reach its ready marker')
+            current = [created + (1780 if mode == 'birth-expired' else 10)]
+            timeouts = []
+            class FixtureSelector:
+                def register(self, *_args):
+                    if mode == 'setup-expired':
+                        current[0] = created + 1780
+                def select(self, timeout):
+                    timeouts.append(timeout)
+                    if mode == 'rollback':
+                        current[0] -= 1
+                    elif mode == 'nan':
+                        current[0] = float('nan')
+                    elif mode == 'clock-error':
+                        current[0] = None
+                    elif mode == 'short-select':
+                        current[0] = created + 1780
+                    return [True]
+                def close(self):
+                    if mode == 'repaired-clock':
+                        current[0] = created + 11
+            def monotonic():
+                if current[0] is None:
+                    raise OSError(5, 'clock fixture')
+                if mode == 'late-finish' and child.returncode is not None:
+                    return created + 1800
+                return current[0]
+            if mode == 'short-select':
+                current[0] = created + 1779.9
+            if mode == 'repaired-clock':
+                class RepairedSelector(FixtureSelector):
+                    def select(self, timeout):
+                        timeouts.append(timeout)
+                        current[0] -= 1
+                        return []
+                selector = RepairedSelector
+            else:
+                selector = FixtureSelector
+            try:
+                clock = OWNER.BootstrapClock(created)
+                with mock.patch.object(OWNER, 'time', SimpleNamespace(monotonic=monotonic, sleep=time.sleep)), \
+                        mock.patch.object(OWNER.selectors, 'DefaultSelector', selector), \
+                        mock.patch.object(OWNER.os, 'read', return_value=b''):
+                    status = OWNER.own_bootstrap(child, record, clock, lambda: False)
+                result = json.loads(record.read_text())
+                self.assertEqual(child.returncode, -9)
+                self.assertTrue(result['child_reaped'])
+                self.assertTrue(result['teardown_verified'])
+                self.assertEqual(result['created_monotonic'], created)
+                self.assertEqual(result['deadline_monotonic'], created + 1800)
+                with self.assertRaises(ProcessLookupError):
+                    os.kill(child.pid, 0)
+                self.assertIsNone(result['kill_error'])
+                self.assertIsNone(result['wait_error'])
+                return status, result, timeouts
+            finally:
+                if child.returncode is None:
+                    os.killpg(child.pid, signal.SIGKILL)
+                    child.wait(timeout=5)
+                child.communicate(timeout=5)
+
+    def test_actual_clock_faults_kill_reap_and_cannot_be_repaired(self):
+        for mode in ('rollback', 'nan', 'clock-error', 'repaired-clock'):
+            with self.subTest(mode=mode):
+                status, result, _ = self.actual_owner(mode)
+                self.assertEqual(status, 1)
+                self.assertIsNotNone(result['clock_error'])
+                self.assertFalse(result['deadline_met'])
+                self.assertFalse(result['expired'])
+
+    def test_actual_birth_setup_and_select_charge_original_window(self):
+        for mode in ('birth-expired', 'setup-expired', 'short-select'):
+            with self.subTest(mode=mode):
+                status, result, timeouts = self.actual_owner(mode)
+                self.assertEqual(status, 1)
+                self.assertTrue(result['expired'])
+                self.assertTrue(result['deadline_met'])
+                self.assertIsNone(result['clock_error'])
+                if mode == 'short-select':
+                    self.assertEqual(len(timeouts), 1)
+                    self.assertAlmostEqual(timeouts[0], 0.1)
+                else:
+                    self.assertFalse(timeouts)
+
+    def test_actual_late_final_sample_cannot_pass_cleanup(self):
+        status, result, _ = self.actual_owner('late-finish')
+        self.assertEqual(status, 1)
+        self.assertFalse(result['deadline_met'])
+        self.assertIsNone(result['clock_error'])
+        self.assertEqual(result['finished_monotonic'], result['deadline_monotonic'])
+
+    def test_actual_normal_eof_passes_with_original_deadline(self):
+        status, result, _ = self.actual_owner('eof')
+        self.assertEqual(status, 0)
+        self.assertTrue(result['deadline_met'])
+        self.assertIsNone(result['clock_error'])
+        self.assertFalse(result['expired'])
+
+    def test_wait_and_absence_failures_preserve_uncertainty_without_resignal(self):
+        from types import SimpleNamespace
+        import errno
+        for mode in ('wait-timeout', 'wait-error', 'absence-denied', 'kill-denied', 'deadline-exhausted'):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as temporary:
+                signals, waits = [], []
+                clock = OWNER.BootstrapClock(100)
+                child = SimpleNamespace(pid=123, returncode=None)
+                def wait(timeout):
+                    waits.append(timeout)
+                    if mode == 'wait-timeout':
+                        raise subprocess.TimeoutExpired('fixture', timeout)
+                    if mode == 'wait-error':
+                        raise OSError(errno.ECHILD, 'fixture')
+                    child.returncode = -9
+                child.wait = wait
+                def killpg(pid, number):
+                    self.assertEqual(pid, 123)
+                    signals.append(number)
+                    if number == signal.SIGKILL and mode == 'kill-denied':
+                        raise PermissionError(errno.EPERM, 'fixture')
+                    if number == 0:
+                        if mode == 'absence-denied':
+                            raise PermissionError(errno.EPERM, 'fixture')
+                        raise ProcessLookupError(errno.ESRCH, 'fixture')
+                record = Path(temporary) / 'owner.json'
+                # Exhaustion is an explicit model premise, not an elapsed host run.
+                now = 1900 if mode == 'deadline-exhausted' else 100
+                with mock.patch.object(OWNER.time, 'monotonic', return_value=now), \
+                        mock.patch.object(OWNER.os, 'killpg', side_effect=killpg):
+                    status = OWNER.own_bootstrap(child, record, clock, lambda: True)
+                result = json.loads(record.read_text())
+                self.assertEqual(status, 1)
+                self.assertEqual(signals, [signal.SIGKILL, 0])
+                self.assertEqual(waits, [0 if mode == 'deadline-exhausted' else 5])
+                self.assertEqual(result['child_reaped'], mode not in ('wait-timeout', 'wait-error'))
+                self.assertEqual(result['teardown_verified'], mode not in ('wait-timeout', 'wait-error', 'absence-denied'))
+                self.assertEqual(result['deadline_met'], mode != 'deadline-exhausted')
+                self.assertEqual(result['absence_checks'], 1)
+                self.assertEqual(result['absence_error'], errno.EPERM if mode == 'absence-denied' else None)
+                if mode in ('wait-timeout', 'wait-error'):
+                    self.assertIsNotNone(result['wait_error'])
+                if mode == 'kill-denied':
+                    self.assertEqual(result['kill_error'], errno.EPERM)
+
+    def test_current_receipt_rejects_missing_or_contradictory_host_evidence(self):
+        import copy
+        full = {'pid': 123, 'returncode': -9, 'teardown_verified': True,
+                'child_reaped': True, 'bootstrap_bound': True, 'expired': False,
+                'kill_error': None, 'wait_error': None, 'clock_error': None,
+                'absence_error': None, 'absence_checks': 1,
+                'deadline_met': True, 'created_monotonic': 100,
+                'deadline_monotonic': 1900, 'finished_monotonic': 101}
+        self.assertTrue(OWNER.bootstrap_teardown_passed(full))
+        for key in full:
+            bad = copy.deepcopy(full)
+            del bad[key]
+            with self.subTest(missing=key):
+                self.assertFalse(OWNER.bootstrap_teardown_passed(bad))
+        for key, value in [('pid', False), ('pid', 0), ('pid', -1), ('returncode', -9.0),
+                           ('returncode', 0), ('absence_error', 1), ('absence_checks', False),
+                           ('absence_checks', 0), ('absence_checks', 201), ('child_reaped', False), ('child_reaped', 1),
+                           ('deadline_met', False), ('deadline_met', 1), ('clock_error', 'rollback'),
+                           ('wait_error', 'timeout'), ('kill_error', 1), ('expired', True),
+                           ('finished_monotonic', 99), ('finished_monotonic', 1900),
+                           ('finished_monotonic', 1901), ('created_monotonic', -1),
+                           ('deadline_monotonic', 1901)]:
+            bad = copy.deepcopy(full)
+            bad[key] = value
+            with self.subTest(key=key, value=value):
+                self.assertFalse(OWNER.bootstrap_teardown_passed(bad))
+        for key in ('created_monotonic', 'deadline_monotonic', 'finished_monotonic'):
+            for value in (None, False, '100', float('nan'), float('inf'), -float('inf'), 10**400):
+                bad = copy.deepcopy(full)
+                bad[key] = value
+                with self.subTest(key=key, value=value):
+                    self.assertFalse(OWNER.bootstrap_teardown_passed(bad))
+        for bad in (None, [], False, {}):
+            self.assertFalse(OWNER.bootstrap_teardown_passed(bad))
+
+    def test_delayed_receipt_write_invalidates_owner_status_without_rewriting_facts(self):
+        from types import SimpleNamespace
+        import errno
+        current = [100]
+        class Receipt:
+            def with_suffix(self, _suffix):
+                return SimpleNamespace(write_text=lambda _text: None)
+            def write_text(self, text):
+                self.original = json.loads(text)
+                current[0] = 1900
+        receipt = Receipt()
+        child = SimpleNamespace(pid=123, returncode=None)
+        def wait(timeout):
+            self.assertEqual(timeout, 5)
+            child.returncode = -9
+        child.wait = wait
+        def killpg(_pid, number):
+            if number == 0:
+                raise ProcessLookupError(errno.ESRCH, 'fixture')
+        clock = OWNER.BootstrapClock(100)
+        with mock.patch.object(OWNER.time, 'monotonic', side_effect=lambda: current[0]), \
+                mock.patch.object(OWNER.os, 'killpg', side_effect=killpg):
+            status = OWNER.own_bootstrap(child, receipt, clock, lambda: True)
+        self.assertEqual(status, 1)
+        # The record cannot self-certify its future publication. Consumers must
+        # also require the independently observed owner exit status to be zero.
+        self.assertTrue(receipt.original['deadline_met'])
+        self.assertEqual(receipt.original['finished_monotonic'], 100)
+
+    def test_stalled_absence_clock_has_a_poll_bound_and_no_signal_after_reap(self):
+        from types import SimpleNamespace
+        with tempfile.TemporaryDirectory() as temporary:
+            child = SimpleNamespace(pid=123, returncode=None)
+            def wait(timeout):
+                self.assertEqual(timeout, 5)
+                child.returncode = -9
+            child.wait = wait
+            signals = []
+            record = Path(temporary) / 'owner.json'
+            clock = OWNER.BootstrapClock(100)
+            with mock.patch.object(OWNER.time, 'monotonic', return_value=100), \
+                    mock.patch.object(OWNER.time, 'sleep') as sleeps, \
+                    mock.patch.object(OWNER.os, 'killpg', side_effect=lambda _pid, number: signals.append(number)):
+                self.assertEqual(OWNER.own_bootstrap(child, record, clock, lambda: True), 1)
+            result = json.loads(record.read_text())
+            self.assertFalse(result['teardown_verified'])
+            self.assertTrue(result['child_reaped'])
+            self.assertEqual(result['absence_checks'], 200)
+            self.assertEqual(signals, [signal.SIGKILL] + [0] * 200)
+            self.assertEqual(sleeps.call_count, 200)

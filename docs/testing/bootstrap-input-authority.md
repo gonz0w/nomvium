@@ -140,6 +140,12 @@ by bounded absence checks. Failed signals stay failed even if subsequent wait an
 absence prove teardown. After reap this profile never sends another group signal.
 It does not renew its deadline when the controller stalls or a guest starts.
 Existing other lab profiles retain their historical behavior and receipts.
+Current bootstrap controllers additionally require the [original host-envelope
+receipt check](native-bootstrap-runtime.md#original-host-vm-envelope-and-current-receipt-admission):
+checked successive samples, original cleanup deadline, explicit reap/absence and
+clock/wait errors, plus independently observed owner success. Missing current
+fields or late publication fail. Historical native receipts keep their original
+schema/admission; host regressions do not rerun or expand those results.
 
 The controller requires the full 1080-second guest allowance plus bounded binary/
 bundle transfer and host teardown before transfer, then preserves the guest/teardown

@@ -23,7 +23,8 @@ class ImageBootTests(unittest.TestCase):
                 'guest_halted': True, 'inputs_unchanged': True, 'candidate_unchanged': True,
                 'disk_sealed': True, 'aggregate_elapsed_seconds': 10,
                 'aggregate_bound': True, 'owner_returncode': 0,
-                'teardown': {'created_monotonic': 1.0, 'finished_monotonic': 2.0,
+                'teardown': {'pid': 123, 'child_reaped': True, 'deadline_met': True,
+                                 'wait_error': None, 'clock_error': None, 'absence_error': None, 'absence_checks': 1, 'deadline_monotonic': 1801.0, 'created_monotonic': 1.0, 'finished_monotonic': 2.0,
                              'bootstrap_bound': True, 'expired': False, 'kill_error': None,
                              'returncode': -9, 'teardown_verified': True}}
 
@@ -83,6 +84,18 @@ class ImageBootTests(unittest.TestCase):
             bad = copy.deepcopy(full)
             bad['teardown'][name] = value
             self.assertFalse(LAB.chain_passed(bad))
+
+    def test_chain_requires_complete_current_host_envelope_evidence(self):
+        full = self.chain_result()
+        for key in ('child_reaped', 'deadline_met', 'clock_error', 'wait_error', 'deadline_monotonic'):
+            bad = copy.deepcopy(full)
+            del bad['teardown'][key]
+            with self.subTest(missing=key): self.assertFalse(LAB.chain_passed(bad))
+        for key, value in [('clock_error', 'rollback'), ('wait_error', 'timeout'),
+                           ('child_reaped', False), ('deadline_met', False)]:
+            bad = copy.deepcopy(full)
+            bad['teardown'][key] = value
+            with self.subTest(key=key): self.assertFalse(LAB.chain_passed(bad))
 
     def test_boot_vm_has_only_new_disk_readonly_patch_cd_and_no_network(self):
         cmd = LAB.command(Path('/qemu'), Path('/private/work'), Path('/private/sockets'))

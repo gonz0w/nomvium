@@ -62,6 +62,45 @@ must still be counted. The limits remain 32/64, four compiles, preparation120s,
 compiles188s, guest1080s and hostVM1800s. The synthetic policy is not a native
 inventory or independent host/guest-clock permit implementation.
 
+## Original host VM envelope and current receipt admission
+
+The independent development [VM owner](../../tools/lab-supervisor.py) now carries
+one checked host monotonic epoch from before child creation through cleanup.
+Birth, started-receipt I/O, selector setup, controller waiting and selector close
+consume that epoch. It checks every later sample against the last valid sample,
+rejects nonfinite/negative/unrepresentable clocks, and keeps the first clock failure
+sticky. Reaching the original 1780-second work cutoff initiates SIGKILL before the
+sole-owner wait; no PID-releasing poll or post-reap signal is introduced.
+
+Selector waits and cleanup waits use the remaining original deadline. Reaping is
+at most five seconds, absence observation at most ten seconds/200 probes, all
+inside the unchanged 1800-second lifetime with its existing 20-second reservation.
+An exhausted valid clock grants no new wait allowance. If the clock is broken,
+a fixed existing five-second emergency reap is still attempted; timing is then
+unproven and exit status must fail. Unknown wait/absence, failed kill, expiry,
+late cleanup or a later clock failure cannot produce successful owner status.
+Original kill errno, wait error, absence errno/count, child-reaped state, clock
+error and pre-write cleanup deadline result remain distinct in the host receipt.
+
+The receipt cannot certify its own future write or process exit. A final sample
+after receipt publication also gates owner exit status; late publication fails
+without rewriting the earlier snapshot as if it observed the future. The three
+current bootstrap audit/construction/patch-boot controllers require both observed
+zero owner exit and the shared strict receipt check: all current fields, exact
+1800-second original deadline, finite ordered samples with finish strictly before
+expiry, exact SIGKILL return, positive PID, proved reap/absence and no failed
+clock/wait/signal facts. Missing current fields fail closed. Historical receipts
+retain their original schemas, candidates and admission results; they are not
+rewritten or promoted to current admission.
+
+This closes host supervision/accounting gaps, not the native permit issuer. Python
+receipt/selector I/O and process scheduling are not hard real-time primitives;
+outer controller timeouts and honest uncertain outcomes remain necessary. No
+native one-shot entry, durable anti-replay store, transfer budget/default, clock
+qualification or metadata wire is added. The original 120-second source-audit
+failure and unsealed disk still block dependent native execution. All other
+120/188/1080/1700, 32/64 and strict sub-128-MiB/source bounds remain unchanged.
+
 ## Compiler dependency admission
 
 The internal coordinator now requires a pre-bound compiler input closure and
@@ -1918,3 +1957,41 @@ patch, installed service, public publication or live DNS/DHCP/network change.
 A receipt-only descendant retains these implementation/test bytes and must pass
 fresh final clean repository checks, signatures and author DCO. It does not
 rebind earlier native receipts or adopt the proposed transport design.
+
+## Host envelope receipt 2026-10-16
+
+Source-bound implementation `d605f7d2d58e782ee112acb559fcfe8c7a367aac`, tree
+`777390b8bd83d3fe942b0817d38caf96e491ace4`, base
+`19cb89a4c4cd53c0aa41ce3ce6ac24afb54d5c22`; title
+`fix(lab): enforce original bootstrap host cleanup envelope`. Signed contributor
+commit and matching author DCO verified independently. The evidence-only descendant
+retains this implementation identity; it adds no native execution result.
+
+Clean implementation `make verify` passed repository/config/license/link/pin
+checks, ShellCheck/Gitleaks, **371 Python tests**, Go fmt/vet/all tests, the explicit
+profile auditor, exact profile-graph reproduction and configured cross-builds.
+Verify-log SHA256:
+`2c46b025b0dce36a9f5ac04083c66bdc65c776820727ec837fc7f935f716d337`.
+Connected working bootstrap regressions: **65 tests passed**. Existing actual
+Darwin child/EOF/early-exit/SIGCHLD/receipt-failure/selector-failure tests and new
+actual child cleanup with injected rollback/nonfinite/read-error/late setup/final
+samples passed. Separate models verify original-deadline clipping, exhausted and
+maximum-width/invalid receipt values, unknown reap/absence, 200-probe termination,
+late publication invalidating owner status and all three controllers rejecting
+missing/contradictory current evidence. The current positive actual-host receipt
+also passes the shared check. Failed-model originals are tested failures, not
+successful native timing. No elapsed 1800-second VM or native clock proof is claimed.
+
+The changed implementation is development Python supervision/controller admission;
+Go synchronization, byte parsers and native C sources are unchanged. No new race or
+parser-fuzz result is claimed. Configured OpenBSD cross-builds and shared host C
+fixtures do not establish native OpenBSD C compilation/execution or support.
+No native campaign or failed VM reuse/identical failed source-audit rerun occurred.
+The original 120-second source verification failure, unsealed disk, host Darwin
+EPERM/ownership failures and historical failed/skipped gates remain authoritative.
+The original 120/188/1080/1700/1800, 32/64, source/poll and strict sub-128-MiB bounds
+remain. Native issuance/entry/transfer/durable replay, installed/profile/clock/main,
+qualification/coordinator/replay, broader #55–#57/#22 and stability/personal-use
+acceptance remain unfinished. The proposed completion transport is unadopted and
+unimplemented. No dependency, Actions/paid synchronization, base patch, service
+installation, live system/network, deployment or public hosting change.

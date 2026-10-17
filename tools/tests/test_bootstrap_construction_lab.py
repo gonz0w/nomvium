@@ -146,7 +146,8 @@ class ConstructionTests(unittest.TestCase):
         complete = {'install_status': '0', 'installer_completed': True, 'guest_halted': True, 'installer_relink_completed': True,
                     'media_unchanged': True, 'source_unchanged': True, 'firmware_unchanged': True,
                     'qemu_unchanged': True, 'candidate_unchanged': True, 'owner_returncode': 0,
-                    'teardown': {'bootstrap_bound': True, 'expired': False, 'kill_error': None,
+                    'teardown': {'pid': 123, 'child_reaped': True, 'deadline_met': True,
+                                 'wait_error': None, 'clock_error': None, 'absence_error': None, 'absence_checks': 1, 'deadline_monotonic': 1801.0, 'bootstrap_bound': True, 'expired': False, 'kill_error': None,
                                  'returncode': -9, 'teardown_verified': True,
                                  'created_monotonic': 1.0, 'finished_monotonic': 10.0}}
         self.assertTrue(LAB.construction_passed(complete))
@@ -164,6 +165,15 @@ class ConstructionTests(unittest.TestCase):
             failed = copy.deepcopy(complete)
             failed['teardown'][key] = value
             with self.subTest(key=key): self.assertFalse(LAB.construction_passed(failed))
+        for key in ('child_reaped', 'deadline_met', 'clock_error', 'wait_error', 'deadline_monotonic'):
+            bad = copy.deepcopy(complete)
+            del bad['teardown'][key]
+            with self.subTest(missing=key): self.assertFalse(LAB.construction_passed(bad))
+        for key, value in [('clock_error', 'rollback'), ('wait_error', 'timeout'),
+                           ('child_reaped', False), ('deadline_met', False)]:
+            bad = copy.deepcopy(complete)
+            bad['teardown'][key] = value
+            with self.subTest(key=key): self.assertFalse(LAB.construction_passed(bad))
         self.assertFalse(LAB.construction_passed({}))
 
     def test_serial_consumes_each_prompt_once_without_matching_command_echo(self):
