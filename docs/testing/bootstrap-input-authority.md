@@ -146,6 +146,12 @@ checked successive samples, original cleanup deadline, explicit reap/absence and
 clock/wait errors, plus independently observed owner success. Missing current
 fields or late publication fail. Historical native receipts keep their original
 schema/admission; host regressions do not rerun or expand those results.
+The [controller-held launch binding](native-bootstrap-runtime.md#controller-held-host-owner-lineage-and-receipt-reads)
+now captures the owner/controller/VM PID and original epoch before guest work,
+uses bounded private held record reads and compares final cleanup to that snapshot.
+The audit's two existing transfer checks use the captured deadline; later path
+contents cannot renew it. Communication/read failures remain failed and retained.
+These are host consistency checks, not a native issuer or transferable capability.
 
 The controller requires the full 1080-second guest allowance plus bounded binary/
 bundle transfer and host teardown before transfer, then preserves the guest/teardown

@@ -23,7 +23,12 @@ class ImageBootTests(unittest.TestCase):
                 'guest_halted': True, 'inputs_unchanged': True, 'candidate_unchanged': True,
                 'disk_sealed': True, 'aggregate_elapsed_seconds': 10,
                 'aggregate_bound': True, 'owner_returncode': 0,
-                'teardown': {'pid': 123, 'child_reaped': True, 'deadline_met': True,
+                'owner_pid': 124, 'controller_pid': 125,
+                    'owner_launch_monotonic': 0.5, 'owner_start_observed_monotonic': 1.5,
+                    'owner_start': {'pid': 123, 'owner_pid': 124, 'controller_pid': 125,
+                                    'bootstrap_bound': True, 'created_monotonic': 1.0,
+                                    'deadline_monotonic': 1801.0},
+                    'teardown': {'pid': 123, 'owner_pid': 124, 'controller_pid': 125, 'child_reaped': True, 'deadline_met': True,
                                  'wait_error': None, 'clock_error': None, 'absence_error': None, 'absence_checks': 1, 'deadline_monotonic': 1801.0, 'created_monotonic': 1.0, 'finished_monotonic': 2.0,
                              'bootstrap_bound': True, 'expired': False, 'kill_error': None,
                              'returncode': -9, 'teardown_verified': True}}

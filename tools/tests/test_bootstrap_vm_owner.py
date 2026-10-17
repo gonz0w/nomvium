@@ -280,7 +280,7 @@ class BootstrapHostEnvelopeTests(unittest.TestCase):
                 with mock.patch.object(OWNER, 'time', SimpleNamespace(monotonic=monotonic, sleep=time.sleep)), \
                         mock.patch.object(OWNER.selectors, 'DefaultSelector', selector), \
                         mock.patch.object(OWNER.os, 'read', return_value=b''):
-                    status = OWNER.own_bootstrap(child, record, clock, lambda: False)
+                    status = OWNER.own_bootstrap(child, record, clock, lambda: False, (os.getpid(), os.getppid()))
                 result = json.loads(record.read_text())
                 self.assertEqual(child.returncode, -9)
                 self.assertTrue(result['child_reaped'])
@@ -365,7 +365,7 @@ class BootstrapHostEnvelopeTests(unittest.TestCase):
                 now = 1900 if mode == 'deadline-exhausted' else 100
                 with mock.patch.object(OWNER.time, 'monotonic', return_value=now), \
                         mock.patch.object(OWNER.os, 'killpg', side_effect=killpg):
-                    status = OWNER.own_bootstrap(child, record, clock, lambda: True)
+                    status = OWNER.own_bootstrap(child, record, clock, lambda: True, (os.getpid(), os.getppid()))
                 result = json.loads(record.read_text())
                 self.assertEqual(status, 1)
                 self.assertEqual(signals, [signal.SIGKILL, 0])
@@ -419,13 +419,12 @@ class BootstrapHostEnvelopeTests(unittest.TestCase):
         from types import SimpleNamespace
         import errno
         current = [100]
-        class Receipt:
-            def with_suffix(self, _suffix):
-                return SimpleNamespace(write_text=lambda _text: None)
-            def write_text(self, text):
-                self.original = json.loads(text)
+        receipt = Path('/model/receipt.json')
+        originals = []
+        def publish(path, value):
+            if path == receipt:
+                originals.append(value.copy())
                 current[0] = 1900
-        receipt = Receipt()
         child = SimpleNamespace(pid=123, returncode=None)
         def wait(timeout):
             self.assertEqual(timeout, 5)
@@ -436,13 +435,14 @@ class BootstrapHostEnvelopeTests(unittest.TestCase):
                 raise ProcessLookupError(errno.ESRCH, 'fixture')
         clock = OWNER.BootstrapClock(100)
         with mock.patch.object(OWNER.time, 'monotonic', side_effect=lambda: current[0]), \
-                mock.patch.object(OWNER.os, 'killpg', side_effect=killpg):
-            status = OWNER.own_bootstrap(child, receipt, clock, lambda: True)
+                mock.patch.object(OWNER.os, 'killpg', side_effect=killpg), \
+                mock.patch.object(OWNER, 'write_bootstrap_record', side_effect=publish):
+            status = OWNER.own_bootstrap(child, receipt, clock, lambda: True, (os.getpid(), os.getppid()))
         self.assertEqual(status, 1)
         # The record cannot self-certify its future publication. Consumers must
         # also require the independently observed owner exit status to be zero.
-        self.assertTrue(receipt.original['deadline_met'])
-        self.assertEqual(receipt.original['finished_monotonic'], 100)
+        self.assertTrue(originals[0]['deadline_met'])
+        self.assertEqual(originals[0]['finished_monotonic'], 100)
 
     def test_stalled_absence_clock_has_a_poll_bound_and_no_signal_after_reap(self):
         from types import SimpleNamespace
@@ -458,7 +458,7 @@ class BootstrapHostEnvelopeTests(unittest.TestCase):
             with mock.patch.object(OWNER.time, 'monotonic', return_value=100), \
                     mock.patch.object(OWNER.time, 'sleep') as sleeps, \
                     mock.patch.object(OWNER.os, 'killpg', side_effect=lambda _pid, number: signals.append(number)):
-                self.assertEqual(OWNER.own_bootstrap(child, record, clock, lambda: True), 1)
+                self.assertEqual(OWNER.own_bootstrap(child, record, clock, lambda: True, (os.getpid(), os.getppid())), 1)
             result = json.loads(record.read_text())
             self.assertFalse(result['teardown_verified'])
             self.assertTrue(result['child_reaped'])

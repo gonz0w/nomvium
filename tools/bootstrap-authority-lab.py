@@ -27,10 +27,8 @@ SPEC.loader.exec_module(LAB)
 
 def campaign_passed(report):
     """Require successful control/cleanup as well as the read-only guest facts."""
-    teardown = report.get('teardown', {})
     return (report.get('audit_passed') is True and not report.get('error')
-            and type(report.get('owner_returncode')) is int and report['owner_returncode'] == 0
-            and OWNER.bootstrap_teardown_passed(teardown)
+            and OWNER.bootstrap_owner_report_passed(report)
             and report.get('baseline_unchanged') is True and report.get('source_unchanged') is True)
 
 
@@ -91,10 +89,12 @@ def run():
     LAB.ssh_config(config, port, bootstrap, work)
     supervisor = None
     try:
+        launched = time.monotonic()
         with (work / 'qemu.log').open('wb') as log:
             supervisor = subprocess.Popen([sys.executable, str(ROOT / 'tools/lab-supervisor.py'),
                 str(work / 'teardown.json'), '--bootstrap-bound', '--',
                 *LAB.qemu_command(image, port, work)], stdin=subprocess.PIPE, stdout=log, stderr=log)
+        report.update(OWNER.capture_bootstrap_start(supervisor, work / 'teardown.json', launched, launched + 30))
         print(f'Native read-only audit: {work}', flush=True)
         boot_until = time.monotonic() + 300
         while time.monotonic() < boot_until:
@@ -125,7 +125,7 @@ def run():
         LAB.verify_rejection(LAB.connection(old, 'true'))
         report['bootstrap_key_revoked'] = True
         report['patches'] = LAB.patch_guest(config, work)
-        owner = json.loads((work / 'teardown.started.json').read_text())
+        owner = report['owner_start']
         if not owner['bootstrap_bound'] or owner['deadline_monotonic'] - time.monotonic() < 1250:
             raise TimeoutError('full remaining guest/transfer/teardown allowance unavailable')
         uploaded = LAB.connection(config, 'umask 077; cat > /var/dns-lab-bootstrap-audit; chmod 500 /var/dns-lab-bootstrap-audit',
@@ -159,10 +159,7 @@ def run():
         report['error'] = str(error)
     finally:
         if supervisor is not None:
-            supervisor.communicate(timeout=25)
-            report['owner_returncode'] = supervisor.returncode
-            receipt = work / 'teardown.json'
-            report['teardown'] = json.loads(receipt.read_text()) if receipt.exists() else {'teardown_verified': False}
+            OWNER.collect_bootstrap_teardown(supervisor, work / 'teardown.json', report)
         report['baseline_unchanged'] = LAB.digest(image) == LAB.PINS['qcow2_sha256']
         report['source_unchanged'] = source == {str(p.relative_to(ROOT)): LAB.digest(p) for p in sorted(set(inputs))}
         report['passed'] = campaign_passed(report)

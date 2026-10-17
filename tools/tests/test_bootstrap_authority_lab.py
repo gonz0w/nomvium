@@ -15,7 +15,12 @@ class AuthorityCampaignResultTests(unittest.TestCase):
     def test_guest_success_cannot_hide_failed_owner_expiry_or_controller(self):
         complete = {'audit_passed': True, 'owner_returncode': 0,
                     'baseline_unchanged': True, 'source_unchanged': True,
-                    'teardown': {'pid': 123, 'child_reaped': True, 'deadline_met': True,
+                    'owner_pid': 124, 'controller_pid': 125,
+                    'owner_launch_monotonic': 0.5, 'owner_start_observed_monotonic': 1.5,
+                    'owner_start': {'pid': 123, 'owner_pid': 124, 'controller_pid': 125,
+                                    'bootstrap_bound': True, 'created_monotonic': 1.0,
+                                    'deadline_monotonic': 1801.0},
+                    'teardown': {'pid': 123, 'owner_pid': 124, 'controller_pid': 125, 'child_reaped': True, 'deadline_met': True,
                                  'wait_error': None, 'clock_error': None, 'absence_error': None, 'absence_checks': 1, 'deadline_monotonic': 1801.0, 'teardown_verified': True, 'bootstrap_bound': True,
                                  'expired': False, 'kill_error': None, 'returncode': -9, 'created_monotonic': 1.0, 'finished_monotonic': 2.0}}
         self.assertTrue(LAB.campaign_passed(complete))
