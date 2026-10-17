@@ -1957,3 +1957,41 @@ patch, installed service, public publication or live DNS/DHCP/network change.
 A receipt-only descendant retains these implementation/test bytes and must pass
 fresh final clean repository checks, signatures and author DCO. It does not
 rebind earlier native receipts or adopt the proposed transport design.
+
+## Host envelope receipt 2026-10-16
+
+Source-bound implementation `d605f7d2d58e782ee112acb559fcfe8c7a367aac`, tree
+`777390b8bd83d3fe942b0817d38caf96e491ace4`, base
+`19cb89a4c4cd53c0aa41ce3ce6ac24afb54d5c22`; title
+`fix(lab): enforce original bootstrap host cleanup envelope`. Signed contributor
+commit and matching author DCO verified independently. The evidence-only descendant
+retains this implementation identity; it adds no native execution result.
+
+Clean implementation `make verify` passed repository/config/license/link/pin
+checks, ShellCheck/Gitleaks, **371 Python tests**, Go fmt/vet/all tests, the explicit
+profile auditor, exact profile-graph reproduction and configured cross-builds.
+Verify-log SHA256:
+`2c46b025b0dce36a9f5ac04083c66bdc65c776820727ec837fc7f935f716d337`.
+Connected working bootstrap regressions: **65 tests passed**. Existing actual
+Darwin child/EOF/early-exit/SIGCHLD/receipt-failure/selector-failure tests and new
+actual child cleanup with injected rollback/nonfinite/read-error/late setup/final
+samples passed. Separate models verify original-deadline clipping, exhausted and
+maximum-width/invalid receipt values, unknown reap/absence, 200-probe termination,
+late publication invalidating owner status and all three controllers rejecting
+missing/contradictory current evidence. The current positive actual-host receipt
+also passes the shared check. Failed-model originals are tested failures, not
+successful native timing. No elapsed 1800-second VM or native clock proof is claimed.
+
+The changed implementation is development Python supervision/controller admission;
+Go synchronization, byte parsers and native C sources are unchanged. No new race or
+parser-fuzz result is claimed. Configured OpenBSD cross-builds and shared host C
+fixtures do not establish native OpenBSD C compilation/execution or support.
+No native campaign or failed VM reuse/identical failed source-audit rerun occurred.
+The original 120-second source verification failure, unsealed disk, host Darwin
+EPERM/ownership failures and historical failed/skipped gates remain authoritative.
+The original 120/188/1080/1700/1800, 32/64, source/poll and strict sub-128-MiB bounds
+remain. Native issuance/entry/transfer/durable replay, installed/profile/clock/main,
+qualification/coordinator/replay, broader #55–#57/#22 and stability/personal-use
+acceptance remain unfinished. The proposed completion transport is unadopted and
+unimplemented. No dependency, Actions/paid synchronization, base patch, service
+installation, live system/network, deployment or public hosting change.
