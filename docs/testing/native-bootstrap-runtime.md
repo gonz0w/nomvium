@@ -2044,3 +2044,48 @@ qualification/coordinator/replay, broader #55–#57/#22 and stability/personal-u
 acceptance remain unfinished. The proposed completion transport is unadopted and
 unimplemented. No dependency, Actions/paid synchronization, base patch, service
 installation, live system/network, deployment or public hosting change.
+
+## Owner lineage receipt 2026-10-16
+
+Implementation `317a65a593caabef8f4c00734cf26fb314a43f03`, tree
+`16109e40aaf2b3135cddcf35438fa2d45fe3c983`, base
+`4553708ec243938855797a7f2f1ac6c238078eb7`; title
+`fix(lab): bind bootstrap receipts to original owner launch`. Contributor signature
+and matching author DCO separately verified. An evidence-only descendant retains
+this implementation identity and adds no native execution result.
+
+Clean implementation `make verify` passed repository/config/license/link/pin,
+ShellCheck/Gitleaks, **384 Python tests**, Go fmt/vet/all, explicit-profile auditor,
+exact profile-graph reproduction and configured cross-builds. Verify-log SHA256:
+`2f847989cc2f782d6157809d0b0609e164f39d9a9f27a3aeddf22f4fecd21ebf`.
+Connected working regressions: **78 passes**, including actual disposable Darwin
+owner/child launch and original SIGKILL/reap/absence, immutable captured start
+facts despite later path replacement and cleanup after rejected binding. Separate
+models reject renewed but self-consistent final epochs, foreign/missing/misordered/
+type-invalid lineage, dead/late/rollback startup, exhausted 600-poll startup and
+uncertain communication/receipt reads. All three controllers require the original
+snapshot and actual observed owner success. Filesystem tests reject FIFO/symlink/
+hardlink, wrong owner/mode, same-length content drift, route replacement/loss,
+short/empty/oversized and duplicate/nonfinite/malformed records without repair.
+
+The deterministic bounded JSON mutation smoke test exercises **512 inputs** at
+seed **177200**, preserving each original file's bytes. It is not coverage-guided
+or native fuzz qualification. No Go/C source or synchronization changed, and no
+new Go race result is claimed. Shared host C fixtures and configured OpenBSD
+cross-builds are not native OpenBSD C compilation/execution or qualification.
+The new record fields/read bounds apply to development host supervision, not the
+unadopted native completion transport or a native permit wire protocol.
+
+These host observations/consistency tests do not authenticate VM/installed/issuer
+facts from copied JSON. Private exclusive fixture namespace is required; file
+rename is not crash-durable storage. Python I/O/scheduling are not hard real-time.
+Uncertain communication/owner lifetime remains failed; no copied PID triggers a
+signal or retry. Historical schemas/candidates/admission remain unchanged. No
+native campaign/failed VM reuse/identical failed-source rerun occurred. Original
+failed 120-second source audit/unsealed disk, Darwin EPERM/ownership failures and
+historical failed/skipped gates remain. All 120/188/1080/1700/1800,32/64,source/poll/
+strict sub-128-MiB limits remain; native issuer/entry/transfer/durable replay,
+installed/profile/clock/source/main and complete qualification/coordinator/replay,
+#55–#57/#22, #53 adoption and stability/personal-use acceptance remain open. No
+new dependency, Action/paid sync, base patch, service installation, live system/
+network, deployment or public hosting change.
