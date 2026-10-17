@@ -96,7 +96,7 @@ def run():
                 *LAB.qemu_command(image, port, work)], stdin=subprocess.PIPE, stdout=log, stderr=log)
         report.update(OWNER.capture_bootstrap_start(supervisor, work / 'teardown.json', launched, launched + 30))
         print(f'Native read-only audit: {work}', flush=True)
-        boot_until = time.monotonic() + 300
+        boot_until = launched + 300  # Handoff/import/child birth consume the original boot window.
         while time.monotonic() < boot_until:
             if supervisor.poll() is not None:
                 raise RuntimeError('independent VM owner stopped')

@@ -122,6 +122,8 @@ and patch-boot serial/QMP connections share this same handoff deadline. This is
 stricter setup accounting, not extra preparation or guest time. The read-only audit
 uses its captured start deadline for both existing transfer checks rather than
 reading the path again after patching.
+The audit boot window also ends at original launch plus 300 seconds; owner
+import/birth and start-record waiting cannot create a new boot allowance.
 
 Owner records are published complete through a private 0600 temporary file and
 same-directory rename in the fresh exclusive single-writer fixture namespace.
@@ -2089,3 +2091,12 @@ installed/profile/clock/source/main and complete qualification/coordinator/repla
 #55–#57/#22, #53 adoption and stability/personal-use acceptance remain open. No
 new dependency, Action/paid sync, base patch, service installation, live system/
 network, deployment or public hosting change.
+
+### Audit boot-window review amendment
+
+Review of the complete launch flow tightened the audit boot deadline to the
+original controller launch plus 300 seconds, including handoff/import/child birth.
+The original 317a65a implementation receipt above remains bound to that exact
+candidate; its evidence-only descendant retained it before this additional source
+change. Final PR verification identifies and checks the later corrected candidate
+separately. No native run or additional time allocation is supplied by this change.
