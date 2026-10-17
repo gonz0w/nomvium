@@ -39,9 +39,22 @@ func TestBootstrapSignifyAuthentication(t *testing.T) {
 	if e != nil || !bytes.Equal(again, body) {
 		t.Fatal("body aliases original")
 	}
+	mutateSignature := func(b []byte) []byte {
+		_, rest, _ := bytes.Cut(b, []byte{'\n'})
+		line, _, _ := bytes.Cut(rest, []byte{'\n'})
+		raw, e := base64.StdEncoding.Strict().DecodeString(string(line))
+		if e != nil || len(raw) != 2+8+ed25519.SignatureSize {
+			t.Fatal("invalid original signature fixture", e)
+		}
+		// Keep the algorithm/key ID and canonical encoding intact. Flip a real
+		// signature bit; replacing a random base64 character with 'A' can be a no-op.
+		raw[2+8] ^= 1
+		copy(line, base64.StdEncoding.EncodeToString(raw))
+		return b
+	}
 	for name, change := range map[string]func([]byte) []byte{
 		"body":      func(b []byte) []byte { b[len(b)-2] ^= 1; return b },
-		"signature": func(b []byte) []byte { i := bytes.IndexByte(b, '\n') + 14; b[i] = 'A'; return b },
+		"signature": mutateSignature,
 		"leading":   func(b []byte) []byte { return append([]byte{'x'}, b...) },
 		"crlf":      func(b []byte) []byte { return bytes.Replace(b, []byte{'\n'}, []byte{'\r', '\n'}, 1) },
 		"truncated": func(b []byte) []byte { return b[:len(b)-1] },
@@ -49,7 +62,11 @@ func TestBootstrapSignifyAuthentication(t *testing.T) {
 		"oversize":  func(b []byte) []byte { return bytes.Repeat([]byte{'x'}, bootstrapSignedMax+1) },
 	} {
 		t.Run(name, func(t *testing.T) {
-			if _, e := VerifySignify(key, change(bytes.Clone(signed))); e == nil {
+			tampered := change(bytes.Clone(signed))
+			if bytes.Equal(tampered, signed) {
+				t.Fatal("tamper fixture did not change original input")
+			}
+			if _, e := VerifySignify(key, tampered); e == nil {
 				t.Fatal("tampered signed input accepted")
 			}
 		})

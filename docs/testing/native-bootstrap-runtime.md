@@ -2100,3 +2100,22 @@ The original 317a65a implementation receipt above remains bound to that exact
 candidate; its evidence-only descendant retained it before this additional source
 change. Final PR verification identifies and checks the later corrected candidate
 separately. No native run or additional time allocation is supplied by this change.
+
+### Preserved randomized signature-fixture failure
+
+The final full check of candidate `bfed8e88dce124f9e738aa69b2f017c3d727c427`
+passed 384 Python tests, ordinary Go tests and the host ownership suite, but FAILED
+`TestBootstrapSignifyAuthentication/signature` in the explicit-profile auditor
+suite: `tampered signed input accepted`. The original log and source identity are
+retained; this is not a passing candidate or a native signature/admission result.
+Source inspection found that the existing randomized fixture replaced a base64
+character with literal `A`, which can already be present. An unchanged valid signed
+input should authenticate, so that mutation did not always establish its premise.
+
+The corrected regression decodes the original signature header, flips one actual
+Ed25519 signature bit after the unchanged algorithm/key ID, and re-encodes it
+canonically. Every tamper case additionally requires its bytes to differ from the
+original before checking rejection. Key generation remains ephemeral; no credential
+is persisted. The verifier/parser/runtime policy is unchanged. Earlier passing
+receipts remain source-bound; this correction does not erase the failed run or
+supply native installed-key/source/permit authority.
