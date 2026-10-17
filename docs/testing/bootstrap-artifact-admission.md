@@ -128,14 +128,61 @@ the clock or allowances; success cannot be picked up again. A TryLock spans all
 callbacks and reads. Concurrent/reentrant calls return busy without changing the
 active operation or requesting its VM teardown.
 
-The independently owned VM deadline must retain 1080 seconds for this guest sequence
-and remain within the reviewed 1800-second VM bound. The guest allowance is 1080 s;
+The independently owned host VM keeps its original 1800-second bound. The coordinator
+now requires a consumed permit object instead of an absolute host deadline argument;
+its projected host guard is expressed only in the guest Go clock domain. The guest
+allowance still runs from the original entry epoch for 1080 s;
 preparation accumulates within 120 s and four compiler jobs within 188 s. Each compile
 has a complete 47-second stage/cleanup allowance. Actual owners still enforce 30 s/
 3000 poll execution, five-second reap and two-second absence. Remaining qualification
 preparation must reserve a complete 47-second owner allowance. Revalidation, artifact
 reads, qualification and between-job time count as preparation; no new windows or
 borrowing from another phase are created.
+
+### Single-use permit and conservative clock projection
+
+The trusted fixed entry supplies independently authenticated VM/permit identity,
+controller image identity, complete admission binding and fixed inventory, plus
+remaining host allowance and the complete bounded transfer/entry and host-teardown
+allowances. The coordinator consumes the object before input/source validation or
+callbacks. VM/controller identities must be nonzero, the full binding and plan
+must match and the original entry Time value must be unchanged, including its
+monotonic component. Missing/mismatched/invalid permits cannot reach a stage.
+Invalid inputs, failed preflight and later failure still consume that object; a
+new coordinator cannot reuse it. Concurrent consumers have at most one winner;
+busy/reused objects authorize nothing. Receipts copy acquired original facts,
+entry, attempted/consumed/projected flags and the resulting guest-domain guard.
+Nil/busy attempts cannot acquire an original snapshot and never mark it projected.
+
+Projection subtracts transfer/entry and teardown from the original remaining
+host duration before adding to the original guest entry. Each signed duration
+must be positive and no greater than 1800 seconds; subtraction is checked before
+any sum. At least the full 1080-second guest allowance must remain. Nonpositive,
+maximum-width, exhausted, over-cap or one-nanosecond-short allowances reject.
+Later pickup/input/validation time consumes that same entry window; it cannot
+renew either the guest deadline or projected guard. Exact wall-time reconstruction
+that discards the captured monotonic epoch is not accepted as the same entry.
+The independent host owner must still destroy the VM at its real original bound,
+even if the guest pauses or its local clock stops.
+
+This is a **typed in-memory consumer policy**, not a native issuer, wire protocol,
+transfer measurement or cryptographic authorization. Its private constructor
+copies already-admitted facts; another constructor call is not prevented by the
+receipt or by object-local consumption. The native fixed entry/host issuer must
+authenticate the actual controller/source/VM/permit and complete original budget,
+prove transfer/entry stayed inside its bound, and durably prevent duplicate
+issuance/reconstruction and failed-VM reuse. Those producers remain unavailable.
+No local duration, digest, copied Projected flag or nil model callback supplies
+that authority. Native usage remains unwired until they exist and qualify.
+The model's 100-second transfer/entry and 20-second teardown are test values,
+not adopted runtime defaults or new budgets. The proposed metadata transport
+contract remains unadopted; this adds no FD, CLI, serialization or service.
+
+The native whole export inventory must count permit/binding/plan scalars,
+framing and independent copies alongside all failed/original/teardown data.
+Portable payload floors alone do not account for those bytes. Existing source,
+per-file, 32/64, strict sub-128-MiB, 120/188/1080/1700/1800 and cleanup/poll limits
+remain unchanged. No native authentication/qualification result is implied.
 
 Before each stage the coordinator preserves outstanding complete compile allowances
 and the later eight-arm 720 s plus final export/teardown 52 s. Typed requests expose

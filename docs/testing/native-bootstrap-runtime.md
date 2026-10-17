@@ -1696,6 +1696,25 @@ pass fresh final clean checks/signatures/DCO. It does not rebind earlier native
 receipts or promote the proposed transport design.
 
 
+## Consumed permit and original guest epoch
+
+The unwired coordinator now requires the [single-use permit consumer](bootstrap-artifact-admission.md#single-use-permit-and-conservative-clock-projection)
+in place of its raw deadline argument. Independently expected VM/permit and
+controller-image identities, complete binding and stage plan are copied/bound
+before callbacks. An attempted run consumes its object even when input validation
+fails; another coordinator cannot reuse it. A conservative guest-domain guard
+subtracts the complete transfer/entry and host-teardown allowances before
+projecting from the original guest entry. At least 1080 seconds must remain at
+issuance. Preflight time and clock-domain/epoch changes cannot create a new window.
+
+This policy cannot issue/authenticate a native run permit or stop a paused guest's
+independent host clock. Real host measurement/control, bounded transfer proof,
+fixed one-shot entry, durable anti-replay and actual installed/native authority
+remain missing. New private-object construction from copied facts is not durable
+replay prevention; the native issuer must prevent it. No wire/FD mapping, runtime
+default allowance, service or native campaign is supplied. The transport proposal
+remains unadopted/unimplemented and all native/broader gates stay open.
+
 ## Inventory reservation host receipt (2026-10-16)
 
 Clean corrected signed candidate `5ebc008ca94c42f51a2c5b1cf0c3a0f191b935d0`, tree
@@ -1798,3 +1817,104 @@ Git retains authoritative design/evidence; GitHub tracks live status/dependencie
 A receipt-only descendant retains these implementation/test bytes and requires
 fresh final clean repository checks, signatures and author DCO. It supplies no
 new native execution or adoption of the proposed transport contract.
+
+
+## Permit projection host receipt (2026-10-16)
+
+Clean signed implementation `b8b72c369f9652a0656a082d1ada0d5462929e27`, tree
+`60019b7f032d8123bb5ed633c90b6260e574b1fd`, base `1cc9a057cbcdfdf6f7e3932bbe750e1aa06af2c9`.
+Actual PR title: **feat(lab): consume instance-bound bootstrap run permits**. This continues
+#177 → #55 → #56 → #57 in the connected Draft. PR197's canonical merge matches
+reviewed tree `a3a185ebce644ec1ba6da376db1cb8c22d4b2377`; known-key canonical
+signature and author DCO independently verified. Component merge supplies no
+native acceptance or adoption of the proposed metadata transport contract.
+
+Clean `make verify` passed repository/configuration/license/link/pin checks,
+ShellCheck, Gitleaks, **359 Python tests**, Go fmt/vet/all tests, explicit-profile
+auditor tests, exact graph reproduction and configured cross-builds. Contributor
+SSH signature and author DCO passed separately. The connected bootstrap/C-owner/
+completion suite passed **1399 test/subtest entries with race checking**, no
+failures/skips. Go OpenBSD/amd64 CGO-disabled test cross-build passed, SHA256
+`6635e458af338bd86cc889a647090c16cecfedf0fcc849ae58a1e540f841c3e7`; never executed.
+No OpenBSD-only C source compiled/executed and no parser changed, so no new
+parser-fuzz result is claimed. All four preliminary working checks and focused
+Go vet passed; their original logs remain distinct.
+
+The coordinator no longer accepts an absolute host deadline parameter. It
+requires a private object-local consumable permit, independently expected
+nonzero VM/permit and controller image identities, full admission binding,
+fixed stage plan and exact original guest entry Time value. Consumption precedes
+input/source validation and callbacks. Failed/nil/cancelled-context, malformed
+source, mismatched binding and later failures cannot reuse that same object in
+another coordinator; simultaneous consumption has one winner. Receipts retain
+acquired original facts and attempted/consumed/projected state as diagnostic
+values, not a transferable run capability.
+
+Projection checks positive signed/capped durations before subtracting complete
+transfer/entry and host teardown from original remaining host allowance, then
+adds only the result to the original guest entry. At least 1080 seconds must
+remain. Tests reject zero/negative/maximum-width/exhausted/over-cap and one-nanosecond-
+short allowances before callbacks, check exact 1080-second and larger projections,
+charge 30 seconds of preflight against the same 1080-second entry window, reject
+stripping its actual host monotonic Time component and keep caller/receipt copies
+from extending or changing the frozen projection. No absolute host timestamp
+crosses into the guest clock domain. Existing four compiles, phase/guest/VM,
+32/64/source/history/poll/cleanup/strict sub-128-MiB bounds remain unchanged.
+
+These tests use real disposable held files with **synthetic** host budgets,
+VM/controller/source/authority and stage observations. They launch no native
+compiler or qualification child. The 100-second transfer/entry and 20-second
+teardown deductions are model values, not adopted native defaults. An actual
+host monotonic Time test establishes only local value preservation. A new private
+constructor can create another object from copied facts; the native issuer/fixed
+entry must durably prohibit duplicate issuance/reconstruction. The policy supplies
+no native authentication, measured remaining/transfer proof, cross-domain clock
+qualification or independent host VM enforcement. Those producers remain missing;
+Projected means only local arithmetic/binding, not authority or native support.
+
+The independently rerun actual Darwin pending race retained
+elapsed=30.011937375s, polls=1282, original Error
+`bootstrap monotonic deadline`. Its separate actual host inventory **failed at
+zero with SIGKILL EPERM**, leaving later modes unattempted. Passing diagnostic-
+retention regressions do not qualify that inventory. Historical unproven host
+identity/cleanup, failed 120-second native source audit/unsealed disk and every
+other original failed/skipped gate remain authoritative. No new native campaign,
+failed-VM reuse, identical failed-source rerun or cap increase occurred.
+
+Real installed authority, authenticated one-shot entry/host permit issuance,
+bounded transfer and durable replay prevention, native profile/clock producers,
+adopted metadata wire, complete main/qualification/coordinator/replay and all
+broader constructor/eight-arm/DNS/security/load/stability/release/personal-use gates
+remain open. No new helper issue, dependency/Action/paid synchronization, daemon
+patch, installed service, public publication or live DNS/DHCP/network change.
+#177's five criteria stay unchecked/In progress; #55–#57 blocked Backlog,
+#53 Review/unfrozen, #22 Validation. Git retains design/evidence; GitHub live status.
+
+| Implementation input | SHA256 |
+| --- | --- |
+| `docs/compatibility/matrix.md` | `7b3c2cd52e592f20bca54b0e365fa14632b2f96d0c61ee14293c1aa9d5ecfaab` |
+| `docs/testing/bootstrap-artifact-admission.md` | `03cecd1616167fe0ca4da3f32ee853ec9b842eab2fcb095a68fbb985a88e1e61` |
+| `docs/testing/native-bootstrap-runtime.md` | `acb38cc48c2263f0264e7edb32fe64b826547a5e0c7ac8c6947a64d83d1c262a` |
+| `tools/unbound-build/bootstrap_admission.go` | `de8104f3ba362bdd9c70354309674a67e24727cc681760292645d19adfa167b1` |
+| `tools/unbound-build/bootstrap_admission_test.go` | `6ee7f23ed4e65382a0a3dcc4cc014b4a604f2b22e1cf291bae38ceaecb1fdca0` |
+| `tools/unbound-build/bootstrap_permit.go` | `6b6a9ef08ca1684a028d1488d6bea21acf1a0f7fddd42a01216f6cc29fee43e6` |
+| `tools/unbound-build/bootstrap_permit_test.go` | `be6de821ca98eb2da6902eb32f93d3c695b8de629e4876f981ccab4aa793651a` |
+
+| Retained local log | SHA256 |
+| --- | --- |
+| `permit-project-before.log` | `f22a0f3a42c173e4414229bdca580f45eb44848677fe9842c7a986f0da478081` |
+| `permit-implementation-signature.log` | `2468d55df8b2246797d490c93726c770cd0e07e51fbe383e1aabbd12d2f45844` |
+| `permit-openbsd-build.log` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| `permit-working4.log` | `abe40ea23a7ee079c412c48c458fdaff9fd8b46c4e62cf7fc69b1ca1fc80fb87` |
+| `permit-implementation-dco.log` | `d8131b63d1ce6fe7c920f51c239ff5f993b999fa60d5b9848376867583c2c3ab` |
+| `permit-working1.log` | `a333fc4ebc56e0f685d3ecddcaf2e580300ed3e7154afada7732b2a583884137` |
+| `permit-working3.log` | `1787ff03e0b06dccde52cfa05ebe918747f30fdcd97a1c0880ae4dd149b64d8a` |
+| `permit-working2.log` | `24e2414f227c9faf51e7b2fbb2d8aecf990ab8cc00fbb6d349c295e14c5144b5` |
+| `permit-working-vet.log` | `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| `permit-race.jsonl` | `4e528159e9694058615b7292691d69360c13c6d83180f0060cc0273ca25e6c0e` |
+| `permit-verify.log` | `5823d772a7b26fd4211a9319d14077d36a3ec1c3b3f9dda21278022d90bb800a` |
+| `permit-doc-check.log` | `d3c69c297fb2975af5e35b596d45f28f43028ff0adbc9c467fbd02ca729c39d5` |
+
+A receipt-only descendant retains these implementation/test bytes and must pass
+fresh final clean repository checks, signatures and author DCO. It does not
+rebind earlier native receipts or adopt the proposed transport design.
