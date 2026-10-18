@@ -8,6 +8,10 @@
     {
       "path": "docs/standards/shared-v0.1.0.md",
       "sha256": "07703134182b284753be762b1cd041458557aabe13c087fb5dfb20ee972b3777"
+    },
+    {
+      "path": "docs/standards/LICENSE",
+      "sha256": "6930e77961c0cf17e5aae43bb6cffd37cff8d1071dd7ee7978e2f32eac8e52fe"
     }
   ],
   "exceptions": []

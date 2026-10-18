@@ -6,8 +6,10 @@ the exact SHA-256 of [shared standards v0.1.0](shared-v0.1.0.md), copied unchang
 from `docs/standards.md` at that revision. The source is the private
 [Suite-Standards repository](https://github.com/gonz0w/suite-standards/tree/7a99fb2e6855d9f73752b182118637d9e79dc03c);
 its [BSD-3-Clause license](https://github.com/gonz0w/suite-standards/blob/7a99fb2e6855d9f73752b182118637d9e79dc03c/LICENSE)
-and Git history retain provenance. This is development documentation, with no
-runtime dependency.
+and Git history retain provenance. The exact [upstream license notice](LICENSE)
+is retained locally and hash-pinned alongside the copied prose, including its
+original Horvium contributor attribution. This is development documentation,
+with no runtime dependency.
 
 ## Scope and precedence
 
