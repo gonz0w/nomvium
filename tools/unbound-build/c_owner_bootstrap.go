@@ -3,7 +3,6 @@ package main
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"errors"
 	"os"
 	"path/filepath"
@@ -77,32 +76,12 @@ func cOwnerControlBytes(file *os.File, size, cap int64, guard func() error) ([]b
 // Hash the held image with original per-read guards. An independent VM owner
 // still contains blocked filesystem calls; no timeout goroutine or new clock.
 func (c *cOwnerBootstrapControls) verifyImage() error {
-	if err := c.guard(); err != nil {
+	digest, err := c.image.digest(uint32(os.Geteuid()), c.guard)
+	if err != nil {
 		return err
 	}
-	if err := c.image.verify(uint32(os.Geteuid())); err != nil {
-		return err
-	}
-	h := sha256.New()
-	buffer := make([]byte, 128<<10)
-	for offset := int64(0); offset < c.image.initial.Size(); {
-		if err := c.guard(); err != nil {
-			return err
-		}
-		count := int(min(int64(len(buffer)), c.image.initial.Size()-offset))
-		n, original := c.image.file.ReadAt(buffer[:count], offset)
-		after := c.guard()
-		if n != count || original != nil || after != nil {
-			return errors.Join(errors.New("incomplete held C image read"), original, after)
-		}
-		_, _ = h.Write(buffer[:n])
-		offset += int64(n)
-	}
-	if err := c.image.verify(uint32(os.Geteuid())); err != nil {
-		return err
-	}
-	if !bytes.Equal(h.Sum(nil), c.imageDigest[:]) {
-		return errors.New("held C supervisor image digest drift")
+	if digest != c.imageDigest {
+		return errors.New("C bootstrap image digest drift")
 	}
 	return c.guard()
 }

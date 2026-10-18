@@ -81,7 +81,7 @@ The subsequent #177 batch connects mandatory
 Expected profiles are bound before any stage; each held compiler image must match
 its prior target/loader/direct-library metadata before receiving an accepted digest.
 Metadata reads consume the original preparation/context/guest/VM windows, and file
-identity/size/mtime plus before/after full-image hashes must remain stable. This
+identity/owner/group/mode/links/size/mtime/change time plus guarded before/after full-image hashes must remain stable. This
 policy does not supply authenticated installed profiles or native qualification.
 
 The connected #177 follow-up adds mandatory
@@ -114,12 +114,21 @@ Swaps, links, early probe output, changed bytes, dirty namespace or lost descrip
 stop the sequence. Independently qualified output closure is still required;
 filesystem sampling is not protection against a continuously malicious root actor.
 
-Replay compares size and every byte from held SectionReaders in 32 KiB blocks,
+Replay compares size and every byte from held `ReadAt` calls in 32 KiB blocks,
 including embedded NUL/non-UTF 8 bytes. Hash equality alone, byte normalization,
 recompilation loops or later successful results cannot admit a mismatch. Boundary
 revalidation and bounded digest reads follow the comparison before the probe can
 start. Candidate digests remain diagnostic on a later failure; only the complete
 sequence sets `PolicyAccepted`.
+
+The [runtime input handoff](native-bootstrap-runtime.md#runtime-input-and-compiler-artifact-handoff)
+also freezes installed-set members/graphs before callbacks and checks original
+metadata across the complete installed and built-artifact sets. Every actual
+artifact hash/replay read and independent producer check consumes the original
+preparation/context/guest/VM guards. Original read and deadline errors survive
+together; no digest escapes a failed final metadata check. Replay still compares
+bytes rather than hash equality. These checks are cooperative drift detection,
+not an atomic snapshot, native producer or execution/acceptance authority.
 
 ## Reservations and failed evidence
 

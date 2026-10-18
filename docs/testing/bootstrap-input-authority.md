@@ -162,8 +162,11 @@ Ordinary access time changes caused by reads are excluded. Metadata equality rem
 limited by filesystem timestamp resolution and does not prove later byte stability. The code uses the actual pinned Go
 `syscall.Stat_t` fields (`Ctimespec` on Darwin, `Ctim` on OpenBSD/Linux), without
 invented target offsets or C metadata. Other host layouts fail closed pending an
-explicit implementation; this is not a runtime-support promise. That stricter
-metadata check also applies to held bundle assets and installed-key reads.
+explicit implementation; this is not a runtime-support promise. The shared
+`tools/internal/filemeta` comparison also applies to held bundle assets,
+installed-key reads and [runtime installed tools/compiler artifacts](native-bootstrap-runtime.md#runtime-input-and-compiler-artifact-handoff).
+The runtime set additionally freezes member/graph snapshots before callbacks and
+rechecks every original member after later file reads.
 
 The final pass detects drift between observations; it is not an atomic snapshot,
 a lock against privileged writers, or a retained launch capability. A mutation

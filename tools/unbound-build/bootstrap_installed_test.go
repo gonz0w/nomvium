@@ -298,7 +298,7 @@ func TestBootstrapInstalledGuardAndReadFailures(t *testing.T) {
 			}
 			return nil
 		})
-		if err == nil || !strings.Contains(err.Error(), "digest drift") {
+		if err == nil || !strings.Contains(err.Error(), "node metadata drift") {
 			t.Fatal(err)
 		}
 	})
@@ -567,4 +567,96 @@ func TestBootstrapInstalledExpectedMetadataSafety(t *testing.T) {
 			t.Fatal("retained mutable Stat pointer", err)
 		}
 	})
+}
+
+// The guard injects changes at known operation boundaries; expected facts still
+// come from the original fixture, never from the changed object or native run.
+func TestBootstrapInstalledSetHandoff(t *testing.T) {
+	for _, kind := range []string{"earlier-file", "replace-later-file", "rewrite-later-graph"} {
+		t.Run(kind, func(t *testing.T) {
+			first, second, foreign := newInstalledFixture(t), newInstalledFixture(t), newInstalledFixture(t)
+			a, err := first.build()
+			if err != nil {
+				t.Fatal(err)
+			}
+			b, err := second.build()
+			if err != nil {
+				t.Fatal(err)
+			}
+			c, err := foreign.build()
+			if err != nil {
+				t.Fatal(err)
+			}
+			calls := 0
+			if err := a.verify(first.authority, func() error { calls++; return nil }); err != nil {
+				t.Fatal(err)
+			}
+			boundary := calls + 1
+			if kind != "earlier-file" {
+				boundary = 1
+			}
+			files := []*bootstrapInstalledFile{a, b}
+			count := 0
+			guard := func() error {
+				count++
+				if count == boundary {
+					target := first.file.Name()
+					if kind != "earlier-file" {
+						target = second.file.Name()
+					}
+					if err := os.Chmod(target, 0700); err != nil {
+						return err
+					}
+					if kind == "replace-later-file" {
+						files[1] = c
+					}
+					if kind == "rewrite-later-graph" {
+						info, err := second.file.Stat()
+						if err != nil {
+							return err
+						}
+						facts, err := bootstrapInstalledStat(info)
+						if err != nil {
+							return err
+						}
+						for i := range b.entries {
+							if b.entries[i].facts.mode.IsRegular() {
+								b.entries[i].facts = facts
+							}
+						}
+					}
+				}
+				return nil
+			}
+			if err := checkBootstrapInstalledFiles(files, first.authority, []bootstrapCompilerInput{first.input, second.input}, guard); err == nil {
+				t.Fatal("accepted changed installed set", kind)
+			}
+		})
+	}
+}
+
+func TestBootstrapInstalledRestoredMetadata(t *testing.T) {
+	for _, name := range []string{".", "libexec/compiler"} {
+		t.Run(name, func(t *testing.T) {
+			fixture := newInstalledFixture(t)
+			f, err := fixture.build()
+			if err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(fixture.root, name)
+			info, err := os.Stat(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chmod(path, 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chmod(path, info.Mode().Perm()); err != nil {
+				t.Fatal(err)
+			}
+			if err := f.verify(fixture.authority, installedNoDeadline); err == nil {
+				t.Fatal("accepted restored metadata")
+			}
+		})
+	}
 }

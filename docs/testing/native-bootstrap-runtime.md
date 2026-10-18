@@ -340,7 +340,7 @@ No directory scan discovers new authority or claims to enumerate all symlinks in
 the filesystem. The approved routes and hard-link closure come from the producer.
 
 Current checks compare device/inode, owner/group, exact type/mode/link count,
-length/mtime, directory routes and link targets, then held read-only/CLOEXEC
+length/mtime/change time, directory routes and link targets, then held read-only/CLOEXEC
 anchor/file facts. File content is hashed through 128 KiB `ReadAt` chunks without
 moving the caller's offset. Original guards bracket bounded metadata operations
 and every read, with a complete metadata check before and after hashing. Short
@@ -366,6 +366,49 @@ set operations are an internal building block for its still-unimplemented native
 `Check` producer; no runtime entry or native installed-provenance adapter is wired.
 Complete images/entry/profile/qualification work and every #177 native criterion
 remain unfinished. The earlier failed native source audit is unchanged.
+
+## Runtime input and compiler-artifact handoff
+
+The read-only auditor and runtime input guards share a standard-library-only
+metadata comparison. Actual Go syscall change-time fields join the original
+inode/type/mode/owner/group/links/length/mtime facts; atime is excluded. Unknown
+host layouts fail closed. Restoring mode or mtime does not erase a recorded change.
+These observations supply neither installation authority nor write exclusion.
+
+Before the first callback, the installed-set checker copies the bounded member
+list and each frozen alias/entry/name map. A callback cannot replace a later member
+or rewrite expected graph facts. After all content hashes, one final original
+metadata/route pass covers the whole set. It adds no second content read, deadline,
+worker, discovery or alias authority. Files remain caller-owned and read-only.
+
+Quarantined compiler artifacts require original held/route metadata including
+change time and group. The original guard brackets metadata operations, every
+128 KiB digest read and both actual 32 KiB replay reads. Hashes are returned only
+after final original metadata checks; replay compares actual bytes and rechecks
+both originals. The entire built artifact set receives a final metadata pass after
+later content reads. Borrowed descriptor offsets do not move. The same artifact
+hash/check path verifies the sealed C-owner image, avoiding a second weaker reader.
+Short/failed/full-count-error reads preserve their original error and simultaneous
+deadline failure; ELF reads now retain both even when the read itself fails.
+
+Admission charges metadata/hash/ELF/replay and independent producer checks to the
+original cumulative preparation budget, excluding already charged compile time.
+Producer revalidation is separate from route hashing so it cannot recursively
+invoke that hashing. No fresh window is created. Native callbacks must still be
+bounded/cooperative, independently authenticate installed inputs and establish
+compiler-descendant absence/output closure before held artifacts are trusted.
+The mutable compilation namespace cannot be compared to an initial directory
+change time across intentional output creation. Private qualification-route hashes
+and failure-only output snapshots remain distinct paths, with their existing
+limits; these changes do not qualify them or wire a native producer.
+
+Filesystem timestamp resolution, changes after the final observation and blocking
+syscalls remain limitations. There is no atomic snapshot, writer lock or retained
+execution capability. Independent VM enforcement, native entry/profile/clock,
+issuer/transfer/replay prevention, transport/main/whole qualification and all
+#177/#55–#57/#22 acceptance remain unfinished. No new native ABI/wire, base patch,
+compiler attempt, job/process/export allowance, dependency or live-system change.
+The completion transport proposal remains unadopted/unimplemented.
 
 ## Sealed v2 C-owner command handoff
 
