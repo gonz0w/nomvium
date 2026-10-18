@@ -106,14 +106,12 @@ def digest(path, check=None):
 
 
 def construction_passed(report):
-    t = report.get('teardown', {})
-    return (OWNER.bootstrap_teardown_passed(t) and not report.get('error') and report.get('install_status') == '0'
+    return (OWNER.bootstrap_owner_report_passed(report) and not report.get('error') and report.get('install_status') == '0'
             and report.get('installer_completed') is True and report.get('guest_halted') is True
             and report.get('installer_relink_completed') is True
             and report.get('media_unchanged') is True and report.get('source_unchanged') is True
             and report.get('candidate_unchanged') is True
-            and report.get('firmware_unchanged') is True and report.get('qemu_unchanged') is True
-            and type(report.get('owner_returncode')) is int and report['owner_returncode'] == 0)
+            and report.get('firmware_unchanged') is True and report.get('qemu_unchanged') is True)
 
 
 class Channel:
@@ -337,14 +335,17 @@ def run(completion=None, enclosing_deadline=None, modern_cpu=False, scsi_media=F
                 deadline = min(deadline, enclosing_deadline)
             if deadline - time.monotonic() < 60:
                 raise TimeoutError("enclosing construction deadline exhausted before VM birth")
+            launched = time.monotonic()
+            handoff_until = min(deadline, launched + 30)
             with (work / 'qemu.log').open('wb') as log:
                 owner = subprocess.Popen([sys.executable, str(ROOT / 'tools/lab-supervisor.py'), str(work / 'teardown.json'),
                          '--bootstrap-bound', '--', *qemu_command(qemu, work, sockets, modern_cpu, scsi_media)],
                          stdin=subprocess.PIPE, stdout=log, stderr=log)
+            report.update(OWNER.capture_bootstrap_start(owner, work / 'teardown.json', launched, handoff_until))
             # This controller deadline predates VM birth and cannot extend the
             # owner's independently fixed 1800-second ceiling; reserve cleanup.
-            with connect(sockets / 'serial', owner, min(deadline, time.monotonic() + 30)) as serial_socket, \
-                    connect(sockets / 'qmp', owner, min(deadline, time.monotonic() + 30)) as qmp_socket, \
+            with connect(sockets / 'serial', owner, handoff_until) as serial_socket, \
+                    connect(sockets / 'qmp', owner, handoff_until) as qmp_socket, \
                     (work / 'console.log').open('wb') as console:
                 serial = Serial(serial_socket, deadline, console, trace)
                 qmp = QMP(qmp_socket, deadline)
@@ -378,7 +379,7 @@ def run(completion=None, enclosing_deadline=None, modern_cpu=False, scsi_media=F
             if owner is not None:
                 cleanup_started = time.monotonic()
                 try:
-                    owner.communicate(timeout=25)
+                    OWNER.collect_bootstrap_teardown(owner, work / 'teardown.json', report)
                 finally:
                     # A diagnostic write must never prevent the teardown attempt.
                     if trace is not None:
@@ -386,9 +387,6 @@ def run(completion=None, enclosing_deadline=None, modern_cpu=False, scsi_media=F
                                      'elapsed_seconds': time.monotonic() - trace.started,
                                      'duration_seconds': time.monotonic() - cleanup_started,
                                      'owner_returncode': owner.poll()})
-                report['owner_returncode'] = owner.returncode
-                receipt = work / 'teardown.json'
-                report['teardown'] = json.loads(receipt.read_text()) if receipt.exists() else {}
             report['media_unchanged'] = media_hashes == {p.name: digest(p) for p in (work / 'media').iterdir()}
             report['candidate_unchanged'] = not subprocess.check_output(['git', 'status', '--porcelain'], cwd=ROOT) and head == subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
             report['firmware_unchanged'] = firmware_hashes == {p.name: digest(p) for p in firmware.iterdir()}

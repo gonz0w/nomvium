@@ -5,6 +5,7 @@ import math
 import os
 import selectors
 import signal
+import stat
 import subprocess
 import sys
 import time
@@ -80,7 +81,154 @@ def bootstrap_teardown_passed(receipt):
             and all(receipt[k] is None for k in ('kill_error', 'wait_error', 'clock_error', 'absence_error')))
 
 
-def own_bootstrap(child, record, clock, stopping):
+BOOTSTRAP_RECORD_BYTES = 4096
+
+
+def write_bootstrap_record(path, value):
+    """Publish a complete private record in the single-writer fixture namespace."""
+    data = (json.dumps(value, allow_nan=False) + '\n').encode('ascii')
+    if len(data) > BOOTSTRAP_RECORD_BYTES:
+        raise ValueError('bootstrap host record too large')
+    # This is a fresh private fixture directory, not a general publication API.
+    # Refuse an existing target; the controller never writes these owner routes.
+    if path.exists() or path.is_symlink():
+        raise FileExistsError(str(path))
+    partial = path.with_name(path.name + '.partial')
+    fd = os.open(partial, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_CLOEXEC | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, 'wb') as stream:
+        stream.write(data)
+    os.rename(partial, path)
+
+
+def read_bootstrap_record(path):
+    """One bounded nonblocking read of a stable private regular file; no repair."""
+    fd = os.open(path, os.O_RDONLY | os.O_CLOEXEC | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        before = os.fstat(fd)
+        if (not stat.S_ISREG(before.st_mode) or stat.S_IMODE(before.st_mode) != 0o600
+                or before.st_uid != os.getuid() or before.st_nlink != 1
+                or not 0 < before.st_size <= BOOTSTRAP_RECORD_BYTES):
+            raise ValueError('unsafe bootstrap host record')
+        data = os.read(fd, BOOTSTRAP_RECORD_BYTES + 1)
+        after = os.fstat(fd)
+        try:
+            route = path.stat(follow_symlinks=False)
+        except FileNotFoundError as error:
+            # Only absence at initial open may be awaited by startup capture.
+            raise ValueError('lost bootstrap host record route after read') from error
+        def identity(info):
+            return (info.st_dev, info.st_ino, info.st_mode, info.st_uid, info.st_gid,
+                    info.st_nlink, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+        if identity(before) != identity(after) or identity(after) != identity(route) or len(data) != before.st_size:
+            raise ValueError('changed or incomplete bootstrap host record')
+    finally:
+        os.close(fd)
+    def pairs(values):
+        result = {}
+        for key, value in values:
+            if key in result:
+                raise ValueError('duplicate bootstrap host record field')
+            result[key] = value
+        return result
+    def constant(_value):
+        raise ValueError('nonfinite bootstrap host record value')
+    value = json.loads(data.decode('ascii'), object_pairs_hook=pairs, parse_constant=constant)
+    if type(value) is not dict:
+        raise ValueError('bootstrap host record is not an object')
+    return value
+
+
+def bootstrap_start_passed(start, owner_pid, controller_pid, launched, observed):
+    """Consistency against controller-held launch facts, not native authority."""
+    fields = {'pid', 'owner_pid', 'controller_pid', 'bootstrap_bound',
+              'created_monotonic', 'deadline_monotonic'}
+    if type(start) is not dict or set(start) != fields:
+        return False
+    if any(type(v) is not int or v <= 0 for v in (start['pid'], owner_pid, controller_pid)):
+        return False
+    if (type(start['owner_pid']) is not int or start['owner_pid'] != owner_pid
+            or type(start['controller_pid']) is not int or start['controller_pid'] != controller_pid
+            or len({start['pid'], owner_pid, controller_pid}) != 3 or start['bootstrap_bound'] is not True):
+        return False
+    created, deadline = start['created_monotonic'], start['deadline_monotonic']
+    if any(type(v) not in (int, float) for v in (created, deadline, launched, observed)):
+        return False
+    try:
+        return (all(math.isfinite(v) for v in (created, deadline, launched, observed))
+                and 0 <= launched <= created <= observed < deadline - BOOTSTRAP_TEARDOWN_SECONDS
+                and deadline - created == BOOTSTRAP_VM_SECONDS)
+    except OverflowError:
+        return False
+
+
+def capture_bootstrap_start(owner, path, launched, until):
+    """Capture once before guest work; an absent file alone may be awaited."""
+    if type(launched) not in (int, float) or type(until) not in (int, float):
+        raise ValueError('bootstrap host start observation clock types')
+    bootstrap_expired(launched, launched)
+    if not math.isfinite(until) or not 0 < until - launched <= 30:
+        raise ValueError('bootstrap host start observation bound')
+    last = launched
+    for _ in range(600):
+        now = time.monotonic()
+        bootstrap_expired(last, now)
+        last = now
+        if now >= until:
+            raise TimeoutError('bootstrap host start observation deadline')
+        if owner.poll() is not None:
+            raise RuntimeError('bootstrap host owner ended before handoff')
+        try:
+            start = read_bootstrap_record(path.with_suffix('.started.json'))
+        except FileNotFoundError:
+            time.sleep(min(0.05, until - now))
+            continue
+        observed = time.monotonic()
+        bootstrap_expired(last, observed)
+        if observed >= until:
+            raise TimeoutError('late bootstrap host start read')
+        if owner.poll() is not None:
+            raise RuntimeError('bootstrap host owner ended during handoff')
+        controller_pid = os.getpid()
+        if not bootstrap_start_passed(start, owner.pid, controller_pid, launched, observed):
+            raise ValueError('bootstrap host start lineage or epoch mismatch')
+        return {'owner_pid': owner.pid, 'controller_pid': controller_pid,
+                'owner_launch_monotonic': launched, 'owner_start_observed_monotonic': observed,
+                'owner_start': start}
+    raise TimeoutError('bootstrap host start observation poll bound')
+
+
+def bootstrap_owner_report_passed(report):
+    if type(report) is not dict:
+        return False
+    start, final = report.get('owner_start'), report.get('teardown')
+    observed = report.get('owner_start_observed_monotonic')
+    if not bootstrap_start_passed(start, report.get('owner_pid'), report.get('controller_pid'),
+                                  report.get('owner_launch_monotonic'), observed):
+        return False
+    return (bootstrap_teardown_passed(final)
+            and all(final.get(k) == v and type(final.get(k)) is type(v) for k, v in start.items())
+            and final['finished_monotonic'] >= observed
+            and type(report.get('owner_returncode')) is int and report['owner_returncode'] == 0
+            and not report.get('owner_cleanup_error'))
+
+
+def collect_bootstrap_teardown(owner, path, report):
+    """Preserve failed/uncertain cleanup and receipt reads; never retry or signal."""
+    errors = []
+    try:
+        owner.communicate(timeout=25)
+    except (Exception, KeyboardInterrupt) as error:
+        errors.append(type(error).__name__ + ': ' + str(error))
+    report['owner_returncode'] = owner.returncode
+    try:
+        report['teardown'] = read_bootstrap_record(path)
+    except (Exception, KeyboardInterrupt) as error:
+        errors.append(type(error).__name__ + ': ' + str(error))
+    if errors:
+        report['owner_cleanup_error'] = '; '.join(errors)
+
+
+def own_bootstrap(child, record, clock, stopping, lineage):
     """Kill before sole-owner wait; never signal after reap or renew the epoch."""
     selector = None
     expired = False
@@ -90,10 +238,10 @@ def own_bootstrap(child, record, clock, stopping):
     absence_checks = 0
     finished = None
     try:
-        record.with_suffix('.started.json').write_text(json.dumps({
-            'pid': child.pid, 'bootstrap_bound': True,
+        write_bootstrap_record(record.with_suffix('.started.json'), {
+            'pid': child.pid, 'owner_pid': lineage[0], 'controller_pid': lineage[1], 'bootstrap_bound': True,
             'created_monotonic': clock.created,
-            'deadline_monotonic': clock.deadline}) + '\n')
+            'deadline_monotonic': clock.deadline})
         # Child birth/receipt/selector setup consume the original allowance too.
         allowance = clock.remaining(0.2, clock.work_deadline)
         if allowance > 0 and not stopping():
@@ -157,15 +305,15 @@ def own_bootstrap(child, record, clock, stopping):
         finished = clock.read()
         deadline_met = clock.error is None and finished is not None and finished < clock.deadline
         reaped = child.returncode is not None
-        record.write_text(json.dumps({
-            'pid': child.pid, 'returncode': child.returncode, 'escalated': False,
+        write_bootstrap_record(record, {
+            'pid': child.pid, 'owner_pid': lineage[0], 'controller_pid': lineage[1], 'returncode': child.returncode, 'escalated': False,
             'teardown_verified': verified and reaped, 'child_reaped': reaped,
             'bootstrap_bound': True, 'expired': expired,
             'kill_error': kill_error, 'wait_error': wait_error,
             'absence_error': absence_error, 'absence_checks': absence_checks,
             'clock_error': clock.error, 'deadline_met': deadline_met,
             'created_monotonic': clock.created, 'deadline_monotonic': clock.deadline,
-            'finished_monotonic': finished}, allow_nan=False) + '\n')
+            'finished_monotonic': finished})
     if failure is not None:
         raise failure
     # The published snapshot precedes its own I/O. A late/failed post-write clock
@@ -199,9 +347,10 @@ def main():
             raise RuntimeError('default SIGCHLD disposition unavailable')
     created = time.monotonic()
     clock = BootstrapClock(created) if bounded else None
+    lineage = (os.getpid(), os.getppid()) if bounded else None
     child = subprocess.Popen(command, stdin=subprocess.DEVNULL, start_new_session=True)
     if bounded:
-        return own_bootstrap(child, record, clock, lambda: stopping)
+        return own_bootstrap(child, record, clock, lambda: stopping, lineage)
     selector = None
     escalated = False
     expired = False

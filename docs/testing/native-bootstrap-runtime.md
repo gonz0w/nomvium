@@ -101,6 +101,57 @@ qualification or metadata wire is added. The original 120-second source-audit
 failure and unsealed disk still block dependent native execution. All other
 120/188/1080/1700, 32/64 and strict sub-128-MiB/source bounds remain unchanged.
 
+## Controller-held host owner lineage and receipt reads
+
+All three current bootstrap controllers capture the start record immediately after
+launch, before guest work. The controller independently retains its actual Popen
+owner PID, its own PID and the pre-launch monotonic sample. The owner captures its
+own/controller PIDs before creating the VM child and freezes them in both records.
+Start admission requires three distinct positive exact-integer PIDs, the expected
+owner/controller values, creation between launch and observation, and the exact
+original 1800-second interval. Later final admission must match the captured child,
+owner, controller, original epoch/deadline and bootstrap profile exactly; cleanup
+cannot precede the initial observation. Re-reading/replacing the start path later
+does not replace the controller-held snapshot or renew an allowance.
+
+The start handoff uses at most 30 seconds/600 absence probes from the original
+controller launch sample, clipped by the enclosing construction deadline. Only a
+missing initial file may be awaited; malformed/partial/unsafe records, lost routes,
+owner exit and late/rollback observations fail without repair/retry. Construction
+and patch-boot serial/QMP connections share this same handoff deadline. This is
+stricter setup accounting, not extra preparation or guest time. The read-only audit
+uses its captured start deadline for both existing transfer checks rather than
+reading the path again after patching.
+The audit boot window also ends at original launch plus 300 seconds; owner
+import/birth and start-record waiting cannot create a new boot allowance.
+
+Owner records are published complete through a private 0600 temporary file and
+same-directory rename in the fresh exclusive single-writer fixture namespace.
+Existing target/partial routes fail; failures retain originals. This is host
+fixture publication, not a crash-durable record store or a general shared-directory
+transaction API. The bounded reader takes one nonblocking no-follow held read of
+at most 4096 bytes (4097-byte overflow request), requiring a current-user-owned
+0600 regular single-link file and unchanged descriptor/route identity, size and
+timestamps. Empty/short/oversized, duplicate-key, non-ASCII raw bytes/nonfinite values, non-object
+and malformed JSON fail. A vanished route after open is a failed original, not an
+unpublished file that can be retried. No user path/PID is executed or signalled.
+
+Shared final collection makes one existing 25-second communicate attempt, retains
+owner status and separately records communication/receipt errors. Failed reads or
+uncertain cleanup cannot be repaired by a previously valid snapshot. An owner that
+remains alive after communication failure is unresolved; this helper sends no new
+signal or retry and grants no admission. Original files and error facts remain
+available. Current controllers require complete launch and cleanup facts; historical
+native receipts keep their original schemas/candidates/admission results.
+
+These checks establish host bookkeeping consistency in the private fixture and
+actual host-owner lineage observations. A fabricated report or copied JSON is not
+native VM/installed/permit authority. Python scheduling/filesystem I/O are not hard
+real-time; independent host bounds and outer controller checks remain necessary.
+No native guest entry, durable replay prevention, clock/transfer qualification or
+new metadata wire/FD mapping is adopted. All native, DNS and stability gates and
+original failed/skipped receipts remain open and unchanged.
+
 ## Compiler dependency admission
 
 The internal coordinator now requires a pre-bound compiler input closure and
@@ -1995,3 +2046,76 @@ qualification/coordinator/replay, broader #55–#57/#22 and stability/personal-u
 acceptance remain unfinished. The proposed completion transport is unadopted and
 unimplemented. No dependency, Actions/paid synchronization, base patch, service
 installation, live system/network, deployment or public hosting change.
+
+## Owner lineage receipt 2026-10-16
+
+Implementation `317a65a593caabef8f4c00734cf26fb314a43f03`, tree
+`16109e40aaf2b3135cddcf35438fa2d45fe3c983`, base
+`4553708ec243938855797a7f2f1ac6c238078eb7`; title
+`fix(lab): bind bootstrap receipts to original owner launch`. Contributor signature
+and matching author DCO separately verified. An evidence-only descendant retains
+this implementation identity and adds no native execution result.
+
+Clean implementation `make verify` passed repository/config/license/link/pin,
+ShellCheck/Gitleaks, **384 Python tests**, Go fmt/vet/all, explicit-profile auditor,
+exact profile-graph reproduction and configured cross-builds. Verify-log SHA256:
+`2f847989cc2f782d6157809d0b0609e164f39d9a9f27a3aeddf22f4fecd21ebf`.
+Connected working regressions: **78 passes**, including actual disposable Darwin
+owner/child launch and original SIGKILL/reap/absence, immutable captured start
+facts despite later path replacement and cleanup after rejected binding. Separate
+models reject renewed but self-consistent final epochs, foreign/missing/misordered/
+type-invalid lineage, dead/late/rollback startup, exhausted 600-poll startup and
+uncertain communication/receipt reads. All three controllers require the original
+snapshot and actual observed owner success. Filesystem tests reject FIFO/symlink/
+hardlink, wrong owner/mode, same-length content drift, route replacement/loss,
+short/empty/oversized and duplicate/nonfinite/malformed records without repair.
+
+The deterministic bounded JSON mutation smoke test exercises **512 inputs** at
+seed **177200**, preserving each original file's bytes. It is not coverage-guided
+or native fuzz qualification. No Go/C source or synchronization changed, and no
+new Go race result is claimed. Shared host C fixtures and configured OpenBSD
+cross-builds are not native OpenBSD C compilation/execution or qualification.
+The new record fields/read bounds apply to development host supervision, not the
+unadopted native completion transport or a native permit wire protocol.
+
+These host observations/consistency tests do not authenticate VM/installed/issuer
+facts from copied JSON. Private exclusive fixture namespace is required; file
+rename is not crash-durable storage. Python I/O/scheduling are not hard real-time.
+Uncertain communication/owner lifetime remains failed; no copied PID triggers a
+signal or retry. Historical schemas/candidates/admission remain unchanged. No
+native campaign/failed VM reuse/identical failed-source rerun occurred. Original
+failed 120-second source audit/unsealed disk, Darwin EPERM/ownership failures and
+historical failed/skipped gates remain. All 120/188/1080/1700/1800,32/64,source/poll/
+strict sub-128-MiB limits remain; native issuer/entry/transfer/durable replay,
+installed/profile/clock/source/main and complete qualification/coordinator/replay,
+#55–#57/#22, #53 adoption and stability/personal-use acceptance remain open. No
+new dependency, Action/paid sync, base patch, service installation, live system/
+network, deployment or public hosting change.
+
+### Audit boot-window review amendment
+
+Review of the complete launch flow tightened the audit boot deadline to the
+original controller launch plus 300 seconds, including handoff/import/child birth.
+The original 317a65a implementation receipt above remains bound to that exact
+candidate; its evidence-only descendant retained it before this additional source
+change. Final PR verification identifies and checks the later corrected candidate
+separately. No native run or additional time allocation is supplied by this change.
+
+### Preserved randomized signature-fixture failure
+
+The final full check of candidate `bfed8e88dce124f9e738aa69b2f017c3d727c427`
+passed 384 Python tests, ordinary Go tests and the host ownership suite, but FAILED
+`TestBootstrapSignifyAuthentication/signature` in the explicit-profile auditor
+suite: `tampered signed input accepted`. The original log and source identity are
+retained; this is not a passing candidate or a native signature/admission result.
+Source inspection found that the existing randomized fixture replaced a base64
+character with literal `A`, which can already be present. An unchanged valid signed
+input should authenticate, so that mutation did not always establish its premise.
+
+The corrected regression decodes the original signature header, flips one actual
+Ed25519 signature bit after the unchanged algorithm/key ID, and re-encodes it
+canonically. Every tamper case additionally requires its bytes to differ from the
+original before checking rejection. Key generation remains ephemeral; no credential
+is persisted. The verifier/parser/runtime policy is unchanged. Earlier passing
+receipts remain source-bound; this correction does not erase the failed run or
+supply native installed-key/source/permit authority.

@@ -169,15 +169,13 @@ def construction_observation(frame, boot, expected):
 
 def chain_controls_passed(report):
     if type(report.get('construction_audit_required', False)) is not bool: return False
-    t = report.get('teardown', {})
     audit_passed = (report.get('construction_audit_passed') is True
                     and report.get('cpu_model') == 'max' and report.get('media_bus') == 'virtio-scsi')
-    return (C.OWNER.bootstrap_teardown_passed(t) and (report.get('construction_audit_required') is not True or audit_passed)
+    return (C.OWNER.bootstrap_owner_report_passed(report) and (report.get('construction_audit_required') is not True or audit_passed)
             and not report.get('error') and report.get('origin_passed') is True
             and report.get('patch_status') == '0' and report.get('reboot_observed') is True
             and report.get('guest_halted') is True and report.get('inputs_unchanged') is True
-            and report.get('candidate_unchanged') is True and report.get('aggregate_bound') is True
-            and type(report.get('owner_returncode')) is int and report['owner_returncode'] == 0)
+            and report.get('candidate_unchanged') is True and report.get('aggregate_bound') is True)
 
 
 def chain_passed(report):
@@ -313,12 +311,15 @@ def run_chain(construction_audit, started, deadline, trace):
         sockets = Path(short)
         try:
             check()
+            launched = time.monotonic()
+            handoff_until = min(deadline, launched + 30)
             with (work / 'qemu.log').open('wb') as log:
                 owner = subprocess.Popen([sys.executable, str(ROOT / 'tools/lab-supervisor.py'), str(work / 'teardown.json'),
                     '--bootstrap-bound', '--', *command(qemu, work, sockets, modern_cpu=construction_audit,
                                                         scsi_media=construction_audit)], stdin=subprocess.PIPE, stdout=log, stderr=log)
-            with C.connect(sockets / 'serial', owner, min(deadline, time.monotonic() + 30)) as serial_socket, \
-                    C.connect(sockets / 'qmp', owner, min(deadline, time.monotonic() + 30)) as qmp_socket, \
+            report.update(C.OWNER.capture_bootstrap_start(owner, work / 'teardown.json', launched, handoff_until))
+            with C.connect(sockets / 'serial', owner, handoff_until) as serial_socket, \
+                    C.connect(sockets / 'qmp', owner, handoff_until) as qmp_socket, \
                     (work / 'console.log').open('wb') as log:
                 serial, qmp = C.Serial(serial_socket, deadline, log, trace), C.QMP(qmp_socket, deadline)
                 qmp.command('cont')
@@ -362,15 +363,12 @@ def run_chain(construction_audit, started, deadline, trace):
             if owner is not None:
                 cleanup_started = time.monotonic()
                 try:
-                    owner.communicate(timeout=25)
+                    C.OWNER.collect_bootstrap_teardown(owner, work / 'teardown.json', report)
                 finally:
                     trace.write({'event': 'owner-cleanup-wait-ended', 'stage': 'patch-owner-cleanup',
                                  'elapsed_seconds': time.monotonic() - trace.started,
                                  'duration_seconds': time.monotonic() - cleanup_started,
                                  'owner_returncode': owner.poll()})
-                report['owner_returncode'] = owner.returncode
-                path = work / 'teardown.json'
-                report['teardown'] = json.loads(path.read_text()) if path.exists() else {}
             with trace.stage('boot-chain-drift-checks'):
                 report['inputs_unchanged'] = identities == {str(p): C.digest(p) for p in inputs}
                 report['candidate_unchanged'] = (not subprocess.check_output(['git', 'status', '--porcelain'], cwd=ROOT)
