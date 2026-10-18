@@ -4,12 +4,15 @@ package main
 import (
 	"crypto/sha256"
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/gonz0w/nomvium/tools/internal/filemeta"
 )
 
 const bootstrapInstalledNodesMax = 256
@@ -28,11 +31,11 @@ type bootstrapInstalledNode struct {
 }
 
 type bootstrapInstalledFacts struct {
-	dev, ino, links uint64
-	uid, gid        uint32
-	mode            os.FileMode
-	size            int64
-	modified        time.Time
+	dev, ino, links   uint64
+	uid, gid          uint32
+	mode              os.FileMode
+	size              int64
+	modified, changed time.Time
 }
 
 func bootstrapInstalledStat(info os.FileInfo) (bootstrapInstalledFacts, error) {
@@ -43,7 +46,11 @@ func bootstrapInstalledStat(info os.FileInfo) (bootstrapInstalledFacts, error) {
 	if !ok || s == nil {
 		return bootstrapInstalledFacts{}, errors.New("unknown installed metadata")
 	}
-	return bootstrapInstalledFacts{uint64(s.Dev), uint64(s.Ino), uint64(s.Nlink), s.Uid, s.Gid, info.Mode(), info.Size(), info.ModTime().UTC()}, nil
+	changed, valid := filemeta.ChangeTime(info)
+	if !valid {
+		return bootstrapInstalledFacts{}, errors.New("unknown installed change time")
+	}
+	return bootstrapInstalledFacts{uint64(s.Dev), uint64(s.Ino), uint64(s.Nlink), s.Uid, s.Gid, info.Mode(), info.Size(), info.ModTime().UTC(), changed}, nil
 }
 
 type bootstrapInstalledEntry struct {
@@ -331,18 +338,34 @@ func checkBootstrapInstalledFiles(files []*bootstrapInstalledFile, authority [32
 	for _, input := range inputs {
 		admitted[input.Path] = input
 	}
+	// No callback may replace a later member or rewrite expected graph facts.
+	// Bound before copying, then use only these private snapshots for the handoff.
+	frozen := make([]bootstrapInstalledFile, len(files))
 	seen := make(map[string]bool)
-	for _, f := range files {
-		if f == nil || seen[f.input.Path] || admitted[f.input.Path] != f.input || f.authority != authority {
+	for i, f := range files {
+		if f == nil || seen[f.input.Path] || admitted[f.input.Path] != f.input || f.authority != authority ||
+			len(f.entries) < 2 || len(f.entries) > bootstrapInstalledNodesMax || len(f.byName) != len(f.entries) || len(f.aliases) == 0 || len(f.aliases) > bootstrapInstalledNodesMax {
 			return errors.New("installed file outside prior input authority/closure")
 		}
 		seen[f.input.Path] = true
+		frozen[i] = *f
+		frozen[i].entries = slices.Clone(f.entries)
+		frozen[i].byName = maps.Clone(f.byName)
+		frozen[i].aliases = slices.Clone(f.aliases)
 	}
-	for _, f := range files {
-		if err := f.verify(authority, guard); err != nil {
+	for i := range frozen {
+		if err := frozen[i].verify(authority, guard); err != nil {
 			return err
 		}
 	}
+	// A later member's read must not hide drift in an earlier verified member.
+	// Recheck original facts, without granting a new digest/time window or lock.
+	for i := range frozen {
+		if err := frozen[i].metadata(guard); err != nil {
+			return err
+		}
+	}
+
 	return nil
 }
 

@@ -17,6 +17,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/gonz0w/nomvium/tools/internal/filemeta"
 )
 
 //go:embed inputs.json
@@ -181,14 +183,8 @@ func readAndCheck(r io.Reader, p []byte, check func() error) (int, error) {
 	}
 	return n, readErr
 }
-func sameMetadata(a, b os.FileInfo) bool {
-	if a == nil || b == nil || !os.SameFile(a, b) || a.Mode() != b.Mode() || a.Size() != b.Size() || a.ModTime() != b.ModTime() {
-		return false
-	}
-	left, leftOK := a.Sys().(*syscall.Stat_t)
-	right, rightOK := b.Sys().(*syscall.Stat_t)
-	return leftOK && rightOK && left != nil && right != nil && left.Uid == right.Uid && left.Gid == right.Gid && left.Nlink == right.Nlink && sameChangeTime(left, right)
-}
+func sameMetadata(a, b os.FileInfo) bool { return filemeta.Same(a, b) }
+
 func privateFile(st os.FileInfo, uid uint32) bool {
 	s, ok := st.Sys().(*syscall.Stat_t)
 	return ok && st.Mode().IsRegular() && st.Mode().Perm() == 0600 && s.Uid == uid && s.Nlink == 1

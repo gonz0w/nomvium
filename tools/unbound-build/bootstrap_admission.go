@@ -12,6 +12,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/gonz0w/nomvium/tools/internal/filemeta"
 )
 
 // Internal research policy, deliberately unwired. A trusted native producer must
@@ -292,52 +294,115 @@ type bootstrapArtifact struct {
 	initial os.FileInfo
 }
 
-func (a bootstrapArtifact) verify(uid uint32) error {
+// The original guard brackets each bounded metadata/read operation. It remains
+// cooperative: independent native owner/VM bounds must handle blocked syscalls.
+func bootstrapInputOperation(guard func() error, operation func() error) error {
+	if guard == nil {
+		return errors.New("missing bootstrap input guard")
+	}
+	if err := guard(); err != nil {
+		return err
+	}
+	original := operation()
+	return errors.Join(original, guard())
+}
+
+func (a bootstrapArtifact) verify(uid uint32, guard func() error) error {
 	if a.file == nil || a.initial == nil || !filepath.IsAbs(a.path) || filepath.Clean(a.path) != a.path {
 		return errors.New("missing/noncanonical held bootstrap artifact")
 	}
-	canonical, e := filepath.EvalSymlinks(a.path)
-	if e != nil || canonical != a.path {
-		return errors.New("bootstrap artifact symlink")
+	if err := bootstrapInputOperation(guard, func() error {
+		canonical, err := filepath.EvalSymlinks(a.path)
+		if err != nil || canonical != a.path {
+			return errors.Join(errors.New("bootstrap artifact symlink"), err)
+		}
+		return nil
+	}); err != nil {
+		return err
 	}
-	held, e := a.file.Stat()
-	if e != nil {
-		return e
+	var held, route os.FileInfo
+	if err := bootstrapInputOperation(guard, func() (err error) { held, err = a.file.Stat(); return }); err != nil {
+		return err
 	}
-	path, e := os.Lstat(a.path)
-	if e != nil {
-		return e
+	if err := bootstrapInputOperation(guard, func() (err error) { route, err = os.Lstat(a.path); return }); err != nil {
+		return err
 	}
-	m, ok := held.Sys().(*syscall.Stat_t)
-	access, ae := bootstrapAccess(a.file)
-	flags, fe := bootstrapDescriptorFlags(a.file)
-	if !ok || !held.Mode().IsRegular() || held.Mode() != 0700 || m.Uid != uid || m.Nlink != 1 ||
-		!os.SameFile(held, a.initial) || !os.SameFile(held, path) || ae != nil || access != syscall.O_RDONLY || fe != nil || flags != syscall.FD_CLOEXEC ||
-		held.Size() <= 0 || held.Size() > 64<<20 || held.Size() != a.initial.Size() || held.Size() != path.Size() || !held.ModTime().Equal(a.initial.ModTime()) || !held.ModTime().Equal(path.ModTime()) {
-		return errors.New("bootstrap artifact identity/owner/mode/access/size drift")
-	}
-	return nil
+	return bootstrapInputOperation(guard, func() error {
+		st, ok := held.Sys().(*syscall.Stat_t)
+		access, ae := bootstrapAccess(a.file)
+		flags, fe := bootstrapDescriptorFlags(a.file)
+		if !ok || st == nil || held.Mode() != 0700 || !held.Mode().IsRegular() || st.Uid != uid || st.Nlink != 1 ||
+			!filemeta.Same(a.initial, held) || !filemeta.Same(a.initial, route) || ae != nil || access != syscall.O_RDONLY || fe != nil || flags != syscall.FD_CLOEXEC || held.Size() <= 0 || held.Size() > 64<<20 {
+			return errors.Join(errors.New("bootstrap artifact identity/owner/group/mode/access/size/time drift"), ae, fe)
+		}
+		return nil
+	})
 }
 
-// Equality is byte-for-byte over the held inodes, not just a hash comparison.
-// Independent Check/route/digest checks bracket this bounded read; native owners
-// must already have established output closure and compiler descendant absence.
-func bootstrapArtifactsEqual(a, b bootstrapArtifact) error {
-	x, e1 := a.file.Stat()
-	y, e2 := b.file.Stat()
-	if e1 != nil || e2 != nil || x.Size() != y.Size() || x.Size() <= 0 || x.Size() > 64<<20 {
-		return errors.Join(errors.New("bootstrap replay size mismatch"), e1, e2)
-	}
-	r, s := io.NewSectionReader(a.file, 0, x.Size()), io.NewSectionReader(b.file, 0, y.Size())
-	buf, other := make([]byte, 32<<10), make([]byte, 32<<10)
-	for remaining := x.Size(); remaining > 0; {
-		n := int(min(remaining, int64(len(buf))))
-		_, e1 = io.ReadFull(r, buf[:n])
-		_, e2 = io.ReadFull(s, other[:n])
-		if e1 != nil || e2 != nil || !bytes.Equal(buf[:n], other[:n]) {
-			return errors.Join(errors.New("bootstrap replay byte mismatch"), e1, e2)
+// ReadAt preserves borrowed descriptor offsets, checks exact counts and keeps
+// both the original I/O error and a simultaneous original deadline failure.
+func bootstrapInputRead(input io.ReaderAt, p []byte, off int64, guard func() error) error {
+	return bootstrapInputOperation(guard, func() error {
+		n, err := input.ReadAt(p, off)
+		if n != len(p) || err != nil {
+			return errors.Join(errors.New("incomplete held bootstrap input read"), err)
 		}
-		remaining -= int64(n)
+		return nil
+	})
+}
+
+func (a bootstrapArtifact) digest(uid uint32, guard func() error) ([32]byte, error) {
+	var result [32]byte
+	if err := a.verify(uid, guard); err != nil {
+		return result, err
+	}
+	hash := sha256.New()
+	buf := make([]byte, 128<<10)
+	for off := int64(0); off < a.initial.Size(); {
+		want := int(min(int64(len(buf)), a.initial.Size()-off))
+		if err := bootstrapInputRead(a.file, buf[:want], off, guard); err != nil {
+			return result, err
+		}
+		_, _ = hash.Write(buf[:want])
+		off += int64(want)
+	}
+	if err := a.verify(uid, guard); err != nil {
+		return result, err
+	}
+	copy(result[:], hash.Sum(nil))
+	return result, nil
+}
+
+// Equality uses actual held bytes, not hashes. All inputs retain original facts
+// through the complete pair; no alias opening, retry or offset movement occurs.
+// Native authority must first prove compiler descendants absent/output closure.
+func bootstrapArtifactsEqual(a, b bootstrapArtifact, uid uint32, guard func() error) error {
+	for _, f := range []bootstrapArtifact{a, b} {
+		if err := f.verify(uid, guard); err != nil {
+			return err
+		}
+	}
+	if a.initial.Size() != b.initial.Size() {
+		return errors.New("bootstrap replay size mismatch")
+	}
+	buf, other := make([]byte, 32<<10), make([]byte, 32<<10)
+	for off := int64(0); off < a.initial.Size(); {
+		n := int(min(a.initial.Size()-off, int64(len(buf))))
+		if err := bootstrapInputRead(a.file, buf[:n], off, guard); err != nil {
+			return err
+		}
+		if err := bootstrapInputRead(b.file, other[:n], off, guard); err != nil {
+			return err
+		}
+		if !bytes.Equal(buf[:n], other[:n]) {
+			return errors.New("bootstrap replay byte mismatch")
+		}
+		off += int64(n)
+	}
+	for _, f := range []bootstrapArtifact{a, b} {
+		if err := f.verify(uid, guard); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -484,7 +549,25 @@ func (c *bootstrapAdmission) run(ctx context.Context, b bootstrapAdmissionBindin
 		last = t
 		return ctx.Err()
 	}
-	routes := func() error {
+	preparationClock := func() error {
+		if err := clock(); err != nil {
+			return err
+		}
+		out.PreparationUsed = last.Sub(start) - out.CompileUsed
+		if out.PreparationUsed >= 120*time.Second {
+			return errors.New("bootstrap artifact preparation deadline")
+		}
+		return nil
+	}
+	// Independent producer checks must not recursively hash the route inventory.
+	readAuthority := func(q bootstrapStageRequest) error {
+		if err := preparationClock(); err != nil {
+			return err
+		}
+		original := ops.Check(ctx, q)
+		return errors.Join(original, preparationClock())
+	}
+	routes := func(q bootstrapStageRequest) error {
 		held, e := root.Stat()
 		if e != nil {
 			return e
@@ -507,7 +590,7 @@ func (c *bootstrapAdmission) run(ctx context.Context, b bootstrapAdmissionBindin
 				}
 				continue
 			}
-			if e := a.verify(uid); e != nil {
+			if e := a.verify(uid, preparationClock); e != nil {
 				return e
 			}
 			for j := 0; j < i; j++ {
@@ -515,26 +598,32 @@ func (c *bootstrapAdmission) run(ctx context.Context, b bootstrapAdmissionBindin
 					return errors.New("aliased bootstrap artifacts")
 				}
 			}
-			h, e := bootstrapDigest(a.file, 64<<20)
+			h, e := a.digest(uid, func() error { return readAuthority(q) })
 			if e != nil || h != digests[i] {
 				return errors.Join(errors.New("quarantined bootstrap artifact drift"), e)
 			}
 		}
+		for i, a := range artifacts {
+			if built[i] {
+				if err := a.verify(uid, preparationClock); err != nil {
+					return err
+				}
+			}
+		}
+
 		return nil
 	}
 	check := func(q bootstrapStageRequest) error {
-		if e := clock(); e != nil {
-			return e
+		if err := readAuthority(q); err != nil {
+			return err
 		}
-		if e := ops.Check(ctx, q); e != nil {
-			return e
+		if err := routes(q); err != nil {
+			return err
 		}
-		if e := routes(); e != nil {
-			return e
-		}
-		return clock()
+		return preparationClock()
 	}
-	if e := routes(); e != nil {
+
+	if e := routes(request(bootstrapStages()[0])); e != nil {
 		return fail(e)
 	}
 	artifactIndex := 0
@@ -669,7 +758,7 @@ func (c *bootstrapAdmission) run(ctx context.Context, b bootstrapAdmissionBindin
 			if e := clock(); e != nil {
 				return finish(e)
 			}
-			if e := artifacts[artifactIndex].verify(uid); e != nil {
+			if e := artifacts[artifactIndex].verify(uid, preparationClock); e != nil {
 				return finish(e)
 			}
 			profileIndex := 0
@@ -679,26 +768,22 @@ func (c *bootstrapAdmission) run(ctx context.Context, b bootstrapAdmissionBindin
 				profileIndex = 2
 			}
 			readGuard := func() error {
-				if e := clock(); e != nil {
-					return e
+				if err := readAuthority(q); err != nil {
+					return err
 				}
-				out.PreparationUsed = last.Sub(start) - out.CompileUsed
-				if out.PreparationUsed >= 120*time.Second {
-					return errors.New("bootstrap ELF preparation deadline")
-				}
-				return artifacts[artifactIndex].verify(uid)
+				return artifacts[artifactIndex].verify(uid, preparationClock)
 			}
 			if e := readGuard(); e != nil {
 				return finish(e)
 			}
-			h, e := bootstrapDigest(held, 64<<20)
+			h, e := artifacts[artifactIndex].digest(uid, readGuard)
 			if e != nil {
 				return finish(e)
 			}
 			if e := checkBootstrapELF(held, info.Size(), profiles[profileIndex], readGuard); e != nil {
 				return finish(e)
 			}
-			after, e := bootstrapDigest(held, 64<<20)
+			after, e := artifacts[artifactIndex].digest(uid, readGuard)
 			if e != nil || after != h {
 				return finish(errors.Join(errors.New("bootstrap image changed across metadata admission"), e))
 			}
@@ -712,7 +797,7 @@ func (c *bootstrapAdmission) run(ctx context.Context, b bootstrapAdmissionBindin
 			return finish(e)
 		}
 		if item.Stage == bootstrapReplaySupervisor {
-			if e := bootstrapArtifactsEqual(artifacts[0], artifacts[2]); e != nil {
+			if e := bootstrapArtifactsEqual(artifacts[0], artifacts[2], uid, func() error { return readAuthority(request(item.Stage)) }); e != nil {
 				return finish(e)
 			}
 			if e := check(request(item.Stage)); e != nil {

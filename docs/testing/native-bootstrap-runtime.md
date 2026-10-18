@@ -340,7 +340,7 @@ No directory scan discovers new authority or claims to enumerate all symlinks in
 the filesystem. The approved routes and hard-link closure come from the producer.
 
 Current checks compare device/inode, owner/group, exact type/mode/link count,
-length/mtime, directory routes and link targets, then held read-only/CLOEXEC
+length/mtime/change time, directory routes and link targets, then held read-only/CLOEXEC
 anchor/file facts. File content is hashed through 128 KiB `ReadAt` chunks without
 moving the caller's offset. Original guards bracket bounded metadata operations
 and every read, with a complete metadata check before and after hashing. Short
@@ -366,6 +366,49 @@ set operations are an internal building block for its still-unimplemented native
 `Check` producer; no runtime entry or native installed-provenance adapter is wired.
 Complete images/entry/profile/qualification work and every #177 native criterion
 remain unfinished. The earlier failed native source audit is unchanged.
+
+## Runtime input and compiler-artifact handoff
+
+The read-only auditor and runtime input guards share a standard-library-only
+metadata comparison. Actual Go syscall change-time fields join the original
+inode/type/mode/owner/group/links/length/mtime facts; atime is excluded. Unknown
+host layouts fail closed. Restoring mode or mtime does not erase a recorded change.
+These observations supply neither installation authority nor write exclusion.
+
+Before the first callback, the installed-set checker copies the bounded member
+list and each frozen alias/entry/name map. A callback cannot replace a later member
+or rewrite expected graph facts. After all content hashes, one final original
+metadata/route pass covers the whole set. It adds no second content read, deadline,
+worker, discovery or alias authority. Files remain caller-owned and read-only.
+
+Quarantined compiler artifacts require original held/route metadata including
+change time and group. The original guard brackets metadata operations, every
+128 KiB digest read and both actual 32 KiB replay reads. Hashes are returned only
+after final original metadata checks; replay compares actual bytes and rechecks
+both originals. The entire built artifact set receives a final metadata pass after
+later content reads. Borrowed descriptor offsets do not move. The same artifact
+hash/check path verifies the sealed C-owner image, avoiding a second weaker reader.
+Short/failed/full-count-error reads preserve their original error and simultaneous
+deadline failure; ELF reads now retain both even when the read itself fails.
+
+Admission charges metadata/hash/ELF/replay and independent producer checks to the
+original cumulative preparation budget, excluding already charged compile time.
+Producer revalidation is separate from route hashing so it cannot recursively
+invoke that hashing. No fresh window is created. Native callbacks must still be
+bounded/cooperative, independently authenticate installed inputs and establish
+compiler-descendant absence/output closure before held artifacts are trusted.
+The mutable compilation namespace cannot be compared to an initial directory
+change time across intentional output creation. Private qualification-route hashes
+and failure-only output snapshots remain distinct paths, with their existing
+limits; these changes do not qualify them or wire a native producer.
+
+Filesystem timestamp resolution, changes after the final observation and blocking
+syscalls remain limitations. There is no atomic snapshot, writer lock or retained
+execution capability. Independent VM enforcement, native entry/profile/clock,
+issuer/transfer/replay prevention, transport/main/whole qualification and all
+#177/#55–#57/#22 acceptance remain unfinished. No new native ABI/wire, base patch,
+compiler attempt, job/process/export allowance, dependency or live-system change.
+The completion transport proposal remains unadopted/unimplemented.
 
 ## Sealed v2 C-owner command handoff
 
@@ -2344,3 +2387,63 @@ audit, unsealed disk, Darwin EPERM/ownership and historical failed/skipped recei
 remain limiting. No native campaign, failed-VM reuse, base/daemon patch, dependency,
 Action/paid sync, service installation, live system/network, deployment or publication.
 #53 adoption, #55–#57/#22 and stability/personal-use acceptance remain open.
+
+## Runtime input handoff receipt 2026-10-18
+
+Implementation `f56a93426c1b4da170a4d11c9fdc7a1d5a2830fa`, tree
+`3d081be034eb9f91e21f0397f14558eb3baf7eec`, base
+`99e287d79faf291e7717e3d95903d1dad2efa82f`; title
+`fix(lab): guard installed inputs and compiler artifacts`. Contributor signature
+and author DCO verified independently. This is one consolidated installed-set →
+compiler-artifact hash/ELF/replay → sealed C image batch under #177/#55–#57.
+GitHub owns its live Draft/branch and remaining task status; no issue closes.
+
+Clean implementation `make verify` passed repository/config/license/link/pin,
+ShellCheck/Gitleaks, **384 Python tests**, Go fmt/vet/all tests, explicit-profile
+auditor, exact profile-graph reproduction and configured cross-builds. Log SHA256:
+`bf19d6093fa2b62a7eecc068ec46d4cb12ed70fdb11011abc829769f9b438edd`.
+Relevant race checks passed **557 test/subtest cases**: one shared metadata,
+168 bootstrap-authority and 388 installed/artifact/admission/ELF/C-bootstrap cases;
+zero failures/skips. Race log SHA256:
+`2ea8405ac99676d15b9267f8724abfe2a55a3b49abdb415e8f8c9d724b5e6256`.
+Bounded `FuzzBootstrapELF` passed **162105 executions**, ten seconds/two
+workers, with its existing input-size and eleven-guard bound. No parser syntax,
+native ABI/wire or C source changed. Fuzz log SHA256:
+`2a5f147e03b1faa719aa35f7b91440bca373c181d85aff84d735c4e04c6fe96a`.
+
+The OpenBSD/amd64 unbound-build test image cross-built with CGO disabled, never
+executed; SHA256 `45f1079d433d01e8a1afa55c9a8ee957ba08887df83f51eda341a2a5b7bee139`.
+Shared metadata test images also cross-built, never executed: OpenBSD/amd64
+`5d51b2bf19dac2b26ba127450e98a3e7a20cdc41e492ca5415026a00589551be`;
+Linux/amd64 `d89e98500bc95bb4653ac56beda688fcb2efe84f8ce3c55dec524fed856d9933`.
+The extra **Linux unbound-build cross-build failed**, exit 1: unchanged completion
+code uses `syscall.Getsid`, absent from Linux's syscall package. An isolated copy
+of merged base failed at the same line; this is an existing unsupported-platform
+limitation, not a passing Linux build or native qualification. Both failure logs
+remain retained. Additional staticcheck is unavailable: configured binary absent,
+no reviewed tool pin/install added or passing claim. Required Go vet passed.
+
+Six behavioral leaves failed against merged main: earlier installed-file drift,
+replacement of a later member, rewriting later expected graph metadata, restored
+root/file permissions and lost simultaneous ELF read/deadline. Original logs
+remain. Initial integrated tests additionally failed two old/incorrect assertions:
+metadata now rejects restored-mtime byte mutation before digest comparison, and
+artifact hashing begins in the third admission stage. Those assertions were
+corrected; rejection policy was not weakened. Subsequent integrated checks passed.
+Actual private host fixtures cover these failures, restored artifact mode/mtime,
+late hash/replay drift/deadlines, held offsets, invalid/short/full-count-error reads,
+withheld failed digests and cumulative original preparation accounting.
+
+Metadata comparisons detect observed drift, subject to timestamp resolution and
+changes after the last observation. Callbacks cannot replace the frozen member/
+graph set; no atomic snapshot, writer lock or retained execution capability follows.
+Cooperative guards cannot preempt blocked syscalls; independent owner/VM bounds
+remain required. Private qualification-route hashing is a distinct remaining path.
+Native installed/kernel/source/issuer/entry/profile/clock/transfer/replay prevention,
+transport/main/whole qualification/coordinator, #55–#57/#22 and personal-use stability
+acceptance remain unfinished. Completion transport remains proposed/unadopted/
+unimplemented. Original failed native source audit/unsealed disk, Darwin EPERM/
+ownership and historical failed/skipped receipts remain limiting. All existing
+120/188/1080/1700/1800, 32/64, source/poll and strict sub-128-MiB bounds remain.
+No native campaign, failed-VM reuse, base/daemon patch, dependency, Action/paid sync,
+service installation, live-system/network change, deployment or publication.

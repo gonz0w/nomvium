@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"debug/elf"
 	"encoding/binary"
+
 	"errors"
 	"fmt"
 	"io"
@@ -478,5 +479,24 @@ func TestBootstrapAdmissionRuntimeClosureBeforeStages(t *testing.T) {
 				t.Fatal("runtime mismatch reached a stage", r, err)
 			}
 		})
+	}
+}
+
+type bootstrapFailingELFRead func([]byte, int64) (int, error)
+
+func (f bootstrapFailingELFRead) ReadAt(p []byte, off int64) (int, error) { return f(p, off) }
+
+func TestBootstrapELFFailedReadRetainsDeadline(t *testing.T) {
+	original := errors.New("original ELF read failed")
+	read := false
+	reader := bootstrapFailingELFRead(func(p []byte, off int64) (int, error) { read = true; return 0, original })
+	err := checkBootstrapELF(reader, 4096, bootstrapELFTestProfile(false), func() error {
+		if read {
+			return context.DeadlineExceeded
+		}
+		return nil
+	})
+	if !errors.Is(err, original) || !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatal("lost read/deadline", err)
 	}
 }

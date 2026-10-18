@@ -165,13 +165,12 @@ func checkBootstrapELF(input io.ReaderAt, size int64, profile bootstrapELFProfil
 			return nil, e
 		}
 		b := make([]byte, int(n))
-		got, e := input.ReadAt(b, int64(off))
-		if e != nil || got != len(b) {
-			return nil, errors.Join(errors.New("incomplete held ELF read"), e)
+		got, original := input.ReadAt(b, int64(off))
+		after := guard()
+		if original != nil || got != len(b) || after != nil {
+			return nil, errors.Join(errors.New("incomplete held ELF read"), original, after)
 		}
-		if e := guard(); e != nil {
-			return nil, e
-		}
+
 		return b, nil
 	}
 	decode := func(data []byte, v any) error { return binary.Read(bytes.NewReader(data), binary.LittleEndian, v) }
