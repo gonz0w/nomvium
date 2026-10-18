@@ -195,45 +195,67 @@ func (b *Bundle) CheckRoutes(check func() error) error {
 	if b == nil || b.closed || b.root == nil || b.assets == nil || check == nil {
 		return errors.New("closed/unowned authority bundle")
 	}
-	if e := check(); e != nil {
+	if e := b.checkNamespace(check); e != nil {
 		return e
-	}
-	heldRoot, rootErr := b.root.Stat(".")
-	path, e := os.Lstat(b.path)
-	if rootErr != nil || !os.SameFile(heldRoot, b.initial) || e != nil || !os.SameFile(path, b.initial) || path.Mode() != os.ModeDir|0700 {
-		return errors.New("authority namespace drift")
 	}
 	entries, e := b.root.Open(".")
 	if e != nil {
-		return e
+		return errors.Join(e, check())
 	}
 	names, readErr := entries.Readdirnames(len(b.assets) + 1)
 	closeErr := entries.Close()
-	if readErr != nil && readErr != io.EOF || closeErr != nil {
-		return errors.Join(readErr, closeErr)
+	if readErr == io.EOF {
+		readErr = nil
 	}
+	var censusErr error
 	if len(names) != len(b.assets) {
-		return errors.New("authority namespace inventory drift")
+		censusErr = errors.New("authority namespace inventory drift")
 	}
 	for _, name := range names {
 		if _, ok := b.assets[name]; !ok {
-			return errors.New("authority namespace member drift")
+			censusErr = errors.Join(censusErr, errors.New("authority namespace member drift"))
+			break
 		}
 	}
-	for name, a := range b.assets {
+	if e := errors.Join(censusErr, readErr, closeErr, check()); e != nil {
+		return e
+	}
+	// Stable order makes the observation sequence reproducible; map iteration is not an
+	// independent authority or an excuse to replace original file metadata.
+	slices.Sort(names)
+	for _, name := range names {
+		a := b.assets[name]
 		if e := check(); e != nil {
 			return e
 		}
-		held, e := a.file.Stat()
-		if e != nil {
+		held, heldErr := a.file.Stat()
+		path, pathErr := b.root.Lstat(name)
+		var drift error
+		if heldErr != nil || pathErr != nil || !privateFile(held, b.uid) || !sameMetadata(held, a.initial) || !sameMetadata(path, held) {
+			drift = fmt.Errorf("%s: authority held asset/route drift", name)
+		}
+		if e := errors.Join(drift, heldErr, pathErr, check()); e != nil {
 			return e
 		}
-		path, e := b.root.Lstat(name)
-		if e != nil || !privateFile(held, b.uid) || !sameMetadata(held, a.initial) || !sameMetadata(path, held) {
-			return errors.New("authority held asset/route drift")
-		}
 	}
-	return check()
+	return b.checkNamespace(check)
+}
+
+// Compare both directory routes to the original authentication observation.
+// Checking only the inode and current 0700 mode misses restored access changes,
+// transient namespace writes and changes during the asset pass. This remains
+// observational, bounded by metadata resolution and the original check context.
+func (b *Bundle) checkNamespace(check func() error) error {
+	if e := check(); e != nil {
+		return e
+	}
+	held, heldErr := b.root.Stat(".")
+	route, routeErr := os.Lstat(b.path)
+	var drift error
+	if heldErr != nil || routeErr != nil || !sameMetadata(b.initial, held) || !sameMetadata(b.initial, route) {
+		drift = errors.New("authority namespace drift")
+	}
+	return errors.Join(drift, heldErr, routeErr, check())
 }
 func (b *Bundle) RecheckBytes(check func() error) error {
 	if e := b.CheckRoutes(check); e != nil {
@@ -525,18 +547,14 @@ func (b *Bundle) verifyAssets(check func() error, report *BundleReport, sources 
 			report.Work = append(report.Work, r.work)
 		}
 		if r.err != nil {
-			if failure == nil {
-				failure = fmt.Errorf("%s: %w", r.name, r.err)
-			}
+			failure = errors.Join(failure, fmt.Errorf("%s: %w", r.name, r.err))
 			cancel()
 			continue
 		}
 		if r.index != nil {
 			retained += r.index.ObjectsCount()
 			if retained > 20000 {
-				if failure == nil {
-					failure = errors.New("aggregate installed object bound")
-				}
+				failure = errors.Join(failure, errors.New("aggregate installed object bound"))
 				cancel()
 				continue
 			}
@@ -544,9 +562,7 @@ func (b *Bundle) verifyAssets(check func() error, report *BundleReport, sources 
 		}
 		for name, file := range r.sources {
 			if _, exists := b.sources[name]; exists {
-				if failure == nil {
-					failure = errors.New("duplicate source family")
-				}
+				failure = errors.Join(failure, errors.New("duplicate source family"))
 				cancel()
 				continue
 			}
@@ -558,7 +574,7 @@ func (b *Bundle) verifyAssets(check func() error, report *BundleReport, sources 
 	}
 	slices.SortFunc(report.Work, func(a, b AssetWork) int { return strings.Compare(a.Asset, b.Asset) })
 	if failure != nil {
-		return failure
+		return errors.Join(failure, check())
 	}
 	if report.Assets != len(b.assets) {
 		return errors.New("incomplete authority asset inventory")

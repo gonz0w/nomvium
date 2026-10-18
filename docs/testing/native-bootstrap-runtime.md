@@ -164,6 +164,28 @@ writer or native admission success. All guards remain on the original context an
 within existing inventory bounds. This supplies no atomic snapshot, compiler
 permission or native authority; actual installed/native entry remains unfinished.
 
+## Authenticated bundle namespace and failure closure
+
+The same [input audit](bootstrap-input-authority.md#authority-and-interpretation)
+now compares both the held bundle directory and its named route against the original
+authentication metadata before and after its asset pass. It includes ownership,
+group, mode, links, size, modification and kernel change time. Restored access or
+membership and late namespace/route changes fail rather than becoming fresh expected
+facts. The fixed-count-plus-one census and sorted asset pass preserve directory,
+census, file and simultaneous original deadline errors. Bundle consumers reject
+these failures before returning an installed index or creating installer/boot/patch
+media. There is no input repair or retry.
+
+Every observed failed receipt from the existing two joined asset readers survives
+in the returned error; the first failed receipt no longer hides a concurrent one.
+Source-profile work diagnostics remain sorted and partial, with attempted failures
+retained and queued work permitted to remain unattempted. The original guard is
+checked after the joined failure without renewing its allowance. Metadata resolution
+and changes after the last observation remain limits. No atomic snapshot, native
+source/installed agreement, issuer/entry/clock/profile authority, completion transport
+adoption or native qualification follows. All existing runtime/export bounds and
+original failed/skipped receipts remain unchanged.
+
 ## Compiler dependency admission
 
 The internal coordinator now requires a pre-bound compiler input closure and
