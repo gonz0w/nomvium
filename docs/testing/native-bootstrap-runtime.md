@@ -152,6 +152,18 @@ No native guest entry, durable replay prevention, clock/transfer qualification o
 new metadata wire/FD mapping is adopted. All native, DNS and stability gates and
 original failed/skipped receipts remain open and unchanged.
 
+## Installed-input comparison closure
+
+The read-only [input audit](bootstrap-input-authority.md#authority-and-interpretation)
+now closes its selected installed-file comparison with a bounded pass over the
+original file/directory/symlink/alias/generated-candidate observations. Shared
+metadata checks include kernel change time and reject restored-mtime content drift.
+Both strict comparison and the separate generated-input diagnostic use this guard;
+late failure keeps observations and original errors without granting direct-input,
+writer or native admission success. All guards remain on the original context and
+within existing inventory bounds. This supplies no atomic snapshot, compiler
+permission or native authority; actual installed/native entry remains unfinished.
+
 ## Compiler dependency admission
 
 The internal coordinator now requires a pre-bound compiler input closure and

@@ -171,7 +171,7 @@ func sameMetadata(a, b os.FileInfo) bool {
 	}
 	left, leftOK := a.Sys().(*syscall.Stat_t)
 	right, rightOK := b.Sys().(*syscall.Stat_t)
-	return leftOK && rightOK && left.Uid == right.Uid && left.Gid == right.Gid && left.Nlink == right.Nlink
+	return leftOK && rightOK && left != nil && right != nil && left.Uid == right.Uid && left.Gid == right.Gid && left.Nlink == right.Nlink && sameChangeTime(left, right)
 }
 func privateFile(st os.FileInfo, uid uint32) bool {
 	s, ok := st.Sys().(*syscall.Stat_t)
