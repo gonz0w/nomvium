@@ -2131,3 +2131,55 @@ original before checking rejection. Key generation remains ephemeral; no credent
 is persisted. The verifier/parser/runtime policy is unchanged. Earlier passing
 receipts remain source-bound; this correction does not erase the failed run or
 supply native installed-key/source/permit authority.
+
+## Installed drift receipt 2026-10-18
+
+Implementation `46e5612c8e39bd6a4f444c53ae7eb3c2cfe0d447`, tree
+`049a3a9d43ac06d7a8485680f7a71e84acacc754`, base
+`6bcb04686b3ebb4539e87d0f1da51f3c046679b2`; title
+`fix(lab): reject late installed-input and metadata drift`. Contributor signature
+and matching author DCO independently verified. The evidence-only descendant adds
+no native execution; its documentation also clarifies timestamp-resolution limits.
+
+Clean implementation `make verify` passed repository/config/license/link/pin,
+ShellCheck/Gitleaks, **384 Python tests**, Go fmt/vet/all tests, explicit-profile
+auditor, exact profile-graph reproduction and configured cross-builds. Log SHA256:
+`8aeacab0c88e762e7c2fe5bf46525e630f6b7729c30f26e81b5dab3e84dcc5f9`.
+The entire bootstrap-authority package passed **102 race-checked test/subtest
+cases**, with zero failures/skips. Actual private host files exercise late byte,
+inode, mode and link changes; restored modification time; harmless access-time
+changes; directory/symlink/deletion/FIFO replacement; simultaneous drift/original
+deadline errors; missing/oversized observations; all three generated candidates;
+and held authenticated synthetic-bundle drift despite restored modification time.
+The synthetic signature authority is not installed/native authority.
+
+Existing bounded `FuzzInstalledArchive` passed **411006 executions**, 10 seconds,
+two workers. OpenBSD/amd64 and Linux/amd64 test images cross-built with CGO disabled,
+never executed. OpenBSD SHA256:
+`d1301c5f781012cfb252abf2cc6239aee4ea18dc860a0e752268aa901b419e68`;
+Linux SHA256:
+`e688d19e85462884ae6af951183d5124e5ca26656abaf55ea0320615e3cc3265`.
+No OpenBSD-only C adapter was compiled/executed and no native support/qualification
+is established. The native Go change-time field spelling was checked in the pinned
+Go syscall source and cross-built; that does not authenticate running kernel/C ABI
+or installed-source agreement.
+
+Original regression at merged PR200 source failed five late-mutation cases and
+the restored-mtime metadata case, demonstrating acceptance gaps. The first expanded
+generated-candidate regression then failed three fixture setups because temporary
+0444 files were rewritten before making them writable. Setup now chmods only those
+private synthetic files; production comparison remains read-only and strict.
+Original red/working failure logs are retained separately, not promoted to passes.
+
+This final pass compares original observations under the unchanged context and
+20000-node bound. No second content read, new worker or time/export allowance was
+added. It is not an atomic snapshot, a lock or retained launch capability; metadata
+resolution and mutations after each route's last check remain limitations. All
+120/188/1080/1700/1800,32/64,source/poll/strict sub-128-MiB limits remain. The failed
+120-second native source audit, unsealed disk, Darwin EPERM/ownership and historical
+failed/skipped gates remain. No native campaign, failed-VM reuse or identical
+failed-source rerun occurred. Native installed/issuer/entry/permit/transfer/profile/
+clock/source/main/qualification/coordinator/replay, #55–#57/#22, #53 adoption and
+stability/personal-use acceptance remain open. The completion transport proposal
+is unadopted/unimplemented. No dependency, Action/paid sync, base/daemon patch,
+service installation, live system/network, deployment or public hosting change.

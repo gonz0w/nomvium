@@ -105,9 +105,10 @@ permission supplied. This bounded final pass uses at most the existing 20,000
 selected nodes and the same original 120-second context; no second content read,
 worker, expanded-input or export/time allowance is added.
 
-Shared metadata checks now include actual kernel change-time fields, so in-place
-content changes cannot hide merely by restoring modification time. Ordinary access
-time changes caused by reads are excluded. The code uses the actual pinned Go
+Shared metadata checks now include actual kernel change-time fields, detecting
+in-place changes recorded by the filesystem even if modification time is restored.
+Ordinary access time changes caused by reads are excluded. Metadata equality remains
+limited by filesystem timestamp resolution and does not prove later byte stability. The code uses the actual pinned Go
 `syscall.Stat_t` fields (`Ctimespec` on Darwin, `Ctim` on OpenBSD/Linux), without
 invented target offsets or C metadata. Other host layouts fail closed pending an
 explicit implementation; this is not a runtime-support promise. That stricter
