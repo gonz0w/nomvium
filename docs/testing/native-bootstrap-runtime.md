@@ -2387,3 +2387,63 @@ audit, unsealed disk, Darwin EPERM/ownership and historical failed/skipped recei
 remain limiting. No native campaign, failed-VM reuse, base/daemon patch, dependency,
 Action/paid sync, service installation, live system/network, deployment or publication.
 #53 adoption, #55–#57/#22 and stability/personal-use acceptance remain open.
+
+## Runtime input handoff receipt 2026-10-18
+
+Implementation `f56a93426c1b4da170a4d11c9fdc7a1d5a2830fa`, tree
+`3d081be034eb9f91e21f0397f14558eb3baf7eec`, base
+`99e287d79faf291e7717e3d95903d1dad2efa82f`; title
+`fix(lab): guard installed inputs and compiler artifacts`. Contributor signature
+and author DCO verified independently. This is one consolidated installed-set →
+compiler-artifact hash/ELF/replay → sealed C image batch under #177/#55–#57.
+GitHub owns its live Draft/branch and remaining task status; no issue closes.
+
+Clean implementation `make verify` passed repository/config/license/link/pin,
+ShellCheck/Gitleaks, **384 Python tests**, Go fmt/vet/all tests, explicit-profile
+auditor, exact profile-graph reproduction and configured cross-builds. Log SHA256:
+`bf19d6093fa2b62a7eecc068ec46d4cb12ed70fdb11011abc829769f9b438edd`.
+Relevant race checks passed **557 test/subtest cases**: one shared metadata,
+168 bootstrap-authority and 388 installed/artifact/admission/ELF/C-bootstrap cases;
+zero failures/skips. Race log SHA256:
+`2ea8405ac99676d15b9267f8724abfe2a55a3b49abdb415e8f8c9d724b5e6256`.
+Bounded `FuzzBootstrapELF` passed **162105 executions**, ten seconds/two
+workers, with its existing input-size and eleven-guard bound. No parser syntax,
+native ABI/wire or C source changed. Fuzz log SHA256:
+`2a5f147e03b1faa719aa35f7b91440bca373c181d85aff84d735c4e04c6fe96a`.
+
+The OpenBSD/amd64 unbound-build test image cross-built with CGO disabled, never
+executed; SHA256 `45f1079d433d01e8a1afa55c9a8ee957ba08887df83f51eda341a2a5b7bee139`.
+Shared metadata test images also cross-built, never executed: OpenBSD/amd64
+`5d51b2bf19dac2b26ba127450e98a3e7a20cdc41e492ca5415026a00589551be`;
+Linux/amd64 `d89e98500bc95bb4653ac56beda688fcb2efe84f8ce3c55dec524fed856d9933`.
+The extra **Linux unbound-build cross-build failed**, exit 1: unchanged completion
+code uses `syscall.Getsid`, absent from Linux's syscall package. An isolated copy
+of merged base failed at the same line; this is an existing unsupported-platform
+limitation, not a passing Linux build or native qualification. Both failure logs
+remain retained. Additional staticcheck is unavailable: configured binary absent,
+no reviewed tool pin/install added or passing claim. Required Go vet passed.
+
+Six behavioral leaves failed against merged main: earlier installed-file drift,
+replacement of a later member, rewriting later expected graph metadata, restored
+root/file permissions and lost simultaneous ELF read/deadline. Original logs
+remain. Initial integrated tests additionally failed two old/incorrect assertions:
+metadata now rejects restored-mtime byte mutation before digest comparison, and
+artifact hashing begins in the third admission stage. Those assertions were
+corrected; rejection policy was not weakened. Subsequent integrated checks passed.
+Actual private host fixtures cover these failures, restored artifact mode/mtime,
+late hash/replay drift/deadlines, held offsets, invalid/short/full-count-error reads,
+withheld failed digests and cumulative original preparation accounting.
+
+Metadata comparisons detect observed drift, subject to timestamp resolution and
+changes after the last observation. Callbacks cannot replace the frozen member/
+graph set; no atomic snapshot, writer lock or retained execution capability follows.
+Cooperative guards cannot preempt blocked syscalls; independent owner/VM bounds
+remain required. Private qualification-route hashing is a distinct remaining path.
+Native installed/kernel/source/issuer/entry/profile/clock/transfer/replay prevention,
+transport/main/whole qualification/coordinator, #55–#57/#22 and personal-use stability
+acceptance remain unfinished. Completion transport remains proposed/unadopted/
+unimplemented. Original failed native source audit/unsealed disk, Darwin EPERM/
+ownership and historical failed/skipped receipts remain limiting. All existing
+120/188/1080/1700/1800, 32/64, source/poll and strict sub-128-MiB bounds remain.
+No native campaign, failed-VM reuse, base/daemon patch, dependency, Action/paid sync,
+service installation, live-system/network change, deployment or publication.
