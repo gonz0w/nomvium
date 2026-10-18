@@ -20,11 +20,11 @@ sh tools/go.sh run ./tools/bootstrap-authority-review --review .tools/bootstrap-
 ```
 
 The [acquisition tool](../../tools/bootstrap-authority-inputs.py) uses only Python's
-existing host standard library and the same fixed 76 pin file. It restricts HTTPS
+existing host standard library and the same fixed 79-asset pin file. It restricts HTTPS
 origins and redirects to the reviewed OpenBSD hosts, uses 128 KiB chunks, a
 1800-second cooperative acquisition deadline and 30-second socket timeout, and
 publishes only complete matching files through exclusive hard-link publication.
-The strict bundle namespace stays 0700, its 76 assets 0600/single-link. Root/file
+The strict bundle namespace stays 0700, its 79 assets 0600/single-link. Root/file
 identity and bounded namespace scans are rechecked; FIFO/symlink/alias/unknown
 members fail. Bad existing entries are preserved and cause failure. Interrupted
 downloads remain outside the bundle in the private downloads directory; reruns
@@ -40,8 +40,9 @@ must not be changed into a successful bootstrap receipt.
 ## Authority and interpretation
 
 The embedded [fixed input pins](../../tools/internal/bootstrapauthority/inputs.json)
-cover 76 public assets: signed release/source/syspatch manifests; base79.tgz,
-comp79.tgz, bsd.mp, src.tar.gz and sys.tar.gz; source patches 001–034; and the matching
+cover 79 public assets: signed release/source/syspatch manifests; base79.tgz,
+comp79.tgz, bsd, bsd.mp, miniroot79.img, INSTALL.amd64, src.tar.gz and sys.tar.gz;
+source patches 001–034; and the matching
 34 binary syspatches. No runtime-selected mirror, key, inventory or digest replaces
 them. The two public keys have independently reviewed pinned bytes. The native
 read-only diagnostic reads them through fixed installed /etc/signify paths, checks
@@ -58,7 +59,7 @@ inside the already pinned src.tar.gz. No crypto primitive or external dependency
 is added. Actual installed signify agreement is separate from this Go verifier.
 
 The [bundle](../../tools/internal/bootstrapauthority/bundle.go) holds an exclusive
-0700 namespace and exactly 76 single-link 0600 assets, checks their complete fixed
+0700 namespace and exactly 79 single-link 0600 assets, checks their complete fixed
 lengths/hashes, verifies all three manifests and 34 embedded source signatures,
 and matches each selected archive to the exact signed manifest name/hash. Held
 files and namespace identities are checked again; byte revalidation is available
@@ -72,6 +73,21 @@ base/patch merging reuses those sealed indexes. Installed hard-link aliases shar
 one canonical content read and receive final inode/route checks; duplicate aliases
 do not cause repeated hashing of the same 114 MiB compiler. No trust check or
 deadline is removed.
+
+Bundle route checks compare the held directory and its named route to the original
+authentication metadata before and after the bounded asset pass, including owner,
+group, mode, links, size, modification time and kernel change time. Restoring mode
+or directory membership does not replace that original observation. The namespace
+census remains limited to the fixed asset count plus one sentinel; asset routes are
+checked in sorted order. Census, held-file and directory errors retain simultaneous
+original deadline errors. Every failed asset receipt actually delivered by the two
+joined readers remains in the returned error, alongside the existing sorted source
+work diagnostics; cancellation may leave queued assets unattempted. Completion never
+converts an observed failure into success or retries failed reads. These checks use
+the same workers, input pins and original context. They do not provide an atomic
+snapshot, protection beyond filesystem metadata resolution, a retained execution
+capability or native installed authority. Historical 76-asset measurements below
+remain bound to their original candidates.
 
 The [inventory](../../tools/internal/bootstrapauthority/inventory.go) interprets
 base/comp and all 34 binary syspatches in reviewed order without extracting or

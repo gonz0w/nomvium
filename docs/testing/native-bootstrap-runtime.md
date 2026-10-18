@@ -164,6 +164,28 @@ writer or native admission success. All guards remain on the original context an
 within existing inventory bounds. This supplies no atomic snapshot, compiler
 permission or native authority; actual installed/native entry remains unfinished.
 
+## Authenticated bundle namespace and failure closure
+
+The same [input audit](bootstrap-input-authority.md#authority-and-interpretation)
+now compares both the held bundle directory and its named route against the original
+authentication metadata before and after its asset pass. It includes ownership,
+group, mode, links, size, modification and kernel change time. Restored access or
+membership and late namespace/route changes fail rather than becoming fresh expected
+facts. The fixed-count-plus-one census and sorted asset pass preserve directory,
+census, file and simultaneous original deadline errors. Bundle consumers reject
+these failures before returning an installed index or creating installer/boot/patch
+media. There is no input repair or retry.
+
+Every observed failed receipt from the existing two joined asset readers survives
+in the returned error; the first failed receipt no longer hides a concurrent one.
+Source-profile work diagnostics remain sorted and partial, with attempted failures
+retained and queued work permitted to remain unattempted. The original guard is
+checked after the joined failure without renewing its allowance. Metadata resolution
+and changes after the last observation remain limits. No atomic snapshot, native
+source/installed agreement, issuer/entry/clock/profile authority, completion transport
+adoption or native qualification follows. All existing runtime/export bounds and
+original failed/skipped receipts remain unchanged.
+
 ## Compiler dependency admission
 
 The internal coordinator now requires a pre-bound compiler input closure and
@@ -2183,3 +2205,54 @@ clock/source/main/qualification/coordinator/replay, #55–#57/#22, #53 adoption 
 stability/personal-use acceptance remain open. The completion transport proposal
 is unadopted/unimplemented. No dependency, Action/paid sync, base/daemon patch,
 service installation, live system/network, deployment or public hosting change.
+
+## Bundle closure receipt 2026-10-18
+
+Implementation `d28d7e5fcc926222bdc8e31779e764ba1a693dcf`, tree
+`885f4ffea47e64507e6715948cce46d6eae13f49`, base
+`4794668641713dbbba281e2eea91ab11d8997c06`; title
+`fix(lab): close bundle namespace and reader failures`. Contributor signature and
+matching author DCO independently verified. This receipt describes actual host
+checks and target cross-builds; it supplies no native qualification.
+
+Clean implementation `make verify` passed repository/config/license/link/pin,
+ShellCheck/Gitleaks, **384 Python tests**, Go fmt/vet/all tests, explicit-profile
+auditor, exact profile-graph reproduction and configured cross-builds. Log SHA256:
+`903232cd377f883328b0b3ad81705a867abf7a4fb6bef2fdb768f0e465be4025`.
+The complete bootstrap-authority package passed **113 race-checked test/subtest
+cases**, zero failures/skips. Actual private host files exercise restored directory
+mode/membership, late namespace members and root-route replacement, simultaneous
+original directory/census/file/deadline failures, each concurrent failure actually
+observed, and media/index preflight rejection without output creation. The tests
+use synthetic signing authority, never installed/native authority.
+
+OpenBSD/amd64 and Linux/amd64 test images cross-built with CGO disabled, never
+executed. OpenBSD SHA256:
+`4bedfd4faf2da2318057bf01022f06dc8de089b8bde77e425f5afd65fca1e8e0`;
+Linux SHA256:
+`1c0a4735dac9a42dad97b0432aa0a6cfb2d4af3feeb7a60a676a89ee08d47adc`.
+No OpenBSD-only C source was compiled/executed. There is no new parser or wire
+format and no new fuzz run; prior parser-fuzz receipts retain their original source.
+
+The original regressions against merged PR201 failed four directory cases, two
+original read/deadline cases and concurrent error retention. The first corrected
+working check rejected the late member correctly, but failed the test's overly
+specific error-string assertion. The assertion now accepts the namespace-error
+family. The original red/working failure logs remain retained separately; no
+production rejection was relaxed to make that test pass.
+
+The directory closure compares original authentication metadata before/after the
+sorted bounded asset pass. It retains observed errors and the original guard after
+joining the existing two readers; queued work may remain unattempted. The active
+inventory documentation now reflects the existing 79-asset pins, without altering
+historical 76-asset receipts. No input pins, workers, retry, original 120-second context or
+other 120/188/1080/1700/1800, 32/64, source/poll/strict sub-128-MiB limits changed.
+Filesystem metadata resolution and changes after the final observation remain
+limits; there is no atomic snapshot, privileged-writer lock or retained execution
+capability. Native installed/kernel/source/issuer/entry/profile/clock/transfer/
+replay/main/qualification/coordinator, #55–#57/#22, #53 adoption and stability/
+personal-use acceptance remain unfinished. The completion transport is still
+proposed/unadopted/unimplemented. Failed native source audit/unsealed disk and
+historical Darwin ownership/EPERM/failed/skipped receipts remain limiting. No
+native campaign, failed-VM reuse, dependency, Action/paid sync, base/daemon patch,
+service installation, live system/network, deployment or publication change.
