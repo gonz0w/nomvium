@@ -74,3 +74,63 @@ receipts remain limiting. Host/model/race/fuzz and cross-build checks do not qua
 OpenBSD runtime behavior, native integration, DNS, load/soak, release or personal use.
 No native campaign, failed-VM reuse, base/daemon patch, dependency/Action/paid sync,
 service installation, live-system/network change, deployment or publication.
+
+## Candidate receipt 2026-10-18
+
+Implementation `ff4613994b3285d2b35727a5b90df12cb789d40f`, tree
+`1c0b05ac8603afd4280807a804e56d6c4f160754`, base
+`80b81ddc2bfedec389ce0c95ed1cc22311013a97`; title
+`fix(lab): guard publication reads and preserve first failures`. Contributor signature and
+matching author DCO verified independently. One ten-file batch covers the shared
+reader, both ownership-level consumers, once-only failure collection, tests/docs/
+compatibility and evidence. GitHub owns live Draft/branch and remaining criteria;
+no issue closes and no native gate changes from this component.
+
+Clean implementation `make verify` passed repository/config/license/link/pin,
+ShellCheck/Gitleaks, **384 Python tests**, Go fmt/vet/all tests, explicit-profile
+auditor, exact profile-graph reproduction and configured cross-builds; log SHA256
+`b76a18157ad5d375d03341df45a9e84e4a035f6f3ff0acab9238e719c81b9003`.
+Relevant publication/completion/C-handoff/inventory race checks passed
+**276 test/subtest cases**, zero failures/skips; log SHA256
+`45a62114d15634b6138c3a10b091c01c104dc28aca153decd0096fa35dd25f56`.
+New bounded `FuzzBootstrapPublicationRead` passed **203035 executions**,
+ten seconds/two workers; log SHA256
+`2c334450c6031633f06b3b44c1b7e8b5660bdfe08a3d11f5f0757e92c828d807`.
+Fuzz inputs cap at 8192 bytes, output allowance at 4096, at most one payload read
+and two guard checks; invalid/short/full-error/late cases cannot produce unchecked
+success. Larger history/exact-cap/overflow/extreme int64 extents have deterministic
+unit coverage. There is no new parser/wire syntax.
+
+OpenBSD/amd64 test image cross-built with CGO disabled, never executed; SHA256
+`41a29c91c45747842301abf9ef1a3b6dc279a2dd28e35b99d0f725ad2f42f13f`.
+No OpenBSD C source changed, compiled or executed. Configured staticcheck remains
+absent; no reviewed pin/install or passing claim. The unchanged Linux Getsid build
+limitation remains as recorded in PR204; no fresh Linux build/runtime pass claimed.
+
+Three merged-base regression leaves originally exported C failure streams with
+unsafe mode, extra links or read-only access. Those original failures remain.
+Initial integration also failed an old overflow-error string assertion and a
+route-swap fixture that repeatedly replaced its own original link, leaving that
+inode unlinked. The fixture now performs its intended single replacement, and a
+separate unlinked-inode case proves export refusal. The shared overflow assertion
+still requires both stream errors. No production private-file policy was weakened.
+Subsequent integrated runtime tests and clean source-bound checks passed.
+
+Actual private host files exercise full read-interval metadata, same-byte rewrite,
+borrowed offsets, forbidden modes/link counts/access, refusal without repair and
+independent safe-stream export. Injected ReaderAt results cover invalid counts,
+short/no-progress, full-count errors/EOF, original I/O plus deadline, exact bounds
+and overflow preservation. Snapshot tests close a previously observed failed/empty
+history to prove later collection does not reread it; other safe streams remain
+collectable without the expired ordinary guard. Existing actual host outer/model
+inner tests retain strict cleanup and original failed observations.
+
+This is host/model/race/fuzz/cross-build evidence only. No native provenance,
+profile/clock/issuer/entry/main/transport, complete bootstrap qualification,
+collector/UDP, DNS, stability or personal-use acceptance follows. Explicit transport
+adoption was requested separately; the proposed wire contract remains unadopted/
+unimplemented until an actual maintainer decision. Original failed native source
+audit/unsealed disk, Darwin EPERM/ownership and all historical failed/skipped
+receipts remain. No native campaign, failed-VM reuse, deadline/job/process/export
+increase, base/daemon patch, dependency/Action/paid sync, service/live-system/network,
+deployment or publication change.
