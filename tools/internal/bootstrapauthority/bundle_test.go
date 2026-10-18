@@ -222,7 +222,7 @@ func TestEmbeddedPinsIndependentAndNativeKeyBoundary(t *testing.T) {
 	if e != nil || len(again.Assets) != 79 {
 		t.Fatal("mutable embedded policy")
 	}
-	if _, _, e = ReadInstalledKeys(); e == nil && (runtime.GOOS != "openbsd" || runtime.GOARCH != "amd64" || os.Geteuid() != 0) {
+	if _, _, e = ReadInstalledKeys(func() error { return nil }); e == nil && (runtime.GOOS != "openbsd" || runtime.GOARCH != "amd64" || os.Geteuid() != 0) {
 		t.Fatal("host identity adopted as native")
 	}
 }

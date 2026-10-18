@@ -55,7 +55,7 @@ func (b *Bundle) WriteConstructionAuditMedia(output, auditPath string, check fun
 		return result, e
 	}
 	defer func() {
-		err = errors.Join(err, image.Close())
+		err = errors.Join(err, image.Close(), check())
 		if err != nil {
 			result = AuditMediaReport{}
 		}
@@ -69,19 +69,23 @@ func (b *Bundle) WriteConstructionAuditMedia(output, auditPath string, check fun
 		return result, errors.New("audit cross-build file profile")
 	}
 	var header [64]byte
-	if _, e = image.ReadAt(header[:], 0); e != nil {
+	if e := check(); e != nil {
 		return result, e
+	}
+	n, e := readAndCheck(io.NewSectionReader(image, 0, int64(len(header))), header[:], check)
+	if e != nil || n != len(header) {
+		return result, errors.Join(errors.New("audit cross-build header read"), e)
 	}
 	// Fixed header shape rejects accidental host/foreign builds. It is not ELF
 	// admission or proof of source/kernel/Go/native runtime authority.
 	if !bytes.Equal(header[:7], []byte{0x7f, 'E', 'L', 'F', 2, 1, 1}) || header[7] != 12 || binary.LittleEndian.Uint16(header[16:]) != 2 || binary.LittleEndian.Uint16(header[18:]) != 62 {
 		return result, errors.New("audit cross-build requires OpenBSD amd64 ELF header")
 	}
-	digest, n, e := digestWithCheck(io.NewSectionReader(image, 0, before.Size()+1), 32<<20, check)
-	if e != nil || n != before.Size() {
+	digest, size, e := digestWithCheck(io.NewSectionReader(image, 0, before.Size()+1), 32<<20, check)
+	if e != nil || size != before.Size() {
 		return result, errors.Join(errors.New("audit cross-build length"), e)
 	}
-	files = append(files, mediaFile{"audit.bin", image, n, digest})
+	files = append(files, mediaFile{"audit.bin", image, size, digest})
 	for name, data := range map[string][]byte{
 		"assets.lst":   []byte(strings.Join(assets, "\n") + "\n"),
 		"audit.sha256": []byte(fmt.Sprintf("%x\n", digest)),
@@ -100,17 +104,23 @@ func (b *Bundle) WriteConstructionAuditMedia(output, auditPath string, check fun
 	if e != nil {
 		return result, e
 	}
+	// Complete index work before output publication; no later inventory pass
+	// should separate final media readback from its cross-build observation.
+	inventory, e := b.InstalledInventory(check)
+	if e != nil {
+		return result, e
+	}
 	hash, e := b.writeMediaLayout(output, layout, check)
 	if e != nil {
 		return result, e
 	}
 	after, e := image.Stat()
 	route, routeErr := os.Lstat(auditPath)
+	var driftErr error
 	if e != nil || routeErr != nil || !sameMetadata(before, after) || !sameMetadata(after, route) {
-		return result, errors.Join(errors.New("audit cross-build drift"), e, routeErr)
+		driftErr = errors.New("audit cross-build drift")
 	}
-	inventory, e := b.InstalledInventory(check)
-	if e != nil {
+	if e := errors.Join(driftErr, e, routeErr, check()); e != nil {
 		return result, e
 	}
 	direct := 0

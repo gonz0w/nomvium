@@ -79,25 +79,41 @@ func selectedInstalled(name string) bool {
 }
 
 type checkedReader struct {
-	r     io.Reader
-	check func() error
-	total int64
-	max   int64
-	reads int
+	r       io.Reader
+	check   func() error
+	total   int64
+	max     int64
+	reads   int
+	failure error
 }
 
 func (r *checkedReader) Read(p []byte) (int, error) {
+	if r.r == nil || r.check == nil || r.max < 0 || r.total < 0 {
+		return 0, errors.New("invalid archive read bound/guard")
+	}
+	// io.ReadFull may consume a full chunk and suppress that call's error.
+	// Retain it for the required drain; never retry the failed source.
+	if r.failure != nil {
+		return 0, errors.Join(r.failure, r.check())
+	}
+	if r.total > r.max {
+		return 0, errors.New("invalid archive read total")
+	}
 	if e := r.check(); e != nil {
+		r.failure = e
 		return 0, e
 	}
 	if len(p) > 128<<10 {
 		p = p[:128<<10]
 	}
 	r.reads++
-	n, e := r.r.Read(p)
+	n, e := readAndCheck(r.r, p, r.check)
 	r.total += int64(n)
 	if r.total > r.max {
-		return n, errors.New("installed archive expanded bound")
+		e = errors.Join(errors.New("installed archive expanded bound"), e)
+	}
+	if e != nil && e != io.EOF {
+		r.failure = e
 	}
 	return n, e
 }

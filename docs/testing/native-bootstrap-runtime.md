@@ -186,6 +186,34 @@ source/installed agreement, issuer/entry/clock/profile authority, completion tra
 adoption or native qualification follows. All existing runtime/export bounds and
 original failed/skipped receipts remain unchanged.
 
+## Key, I/O and media handoff closure
+
+The [input audit](bootstrap-input-authority.md#authority-and-interpretation) now
+carries its original context through host/native key-pair reads, each bounded
+hash/archive/copy read and media write, final media/source observations and owned
+descriptor cleanup. Key files remain held through a final pair comparison against
+their original metadata and fixed public hashes. Either key's failure withholds
+both byte results; host cache paths never establish native installed authority.
+An already-expired CLI entry performs no key I/O or media-directory creation.
+
+Short/failed reads and writes retain simultaneous original deadline errors;
+late reads cannot publish their bytes through the copy. Invalid counts, missing
+guards, no progress and invalid copy bounds fail. Plain EOF still completes an
+otherwise clean archive drain. The cooperative checks cannot preempt a blocked
+syscall or replace independent owner/VM enforcement. No reader, worker, retry or
+new time allowance is introduced.
+
+Final media readback is followed by original held-output/route and authenticated
+bundle checks. Construction inventory work precedes media creation, and final
+cross-build observations and descriptor cleanup use the original guard. A failed
+operation withholds its digest/report but preserves any private partial output as
+failed evidence. Metadata resolution and later mutations remain limitations: no
+atomic snapshot, directory lock, retained launch authority or native source/kernel/
+installed/entry/profile/clock/issuer/transport/qualification acceptance follows.
+The completion transport proposal and all original failed/skipped native receipts
+remain unchanged. These pieces and their tests/evidence share the existing
+#177 → #55 → #56 → #57 batch; none is a separate helper issue or merge boundary.
+
 ## Compiler dependency admission
 
 The internal coordinator now requires a pre-bound compiler input closure and

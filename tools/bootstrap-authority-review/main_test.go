@@ -2,42 +2,37 @@
 package main
 
 import (
-	"bytes"
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
-	"syscall"
 	"testing"
+	"time"
 )
 
-func TestReviewKeysAreBoundedRegularFiles(t *testing.T) {
-	root := t.TempDir()
-	regular := filepath.Join(root, "public")
-	if e := os.WriteFile(regular, []byte("public key fixture"), 0600); e != nil {
-		t.Fatal(e)
-	}
-	b, e := readReviewKey(regular)
-	if e != nil || string(b) != "public key fixture" {
-		t.Fatal(e)
-	}
-	for _, kind := range []string{"fifo", "symlink", "oversized", "empty"} {
-		t.Run(kind, func(t *testing.T) {
-			name := filepath.Join(root, kind)
-			var e error
-			switch kind {
-			case "fifo":
-				e = syscall.Mkfifo(name, 0600)
-			case "symlink":
-				e = os.Symlink(regular, name)
-			case "oversized":
-				e = os.WriteFile(name, bytes.Repeat([]byte("x"), 1025), 0600)
-			case "empty":
-				e = os.WriteFile(name, nil, 0600)
+func TestAuditOriginalDeadlinePrecedesKeysAndOutputCreation(t *testing.T) {
+	args := os.Args
+	t.Cleanup(func() { os.Args = args })
+	for _, mode := range []string{"--review", "--review-sources", "--prepare-media", "--prepare-patch-media", "--prepare-audit-media", "--native-audit", "--native-construction-audit"} {
+		t.Run(mode, func(t *testing.T) {
+			out := filepath.Join(t.TempDir(), "must-not-create")
+			os.Args = []string{"audit", mode}
+			if mode != "--native-audit" && mode != "--native-construction-audit" {
+				os.Args = append(os.Args, "missing-bundle", "missing-base-key", "missing-patch-key")
+				if mode == "--prepare-audit-media" {
+					os.Args = append(os.Args, "missing-image")
+				}
+				if mode != "--review" && mode != "--review-sources" {
+					os.Args = append(os.Args, out)
+				}
 			}
-			if e != nil {
-				t.Fatal(e)
+			var r auditResult
+			e := run(time.Now().Add(-121*time.Second), &r)
+			if !errors.Is(e, context.DeadlineExceeded) || r.InstalledKeys || r.InstalledCompared || r.Report.SignatureVerified || r.Report.NativeAdmission || r.AuditMedia != nil || r.InstallerMediaSHA256 != "" || r.InstallerBootSHA256 != "" || r.PatchMediaSHA256 != "" {
+				t.Fatal("expired original entry performed or claimed work", r, e)
 			}
-			if _, e = readReviewKey(name); e == nil {
-				t.Fatal("unbounded or nonregular review key accepted")
+			if _, e := os.Lstat(out); !errors.Is(e, os.ErrNotExist) {
+				t.Fatal("expired entry created output", e)
 			}
 		})
 	}

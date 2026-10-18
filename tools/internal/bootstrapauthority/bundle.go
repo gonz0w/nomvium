@@ -140,13 +140,10 @@ func digestWithBuffer(r io.Reader, cap int64, check func() error, buffer []byte)
 		if e := check(); e != nil {
 			return result, n, e
 		}
-		count, e := r.Read(buffer)
-		if count < 0 || count > len(buffer) {
-			return result, n, errors.New("invalid authority read")
-		}
+		count, e := readAndCheck(r, buffer, check)
 		n += int64(count)
 		if n > cap {
-			return result, n, errors.New("authority byte bound")
+			return result, n, errors.Join(errors.New("authority byte bound"), e)
 		}
 		_, _ = h.Write(buffer[:count])
 		if e == io.EOF {
@@ -164,6 +161,25 @@ func digestWithBuffer(r io.Reader, cap int64, check func() error, buffer []byte)
 	}
 	copy(result[:], h.Sum(nil))
 	return result, n, nil
+}
+
+// The caller checks before the operation. Check again immediately after each
+// actual bounded read, including failed/short reads, without hiding its error.
+// Plain EOF must remain plain EOF when no failure accompanies it: archive drains
+// use that distinction to finish rather than suppress a joined deadline failure.
+func readAndCheck(r io.Reader, p []byte, check func() error) (int, error) {
+	n, readErr := r.Read(p)
+	guardErr := check()
+	if n < 0 || n > len(p) {
+		return 0, errors.Join(errors.New("invalid authority read count"), readErr, guardErr)
+	}
+	if n == 0 && readErr == nil && len(p) > 0 {
+		readErr = io.ErrNoProgress
+	}
+	if guardErr != nil {
+		return n, errors.Join(readErr, guardErr)
+	}
+	return n, readErr
 }
 func sameMetadata(a, b os.FileInfo) bool {
 	if a == nil || b == nil || !os.SameFile(a, b) || a.Mode() != b.Mode() || a.Size() != b.Size() || a.ModTime() != b.ModTime() {

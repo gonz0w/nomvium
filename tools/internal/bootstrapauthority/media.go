@@ -198,21 +198,31 @@ func namedMediaLayout(files []mediaFile, names []string) (mediaLayout, error) {
 }
 
 func checkedCopy(dst io.Writer, src io.Reader, n int64, check func() error) error {
-	buf := make([]byte, 128<<10)
+	if dst == nil || src == nil || check == nil || n < 0 || n > 2<<30 {
+		return errors.New("invalid media copy bound/guard")
+	}
+	buf := make([]byte, min(n, 128<<10))
 	for n > 0 {
 		if e := check(); e != nil {
 			return e
 		}
 		take := min(int64(len(buf)), n)
-		if _, e := io.ReadFull(src, buf[:take]); e != nil {
+		count, e := readAndCheck(src, buf[:take], check)
+		if e == io.EOF && int64(count) < n {
+			return io.ErrUnexpectedEOF
+		}
+		if e != nil && e != io.EOF {
 			return e
 		}
-		if count, e := dst.Write(buf[:take]); e != nil {
-			return e
-		} else if int64(count) != take {
-			return io.ErrShortWrite
+		written, writeErr := dst.Write(buf[:count])
+		var shapeErr error
+		if written != count {
+			shapeErr = io.ErrShortWrite
 		}
-		n -= take
+		if e := errors.Join(writeErr, shapeErr, check()); e != nil {
+			return e
+		}
+		n -= int64(count)
 	}
 	return check()
 }
@@ -297,12 +307,18 @@ func (b *Bundle) writeMedia(output string, files []mediaFile, patch bool, check 
 	return b.writeMediaLayout(output, layout, check)
 }
 func (b *Bundle) writeMediaLayout(output string, layout mediaLayout, check func() error) (digest string, err error) {
+	if check == nil {
+		return "", errors.New("missing media deadline guard")
+	}
+	if e := check(); e != nil {
+		return "", e
+	}
 	f, e := os.OpenFile(output, os.O_RDWR|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, 0600)
 	if e != nil {
 		return "", e
 	}
 	defer func() {
-		err = errors.Join(err, f.Close())
+		err = errors.Join(err, f.Close(), check())
 		if err != nil {
 			digest = ""
 		}
@@ -335,15 +351,10 @@ func (b *Bundle) writeMediaLayout(output string, layout mediaLayout, check func(
 	if e = checkedCopy(h, io.NewSectionReader(f, 0, held.Size()), held.Size(), check); e != nil {
 		return "", e
 	}
-	after, e := f.Stat()
-	if e != nil {
+	if e := b.checkMediaOutput(f, held, output, check); e != nil {
 		return "", e
 	}
-	route, e = os.Lstat(output)
-	if e != nil || !sameMetadata(held, after) || !sameMetadata(after, route) {
-		return "", errors.Join(errors.New("installer media final drift"), e)
-	}
-	return fmt.Sprintf("%x", h.Sum(nil)), check()
+	return fmt.Sprintf("%x", h.Sum(nil)), nil
 }
 
 // WriteInstallerBoot copies only the fixed authenticated raw installer, never a
@@ -361,7 +372,7 @@ func (b *Bundle) WriteInstallerBoot(output string, check func() error) (digest s
 		return "", e
 	}
 	defer func() {
-		err = errors.Join(err, f.Close())
+		err = errors.Join(err, f.Close(), check())
 		if err != nil {
 			digest = ""
 		}
@@ -392,16 +403,31 @@ func (b *Bundle) WriteInstallerBoot(output string, check func() error) (digest s
 	if e != nil || observed != a.digest || n != a.pin.Bytes {
 		return "", errors.Join(errors.New("installer boot readback"), e)
 	}
-	if e = b.CheckRoutes(check); e != nil {
+	if e := b.checkMediaOutput(f, held, output, check); e != nil {
 		return "", e
 	}
-	after, e := f.Stat()
-	if e != nil {
-		return "", e
+	return fmt.Sprintf("%x", observed), nil
+}
+
+// Close media readback against its original held output and the authenticated
+// sources. This runs after the last content read; it never learns new source or
+// output expectations. The owner still closes the descriptor and clears a digest
+// if close fails. It supplies no atomic filesystem or native launch authority.
+func (b *Bundle) checkMediaOutput(f *os.File, expected os.FileInfo, output string, check func() error) error {
+	if b == nil || f == nil || expected == nil || check == nil {
+		return errors.New("missing media completion observation/guard")
 	}
-	route, e = os.Lstat(output)
-	if e != nil || !sameMetadata(held, after) || !sameMetadata(after, route) {
-		return "", errors.Join(errors.New("installer boot final drift"), e)
+	if e := check(); e != nil {
+		return e
 	}
-	return fmt.Sprintf("%x", observed), check()
+	held, heldErr := f.Stat()
+	route, routeErr := os.Lstat(output)
+	var drift error
+	if heldErr != nil || routeErr != nil || !sameMetadata(expected, held) || !sameMetadata(expected, route) || !privateFile(held, b.uid) {
+		drift = errors.New("media final output drift")
+	}
+	if e := errors.Join(drift, heldErr, routeErr, check()); e != nil {
+		return e
+	}
+	return b.CheckRoutes(check)
 }
