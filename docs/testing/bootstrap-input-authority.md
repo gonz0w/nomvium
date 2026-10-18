@@ -49,6 +49,17 @@ read-only diagnostic reads them through fixed installed /etc/signify paths, chec
 regular/single-link/root-owned/non-group-or-world-writable shape and retained
 file/route identities, then checks their pinned hashes.
 
+Both host cache-key review and fixed native-key reads now use the original audit
+guard. The shared pair reader retains at most two Go-owned descriptors, rejects
+nonregular/empty/over-1024-byte files, checks the fixed public-key hashes, and
+compares original metadata before/after reads and again after reading the pair.
+The native entry still requires OpenBSD/amd64/root and its fixed installed paths
+and root-owned/single-link/non-group-or-world-writable profile. Host paths supply
+public bytes only; they never satisfy installed-key or native admission. Open uses
+nonblocking/no-follow flags. Either key's failure, descriptor-close failure or late
+original guard returns neither key. Original read/route/deadline errors survive.
+The CLI rejects an already-expired entry before key I/O or media-directory creation.
+
 [Standard-library verification](../../tools/internal/bootstrapauthority/signify.go)
 uses Go crypto/ed25519 with the release signify format: Ed algorithm, eight-byte
 key identity, public key/signature and exact embedded body. Unsigned comments
@@ -88,6 +99,30 @@ the same workers, input pins and original context. They do not provide an atomic
 snapshot, protection beyond filesystem metadata resolution, a retained execution
 capability or native installed authority. Historical 76-asset measurements below
 remain bound to their original candidates.
+
+Shared hash, archive and media-copy reads check the original guard immediately
+after each actual bounded read, including short and failed reads. Media copies
+also check after each write. A late read cannot publish its bytes to the copy
+destination; an observed write failure or short write remains failed alongside a
+simultaneous deadline error. Invalid counts, missing guards, no progress and
+negative/over-limit copy bounds fail. Exact EOF remains ordinary EOF when no
+failure accompanies it, so clean archive draining still completes. Observed archive
+failures remain sticky even if `ReadFull` consumes a full chunk and suppresses its
+simultaneous error; the required final drain recovers it without retrying the source.
+There is no
+unchecked `ReadFull` loop that can perform further short reads before another
+guard. These cooperative checks cannot interrupt a blocked syscall; independent
+owner/VM enforcement remains required. Chunk ceilings stay at 128 KiB and the
+existing media bound stays 2 GiB; no phase or worker allowance increases.
+
+Media completion checks the original held output metadata and its named route
+after final readback, then rechecks authenticated bundle sources. Construction
+audit inventory work finishes before media creation; its cross-build/header and
+final route checks use the same guard. Descriptor closing and final audit cleanup
+also consume that original context. Failed media returns no successful digest or
+audit-media report, while any created private partial file remains available as
+failed evidence. It is never retried, repaired or promoted. These are observations,
+not an atomic output/source snapshot, output-directory lock or execution permit.
 
 The [inventory](../../tools/internal/bootstrapauthority/inventory.go) interprets
 base/comp and all 34 binary syspatches in reviewed order without extracting or
