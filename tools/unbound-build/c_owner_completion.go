@@ -6,7 +6,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
-	"io"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -26,13 +25,14 @@ type cOwnerCompletionSpec struct {
 	Bootstrap    *cOwnerBootstrapHandoff // Required for v2; nil only for historical v1 fixtures.
 }
 type cOwnerCompletionReceipt struct {
-	Qualification                         cOwnerQualificationResult // Comparison only; failed command evidence stays failed.
-	Outer                                 completionReceipt
-	History, CommandOutput, CommandStderr []byte
-	Capsule                               []byte // Original bounded held FD11 bytes, including failed handoffs.
-	CapsuleLastRead                       []byte // Last guarded read; may precede a metadata failure.
-	CapsuleTruncated                      bool
-	HistoryError                          string
+	HistoryReadAttempted, CommandOutputReadAttempted, CommandStderrReadAttempted bool
+	Qualification                                                                cOwnerQualificationResult // Comparison only; failed command evidence stays failed.
+	Outer                                                                        completionReceipt
+	History, CommandOutput, CommandStderr                                        []byte
+	Capsule                                                                      []byte // Original bounded held FD11 bytes, including failed handoffs.
+	CapsuleLastRead                                                              []byte // Last guarded read; may precede a metadata failure.
+	CapsuleTruncated                                                             bool
+	HistoryError                                                                 string
 }
 type cOwnerRoutes struct {
 	root     *os.File
@@ -137,21 +137,42 @@ func openCOwnerRoutes(s cOwnerCompletionSpec, guard func() error) (*cOwnerRoutes
 	}
 	return r, nil
 }
-func cOwnerRead(r bootstrapRoute) ([]byte, error) {
-	// SectionReader retains the shared write offset; partial capped originals are
-	// returned even on failure. Never follow a replaced path for failure export.
-	st, e := r.file.Stat()
-	if e != nil {
-		return nil, e
+
+func snapshotCOwnerPublications(routes *cOwnerRoutes, out *cOwnerCompletionReceipt, failureOnly bool, guard func() error) error {
+	if routes == nil || out == nil {
+		return errors.New("missing C publication snapshot")
 	}
-	if !os.SameFile(st, r.initial) || !st.Mode().IsRegular() {
-		return nil, errors.New("lost held C evidence")
+	var failures error
+	streams := []struct {
+		index     int
+		data      *[]byte
+		attempted *bool
+	}{
+		{3, &out.History, &out.HistoryReadAttempted},
+		{1, &out.CommandOutput, &out.CommandOutputReadAttempted},
+		{2, &out.CommandStderr, &out.CommandStderrReadAttempted},
 	}
-	b, e := io.ReadAll(io.NewSectionReader(r.file, 0, r.cap+1))
-	if int64(len(b)) > r.cap {
-		return b, errors.Join(e, errors.New("C evidence cap"))
+	for _, stream := range streams {
+		if *stream.attempted {
+			continue
+		}
+		var result bootstrapPublicationRead
+		var err error
+		if failureOnly {
+			result, err = readBootstrapFailurePublication(routes.files[stream.index], routes.uid)
+		} else {
+			result, err = readBootstrapHeldPublication(routes.files[stream.index], routes.uid, guard)
+		}
+		if failureOnly || result.Attempted {
+			*stream.data = result.Bytes
+			*stream.attempted = true
+		}
+		failures = errors.Join(failures, err)
+		if err != nil && !failureOnly {
+			return failures
+		}
 	}
-	return b, e
+	return failures
 }
 
 // Outer cleanup never adopts an inner PID. Parsed fork lineage can be sealed only
@@ -263,21 +284,10 @@ func (runner *completionRunner) runCOwnerCheckedLocked(ctx context.Context, inpu
 	}
 	routes.controls = controls
 	defer func() { err = errors.Join(err, routes.close()) }()
-	snapshot := func(preserve bool) error {
-		history, e1 := cOwnerRead(routes.files[3])
-		output, e2 := cOwnerRead(routes.files[1])
-		stderr, e3 := cOwnerRead(routes.files[2])
-		if !preserve || out.History == nil {
-			out.History = history
-		}
-		if !preserve || out.CommandOutput == nil {
-			out.CommandOutput = output
-		}
-		if !preserve || out.CommandStderr == nil {
-			out.CommandStderr = stderr
-		}
-		return errors.Join(e1, e2, e3)
+	snapshot := func(failureOnly bool) error {
+		return snapshotCOwnerPublications(routes, &out, failureOnly, func() error { return readAuthority("C-history-checked") })
 	}
+
 	defer func() {
 		if err != nil {
 			e := snapshot(true)
@@ -305,7 +315,7 @@ func (runner *completionRunner) runCOwnerCheckedLocked(ctx context.Context, inpu
 		if e := routes.verify(func() error { return readAuthority("C-history-checked") }); e != nil {
 			return e
 		}
-		if e := snapshot(true); e != nil {
+		if e := snapshot(false); e != nil {
 			return e
 		}
 		b := s.Binding
@@ -331,7 +341,8 @@ func (runner *completionRunner) runCOwnerCheckedLocked(ctx context.Context, inpu
 			return e
 		}
 		for i, index := range []int{1, 2, 3} {
-			after, e := cOwnerRead(routes.files[index])
+			result, e := readBootstrapHeldPublication(routes.files[index], routes.uid, func() error { return readAuthority("C-history-checked") })
+			after := result.Bytes
 			if e != nil || !bytes.Equal(original[i], after) {
 				return errors.Join(errors.New("C held evidence changed after check"), e)
 			}

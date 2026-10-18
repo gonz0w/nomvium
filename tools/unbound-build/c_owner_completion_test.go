@@ -208,6 +208,7 @@ func TestCOwnerCompletionActualHandoff(t *testing.T) {
 				return nil
 			}
 			guard := s.Outer.Launch.Guard
+			swapped := false
 			s.Outer.Launch.Guard = func(stage string) error {
 				if stage == "C-history-checked" {
 					if mode == "same-size-history" {
@@ -215,7 +216,8 @@ func TestCOwnerCompletionActualHandoff(t *testing.T) {
 							return e
 						}
 					}
-					if mode == "route-swap" {
+					if mode == "route-swap" && !swapped {
+						swapped = true
 						p := filepath.Join(s.Outer.Launch.Dir, "history")
 						if e := os.Rename(p, p+"-old"); e != nil {
 							return e

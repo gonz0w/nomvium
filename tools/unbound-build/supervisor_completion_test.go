@@ -392,7 +392,7 @@ func TestSupervisorCompletionFailedPublicationOriginals(t *testing.T) {
 					(mode == "oversize-publication" && (!r.Outer.KillSent || r.Outer.TerminalRaw != uint32(syscall.SIGKILL))) {
 					t.Fatal("original terminal publication evidence changed")
 				}
-				if mode == "oversize-publication" && strings.Count(r.Error, "completion output cap") != 2 {
+				if mode == "oversize-publication" && strings.Count(r.Error, "publication output cap") != 2 {
 					t.Fatal("both stream overflow failures not retained", r.Error)
 				}
 			case "checker-repair":
