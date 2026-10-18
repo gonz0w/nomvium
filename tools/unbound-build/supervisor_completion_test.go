@@ -102,7 +102,7 @@ func completionFixtureSpec(t *testing.T, mode string) completionSpec {
 		t.Fatal(e)
 	}
 	defer f.Close()
-	digest, e := bootstrapDigest(f, 64<<20)
+	digest, e := bootstrapDigest(f, 64<<20, installedNoDeadline)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -414,7 +414,7 @@ func TestSupervisorCompletionFailedPublicationOriginals(t *testing.T) {
 
 func TestSupervisorCompletionFailureReadHeldOffset(t *testing.T) {
 	s := completionFixtureSpec(t, "complete")
-	routes, e := openCompletionRoutes(s)
+	routes, e := openCompletionRoutes(s, installedNoDeadline)
 	if e != nil {
 		t.Fatal(e)
 	}

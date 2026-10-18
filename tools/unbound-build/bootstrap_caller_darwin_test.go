@@ -49,7 +49,7 @@ func bootstrapQualificationHost(t *testing.T) *bootstrapQualification {
 		t.Fatal(e)
 	}
 	defer f.Close()
-	d, e := bootstrapDigest(f, 64<<20)
+	d, e := bootstrapDigest(f, 64<<20, installedNoDeadline)
 	if e != nil {
 		t.Fatal(e)
 	}

@@ -74,7 +74,16 @@ inode identity, private root ownership/mode, executable content digest and no
 write-by-group/other or special privilege bits, single links, three distinct fresh
 0600 files, access flags and parent close-on-exec flags. Input is empty/read-only;
 output/error are read-write and each capped at 64 KiB. Executable digest reads are
-bounded by 64 MiB and use independent section readers without moving held offsets.
+bounded by 64 MiB and use 128 KiB `ReadAt` chunks without moving held offsets.
+Original preparation/context/proof guards bracket each metadata/read operation;
+failed reads keep both I/O and simultaneous guard errors and return no digest.
+Immutable executable/stdin metadata includes original group and change time.
+Output/error retain private ownership/access/caps while legitimate growth is
+allowed. The fixed namespace and all original routes receive final metadata checks
+after later hashes. Constructor work consumes the original preparation window;
+failed construction closes its extra references while preserving borrowed files.
+Launch routes, digest values, proof/authorization/reservation callbacks and held
+FD0/1/2 are frozen before the invocation's first external proof callback.
 Replaced root/executable/output, changed input, extra links, closed files, changed
 permissions/inheritance or exceeded caps prevent new work. These are fixed
 qualification-file limits within existing research ceilings, not new compiler

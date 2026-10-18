@@ -6,13 +6,14 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
-	"io"
 	"math"
 	"os"
 	"path/filepath"
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/gonz0w/nomvium/tools/internal/filemeta"
 )
 
 // Internal research selectors, never compiler vectors or arbitrary exit values.
@@ -97,6 +98,11 @@ func (p *bootstrapPreparation) check() error {
 	p.last = t
 	return nil
 }
+func (p *bootstrapPreparation) clockGuard() error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.check()
+}
 func (p *bootstrapPreparation) reserve() error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -151,70 +157,170 @@ func bootstrapDescriptorFlags(f *os.File) (int, error) {
 	}
 	return int(n), nil
 }
-func bootstrapDigest(f *os.File, cap int64) ([32]byte, error) {
-	var zero [32]byte
-	s, e := f.Stat()
-	if e != nil {
-		return zero, e
+
+// Snapshot the expected digest value before any callback can change its backing
+// storage. Descriptor ownership remains with the enclosing caller.
+func (r bootstrapRoute) snapshot() bootstrapRoute {
+	if r.digest != nil {
+		expected := *r.digest
+		r.digest = &expected
 	}
-	if s.Size() < 0 || s.Size() > cap {
-		return zero, errors.New("input byte cap")
+	return r
+}
+
+func bootstrapDigest(f *os.File, cap int64, guard func() error) ([32]byte, error) {
+	var result [32]byte
+	if f == nil || cap < 0 || cap > 64<<20 || guard == nil {
+		return result, errors.New("missing/bounded private digest inputs")
+	}
+	var initial os.FileInfo
+	if err := bootstrapInputOperation(guard, func() (err error) { initial, err = f.Stat(); return }); err != nil {
+		return result, err
+	}
+	if !initial.Mode().IsRegular() || initial.Size() < 0 || initial.Size() > cap {
+		return result, errors.New("private digest file/cap")
 	}
 	h := sha256.New()
-	n, e := io.Copy(h, io.NewSectionReader(f, 0, cap+1))
-	if e != nil {
-		return zero, e
-	}
-	if n != s.Size() || n > cap {
-		return zero, errors.New("input changed during digest")
-	}
-	copy(zero[:], h.Sum(nil))
-	return zero, nil
-}
-func (r bootstrapRoute) verify(uid uint32, executable bool) error {
-	held, e := r.file.Stat()
-	if e != nil {
-		return e
-	}
-	route, e := os.Lstat(r.path)
-	if e != nil {
-		return e
-	}
-	if !os.SameFile(held, r.initial) || !os.SameFile(held, route) || held.Mode() != r.initial.Mode() || held.Size() < 0 || held.Size() > r.cap {
-		return errors.New("bootstrap route identity/mode/size drift")
-	}
-	flags, e := bootstrapDescriptorFlags(r.file)
-	if e != nil || flags != syscall.FD_CLOEXEC {
-		return errors.New("bootstrap parent descriptor flags")
-	}
-	a, e := bootstrapAccess(r.file)
-	if e != nil || a != r.access {
-		return errors.New("bootstrap held access drift")
-	}
-	st, ok := held.Sys().(*syscall.Stat_t)
-	if !ok || st.Nlink != 1 || st.Uid != uid {
-		return errors.New("bootstrap owner/link drift")
-	}
-	if !held.Mode().IsRegular() || held.Mode()&(os.ModeSetuid|os.ModeSetgid|os.ModeSticky) != 0 || held.Mode().Perm()&0022 != 0 {
-		return errors.New("unsafe bootstrap file")
-	}
-	if executable {
-		if held.Mode().Perm()&0111 == 0 {
-			return errors.New("nonexecutable bootstrap file")
+	buf := make([]byte, 128<<10)
+	for off := int64(0); off < initial.Size(); {
+		n := int(min(int64(len(buf)), initial.Size()-off))
+		if err := bootstrapInputRead(f, buf[:n], off, guard); err != nil {
+			return result, err
 		}
-	} else if held.Mode().Perm() != 0600 {
-		return errors.New("bootstrap file permissions")
+		_, _ = h.Write(buf[:n])
+		off += int64(n)
+	}
+	if err := bootstrapInputOperation(guard, func() error {
+		after, err := f.Stat()
+		if err != nil || !filemeta.Same(initial, after) {
+			return errors.Join(errors.New("private digest metadata changed"), err)
+		}
+		return nil
+	}); err != nil {
+		return result, err
+	}
+	copy(result[:], h.Sum(nil))
+	return result, nil
+}
+
+// Immutable executable/stdin/capsule routes compare full original metadata.
+// Mutable output/error may grow; retain inode/owner/group/mode/link/access/caps
+// without comparing initial length/change time or rejecting legitimate writes.
+func (r bootstrapRoute) metadata(uid uint32, executable bool, guard func() error) error {
+	if r.file == nil || r.initial == nil || r.cap < 0 || r.cap > 64<<20 || len(r.path) > 1024 || !filepath.IsAbs(r.path) || filepath.Clean(r.path) != r.path {
+		return errors.New("missing/noncanonical private route")
+	}
+	var held, route os.FileInfo
+	if err := bootstrapInputOperation(guard, func() (err error) { held, err = r.file.Stat(); return }); err != nil {
+		return err
+	}
+	if err := bootstrapInputOperation(guard, func() (err error) { route, err = os.Lstat(r.path); return }); err != nil {
+		return err
+	}
+	return bootstrapInputOperation(guard, func() error {
+		original, ok := r.initial.Sys().(*syscall.Stat_t)
+		if !ok || original == nil {
+			return errors.New("unknown original private metadata")
+		}
+		for _, info := range []os.FileInfo{held, route} {
+			st, ok := info.Sys().(*syscall.Stat_t)
+			if !ok || st == nil || !os.SameFile(info, r.initial) || info.Mode() != r.initial.Mode() || !info.Mode().IsRegular() || info.Size() < 0 || info.Size() > r.cap ||
+				st.Uid != uid || st.Gid != original.Gid || st.Nlink != 1 || info.Mode()&(os.ModeSetuid|os.ModeSetgid|os.ModeSticky) != 0 || info.Mode().Perm()&0022 != 0 {
+				return errors.New("bootstrap route identity/owner/group/mode/link/size drift")
+			}
+			if executable && info.Mode().Perm()&0111 == 0 || !executable && info.Mode().Perm() != 0600 {
+				return errors.New("bootstrap route permissions")
+			}
+			if r.digest != nil && !filemeta.Same(r.initial, info) {
+				return errors.New("immutable bootstrap route metadata drift")
+			}
+		}
+		flags, fe := bootstrapDescriptorFlags(r.file)
+		access, ae := bootstrapAccess(r.file)
+		if fe != nil || ae != nil || flags != syscall.FD_CLOEXEC || access != r.access {
+			return errors.Join(errors.New("bootstrap held access/flags drift"), fe, ae)
+		}
+		return nil
+	})
+}
+func (r bootstrapRoute) verify(uid uint32, executable bool, guard func() error) error {
+	r = r.snapshot()
+	if err := r.metadata(uid, executable, guard); err != nil {
+		return err
 	}
 	if r.digest != nil {
-		d, e := bootstrapDigest(r.file, r.cap)
-		if e != nil {
-			return e
+		digest, err := bootstrapDigest(r.file, r.cap, guard)
+		if err != nil {
+			return err
 		}
-		if d != *r.digest {
+		if digest != *r.digest {
 			return errors.New("bootstrap input digest drift")
 		}
 	}
-	return nil
+	return r.metadata(uid, executable, guard)
+}
+
+// Capture the complete fixed private set before the first external callback.
+// Final metadata checks cover earlier inputs after later hashes; no rehash, new
+// deadline, alias authority or atomic filesystem snapshot is implied.
+func bootstrapPrivateRouteCheck(root *os.File, path string, initial os.FileInfo, uid uint32, routes []bootstrapRoute, executable int) func(func() error) error {
+	if len(routes) != 4 && len(routes) != 6 || executable < 0 || executable >= len(routes) {
+		return func(func() error) error { return errors.New("fixed private route set bounds") }
+	}
+	frozen := make([]bootstrapRoute, len(routes))
+	for i := range routes {
+		frozen[i] = routes[i].snapshot()
+	}
+	routes = frozen
+	return func(guard func() error) error {
+		rootCheck := func() error {
+			if root == nil || initial == nil || len(path) > 1024 {
+				return errors.New("missing/bounded private root")
+			}
+			var held, route os.FileInfo
+			var canonical string
+			if err := bootstrapInputOperation(guard, func() (err error) { held, err = root.Stat(); return }); err != nil {
+				return err
+			}
+			if err := bootstrapInputOperation(guard, func() (err error) { route, err = os.Lstat(path); return }); err != nil {
+				return err
+			}
+			if err := bootstrapInputOperation(guard, func() (err error) { canonical, err = filepath.EvalSymlinks(path); return }); err != nil {
+				return err
+			}
+			return bootstrapInputOperation(guard, func() error {
+				access, ae := bootstrapAccess(root)
+				flags, fe := bootstrapDescriptorFlags(root)
+				if canonical != path || !filemeta.Same(initial, held) || !filemeta.Same(initial, route) || initial.Mode() != os.ModeDir|0700 || ae != nil || fe != nil || access != syscall.O_RDONLY || flags != syscall.FD_CLOEXEC {
+					return errors.Join(errors.New("private namespace metadata/route/access drift"), ae, fe)
+				}
+				owner, ok := held.Sys().(*syscall.Stat_t)
+				if !ok || owner == nil || owner.Uid != uid {
+					return errors.New("private namespace owner drift")
+				}
+				return nil
+			})
+		}
+		if err := rootCheck(); err != nil {
+			return err
+		}
+		for i, r := range routes {
+			if err := r.verify(uid, i == executable, guard); err != nil {
+				return err
+			}
+			for j := 0; j < i; j++ {
+				if os.SameFile(r.initial, routes[j].initial) {
+					return errors.New("aliased private descriptors")
+				}
+			}
+		}
+		for i, r := range routes {
+			if err := r.metadata(uid, i == executable, guard); err != nil {
+				return err
+			}
+		}
+		return rootCheck()
+	}
 }
 
 type bootstrapQualification struct {
@@ -238,30 +344,35 @@ func openBootstrapQualification(exe, root string, expected [32]byte, files [3]*o
 	}
 	// Resolve no symlink: callers must authenticate the actual canonical routes.
 	for _, s := range []string{exe, root} {
-		v, e := filepath.EvalSymlinks(s)
+		var v string
+		e := bootstrapInputOperation(p.clockGuard, func() (err error) { v, err = filepath.EvalSymlinks(s); return })
 		if e != nil || v != s {
-			return nil, errors.New("noncanonical qualification route")
+			return nil, errors.Join(errors.New("noncanonical qualification route"), e)
 		}
 	}
 	q := &bootstrapQualification{rootPath: root, uid: uint32(os.Getuid()), preparation: p, proof: proof, authorize: authorize, reservation: reservation}
 	var e error
-	q.root, e = os.Open(root)
-	if e != nil {
-		return nil, e
-	}
-	fail := func(e error) (*bootstrapQualification, error) { _ = q.close(); return nil, e }
-	q.rootInfo, e = q.root.Stat()
+	fail := func(e error) (*bootstrapQualification, error) { return nil, errors.Join(e, q.close()) }
+	e = bootstrapInputOperation(p.clockGuard, func() (err error) { q.root, err = os.Open(root); return })
 	if e != nil {
 		return fail(e)
 	}
-	f, e := os.Open(exe)
+	e = bootstrapInputOperation(p.clockGuard, func() (err error) { q.rootInfo, err = q.root.Stat(); return })
 	if e != nil {
 		return fail(e)
 	}
-	st, e := f.Stat()
+	var f *os.File
+	e = bootstrapInputOperation(p.clockGuard, func() (err error) { f, err = os.Open(exe); return })
 	if e != nil {
-		_ = f.Close()
+		if f != nil {
+			e = errors.Join(e, f.Close())
+		}
 		return fail(e)
+	}
+	var st os.FileInfo
+	e = bootstrapInputOperation(p.clockGuard, func() (err error) { st, err = f.Stat(); return })
+	if e != nil {
+		return fail(errors.Join(e, f.Close()))
 	}
 	q.executable = bootstrapRoute{f, exe, st, syscall.O_RDONLY, 64 << 20, &expected}
 	empty := sha256.Sum256(nil)
@@ -270,7 +381,8 @@ func openBootstrapQualification(exe, root string, expected [32]byte, files [3]*o
 		if f == nil {
 			return fail(errors.New("missing held qualification descriptor"))
 		}
-		st, e := f.Stat()
+		var st os.FileInfo
+		e := bootstrapInputOperation(p.clockGuard, func() (err error) { st, err = f.Stat(); return })
 		if e != nil {
 			return fail(e)
 		}
@@ -287,46 +399,15 @@ func openBootstrapQualification(exe, root string, expected [32]byte, files [3]*o
 			return fail(errors.New("qualification files must be fresh"))
 		}
 	}
-	if e := q.routes(); e != nil {
+	if e := q.routes(p.clockGuard); e != nil {
 		return fail(e)
 	}
 	return q, nil
 }
-func (q *bootstrapQualification) routes() error {
-	st, e := q.root.Stat()
-	if e != nil {
-		return e
-	}
-	route, e := os.Lstat(q.rootPath)
-	if e != nil {
-		return e
-	}
-	meta, ok := st.Sys().(*syscall.Stat_t)
-	if !ok || st.Mode() != os.ModeDir|0700 || meta.Uid != q.uid || !os.SameFile(st, q.rootInfo) || !os.SameFile(st, route) {
-		return errors.New("bootstrap namespace drift")
-	}
-	access, e := bootstrapAccess(q.root)
-	flags, fe := bootstrapDescriptorFlags(q.root)
-	if e != nil || fe != nil || access != syscall.O_RDONLY || flags != syscall.FD_CLOEXEC {
-		return errors.New("bootstrap held namespace flags")
-	}
-	if e := q.executable.verify(q.uid, true); e != nil {
-		return e
-	}
-	for _, r := range q.files {
-		if e := r.verify(q.uid, false); e != nil {
-			return e
-		}
-	}
-	for i := 0; i < 3; i++ {
-		for j := i + 1; j < 3; j++ {
-			if os.SameFile(q.files[i].initial, q.files[j].initial) {
-				return errors.New("aliased bootstrap descriptors")
-			}
-		}
-	}
-	return nil
+func (q *bootstrapQualification) routeCheck() func(func() error) error {
+	return bootstrapPrivateRouteCheck(q.root, q.rootPath, q.rootInfo, q.uid, []bootstrapRoute{q.executable, q.files[0], q.files[1], q.files[2]}, 0)
 }
+func (q *bootstrapQualification) routes(guard func() error) error { return q.routeCheck()(guard) }
 
 // Caller owns FD0/1/2; only the extra executable/root references are closed here.
 func (q *bootstrapQualification) close() error {
@@ -372,43 +453,42 @@ func (q *bootstrapQualification) runEvidenceLocked(ctx context.Context, m bootst
 	if q.active || q.root == nil || q.executable.file == nil {
 		return result, errors.New("unavailable qualification")
 	}
-	if e := q.preparation.reserve(); e != nil {
-		return result, e
+	preparation, proof, authorize, reservation := q.preparation, q.proof, q.authorize, q.reservation
+	checkRoutes := q.routeCheck()
+	path, dir := q.executable.path, q.rootPath
+	fs := [3]*os.File{q.files[0].file, q.files[1].file, q.files[2].file}
+	if err := preparation.reserve(); err != nil {
+		return result, err
 	}
 	q.active = true
-	defer func() { q.active = false; err = errors.Join(err, q.preparation.finish()) }()
+	defer func() { q.active = false; err = errors.Join(err, preparation.finish()) }()
 	guard := func(stage string) error {
 		if stage == "cleanup-reservation" || stage == "reap-reservation" {
-			return q.reservation(stage)
+			return reservation(stage)
 		}
-		if e := ctx.Err(); e != nil {
-			return e
+		readGuard := func() error {
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if err := preparation.guard(); err != nil {
+				return err
+			}
+			original := proof(stage)
+			return errors.Join(original, ctx.Err(), preparation.guard())
 		}
-		if e := q.preparation.guard(); e != nil {
-			return e
-		}
-		if e := q.proof(stage); e != nil {
-			return e
-		}
-		if e := q.routes(); e != nil {
-			return e
-		}
-		if e := ctx.Err(); e != nil {
-			return e
-		}
-		return q.preparation.guard()
+		return checkRoutes(readGuard)
 	}
+
 	// Do not even allocate a native queue before the enclosing proof/route/context
 	// and preparation preflight succeeds. The owner repeats checks after allocation.
 	if e := guard("preflight"); e != nil {
 		return result, e
 	}
-	argv := []string{q.executable.path, bootstrapChildFlag, string(m)}
+	argv := []string{path, bootstrapChildFlag, string(m)}
 	if args != nil {
-		argv = args(q.executable.path, m)
+		argv = args(path, m)
 	}
-	fs := [3]*os.File{q.files[0].file, q.files[1].file, q.files[2].file}
-	c, e := startBootstrapOwner(bootstrapLaunch{Path: q.executable.path, Dir: q.rootPath, Args: argv, Files: fs, Guard: guard}, factory)
+	c, e := startBootstrapOwner(bootstrapLaunch{Path: path, Dir: dir, Args: argv, Files: fs, Guard: guard}, factory)
 	if c == nil {
 		return result, e
 	}
@@ -417,7 +497,7 @@ func (q *bootstrapQualification) runEvidenceLocked(ctx context.Context, m bootst
 		err = c.prepare(ctx)
 	}
 	if err == nil {
-		err = c.resume(ctx, func(pid int) error { return q.authorize(pid, m) })
+		err = c.resume(ctx, func(pid int) error { return authorize(pid, m) })
 	}
 	if err == nil {
 		err = c.observe(ctx)

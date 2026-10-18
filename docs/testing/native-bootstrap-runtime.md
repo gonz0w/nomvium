@@ -410,6 +410,46 @@ issuer/transfer/replay prevention, transport/main/whole qualification and all
 compiler attempt, job/process/export allowance, dependency or live-system change.
 The completion transport proposal remains unadopted/unimplemented.
 
+## Private qualification and completion input guards
+
+The private path now shares original metadata and bounded guarded hash behavior
+with installed/compiler inputs. Executable, empty stdin, validated capsule and
+fixed namespace compare original inode/type/mode/UID/GID/links/length/mtime/change
+time. Actual output/error/history writes remain allowed under their original
+private inode/owner/group/mode/link/access/caps. Reading atime is excluded.
+
+Qualification freezes launch routes, expected digest values, descriptors and
+proof/authorization/reservation callbacks before external proof runs. Its bounded
+four-file set, and the C handoff's six-file set, recheck original metadata after
+later hashes. No callback may replace an earlier expectation during that pass.
+The original preparation clock covers constructor reads and repeated trusted
+proof/context checks during hashes. The existing owner still brackets transitions
+with its own execution clock; this does not introduce a native clock producer.
+
+Completion carries its original ten-/forty-second profile through constructor
+canonicalization, opens, metadata and hashes. C handoff starts its enclosing clock
+before reservation/provenance/controls, and the outer owner retains that earlier
+cap. Full route revalidation and sealed per-read authority proof are separate, so
+hashing cannot recursively rehash the C route inventory. Ordinary callers cannot
+supply the sealed read-proof field. Original callback/I/O and deadline errors remain
+joined; failed private hashes supply no digest. Owned descriptors opened just before
+a late failure are closed; borrowed descriptors and offsets remain unchanged.
+
+Capsule diagnostics retain bounded originals before byte validation. Only after
+matching prior expected bytes does the capsule acquire immutable metadata/digest
+checks. A subsequent restored-mtime change can now fail before another read; the
+last actual capsule observation stays the earlier one rather than fabricated new
+bytes. Failure-only stream snapshots remain held-inode reads after cleanup with
+full observed before/after metadata; they do not require an expired ordinary guard
+and never invoke the success checker or restore acceptance.
+
+Separate positive cleanup reservations and the existing cleanup clocks remain
+available after ordinary drift/expiry. No kill/reap rule, process/job/export/time
+allowance, native wire, installed provenance or qualification authority changes.
+Filesystem timestamp resolution, changes after a final observation and blocked
+syscalls remain limits. No atomic snapshot, writer lock, installed/native support,
+transport adoption or broader acceptance follows from host checks or cross-builds.
+
 ## Sealed v2 C-owner command handoff
 
 The Go command handoff now connects the reviewed capsule and held-image slots:

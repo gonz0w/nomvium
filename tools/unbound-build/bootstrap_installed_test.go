@@ -109,7 +109,7 @@ func TestBootstrapInstalledAliasesAndHeldBytes(t *testing.T) {
 		t.Fatal(err)
 	}
 	private := bootstrapRoute{file: f.file, path: filepath.Join(f.root, "libexec/compiler"), initial: info, access: syscall.O_RDONLY, cap: int64(len(f.content))}
-	if err := private.verify(uint32(os.Geteuid()), true); err == nil {
+	if err := private.verify(uint32(os.Geteuid()), true, installedNoDeadline); err == nil {
 		t.Fatal("private route accepted base-style hard links")
 	}
 }

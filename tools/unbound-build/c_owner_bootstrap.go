@@ -3,6 +3,7 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"errors"
 	"os"
 	"path/filepath"
@@ -87,19 +88,7 @@ func (c *cOwnerBootstrapControls) verifyImage() error {
 }
 
 func (c *cOwnerBootstrapControls) capsuleMetadata() error {
-	if err := c.guard(); err != nil {
-		return err
-	}
-	original := c.capsule.verify(uint32(os.Geteuid()), false)
-	if original == nil {
-		info, err := c.capsule.file.Stat()
-		if err != nil {
-			original = err
-		} else if info.Size() != int64(len(c.expected)) || !info.ModTime().Equal(c.capsule.initial.ModTime()) {
-			original = errors.New("held C capsule size/mtime drift")
-		}
-	}
-	return errors.Join(original, c.guard())
+	return c.capsule.verify(uint32(os.Geteuid()), false, c.guard)
 }
 
 func (c *cOwnerBootstrapControls) verify() error {
@@ -126,14 +115,15 @@ func (c *cOwnerBootstrapControls) verify() error {
 func openCOwnerBootstrapControls(s cOwnerCompletionSpec, expected []byte, guard func() error) (*cOwnerBootstrapControls, []byte, error) {
 	h := s.Bootstrap
 	c := &cOwnerBootstrapControls{expected: bytes.Clone(expected), imageDigest: s.Outer.Expected, guard: guard}
-	if h == nil || len(expected) == 0 || len(expected) > bootstrapCapsuleMax || guard == nil {
+	if h == nil || h.CapsuleFile == nil || h.ImageFile == nil || len(expected) == 0 || len(expected) > bootstrapCapsuleMax || guard == nil {
 		return nil, nil, errors.New("missing bounded C controls")
 	}
 	if err := guard(); err != nil {
 		return nil, nil, err
 	}
-	capsuleInfo, e1 := h.CapsuleFile.Stat()
-	imageInfo, e2 := h.ImageFile.Stat()
+	var capsuleInfo, imageInfo os.FileInfo
+	e1 := bootstrapInputOperation(guard, func() (err error) { capsuleInfo, err = h.CapsuleFile.Stat(); return })
+	e2 := bootstrapInputOperation(guard, func() (err error) { imageInfo, err = h.ImageFile.Stat(); return })
 	if e1 != nil || e2 != nil {
 		return nil, nil, errors.Join(e1, e2)
 	}
@@ -146,12 +136,13 @@ func openCOwnerBootstrapControls(s cOwnerCompletionSpec, expected []byte, guard 
 	}
 	// Validate route/owner/access before retaining any bytes. A wrong descriptor
 	// must not turn unrelated held contents into exported failure diagnostics.
-	canonical, routeError := filepath.EvalSymlinks(c.capsule.path)
+	var canonical string
+	routeError := bootstrapInputOperation(guard, func() (err error) { canonical, err = filepath.EvalSymlinks(c.capsule.path); return })
 	if routeError != nil || canonical != c.capsule.path {
 		return nil, nil, errors.Join(errors.New("noncanonical C capsule route"), routeError)
 	}
 	c.capsule.cap = capsuleInfo.Size()
-	if err := c.capsule.verify(uint32(os.Geteuid()), false); err != nil {
+	if err := c.capsule.verify(uint32(os.Geteuid()), false, guard); err != nil {
 		return nil, nil, err
 	}
 	c.capsule.cap = int64(len(expected))
@@ -162,6 +153,10 @@ func openCOwnerBootstrapControls(s cOwnerCompletionSpec, expected []byte, guard 
 	if capsuleInfo.Size() != int64(len(expected)) || !bytes.Equal(original, expected) {
 		return nil, original, errors.New("C capsule differs from prior expected bytes")
 	}
+	// Only after bounded original retention and prior expected-byte comparison do
+	// later checks use the immutable capsule digest; malformed originals stay kept.
+	digest := sha256.Sum256(expected)
+	c.capsule.digest = &digest
 	// Compare every other held route. A descriptor number alone cannot prevent
 	// two separately opened descriptors from aliasing one inode.
 	other := append([]*os.File(nil), s.Outer.Launch.Files[:]...)
@@ -170,7 +165,8 @@ func openCOwnerBootstrapControls(s cOwnerCompletionSpec, expected []byte, guard 
 		if file == nil {
 			return nil, original, errors.New("missing C handoff route")
 		}
-		info, err := file.Stat()
+		var info os.FileInfo
+		err := bootstrapInputOperation(guard, func() (err error) { info, err = file.Stat(); return })
 		if err != nil {
 			return nil, original, err
 		}
