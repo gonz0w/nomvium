@@ -1,5 +1,8 @@
 # Nomvium
 
+[Advisory suite standards](docs/standards/README.md) pin shared development guidance;
+existing project review and acceptance gates retain authority.
+
 Private DNS management, resolving, ad blocking, and DNS security on OpenBSD.
 Go supplies management and operator tools; server-rendered HTML5, project-owned
 CSS, and HTMX supply the console. Independent native DNS daemons serve queries.

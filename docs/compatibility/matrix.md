@@ -1,5 +1,12 @@
 # Compatibility and evidence
 
+## Advisory standards reference — 2026-10-18
+
+[Shared development guidance](../standards/README.md) is pinned to `7a99fb2e6855d9f73752b182118637d9e79dc03c`
+with exact adopted prose hashes. This documentation-only reference changes no
+runtime, dependency, UI asset, CI execution, review/merge policy or support
+claim. Existing native/manual/stability/security gates remain separate.
+
 The [owned startup trace collector prerequisite](../testing/startup-trace-collector.md)
 supplies fixed PID-only attachment/file-scoped clear/full decode, owned helper
 supervision and portable rejection tests. The later [native traced component](../testing/traced-startup-controls.md) supplies
