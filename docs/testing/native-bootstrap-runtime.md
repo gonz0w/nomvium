@@ -200,7 +200,7 @@ Short/failed reads and writes retain simultaneous original deadline errors;
 late reads cannot publish their bytes through the copy. Invalid counts, missing
 guards, no progress and invalid copy bounds fail. Plain EOF still completes an
 otherwise clean archive drain. The cooperative checks cannot preempt a blocked
-syscall or replace independent owner/VM enforcement. No reader, worker, retry or
+syscall or replace independent owner/VM enforcement. No extra archive reader, worker, retry or
 new time allowance is introduced.
 
 Final media readback is followed by original held-output/route and authenticated
@@ -2225,7 +2225,7 @@ This final pass compares original observations under the unchanged context and
 20000-node bound. No second content read, new worker or time/export allowance was
 added. It is not an atomic snapshot, a lock or retained launch capability; metadata
 resolution and mutations after each route's last check remain limitations. All
-120/188/1080/1700/1800,32/64,source/poll/strict sub-128-MiB limits remain. The failed
+120/188/1080/1700/1800, 32/64, source/poll/strict sub-128-MiB limits remain. The failed
 120-second native source audit, unsealed disk, Darwin EPERM/ownership and historical
 failed/skipped gates remain. No native campaign, failed-VM reuse or identical
 failed-source rerun occurred. Native installed/issuer/entry/permit/transfer/profile/
@@ -2284,3 +2284,63 @@ proposed/unadopted/unimplemented. Failed native source audit/unsealed disk and
 historical Darwin ownership/EPERM/failed/skipped receipts remain limiting. No
 native campaign, failed-VM reuse, dependency, Action/paid sync, base/daemon patch,
 service installation, live system/network, deployment or publication change.
+
+## Audit handoff receipt 2026-10-18
+
+Implementation `419962341df790026f294568814fefd1afcb8aca`, tree
+`45d2610dadba8daf501a7e0fa850dbd6b5d9134c`, base
+`7bbeefa9443a008a6a0e4fdf22515972afe7f013`; title
+`fix(lab): guard complete audit input and media handoffs`. Contributor signature
+and matching author DCO independently verified. Key-pair, shared I/O, media/source
+completion, CLI epoch checks, regressions and evidence form one consolidated
+#177 → #55 → #56 → #57 batch; none is a separate helper issue or merge boundary.
+
+Clean implementation `make verify` passed repository/config/license/link/pin,
+ShellCheck/Gitleaks, **384 Python tests**, Go fmt/vet/all tests, explicit-profile
+auditor, exact profile-graph reproduction and configured cross-builds. Log SHA256:
+`c3fb36c9ec397bc803218a06e16d36d0723254ffcc6e31f30e57f7211c92a00e`.
+Race checks passed **176 test/subtest cases**: 168 bootstrap-authority and eight
+CLI epoch cases, zero failures/skips. Real private host files cover fixed upstream
+public-key pins, bounds/special files, final pair metadata and cleared partial
+results; original media/output/source metadata, I/O/deadline errors and preserved
+failed files; and expired CLI entry before I/O/output-directory creation. Public
+upstream verification-key fixtures are pinned public bytes, not generated secrets
+or native installed authority. Synthetic bundle signing remains separate.
+
+The new bounded `FuzzAuthorityCopy` passed **391460 executions**, and existing
+`FuzzInstalledArchive` passed **336036 executions**, each 10 seconds/two workers.
+Copy fuzz inputs are at most 4096 bytes, with a 128-check guard, invalid counts,
+short/EOF/error/no-progress cases and successful-output equality. Archive fuzz
+keeps its existing input/guard bounds. No parser syntax or native wire is added.
+OpenBSD/amd64 and Linux/amd64 test images cross-built with CGO disabled, never
+executed. OpenBSD SHA256:
+`b490debde7410512f34fe39d8a82de86b3c3bb33ee14f9e976bdc89efa0acc59`;
+Linux SHA256:
+`f59d92d86f580987a4c98f77d596052b321ea76b2145b83a9afbd1452da39665`.
+No OpenBSD-only C source was compiled/executed.
+
+Additional focused staticcheck was attempted but **did not run**: configured
+`.tools/bin/staticcheck` is absent (exit 1). No tool pin/install/dependency was added,
+and this attempt is not passing analysis. Its original log is retained; Go vet and
+the required repository checks passed separately. Original regressions against
+merged PR202 failed seven leaves: three read/deadline cases, short-read continuation,
+two write/deadline cases and negative copy allowance. Original logs remain retained.
+Subsequent integrated working checks passed; later review additionally covered
+full-chunk read errors suppressed by `ReadFull`. Those failures stay sticky through
+the required final drain without retrying the underlying source.
+
+The original context now spans key reads, each actual bounded read/write, final
+output/source observations and owned descriptor closing. Either key's failure
+returns neither key; failed media supplies no digest/report, while a created private
+partial file remains failed evidence. There is no input repair, retry, extra archive
+worker or allowance. Cooperative checks cannot interrupt blocked syscalls; independent
+owner/VM enforcement remains required. Metadata resolution and changes after the
+last observation remain limits. No atomic snapshot, directory lock, retained launch
+capability or native installed/kernel/source/issuer/entry/profile/clock/transfer/
+replay/main/qualification/coordinator acceptance follows. All existing
+120/188/1080/1700/1800, 32/64, source/poll/strict sub-128-MiB bounds remain. The completion
+transport remains proposed/unadopted/unimplemented. Original failed native source
+audit, unsealed disk, Darwin EPERM/ownership and historical failed/skipped receipts
+remain limiting. No native campaign, failed-VM reuse, base/daemon patch, dependency,
+Action/paid sync, service installation, live system/network, deployment or publication.
+#53 adoption, #55–#57/#22 and stability/personal-use acceptance remain open.
