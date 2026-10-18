@@ -67,7 +67,7 @@ func TestCOwnerCompletionFixture(t *testing.T) {
 			os.Exit(103)
 		}
 		image := os.NewFile(12, "supervisor-image")
-		digest, e := bootstrapDigest(image, 64<<20)
+		digest, e := bootstrapDigest(image, 64<<20, installedNoDeadline)
 		if e != nil || digest != b.Artifact {
 			os.Exit(104)
 		}
@@ -181,7 +181,7 @@ func coCompletionSpec(t *testing.T, mode string) cOwnerCompletionSpec {
 			b.Input = sha256.Sum256(data)
 		}
 	}
-	exe, _ := bootstrapDigest(files[4], 64<<20)
+	exe, _ := bootstrapDigest(files[4], 64<<20, installedNoDeadline)
 	outer.Launch.Args = []string{outer.Launch.Path, "-test.run=^TestCOwnerCompletionFixture$", "--", "--C-owner-fixture", mode, fmt.Sprintf("%x", b.Artifact), fmt.Sprintf("%x", b.Vector), fmt.Sprintf("%x", b.Input)}
 	return cOwnerCompletionSpec{Outer: outer, Binding: b, ABI: coTestABI, Files: files, Executable: exe, Provenance: func(int) error { return nil }, ReserveBytes: func(int64) error { return nil }}
 }

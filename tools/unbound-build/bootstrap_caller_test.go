@@ -170,11 +170,11 @@ func TestBootstrapQualificationRoutes(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			q, f := bootstrapRouteFixture(t)
-			if e := q.routes(); e != nil {
+			if e := q.routes(installedNoDeadline); e != nil {
 				t.Fatal(e)
 			}
 			change(q, f)
-			if e := q.routes(); e == nil {
+			if e := q.routes(installedNoDeadline); e == nil {
 				t.Fatal("drift admitted")
 			}
 		})
@@ -182,7 +182,7 @@ func TestBootstrapQualificationRoutes(t *testing.T) {
 	t.Run("offset-independent-digest", func(t *testing.T) {
 		q, _ := bootstrapRouteFixture(t)
 		_, _ = q.executable.file.Seek(4, 0)
-		if e := q.routes(); e != nil {
+		if e := q.routes(installedNoDeadline); e != nil {
 			t.Fatal(e)
 		}
 		n, _ := q.executable.file.Seek(0, 1)

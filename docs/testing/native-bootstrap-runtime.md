@@ -410,6 +410,46 @@ issuer/transfer/replay prevention, transport/main/whole qualification and all
 compiler attempt, job/process/export allowance, dependency or live-system change.
 The completion transport proposal remains unadopted/unimplemented.
 
+## Private qualification and completion input guards
+
+The private path now shares original metadata and bounded guarded hash behavior
+with installed/compiler inputs. Executable, empty stdin, validated capsule and
+fixed namespace compare original inode/type/mode/UID/GID/links/length/mtime/change
+time. Actual output/error/history writes remain allowed under their original
+private inode/owner/group/mode/link/access/caps. Reading atime is excluded.
+
+Qualification freezes launch routes, expected digest values, descriptors and
+proof/authorization/reservation callbacks before external proof runs. Its bounded
+four-file set, and the C handoff's six-file set, recheck original metadata after
+later hashes. No callback may replace an earlier expectation during that pass.
+The original preparation clock covers constructor reads and repeated trusted
+proof/context checks during hashes. The existing owner still brackets transitions
+with its own execution clock; this does not introduce a native clock producer.
+
+Completion carries its original ten-/forty-second profile through constructor
+canonicalization, opens, metadata and hashes. C handoff starts its enclosing clock
+before reservation/provenance/controls, and the outer owner retains that earlier
+cap. Full route revalidation and sealed per-read authority proof are separate, so
+hashing cannot recursively rehash the C route inventory. Ordinary callers cannot
+supply the sealed read-proof field. Original callback/I/O and deadline errors remain
+joined; failed private hashes supply no digest. Owned descriptors opened just before
+a late failure are closed; borrowed descriptors and offsets remain unchanged.
+
+Capsule diagnostics retain bounded originals before byte validation. Only after
+matching prior expected bytes does the capsule acquire immutable metadata/digest
+checks. A subsequent restored-mtime change can now fail before another read; the
+last actual capsule observation stays the earlier one rather than fabricated new
+bytes. Failure-only stream snapshots remain held-inode reads after cleanup with
+full observed before/after metadata; they do not require an expired ordinary guard
+and never invoke the success checker or restore acceptance.
+
+Separate positive cleanup reservations and the existing cleanup clocks remain
+available after ordinary drift/expiry. No kill/reap rule, process/job/export/time
+allowance, native wire, installed provenance or qualification authority changes.
+Filesystem timestamp resolution, changes after a final observation and blocked
+syscalls remain limits. No atomic snapshot, writer lock, installed/native support,
+transport adoption or broader acceptance follows from host checks or cross-builds.
+
 ## Sealed v2 C-owner command handoff
 
 The Go command handoff now connects the reviewed capsule and held-image slots:
@@ -2447,3 +2487,62 @@ ownership and historical failed/skipped receipts remain limiting. All existing
 120/188/1080/1700/1800, 32/64, source/poll and strict sub-128-MiB bounds remain.
 No native campaign, failed-VM reuse, base/daemon patch, dependency, Action/paid sync,
 service installation, live-system/network change, deployment or publication.
+
+## Private route receipt 2026-10-18
+
+Implementation `8d02a9ab0df962e0d428a68a1f058e8dc1cb7c15`, tree
+`7ee3d7180260b881d862c26470031da7fc4af474`, base
+`17983957caf51c21f9e03cb6b67bc1e30b57fd3b`; title
+`fix(lab): guard private qualification and completion inputs`. Contributor signature and
+matching author DCO verified separately. One consolidated #177/#55–#57 batch joins
+private metadata/hash guards, frozen qualification inputs, completion/C controls,
+original preflight budgets, failure observations, tests and evidence. No issue closes;
+GitHub owns the live Draft/branch and remaining acceptance.
+
+Clean implementation `make verify` passed repository/config/license/link/pin,
+ShellCheck/Gitleaks, **384 Python tests**, Go fmt/vet/all tests, explicit-profile
+auditor, exact profile-graph reproduction and configured cross-builds. Log SHA256:
+`1143d7b9da5f260d9184f96682386d918545ef3fcbc48da8da8348673a21c6b7`.
+Focused private qualification/completion/C-handoff race checks passed
+**259 test/subtest cases**, zero failures/skips; log SHA256:
+`eaf7c22a5592ce67feab532fe3209792431b90ff480f17585f8cf717833e62ab`.
+OpenBSD/amd64 test image cross-built with CGO disabled, never executed:
+`796fb67faad91f02b560b0d657a7949fb23488318757111d0d07ee1b8ea20fde`.
+No OpenBSD C source changed, compiled or executed. No parser/wire syntax change
+or new fuzz run; prior parser-fuzz receipts retain their original source identity.
+Configured staticcheck is absent; no reviewed tool pin/install or passing claim.
+The unchanged `syscall.Getsid` Linux build limitation remains as recorded by PR204;
+no new Linux build/run/support claim is made here.
+
+Three baseline regression leaves failed for restored root/executable/stdin
+permissions. Originals remain retained. Early working failures also remain:
+first propagation missed the six-file C-owner route consumer; an initial integrated
+prototype recursively repeated full C-route hashes per outer hash chunk and
+exhausted unchanged completion deadlines; one capsule-observation assertion expected
+a new byte read where stronger metadata now rejects before it; and a new preflight
+regression found canonicalization replacing the original deadline error. The fixes
+propagate actual original guards, separate sealed read proof from full revalidation,
+retain the earlier actual capsule observation, and join original canonicalization/
+deadline errors. No deadline, cleanup rule or failed native admission was weakened.
+Subsequent complete runtime tests and clean candidate checks passed.
+
+Actual private host files exercise immutable restored metadata, bounded hash
+cancellation with no digest, unchanged borrowed offsets, normal output growth/caps,
+frozen invocation inputs, original preparation expiry during construction,
+late preflight with borrowed files retained, and I/O/deadline error preservation.
+Existing real host outer and model C inner tests retain cleanup and failed originals.
+The sealed read-proof field is rejected at ordinary entry. Separate positive
+cleanup reservation still operates after ordinary expiry/cancellation. Metadata
+sampling is limited by filesystem resolution and later changes; cooperative guards
+cannot preempt blocked syscalls or establish an atomic snapshot/writer lock.
+
+Native installed/kernel/source/issuer/entry/profile/clock/transfer/replay prevention,
+transport/main/complete qualification/coordinator and actual collector/UDP acceptance
+remain unfinished. The completion transport is proposed/unadopted/unimplemented.
+Original native source-audit failure/unsealed disk, Darwin EPERM/ownership and
+historical failed/skipped receipts remain limiting. All original preparation120,
+compile188, guest1080, construction1700, VM1800, job32/process64, source/poll and
+strict sub-128-MiB bounds remain; ordinary/compile completion10/40 and separate
+cleanup7 are unchanged. No native campaign, failed-VM reuse, base/daemon patch,
+dependency, Action/paid sync, service installation, live-system/network change,
+deployment, publication or personal-use/stability acceptance.

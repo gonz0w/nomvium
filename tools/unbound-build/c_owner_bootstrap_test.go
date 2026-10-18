@@ -245,8 +245,8 @@ func TestCOwnerBootstrapOriginalFailuresAndMutation(t *testing.T) {
 			if out.CapsuleTruncated != (mode == "oversized") {
 				t.Fatal("capsule prefix truncation not explicit", out.CapsuleTruncated)
 			}
-			if mode == "late-restored-mtime" && !bytes.Equal(out.CapsuleLastRead, bytes.Repeat([]byte{'x'}, len(expected))) {
-				t.Fatal("failed same-size bytes replaced original observation")
+			if mode == "late-restored-mtime" && !bytes.Equal(out.CapsuleLastRead, expected) {
+				t.Fatal("metadata rejection replaced the earlier last read")
 			}
 			if mode == "late-drift" || mode == "late-append" {
 				if !bytes.Equal(out.CapsuleLastRead, expected) {

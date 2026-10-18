@@ -52,7 +52,23 @@ include/tool/kernel/ABI/profile authentication. Executable reads use the existin
 routes are fixed under that root. Empty input is read-only; outputs are read-write,
 each <=64 KiB. Verify actual owner/inode/path/mode/link/access/inheritance/digest
 around ordinary operations. Close only extra root/executable references; caller
-FD0/1/2 remain open. Section reads preserve held offsets.
+FD0/1/2 remain open. Held `ReadAt` hashes preserve offsets. Immutable executable/stdin and fixed-root
+metadata includes original group/change time, with a final whole-set pass after
+later hashes. Mutable outputs keep private inode/owner/group/mode/link/access/cap
+checks while legitimate content/size changes remain allowed. Original guards span
+constructor canonicalization, owned opens, metadata and each hash read; late opens
+are closed on failure and caller-owned descriptors remain open.
+
+The ordinary/compile deadline now covers initial route/hash work. C-owner handoff
+begins its enclosing deadline before reservation/provenance/controls; the outer
+runner retains that earlier cap rather than renewing it at launch. Original guard
+and context failures remain joined. Full C-route validation remains at ordinary
+boundaries, while a separately sealed internal read-proof callback repeats only
+the independent authority checks per chunk. Re-entering full route hashing per
+chunk would multiply content reads and exhaust the unchanged deadline. The ordinary
+entry rejects this sealed-only field; no operator callback surface is introduced.
+Separate sole-wait/group cleanup reservation and its existing clocks still apply
+after ordinary cancellation/expiry.
 
 Copy output before the checker and compare held bytes afterward. Closed/replaced
 routes, root drift, cap overflow and same-size overwrite fail without replacing
@@ -81,6 +97,9 @@ A born owner that fails before the normal stopped-output read now retains a
 bounded failure snapshot after outer cleanup. Each still-unread stdout/stderr
 stream is attempted once, using only its originally held inode with private
 0600 owner/single-link/read-write/CLOEXEC checks before and after the read.
+The before/after failure snapshot also compares full observed metadata, including
+change time/group, without requiring the original empty size or an expired
+ordinary context. It preserves a bounded original prefix on observed drift.
 Namespace replacement is never followed. Unsafe/closed output remains refused
 while the independent safe stderr can still be retained. Existing read prefixes
 and errors are never retried or replaced, even if cleanup changes file contents.

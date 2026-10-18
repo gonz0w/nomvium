@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"syscall"
+	"time"
 )
 
 // Unwired internal native caller contract: six fixed held files plus a held root.
@@ -42,48 +43,38 @@ type cOwnerRoutes struct {
 	controls *cOwnerBootstrapControls
 }
 
-func (r *cOwnerRoutes) close() error { return r.root.Close() }
-func (r *cOwnerRoutes) verify() error {
-	st, e := r.root.Stat()
-	if e != nil {
-		return e
+func (r *cOwnerRoutes) close() error {
+	if r.root == nil {
+		return nil
 	}
-	path, e := os.Lstat(r.rootPath)
-	uid, ok := st.Sys().(*syscall.Stat_t)
-	a, ae := bootstrapAccess(r.root)
-	flags, fe := bootstrapDescriptorFlags(r.root)
-	if e != nil || !ok || uid.Uid != r.uid || st.Mode() != os.ModeDir|0700 || !os.SameFile(st, r.rootInfo) || !os.SameFile(st, path) || ae != nil || a != syscall.O_RDONLY || fe != nil || flags != syscall.FD_CLOEXEC {
-		return errors.New("C owner root drift")
-	}
-	for i, f := range r.files {
-		if e := f.verify(r.uid, i == 4); e != nil {
-			return e
-		}
-		for j := 0; j < i; j++ {
-			if os.SameFile(f.initial, r.files[j].initial) {
-				return errors.New("C owner aliased files")
-			}
-		}
+	return r.root.Close()
+}
+func (r *cOwnerRoutes) verify(guard func() error) error {
+	check := bootstrapPrivateRouteCheck(r.root, r.rootPath, r.rootInfo, r.uid, r.files[:], 4)
+	if err := check(guard); err != nil {
+		return err
 	}
 	if r.controls != nil {
 		return r.controls.verify()
 	}
 	return nil
 }
-func openCOwnerRoutes(s cOwnerCompletionSpec) (*cOwnerRoutes, error) {
-	if !filepath.IsAbs(s.Outer.Launch.Dir) || filepath.Clean(s.Outer.Launch.Dir) != s.Outer.Launch.Dir {
+
+func openCOwnerRoutes(s cOwnerCompletionSpec, guard func() error) (*cOwnerRoutes, error) {
+	if guard == nil || !filepath.IsAbs(s.Outer.Launch.Dir) || filepath.Clean(s.Outer.Launch.Dir) != s.Outer.Launch.Dir {
 		return nil, errors.New("noncanonical C owner root")
 	}
-	path, e := filepath.EvalSymlinks(s.Outer.Launch.Dir)
+	var path string
+	e := bootstrapInputOperation(guard, func() (err error) { path, err = filepath.EvalSymlinks(s.Outer.Launch.Dir); return })
 	if e != nil || path != s.Outer.Launch.Dir {
-		return nil, errors.New("C owner root symlink")
+		return nil, errors.Join(errors.New("C owner root symlink"), e)
 	}
 	r := &cOwnerRoutes{rootPath: path, uid: uint32(os.Geteuid())}
-	r.root, e = os.Open(path)
+	e = bootstrapInputOperation(guard, func() (err error) { r.root, err = os.Open(path); return })
 	if e != nil {
-		return nil, e
+		return nil, errors.Join(e, r.close())
 	}
-	r.rootInfo, e = r.root.Stat()
+	e = bootstrapInputOperation(guard, func() (err error) { r.rootInfo, err = r.root.Stat(); return })
 	if e != nil {
 		return nil, errors.Join(e, r.close())
 	}
@@ -94,7 +85,8 @@ func openCOwnerRoutes(s cOwnerCompletionSpec) (*cOwnerRoutes, error) {
 		if f == nil {
 			return fail(errors.New("missing C owner held file"))
 		}
-		st, e := f.Stat()
+		var st os.FileInfo
+		e := bootstrapInputOperation(guard, func() (err error) { st, err = f.Stat(); return })
 		if e != nil {
 			return fail(e)
 		}
@@ -133,13 +125,14 @@ func openCOwnerRoutes(s cOwnerCompletionSpec) (*cOwnerRoutes, error) {
 			if outer == nil {
 				return fail(errors.New("missing C outer route"))
 			}
-			ost, e := outer.Stat()
+			var ost os.FileInfo
+			e := bootstrapInputOperation(guard, func() (err error) { ost, err = outer.Stat(); return })
 			if e != nil || os.SameFile(st, ost) {
 				return fail(errors.Join(errors.New("C inner/outer route alias"), e))
 			}
 		}
 	}
-	if e := r.verify(); e != nil {
+	if e := r.verify(guard); e != nil {
 		return fail(e)
 	}
 	return r, nil
@@ -194,11 +187,17 @@ func (runner *completionRunner) runCOwnerCheckedLocked(ctx context.Context, inpu
 	if e := ctx.Err(); e != nil {
 		return out, e
 	}
+	budget, validBudget := input.Binding.Kind.budget()
+	if !validBudget {
+		return out, errors.New("invalid C completion profile")
+	}
+	ctx, cancel := context.WithDeadline(ctx, time.Now().Add(budget))
+	defer cancel()
 	s := input
 	s.Outer.Launch.Args = append([]string(nil), input.Outer.Launch.Args...)
 	s.Bootstrap = input.Bootstrap.snapshot()
 	vector, e := cOwnerVectorDigest(s.Binding.Job)
-	if e != nil || s.Binding.Outer != 0 || s.Binding.Vector != vector || s.Binding.Artifact != s.Outer.Expected || s.Executable == ([32]byte{}) || s.Provenance == nil || s.ReserveBytes == nil || !s.ABI.valid() || s.Outer.nativeFiles != nil || s.Outer.bootstrapFiles != nil || s.Outer.diagnosticEmptyOutput || s.Outer.Launch.Guard == nil {
+	if e != nil || s.Binding.Outer != 0 || s.Binding.Vector != vector || s.Binding.Artifact != s.Outer.Expected || s.Executable == ([32]byte{}) || s.Provenance == nil || s.ReserveBytes == nil || !s.ABI.valid() || s.Outer.nativeFiles != nil || s.Outer.bootstrapFiles != nil || s.Outer.diagnosticEmptyOutput || s.Outer.readGuard != nil || s.Outer.Launch.Guard == nil {
 		return out, errors.New("incomplete fixed C handoff")
 	}
 	b := s.Binding
@@ -232,21 +231,23 @@ func (runner *completionRunner) runCOwnerCheckedLocked(ctx context.Context, inpu
 	if s.Bootstrap != nil {
 		byteReserve += 2 * (bootstrapCapsuleMax + 1)
 	}
-	if e = s.ReserveBytes(byteReserve); e != nil {
+	if e = bootstrapInputOperation(ctx.Err, func() error { return s.ReserveBytes(byteReserve) }); e != nil {
 		return out, e
 	}
-	if e = s.Provenance(0); e != nil {
+	if e = bootstrapInputOperation(ctx.Err, func() error { return s.Provenance(0) }); e != nil {
 		return out, e
+	}
+	originalGuard := s.Outer.Launch.Guard
+	readAuthority := func(stage string) error {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		original := originalGuard(stage)
+		return errors.Join(original, ctx.Err())
 	}
 	var controls *cOwnerBootstrapControls
 	if s.Bootstrap != nil {
-		originalGuard := s.Outer.Launch.Guard
-		controls, out.Capsule, e = openCOwnerBootstrapControls(s, capsuleExpected, func() error {
-			if err := ctx.Err(); err != nil {
-				return err
-			}
-			return originalGuard("C-bootstrap-controls")
-		})
+		controls, out.Capsule, e = openCOwnerBootstrapControls(s, capsuleExpected, func() error { return readAuthority("C-bootstrap-controls") })
 		out.CapsuleTruncated = len(out.Capsule) > bootstrapCapsuleMax
 		if e != nil {
 			out.HistoryError = e.Error()
@@ -256,7 +257,7 @@ func (runner *completionRunner) runCOwnerCheckedLocked(ctx context.Context, inpu
 	if controls != nil {
 		defer func() { out.CapsuleLastRead = bytes.Clone(controls.lastCapsule) }()
 	}
-	routes, e := openCOwnerRoutes(s)
+	routes, e := openCOwnerRoutes(s, func() error { return readAuthority("C-bootstrap-controls") })
 	if e != nil {
 		return out, e
 	}
@@ -284,16 +285,11 @@ func (runner *completionRunner) runCOwnerCheckedLocked(ctx context.Context, inpu
 			out.HistoryError = err.Error()
 		}
 	}()
-	ordinary := s.Outer.Launch.Guard
-	if ordinary == nil {
-		return out, errors.New("missing C outer guard")
-	}
+	s.Outer.readGuard = readAuthority
 	s.Outer.Launch.Guard = func(stage string) error {
-		if e := ordinary(stage); e != nil {
-			return e
-		}
-		return routes.verify()
+		return routes.verify(func() error { return readAuthority(stage) })
 	}
+
 	var files [7]*os.File
 	files[0] = routes.root
 	copy(files[1:], s.Files[:])
@@ -306,7 +302,7 @@ func (runner *completionRunner) runCOwnerCheckedLocked(ctx context.Context, inpu
 		if e := s.Provenance(actual); e != nil {
 			return e
 		} // Before interpreting any C header/PID.
-		if e := routes.verify(); e != nil {
+		if e := routes.verify(func() error { return readAuthority("C-history-checked") }); e != nil {
 			return e
 		}
 		if e := snapshot(true); e != nil {
