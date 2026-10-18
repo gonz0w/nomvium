@@ -93,6 +93,35 @@ mode/owner/link count/length/mtime against the preceding route observation; a FI
 or final-symlink replacement fails without waiting for a writer. Metadata rechecks
 include UID/GID/link count. This is guarded read-only comparison, not an atomic
 filesystem snapshot or a retained launch capability.
+The complete comparison additionally retains the original metadata for every
+selected regular file, hard-link route, directory, symlink and unqualified generated
+candidate. After the final namespace census it rechecks those same routes in fixed
+order, including exact symlink bytes. It never replaces expected observations with
+later filesystem facts. Missing/changed routes, ownership/mode/link/inode drift or
+late/cancelled reads fail the whole comparison; simultaneous drift and the original
+deadline error are retained together. Generated observations remain diagnostic,
+with direct-comparison success withheld on late failure and no writer/admission
+permission supplied. This bounded final pass uses at most the existing 20,000
+selected nodes and the same original 120-second context; no second content read,
+worker, expanded-input or export/time allowance is added.
+
+Shared metadata checks now include actual kernel change-time fields, detecting
+in-place changes recorded by the filesystem even if modification time is restored.
+Ordinary access time changes caused by reads are excluded. Metadata equality remains
+limited by filesystem timestamp resolution and does not prove later byte stability. The code uses the actual pinned Go
+`syscall.Stat_t` fields (`Ctimespec` on Darwin, `Ctim` on OpenBSD/Linux), without
+invented target offsets or C metadata. Other host layouts fail closed pending an
+explicit implementation; this is not a runtime-support promise. That stricter
+metadata check also applies to held bundle assets and installed-key reads.
+
+The final pass detects drift between observations; it is not an atomic snapshot,
+a lock against privileged writers, or a retained launch capability. A mutation
+after a route's last check remains outside that observation. Installed provenance,
+independent current native guards and full entry/profile/clock/qualification are
+still required before execution. Host filesystem regressions and a Go target
+cross-build cannot satisfy those gates. The original failed native source audit
+and unsealed disk remain limiting; no identical native campaign is repeated.
+
 It does not patch, copy, chmod or repair an installed object. Installed include
 directories are enumerated in bounded 128-entry chunks before and after comparison;
 unregistered entries fail without following foreign directory symlinks.
