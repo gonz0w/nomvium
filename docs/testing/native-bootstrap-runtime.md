@@ -450,6 +450,17 @@ Filesystem timestamp resolution, changes after a final observation and blocked
 syscalls remain limits. No atomic snapshot, writer lock, installed/native support,
 transport adoption or broader acceptance follows from host checks or cross-builds.
 
+## Shared publication reads and failure collection
+
+The [held publication reader](bootstrap-publication-read.md) now covers completion
+stdout/stderr, C history/command streams and post-check comparisons under original
+per-read guards. It preserves actual partial/empty/failed observations and original
+I/O/deadline errors, with strict held-stream metadata and unchanged overflow bounds.
+C failure collection records first attempts and skips already observed or refused
+streams; independent safe streams remain collectable after ordinary context failure.
+This is ordinary authorized I/O/evidence work, without adopting the proposed native
+transport, wiring a producer or satisfying any native acceptance criterion.
+
 ## Sealed v2 C-owner command handoff
 
 The Go command handoff now connects the reviewed capsule and held-image slots:

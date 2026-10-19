@@ -6,14 +6,11 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
-	"io"
 	"os"
 	"path/filepath"
 	"sync"
 	"syscall"
 	"time"
-
-	"github.com/gonz0w/nomvium/tools/internal/filemeta"
 )
 
 // Fixed internal profiles, never a caller-selected duration or operator job API.
@@ -137,43 +134,10 @@ func (r *completionRoutes) verify(guard func() error) error {
 	return bootstrapPrivateRouteCheck(r.root, r.rootPath, r.rootInfo, r.uid, []bootstrapRoute{r.exe, r.files[0], r.files[1], r.files[2]}, 0)(guard)
 }
 
-func completionRead(f *os.File) ([]byte, error) {
-	b, e := io.ReadAll(io.NewSectionReader(f, 0, (64<<10)+1))
-	if len(b) > 64<<10 {
-		return b, errors.Join(e, errors.New("completion output cap"))
-	}
-	return b, e
-}
-
-// Failure export reads only the original held private inode, even after a
-// namespace/context guard has failed. It follows no path and supplies no signal,
-// wait, admission or ordinary guard authority. VM teardown still bounds blocked
-// filesystem calls. Keep one overflow byte and any prefix returned on error.
+// Failure-only compatibility entry: no ordinary context or namespace authority.
 func completionFailureRead(r bootstrapRoute, uid uint32) ([]byte, error) {
-	private := func() (os.FileInfo, error) {
-		st, e := r.file.Stat()
-		if e != nil {
-			return nil, e
-		}
-		owner, ok := st.Sys().(*syscall.Stat_t)
-		access, ae := bootstrapAccess(r.file)
-		flags, fe := bootstrapDescriptorFlags(r.file)
-		if !ok || !os.SameFile(st, r.initial) || st.Mode() != 0600 || !st.Mode().IsRegular() ||
-			owner.Uid != uid || owner.Nlink != 1 || st.Size() < 0 || ae != nil || access != syscall.O_RDWR || fe != nil || flags != syscall.FD_CLOEXEC {
-			return nil, errors.Join(errors.New("unsafe held completion failure evidence"), ae, fe)
-		}
-		return st, nil
-	}
-	before, e := private()
-	if e != nil {
-		return nil, e
-	}
-	b, original := completionRead(r.file)
-	after, e := private()
-	if e == nil && !filemeta.Same(before, after) {
-		e = errors.New("completion failure evidence changed during read")
-	}
-	return b, errors.Join(original, e)
+	result, err := readBootstrapFailurePublication(r, uid)
+	return result.Bytes, err
 }
 
 // One serialized synchronous operation, no exposed owner/resume/adoption method.
@@ -346,16 +310,18 @@ func (runner *completionRunner) runLocked(ctx context.Context, kind completionKi
 	if e := c.checked(ctx, "completion-read-before"); e != nil {
 		return out, c.fail(e)
 	}
-	out.OutputReadAttempted = true
-	out.Output, e = completionRead(s.Launch.Files[1])
+	readGuard := func() error { return readAuthority("completion-read-before") }
+	result, e := readBootstrapHeldPublication(routes.files[1], routes.uid, readGuard)
+	out.Output, out.OutputReadAttempted = result.Bytes, result.Attempted
 	if e != nil {
 		return out, c.fail(e)
 	}
-	out.StderrReadAttempted = true
-	out.Stderr, e = completionRead(s.Launch.Files[2])
+	result, e = readBootstrapHeldPublication(routes.files[2], routes.uid, readGuard)
+	out.Stderr, out.StderrReadAttempted = result.Bytes, result.Attempted
 	if e != nil {
 		return out, c.fail(e)
 	}
+
 	if e := c.checked(ctx, "completion-read-after"); e != nil {
 		return out, c.fail(e)
 	}
@@ -370,7 +336,8 @@ func (runner *completionRunner) runLocked(ctx context.Context, kind completionKi
 	}
 	// Even a same-size overwrite during a callback must not repair the first bytes.
 	for i, before := range [][]byte{out.Output, out.Stderr} {
-		after, e := completionRead(s.Launch.Files[i+1])
+		result, e := readBootstrapHeldPublication(routes.files[i+1], routes.uid, func() error { return readAuthority("completion-output-after") })
+		after := result.Bytes
 		if e != nil || !bytes.Equal(before, after) {
 			return out, c.fail(errors.Join(errors.New("completion output changed after check"), e))
 		}

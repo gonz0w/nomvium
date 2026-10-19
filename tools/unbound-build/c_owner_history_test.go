@@ -24,7 +24,7 @@ func coTestBinding() cOwnerBinding {
 	return cOwnerBinding{Outer: 456, Ordinal: 1, Job: 1, Kind: completionOrdinary, Artifact: a, Vector: b, Input: c}
 }
 
-var coTestABI = cOwnerABI{Command: commandTestABI, Stop: 19, StopRaw: 4991, EINTR: 4, EAGAIN: 35, Filter: -5, ReceiptFlags: 16384, EventFlags: 3, ExecNote: 1, ExitNote: 2}
+var coTestABI = cOwnerABI{Command: commandTestABI, Killed: 2, Dumped: 3, ECHILD: 10, Stop: 19, StopRaw: 4991, EINTR: 4, EAGAIN: 35, Filter: -5, ReceiptFlags: 16384, EventFlags: 3, ExecNote: 1, ExitNote: 2}
 
 func coTestSeed() ([]byte, []byte) {
 	rows := make([]string, 0, 15)
@@ -221,8 +221,8 @@ func FuzzCOwnerHistory(f *testing.F) {
 		}
 		h, e := parseCOwnerHistory(d, coTestBinding())
 		if e == nil {
-			if !bytes.Equal(h.original, d) {
-				t.Fatal("original changed")
+			if !bytes.Equal(h.original, d) || !cOwnerRowsMatchOriginal(h) || cap(h.Steps) != len(h.Steps) {
+				t.Fatal("original/row comparison or exact step capacity changed")
 			}
 			_ = checkCOwnerHistory(h, summary, coTestBinding(), coTestABI)
 		}

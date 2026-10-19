@@ -6,7 +6,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
-	"io"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -14,6 +13,11 @@ import (
 )
 
 // Unwired internal native caller contract: six fixed held files plus a held root.
+// Shared with whole-inventory preflight: these are additive reservations,
+// not observed payload sizes or an estimate of the Go process heap.
+const cOwnerHandoffEvidenceReserve = cOwnerHistoryMax + 1 + 4*((64<<10)+1)
+const cOwnerV2HandoffReserve = cOwnerHandoffEvidenceReserve + 2*(bootstrapCapsuleMax+1) + cCompletionDecodeReserve
+
 // Authentication/aggregate reservation are independent trusted capabilities.
 type cOwnerCompletionSpec struct {
 	Outer        completionSpec
@@ -26,13 +30,16 @@ type cOwnerCompletionSpec struct {
 	Bootstrap    *cOwnerBootstrapHandoff // Required for v2; nil only for historical v1 fixtures.
 }
 type cOwnerCompletionReceipt struct {
-	Qualification                         cOwnerQualificationResult // Comparison only; failed command evidence stays failed.
-	Outer                                 completionReceipt
-	History, CommandOutput, CommandStderr []byte
-	Capsule                               []byte // Original bounded held FD11 bytes, including failed handoffs.
-	CapsuleLastRead                       []byte // Last guarded read; may precede a metadata failure.
-	CapsuleTruncated                      bool
-	HistoryError                          string
+	HistoryReadAttempted, CommandOutputReadAttempted, CommandStderrReadAttempted bool
+	Qualification                                                                cOwnerQualificationResult // Comparison only; failed command evidence stays failed.
+	Outer                                                                        completionReceipt
+	History, CommandOutput, CommandStderr                                        []byte
+	Capsule                                                                      []byte // Original bounded held FD11 bytes, including failed handoffs.
+	CapsuleLastRead                                                              []byte // Last guarded read; may precede a metadata failure.
+	CapsuleTruncated                                                             bool
+	HistoryError                                                                 string
+	Completion                                                                   *cCompletionPacket // Owned only after reservation/decode; nil for skipped evidence.
+	CompletionDecoded                                                            bool
 }
 type cOwnerRoutes struct {
 	root     *os.File
@@ -137,21 +144,42 @@ func openCOwnerRoutes(s cOwnerCompletionSpec, guard func() error) (*cOwnerRoutes
 	}
 	return r, nil
 }
-func cOwnerRead(r bootstrapRoute) ([]byte, error) {
-	// SectionReader retains the shared write offset; partial capped originals are
-	// returned even on failure. Never follow a replaced path for failure export.
-	st, e := r.file.Stat()
-	if e != nil {
-		return nil, e
+
+func snapshotCOwnerPublications(routes *cOwnerRoutes, out *cOwnerCompletionReceipt, failureOnly bool, guard func() error) error {
+	if routes == nil || out == nil {
+		return errors.New("missing C publication snapshot")
 	}
-	if !os.SameFile(st, r.initial) || !st.Mode().IsRegular() {
-		return nil, errors.New("lost held C evidence")
+	var failures error
+	streams := []struct {
+		index     int
+		data      *[]byte
+		attempted *bool
+	}{
+		{3, &out.History, &out.HistoryReadAttempted},
+		{1, &out.CommandOutput, &out.CommandOutputReadAttempted},
+		{2, &out.CommandStderr, &out.CommandStderrReadAttempted},
 	}
-	b, e := io.ReadAll(io.NewSectionReader(r.file, 0, r.cap+1))
-	if int64(len(b)) > r.cap {
-		return b, errors.Join(e, errors.New("C evidence cap"))
+	for _, stream := range streams {
+		if *stream.attempted {
+			continue
+		}
+		var result bootstrapPublicationRead
+		var err error
+		if failureOnly {
+			result, err = readBootstrapFailurePublication(routes.files[stream.index], routes.uid)
+		} else {
+			result, err = readBootstrapHeldPublication(routes.files[stream.index], routes.uid, guard)
+		}
+		if failureOnly || result.Attempted {
+			*stream.data = result.Bytes
+			*stream.attempted = true
+		}
+		failures = errors.Join(failures, err)
+		if err != nil && !failureOnly {
+			return failures
+		}
 	}
-	return b, e
+	return failures
 }
 
 // Outer cleanup never adopts an inner PID. Parsed fork lineage can be sealed only
@@ -206,8 +234,10 @@ func (runner *completionRunner) runCOwnerCheckedLocked(ctx context.Context, inpu
 		return out, errors.New("invalid fixed C binding")
 	}
 	var fixed cOwnerQualificationFacts
+	var fixedQualification *cOwnerQualificationFacts
 	if qualification != nil {
 		fixed = *qualification
+		fixedQualification = &fixed
 		if fixed.Owner != s.ABI {
 			return out, errors.New("qualification and owner ABI disagree")
 		}
@@ -227,9 +257,9 @@ func (runner *completionRunner) runCOwnerCheckedLocked(ctx context.Context, inpu
 	// Reserve all output maxima before launch, inside caller's unchanged aggregate.
 	// Each of the four command/outer streams can retain one overflow sentinel
 	// as failed evidence. Reserve those actual bytes before a child is born.
-	byteReserve := int64(cOwnerHistoryMax + 1 + 4*((64<<10)+1))
+	byteReserve := int64(cOwnerHandoffEvidenceReserve)
 	if s.Bootstrap != nil {
-		byteReserve += 2 * (bootstrapCapsuleMax + 1)
+		byteReserve = int64(cOwnerV2HandoffReserve)
 	}
 	if e = bootstrapInputOperation(ctx.Err, func() error { return s.ReserveBytes(byteReserve) }); e != nil {
 		return out, e
@@ -263,21 +293,10 @@ func (runner *completionRunner) runCOwnerCheckedLocked(ctx context.Context, inpu
 	}
 	routes.controls = controls
 	defer func() { err = errors.Join(err, routes.close()) }()
-	snapshot := func(preserve bool) error {
-		history, e1 := cOwnerRead(routes.files[3])
-		output, e2 := cOwnerRead(routes.files[1])
-		stderr, e3 := cOwnerRead(routes.files[2])
-		if !preserve || out.History == nil {
-			out.History = history
-		}
-		if !preserve || out.CommandOutput == nil {
-			out.CommandOutput = output
-		}
-		if !preserve || out.CommandStderr == nil {
-			out.CommandStderr = stderr
-		}
-		return errors.Join(e1, e2, e3)
+	snapshot := func(failureOnly bool) error {
+		return snapshotCOwnerPublications(routes, &out, failureOnly, func() error { return readAuthority("C-history-checked") })
 	}
+
 	defer func() {
 		if err != nil {
 			e := snapshot(true)
@@ -297,7 +316,8 @@ func (runner *completionRunner) runCOwnerCheckedLocked(ctx context.Context, inpu
 	if s.Bootstrap != nil {
 		s.Outer.bootstrapFiles = &[2]*os.File{s.Bootstrap.CapsuleFile, s.Bootstrap.ImageFile}
 	}
-	s.Outer.diagnosticEmptyOutput = qualification != nil && (s.Binding.Job == 10 || s.Binding.Job == 11)
+	// A v2 pending diagnostic still publishes a nonempty packet with an empty summary.
+	s.Outer.diagnosticEmptyOutput = false
 	out.Outer, err = runner.runLocked(ctx, s.Binding.Kind, s.Outer, func(actual int, summary, stderr []byte) error {
 		if e := s.Provenance(actual); e != nil {
 			return e
@@ -305,7 +325,7 @@ func (runner *completionRunner) runCOwnerCheckedLocked(ctx context.Context, inpu
 		if e := routes.verify(func() error { return readAuthority("C-history-checked") }); e != nil {
 			return e
 		}
-		if e := snapshot(true); e != nil {
+		if e := snapshot(false); e != nil {
 			return e
 		}
 		b := s.Binding
@@ -313,6 +333,18 @@ func (runner *completionRunner) runCOwnerCheckedLocked(ctx context.Context, inpu
 		h, e := parseCOwnerHistory(out.History, b)
 		if e != nil {
 			return e
+		}
+		if s.Binding.Version == 2 {
+			p, decodeErr := parseCCompletionPacket(summary)
+			if decodeErr != nil {
+				return decodeErr
+			}
+			out.Completion, out.CompletionDecoded = &p, true
+			if e := compareCCompletionPacket(p, s, b, h, out.Capsule, controls.lastCapsule,
+				routes.files[5].initial.Size(), controls.image.initial.Size(), fixedQualification); e != nil {
+				return e
+			}
+			summary = out.Completion.Summary[:out.Completion.SummaryLength]
 		}
 		if qualification != nil {
 			out.Qualification, e = checkCOwnerQualification(h, summary, b, fixed)
@@ -326,12 +358,13 @@ func (runner *completionRunner) runCOwnerCheckedLocked(ctx context.Context, inpu
 		if len(out.CommandOutput) != 0 || len(out.CommandStderr) != 0 || len(stderr) != 0 {
 			return errors.New("unexpected fixed C command output")
 		}
-		original := [][]byte{bytes.Clone(out.CommandOutput), bytes.Clone(out.CommandStderr), bytes.Clone(out.History)}
+		original := [][]byte{out.CommandOutput, out.CommandStderr, out.History}
 		if e := s.Outer.Launch.Guard("C-history-checked"); e != nil {
 			return e
 		}
 		for i, index := range []int{1, 2, 3} {
-			after, e := cOwnerRead(routes.files[index])
+			result, e := readBootstrapHeldPublication(routes.files[index], routes.uid, func() error { return readAuthority("C-history-checked") })
+			after := result.Bytes
 			if e != nil || !bytes.Equal(original[i], after) {
 				return errors.Join(errors.New("C held evidence changed after check"), e)
 			}

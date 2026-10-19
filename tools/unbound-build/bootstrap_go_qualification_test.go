@@ -472,8 +472,9 @@ func TestBootstrapGoQualificationSharedOuterPointAccounting(t *testing.T) {
 		t.Fatal("C inventory omitted outer execution-point bound")
 	}
 	var inventory cOwnerInventory
+	base := inventory.retainedPayloadBytes()
 	inventory.Items[0].Receipt = bounded
-	if inventory.retainedPayloadBytes() != 129 {
+	if inventory.retainedPayloadBytes()-base != 129 {
 		t.Fatal("C inventory omitted retained point bytes")
 	}
 }

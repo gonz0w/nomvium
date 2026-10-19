@@ -70,6 +70,11 @@ entry rejects this sealed-only field; no operator callback surface is introduced
 Separate sole-wait/group cleanup reservation and its existing clocks still apply
 after ordinary cancellation/expiry.
 
+The [shared held publication reader](bootstrap-publication-read.md) now guards each
+actual bounded read and its original before/after metadata, preserving returned
+failed prefixes and simultaneous original I/O/context errors. It requires private
+held owner/group/mode/link/access/flags and full read-interval metadata stability.
+
 Copy output before the checker and compare held bytes afterward. Closed/replaced
 routes, root drift, cap overflow and same-size overwrite fail without replacing
 the first copied bytes. A checker may mutate its own slices safely. The namespace
