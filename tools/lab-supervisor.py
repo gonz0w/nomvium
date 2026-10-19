@@ -563,8 +563,8 @@ def main():
     signal.signal(signal.SIGINT, stop)
     require_wait_reservation()
     created = time.monotonic()
-    if not math.isfinite(created) or created < 0 or not math.isfinite(created+duration+20):
-        raise RuntimeError('invalid initial monotonic deadline')
+    if not bounded and (not math.isfinite(created) or created < 0 or not math.isfinite(created+duration+20)):
+        raise ValueError('invalid initial monotonic deadline')
     clock = BootstrapClock(created) if bounded else None
     lineage = (os.getpid(), os.getppid()) if bounded else None
     child = subprocess.Popen(command, stdin=subprocess.DEVNULL, start_new_session=True)
