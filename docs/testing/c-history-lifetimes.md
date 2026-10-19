@@ -73,3 +73,8 @@ maximum-count early failure, fixed field shapes and allocation-free bytewise
 comparison. Existing ordinary/diagnostic/failure checks and bounded history fuzzing
 remain applicable. Receipts must name the exact tested source and retain failures;
 portable checks do not prove native memory layout or total process consumption.
+
+A [proposed single-job component contract](../milestones/M1/SINGLE-C-COMPONENT-MEMORY-TDD.md)
+selects existing job 1 for feasibility review, enumerates known successful-path
+parse/read costs, and makes the missing closed Args/callback/error/consumer proof
+explicit. It remains unadopted and denied; it changes no concrete entry or cap.
