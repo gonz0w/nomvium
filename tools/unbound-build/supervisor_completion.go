@@ -301,9 +301,11 @@ func (runner *completionRunner) runLocked(ctx context.Context, kind completionKi
 	if e := c.checked(ctx, "completion-launched"); e != nil {
 		return out, c.fail(e)
 	}
-	c.mu.Lock()
-	e = c.prepareStopLocked(ctx)
-	c.mu.Unlock()
+	func() {
+		c.mu.Lock()
+		defer c.mu.Unlock() // Unwind before the independently deferred cleanup.
+		e = c.prepareStopLocked(ctx)
+	}()
 	if e != nil {
 		return out, e
 	}

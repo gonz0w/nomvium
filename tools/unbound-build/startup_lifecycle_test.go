@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -23,21 +22,19 @@ func TestStartupLifecycleReservesLeaderThroughCollectionAndAbort(t *testing.T) {
 				t.Fatal(e)
 			}
 			defer f.Close()
-			cmd := exec.Command("/bin/sh", "-c", `trap 'printf "stopped\n" >&2; exit 0' TERM
-printf 'started\n' >&2
-while :; do :; done`)
+			cmd := portableStartupCommand(t, "grace", true)
 			cmd.Stderr = f
 			cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 			var events []string
 			active := false
-			reserved := func() {
-				t.Helper()
+			reserved := func() error {
 				if cmd.Process == nil || cmd.ProcessState != nil {
-					t.Fatal("callback after reap")
+					return errors.New("callback after reap")
 				}
 				if _, e := hostState(cmd.Process.Pid); e != nil {
-					t.Fatal("owned child missing", e)
+					return errors.Join(errors.New("owned child missing"), e)
 				}
+				return nil
 			}
 			guard := func() error {
 				if active && failure == "guard" {
@@ -51,7 +48,9 @@ while :; do :; done`)
 			}
 			hooks := startupLifecycle{
 				Started: func() error {
-					reserved()
+					if e := reserved(); e != nil {
+						return e
+					}
 					events = append(events, "attach")
 					active = true
 					if failure == "attach" {
@@ -60,10 +59,12 @@ while :; do :; done`)
 					return nil
 				},
 				Terminal: func() error {
-					reserved()
+					if e := reserved(); e != nil {
+						return e
+					}
 					s, e := hostState(cmd.Process.Pid)
 					if e != nil || !strings.HasPrefix(s, "Z") {
-						t.Fatal("collection without reserved terminal child", s, e)
+						return errors.Join(errors.New("collection without reserved terminal child: "+s), e)
 					}
 					events = append(events, "finish")
 					active = false
@@ -73,11 +74,13 @@ while :; do :; done`)
 					return nil
 				},
 				Abort: func(cause error) error {
-					reserved()
+					if e := reserved(); e != nil {
+						return e
+					}
 					events = append(events, "abort")
 					active = false
 					if cause == nil {
-						t.Fatal("lost original failure")
+						return errors.New("lost original failure")
 					}
 					return errors.New("retained collector failure")
 				},

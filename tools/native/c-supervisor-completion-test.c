@@ -5,6 +5,7 @@
 #include "c-supervisor-owner-test.c"
 #undef main
 #include <signal.h>
+#include "portable-test-guardian.h"
 #include "c-supervisor-completion.h"
 struct completion_model {
  struct model engine; /* Existing independent fixed inner model. */
@@ -58,7 +59,7 @@ static ssize_t completion_write(void *ctx,const char *b,size_t n) {
 }
 static int completion_stop(void *ctx) {
  struct completion_model *m=ctx;m->stops++;
- if(strcmp(m->mode,"actual-stop")==0)return kill(getpid(),SIGSTOP);
+ if(strcmp(m->mode,"actual-stop")==0){if(nv_test_guardian_start()!=0)return -1;return kill(getpid(),SIGSTOP);}
  if(strcmp(m->mode,"stop-error")==0){errno=EPERM;return -1;}
  errno=55;return 0; /* Returning models unexpected resume, never success. */
 }

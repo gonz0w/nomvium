@@ -493,17 +493,23 @@ func (q *bootstrapQualification) runEvidenceLocked(ctx context.Context, m bootst
 		return result, e
 	}
 	err = e
-	if err == nil {
-		err = c.prepare(ctx)
-	}
-	if err == nil {
-		err = c.resume(ctx, func(pid int) error { return authorize(pid, m) })
-	}
-	if err == nil {
-		err = c.observe(ctx)
-	}
-	result, e = c.cleanup()
-	err = errors.Join(err, e)
+	func() {
+		// Exactly one cleanup, including unwind before the normal tail. Keep the
+		// snapshot/history and comparison after this lexical ownership scope.
+		defer func() {
+			result, e = c.cleanup()
+			err = errors.Join(err, e)
+		}()
+		if err == nil {
+			err = c.prepare(ctx)
+		}
+		if err == nil {
+			err = c.resume(ctx, func(pid int) error { return authorize(pid, m) })
+		}
+		if err == nil {
+			err = c.observe(ctx)
+		}
+	}()
 	if compare {
 		// Only this invocation's exact observe-bound rejection may be compared.
 		// All later context/preparation/cleanup failures still return normally.

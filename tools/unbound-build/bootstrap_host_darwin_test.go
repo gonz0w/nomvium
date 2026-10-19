@@ -45,6 +45,7 @@ func TestBootstrapHostFixture(t *testing.T) {
 	os.Exit(n)
 }
 func bootstrapHostStart(t *testing.T, mode string, guard func(string) error) (*bootstrapOwner, *os.File) {
+	registerPortableFixtureSuite(t)
 	t.Helper()
 	root := t.TempDir()
 	var files [3]*os.File

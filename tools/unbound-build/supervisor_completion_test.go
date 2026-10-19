@@ -64,6 +64,7 @@ func TestSupervisorCompletionFixture(t *testing.T) {
 	os.Exit(90)
 }
 func completionFixtureSpec(t *testing.T, mode string) completionSpec {
+	registerPortableFixtureSuite(t)
 	t.Helper()
 	var files [3]*os.File
 	root, e := filepath.EvalSymlinks(t.TempDir())

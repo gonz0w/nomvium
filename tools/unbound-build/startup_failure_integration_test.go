@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -55,9 +54,7 @@ func TestStartupFailureIntegratedCallbacksBeforeReap(t *testing.T) {
 				t.Fatal(e)
 			}
 			defer log.Close()
-			cmd := exec.Command("/bin/sh", "-c", `trap 'printf "normal shutdown\n" >&2; exit 0' TERM
-printf 'start of service (unbound 1.26.1)\n' >&2
-while :; do :; done`)
+			cmd := portableStartupCommand(t, "service", true)
 			cmd.Stderr = log
 			cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 			mode := udpprobe.Disabled
@@ -82,7 +79,8 @@ while :; do :; done`)
 					r := f.run(args)
 					if args[1] == "-a" && p == failureRawGuard {
 						if e := os.Truncate(c.raw, 64); e != nil {
-							t.Fatal(e)
+							r.Error = e.Error()
+							return r
 						}
 					}
 					if args[0] == "/usr/bin/kdump" {

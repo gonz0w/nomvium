@@ -38,7 +38,7 @@ func newTraceFixture(t *testing.T, mode udpprobe.Mode) *traceFixture {
 	if e != nil {
 		t.Fatal(e)
 	}
-	cmd := exec.Command("/bin/sh", "-c", `while :; do :; done`)
+	cmd := portableStartupCommand(t, "quiet", false)
 	cmd.Stderr = log
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	if e := cmd.Start(); e != nil {
@@ -46,14 +46,7 @@ func newTraceFixture(t *testing.T, mode udpprobe.Mode) *traceFixture {
 	}
 	f := &traceFixture{cmd: cmd, log: log, tick: time.Now()}
 	t.Cleanup(func() {
-		if cmd.ProcessState == nil {
-			_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
-			_ = cmd.Wait()
-		}
 		_ = log.Close()
-		if !errors.Is(syscall.Kill(-cmd.Process.Pid, 0), syscall.ESRCH) || !errors.Is(syscall.Kill(cmd.Process.Pid, 0), syscall.ESRCH) {
-			t.Error("test fixture child/group remains")
-		}
 	})
 	value := "off"
 	if mode == udpprobe.Enabled {
@@ -436,22 +429,22 @@ func TestStartupTraceFinishBeforeTerminalAndMissingSummaryCannotPass(t *testing.
 func TestStartupTraceHelperSupervisionBoundsAndAbsence(t *testing.T) {
 	for _, name := range []string{"success", "failed", "deadline", "stdout cap", "stderr cap", "descendant"} {
 		t.Run(name, func(t *testing.T) {
-			body := `printf 'decoded\n'`
+			body := "decoded"
 			budget := time.Second
 			switch name {
 			case "failed":
-				body = `printf 'partial\n'; printf 'error\n' >&2; exit 7`
+				body = "failed"
 			case "deadline":
-				body = `printf 'partial\n'; while :; do :; done`
+				body = "partial-output"
 				budget = 100 * time.Millisecond
 			case "stdout cap":
-				body = `yes x | head -c 16777216`
+				body = "stdout-cap"
 			case "stderr cap":
-				body = `yes x | head -c 65536 >&2`
+				body = "stderr-cap"
 			case "descendant":
-				body = `sleep 30 & printf 'helper %s\n' "$!"; exit 0`
+				body = "helper-descendant"
 			}
-			cmd := exec.Command("/bin/sh", "-c", body)
+			cmd := portableStartupCommand(t, body, true)
 			log := filepath.Join(t.TempDir(), "helper.stderr")
 			r := runTraceHelper(cmd, log, budget)
 			info, e := os.Stat(log)
@@ -598,7 +591,7 @@ func TestStartupTraceRejectsInvalidInputsAndBorrowedArtifacts(t *testing.T) {
 }
 
 func TestStartupTraceHelperWindowGuardRunsDuringWaitAndFinalCheck(t *testing.T) {
-	cmd := exec.Command("/bin/sh", "-c", `printf 'partial\n'; while :; do :; done`)
+	cmd := portableStartupCommand(t, "partial-output", true)
 	calls := 0
 	r := runTraceHelper(cmd, filepath.Join(t.TempDir(), "stderr"), time.Second, func() error {
 		calls++

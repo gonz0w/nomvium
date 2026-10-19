@@ -51,12 +51,12 @@ func TestStoppedChildFixture(t *testing.T) {
 			_ = syscall.Kill(os.Getpid(), syscall.SIGKILL)
 		}
 	}
-	for {
-		time.Sleep(time.Hour)
-	}
+	time.Sleep(5 * time.Second)
+	os.Exit(90)
 }
 
 func stoppedTestLaunch(t *testing.T, mode string) (stoppedLaunch, string) {
+	registerPortableFixtureSuite(t)
 	t.Helper()
 	root := t.TempDir()
 	log, e := os.OpenFile(filepath.Join(root, "fixture.log"), os.O_CREATE|os.O_EXCL|os.O_RDWR, 0600)
@@ -91,10 +91,12 @@ func stoppedTestChild(t *testing.T, mode string) (*stoppedChild, string) {
 	t.Helper()
 	spec, log := stoppedTestLaunch(t, mode)
 	c, e := startStoppedChild(spec)
+	if c != nil {
+		t.Cleanup(func() { _, _ = c.cleanup(stoppedCleanup{}) })
+	}
 	if e != nil {
 		t.Fatal(e)
 	}
-	t.Cleanup(func() { _, _ = c.cleanup(stoppedCleanup{}) })
 	return c, log
 }
 

@@ -33,6 +33,7 @@ func TestBootstrapQualificationChild(t *testing.T) {
 	}
 }
 func bootstrapQualificationHost(t *testing.T) *bootstrapQualification {
+	registerPortableFixtureSuite(t)
 	t.Helper()
 	q, files := bootstrapRouteFixture(t)
 	_ = q.executable.file.Close()

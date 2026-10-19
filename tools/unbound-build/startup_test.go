@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -78,8 +77,7 @@ func TestStartupObservationsRejectOwnershipAndListeners(t *testing.T) {
 }
 
 func hostState(pid int) (string, error) {
-	data, e := exec.Command("/bin/ps", "-p", fmt.Sprint(pid), "-o", "state=").Output()
-	return strings.TrimSpace(string(data)), e
+	return startupState(pid)
 }
 func startupSupervised(t *testing.T, body string, invalid bool, budget time.Duration, failGuard bool) startupResult {
 	t.Helper()
@@ -89,7 +87,7 @@ func startupSupervised(t *testing.T, body string, invalid bool, budget time.Dura
 		t.Fatal(e)
 	}
 	defer f.Close()
-	cmd := exec.Command("/bin/sh", "-c", body)
+	cmd := portableStartupCommand(t, body, true)
 	cmd.Stderr = f
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	guard := func() error {
@@ -106,13 +104,11 @@ func startupSupervised(t *testing.T, body string, invalid bool, budget time.Dura
 	return startupChild(cmd, log, invalid, budget, guard, hostState, ready)
 }
 func TestStartupOwnedSignalExitAndRetainedFailure(t *testing.T) {
-	good := startupSupervised(t, `trap 'printf "stopped\n" >&2; exit 0' TERM
-printf 'started\n' >&2
-while :; do :; done`, false, 2*time.Second, false)
+	good := startupSupervised(t, "grace", false, 2*time.Second, false)
 	if good.Error != "" || good.Exit != 0 || !good.Started || !good.Reaped || !good.GroupAbsent || string(good.Stderr) != "started\nstopped\n" {
 		t.Fatal(good)
 	}
-	early := startupSupervised(t, `printf 'rejected\n' >&2; exit 1`, true, time.Second, false)
+	early := startupSupervised(t, "rejected", true, time.Second, false)
 	if early.Error != "" || early.Exit != 1 || early.Started || !early.GroupAbsent || string(early.Stderr) != "rejected\n" {
 		t.Fatal(early)
 	}
@@ -120,10 +116,10 @@ while :; do :; done`, false, 2*time.Second, false)
 		body           string
 		invalid, guard bool
 	}{
-		{`printf 'partial\n' >&2; while :; do :; done`, false, false},
-		{`printf 'partial\n' >&2; while :; do :; done`, true, false},
-		{`while :; do :; done`, false, true},
-		{`printf 'early\n' >&2; exit 0`, false, false},
+		{"partial", false, false},
+		{"partial", true, false},
+		{"quiet", false, true},
+		{"early", false, false},
 	} {
 		out := startupSupervised(t, fixture.body, fixture.invalid, 100*time.Millisecond, fixture.guard)
 		if out.Error == "" || !out.Reaped || !out.GroupAbsent {
@@ -157,10 +153,7 @@ func TestStartupCaptureBoundsAndSymlinks(t *testing.T) {
 }
 
 func TestStartupSessionCleanupKillsUnexpectedDescendantBeforeReap(t *testing.T) {
-	out := startupSupervised(t, `trap 'exit 0' TERM
-sleep 30 &
-printf 'helper %s\nstarted\n' "$!" >&2
-wait`, false, 2*time.Second, false)
+	out := startupSupervised(t, "descendant", false, 2*time.Second, false)
 	if out.Error != "" || !out.Started || !out.Reaped || !out.GroupAbsent || out.Exit != 0 {
 		t.Fatal("unexpected descendant cleanup not established", out)
 	}

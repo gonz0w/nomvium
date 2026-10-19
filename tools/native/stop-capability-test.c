@@ -7,6 +7,7 @@
 #include <time.h>
 #include <unistd.h>
 #include "stop-capability-records.h"
+#include "portable-test-guardian.h"
 
 struct fixture {
 	const char *mode;
@@ -20,6 +21,7 @@ stop(void *arg)
 	if (f->phase != 0 || ++f->stops != 1) f->order_error = 1;
 	f->phase = 1;
 	if (is(f, "stop-fail")) { errno = EINTR; return -1; }
+	if (nv_test_guardian_start() != 0) return -1;
 	return raise(SIGSTOP);
 }
 static int

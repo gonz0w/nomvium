@@ -27,7 +27,9 @@ func stopProducerFixture(t *testing.T) string {
 		t.Fatal(e)
 	}
 	binary := filepath.Join(root, "producer")
-	cmd := exec.Command(cc, "-std=c99", "-D_POSIX_C_SOURCE=200809L", "-O2", "-Wall", "-Wextra", "-Werror", source, "-o", binary)
+	args := append([]string{"-std=c99", "-D_POSIX_C_SOURCE=200809L", "-O2", "-Wall", "-Wextra", "-Werror"}, portableCGuardianArgs(t)...)
+	args = append(args, source, "-o", binary)
+	cmd := exec.Command(cc, args...)
 	cmd.Env = []string{"PATH=/bin:/usr/bin:/sbin:/usr/sbin", "LC_ALL=C"}
 	r := runTraceHelper(cmd, filepath.Join(root, "compile.log"), 10*time.Second)
 	if r.Error != "" || r.Exit != 0 || !r.Reaped || !r.GroupAbsent {
