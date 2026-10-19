@@ -288,7 +288,10 @@ remain required before positive admission. No native qualification follows; see
 
 ### C history scratch bounds (portable source)
 
-History parsing now uses exact row capacity and fixed token arrays. Mutation
+History parsing now uses exact row capacity, fixed token arrays and checked line
+iteration without a transient line-header slice. Independent immutable field
+backing and mutable original storage remain separate. Cursor differential,
+boundary and allocation regressions require candidate-specific execution receipts. Mutation
 checking compares row bytes directly to retained originals, avoiding whole-history
 concatenation even for oversized modeled fields. Independent original reparse and
 all existing byte/row/field/authority checks remain. This reduces specific scratch

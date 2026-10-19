@@ -106,6 +106,27 @@ func coInt(s string, bits int) (int64, error) {
 func coValue(s string) int64   { n, _ := strconv.ParseInt(s, 10, 64); return n }
 func coAbsent(f []string) bool { return commandAbsent(f) }
 
+// A cursor over independently owned immutable backing preserves empty lines,
+// including the final one, without allocating a slice of line headers.
+type cOwnerHistoryLineCursor struct {
+	remaining string
+	done      bool
+}
+
+func (c *cOwnerHistoryLineCursor) next() (string, bool) {
+	if c.done {
+		return "", false
+	}
+	if at := strings.IndexByte(c.remaining, '\n'); at >= 0 {
+		line := c.remaining[:at]
+		c.remaining = c.remaining[at+1:]
+		return line, true
+	}
+	line := c.remaining
+	c.remaining, c.done = "", true
+	return line, true
+}
+
 // One bounded complete file, exact binding/framing/widths/inventories. Retains
 // failure originals without interpreting a declared successful END as authority.
 func parseCOwnerHistory(data []byte, b cOwnerBinding) (cOwnerHistory, error) {
@@ -118,16 +139,21 @@ func parseCOwnerHistory(data []byte, b cOwnerBinding) (cOwnerHistory, error) {
 			return zero, errors.New("non-ASCII C history")
 		}
 	}
-	// Bound line count before allocating split strings/rows.
-	if bytes.Count(data, []byte{'\n'}) > cOwnerRowsMax+2 {
+	// Bound line count before allocating immutable field backing or rows.
+	lineCount := bytes.Count(data, []byte{'\n'})
+	if lineCount > cOwnerRowsMax+2 {
 		return zero, errors.New("C history row cap")
 	}
-	lines := strings.Split(string(data[:len(data)-1]), "\n")
-	if len(lines) < 2 || len(lines[0])+1 > 4096 || len(lines[len(lines)-1])+1 > 4096 {
+	backing := string(data[:len(data)-1])
+	firstEnd, lastStart := strings.IndexByte(backing, '\n'), strings.LastIndexByte(backing, '\n')+1
+	if lineCount < 2 || firstEnd+1 > 4096 || len(backing)-lastStart+1 > 4096 {
 		return zero, errors.New("C history BEGIN binding")
 	}
+	lines := cOwnerHistoryLineCursor{remaining: backing}
+	begin, _ := lines.next() // At least two lines were established above.
+	end := backing[lastStart:]
 	var header [12]string
-	if !splitCOwnerFields(lines[0], header[:]) {
+	if !splitCOwnerFields(begin, header[:]) {
 		return zero, errors.New("C BEGIN clock shape")
 	}
 	if strings.Join(header[:10], "\t") != b.header() {
@@ -144,7 +170,7 @@ func parseCOwnerHistory(data []byte, b cOwnerBinding) (cOwnerHistory, error) {
 	}
 	// Exact capacity prevents growable backing arrays. The row count is capped
 	// before allocation; a later malformed row may still pay this full capacity.
-	h := cOwnerHistory{Binding: b, Start: start, Deadline: deadline, original: bytes.Clone(data), Steps: make([]cOwnerStep, 0, len(lines)-2)}
+	h := cOwnerHistory{Binding: b, Start: start, Deadline: deadline, original: bytes.Clone(data), Steps: make([]cOwnerStep, 0, lineCount-2)}
 	seq, event, calls := 0, -1, 0
 	checkEventCount := func() error {
 		if len(h.Steps) == 0 {
@@ -160,7 +186,11 @@ func parseCOwnerHistory(data []byte, b cOwnerBinding) (cOwnerHistory, error) {
 		}
 		return nil
 	}
-	for _, line := range lines[1 : len(lines)-1] {
+	for rowIndex := 0; rowIndex < lineCount-2; rowIndex++ {
+		line, ok := lines.next()
+		if !ok {
+			return zero, errors.New("C history STEP shape")
+		}
 		if len(line)+1 > 512 {
 			return zero, errors.New("C history STEP cap")
 		}
@@ -288,7 +318,7 @@ func parseCOwnerHistory(data []byte, b cOwnerBinding) (cOwnerHistory, error) {
 		return zero, e
 	}
 	var f [12]string
-	if !splitCOwnerFields(lines[len(lines)-1], f[:]) || f[0] != "NV_C_OWNER_END" || f[1] != "1" || f[2] != strconv.Itoa(b.Outer) || f[3] != strconv.Itoa(b.Ordinal) || f[4] != strconv.Itoa(seq) || f[5] != strconv.Itoa(calls) || f[6] != strconv.Itoa(len(h.Steps)) {
+	if !splitCOwnerFields(end, f[:]) || f[0] != "NV_C_OWNER_END" || f[1] != "1" || f[2] != strconv.Itoa(b.Outer) || f[3] != strconv.Itoa(b.Ordinal) || f[4] != strconv.Itoa(seq) || f[5] != strconv.Itoa(calls) || f[6] != strconv.Itoa(len(h.Steps)) {
 		return zero, errors.New("C END binding/inventory")
 	}
 	if f[7] != "-" {

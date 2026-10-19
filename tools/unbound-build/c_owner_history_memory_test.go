@@ -143,3 +143,94 @@ func TestCOwnerHistoryFixedFieldShapes(t *testing.T) {
 		}
 	}
 }
+
+func TestCOwnerHistoryLineCursorDifferential(t *testing.T) {
+	check := func(input string) {
+		t.Helper()
+		want := strings.Split(input, "\n")
+		cursor := cOwnerHistoryLineCursor{remaining: input}
+		for i, expected := range want {
+			line, ok := cursor.next()
+			if !ok || line != expected {
+				t.Fatalf("input %q row %d: got %q/%v want %q", input, i, line, ok, expected)
+			}
+		}
+		for i := 0; i < 2; i++ {
+			if line, ok := cursor.next(); ok || line != "" {
+				t.Fatal("exhausted cursor emitted another line")
+			}
+		}
+	}
+	// Exhaustive short delimiter placements cover empty, leading, consecutive
+	// and trailing lines independently of the production cursor implementation.
+	for n := 0; n <= 9; n++ {
+		for mask := 0; mask < 1<<n; mask++ {
+			input := bytes.Repeat([]byte{'x'}, n)
+			for i := range input {
+				if mask&(1<<i) != 0 {
+					input[i] = '\n'
+				}
+			}
+			check(string(input))
+		}
+	}
+	check(strings.Repeat("row\n", cOwnerRowsMax+1) + "end")
+}
+
+func TestCOwnerHistoryLineCursorNoHeaderAllocation(t *testing.T) {
+	input := strings.Repeat("row\n", cOwnerRowsMax+1) + "end"
+	if n := testing.AllocsPerRun(20, func() {
+		cursor := cOwnerHistoryLineCursor{remaining: input}
+		count := 0
+		for {
+			line, ok := cursor.next()
+			if !ok {
+				break
+			}
+			if line != "row" && line != "end" {
+				panic("line changed")
+			}
+			count++
+		}
+		if count != cOwnerRowsMax+2 {
+			panic("line count changed")
+		}
+	}); n != 0 {
+		t.Fatal("line traversal allocated header scratch", n)
+	}
+}
+
+func TestCOwnerHistoryLineBoundariesAndRejectionOrder(t *testing.T) {
+	data := coHistoryCapacityFixture(0)
+	if h, err := parseCOwnerHistory(data, coTestBinding()); err != nil || len(h.Steps) != 0 || cap(h.Steps) != 0 {
+		t.Fatal("zero STEP history", err)
+	}
+	parts := strings.Split(string(data[:len(data)-1]), "\n")
+	begin, end := parts[0], parts[1]
+	cases := []struct{ name, input, failure string }{
+		{"empty", "", "invalid C history size/binding"},
+		{"one-empty-line", "\n", "C history BEGIN binding"},
+		{"no-final-lf", begin + "\n" + end, "invalid C history size/binding"},
+		{"missing-end", begin + "\n", "C history BEGIN binding"},
+		{"blank-begin", "\n" + end + "\n", "C BEGIN clock shape"},
+		{"blank-step", begin + "\n\n" + end + "\n", "C history STEP shape"},
+		{"blank-end", begin + "\n\n", "C END binding/inventory"},
+		{"extra-end", string(data) + end + "\n", "C history STEP shape"},
+		{"trailing-blank", string(data) + "\n", "C history STEP shape"},
+		{"begin-4096", strings.Repeat("x", 4095) + "\n" + end + "\n", "C BEGIN clock shape"},
+		{"begin-4097", strings.Repeat("x", 4096) + "\n" + end + "\n", "C history BEGIN binding"},
+		{"end-4096", begin + "\n" + strings.Repeat("x", 4095) + "\n", "C END binding/inventory"},
+		{"end-4097-before-header", "invalid\n" + strings.Repeat("x", 4096) + "\n", "C history BEGIN binding"},
+		{"step-512", begin + "\n" + strings.Repeat("x", 511) + "\n" + end + "\n", "C history STEP shape"},
+		{"step-513", begin + "\n" + strings.Repeat("x", 512) + "\n" + end + "\n", "C history STEP cap"},
+		{"row-overflow-before-header", strings.Repeat("\n", cOwnerRowsMax+3), "C history row cap"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			h, err := parseCOwnerHistory([]byte(tc.input), coTestBinding())
+			if err == nil || err.Error() != tc.failure || h.original != nil || h.Steps != nil {
+				t.Fatalf("got %v, want %s; failed parse must not expose storage", err, tc.failure)
+			}
+		})
+	}
+}

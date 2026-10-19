@@ -1,7 +1,9 @@
 # Single C component memory admission — proposed contract and Test Design
 
 Status: **Proposed; unadopted; positive admission denied.**
-Owner decision required: Cam. Source reviewed: `edfe7975d0f8f859a9f95b3d23b19f8d3542ac15`.
+Owner decision required: Cam. Initial source reviewed: `edfe7975d0f8f859a9f95b3d23b19f8d3542ac15`.
+The worksheet below incorporates the subsequent line-cursor scratch change;
+its historical subtotal is preserved explicitly. This is not design adoption.
 Scope: one fixed COMMAND/v2 component in existing Draft #206, connected to #177.
 Requirements: LIMIT-02, LIMIT-04–LIMIT-05, CONTROL-03, PROBE-08, M1-01, M1-09.
 
@@ -44,7 +46,7 @@ memory check would grant only this component's byte reservation, never those fac
 | Fixed inner command | `c_owner_history.go:cOwnerVector(1)` and the native bootstrap registry select `./fixture zero`; `cOwnerKind(1)` is ordinary. This does not enumerate the still-unwired outer native launch argv. |
 | Existing reservation | `c_owner_completion.go:cOwnerV2HandoffReserve` charges 8,732,679 bytes before launch: original history/streams/capsule prefixes and the separate packet decode allowance. It is not complete job storage. |
 | Three successful-path history parses | Initial parse in `runCOwnerCheckedLocked`; fresh parse via `compareCCompletionPacket` → `checkCOwnerQualification`; another fresh parse in the final qualification check. A caller's later recheck/export would be additional. |
-| Parser major buffers | On the tested 64-bit layout, per parse P=24,336,416 logical bytes: 2H+(R+2)*16+R*480, H=8,200,192, R=16,000. Three calls give 73,009,248 bytes cumulatively, without subtracting last use. This excludes conversion/error/fixed work and allocator costs. |
+| Parser major buffers | On the tested 64-bit layout, per parse P=24,080,384 logical bytes: 2H+R*480, H=8,200,192, R=16,000. Three calls give 72,241,152 bytes cumulatively, without subtracting last use. This excludes conversion/error/fixed cursor work and allocator costs. |
 | Ten successful-path publication reads | Two outer original streams, three inner original streams, three inner rereads and two outer rereads. Each reader can allocate a 32 KiB scratch buffer plus its extent-capacity result. Failure-only attempts and all guard work require a separate path proof. |
 | Two callback copies | `supervisor_completion.go:runLocked` independently copies outer output/stderr before calling the C checker, up to two stream maxima. These are additional to the retained outer originals. |
 | No ten-item snapshot in this call | The individual method does not call `collectCOwnerInventory` or `inventorySnapshot`. This does not waive their existing independent charge if any consumer later invokes them. |
@@ -119,7 +121,7 @@ operations and allocation ownership, not to observed small successful outputs.
 | Charge term | Known amount or required derivation | Current status |
 | --- | --- | --- |
 | Existing v2 handoff E | 8,732,679 bytes; retain existing reservation unchanged | Known necessary charge |
-| Three parser major-buffer sets 3P | 73,009,248 bytes cumulatively on tested layout | Known structural subtotal only |
+| Three parser major-buffer sets 3P | 72,241,152 bytes cumulatively on tested layout | Known structural subtotal only |
 | Callback outer copies | At most 2M=131,074 logical bytes on successful path | Success path known; include failure paths in final proof |
 | Five successful reread payloads | H+ + 4M=8,462,341 logical bytes | Success path known; allocated cap, not returned len |
 | Ten reader scratch buffers | 10×32768=327,680 bytes on successful path | Success path known; failure-expanded call ceiling unresolved |
@@ -130,13 +132,19 @@ operations and allocation ownership, not to observed small successful outputs.
 | Inputs and consumer | Closed Args/path/callback/error state, retained baseline B, subsequent consumer rechecks/copies/exports | Mathematically unbounded until closed contract is implemented |
 | Allocation/containment margin | Defined acceptance metric and independently supported implementation/environment evidence | Cannot infer RSS from this table |
 
-The listed success-path portions sum to **90,663,022 bytes**, excluding B and all
-unresolved rows. The arithmetic difference L−90,663,022=43,554,705 bytes is **not**
+The listed success-path portions sum to **89,894,926 bytes**, excluding B and all
+unresolved rows. The arithmetic difference L−89,894,926=44,322,801 bytes is **not**
 an available approved margin or evidence that this workload fits. Repeated control
 verification or failure allocations may consume more. A complete producer may
 still prove this workload impossible at unchanged maxima; that result must deny.
 The three-parse count is a path fact, not a claim that only two live parses or a
 later GC collection permits subtracting the third allocation.
+
+At the initial reviewed source, the line-header slices added 256,032 bytes per
+parse: P=24,336,416, 3P=73,009,248 and partial total=90,663,022 bytes. The current
+cursor removes only those three transient slices (768,096 logical bytes total).
+It does not remove field/original backing or any mandated reservation, and does
+not resolve a single producer, ownership, failure or admission prerequisite.
 
 ## Proposed acceptance algorithm
 

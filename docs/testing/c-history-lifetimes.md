@@ -10,12 +10,14 @@ those mandated reservations or authorize a refund.
 ## Enforced parser structure
 
 Let H=8,200,192 history bytes and R=16,000 STEP rows. Input byte size, ASCII and
-R+2 newline count are checked before splitting. BEGIN/END remain at most 4096 bytes
+R+2 newline count are checked before allocating field backing. BEGIN/END remain at most 4096 bytes
 each including newline; each 28-field STEP remains at most 512 bytes including
 newline. Canonical widths, ordering, event identity and semantic checks are
 unchanged. Fixed 12/28/12 token arrays retain empty fields for the same grammar
 checks, reject missing/extra fields, and reference the parser-owned immutable
-string. Direct shared-event field equality replaces temporary joined strings.
+string. A checked cursor walks that string without allocating a line-header slice,
+preserving empty and trailing lines. BEGIN/END width checks still precede BEGIN
+semantic parsing. Direct shared-event field equality replaces temporary joined strings.
 
 After valid BEGIN binding/clock, Steps is allocated once with capacity exactly
 the counted STEP rows. Append never grows that backing array. At the maximum,
@@ -41,7 +43,7 @@ stack growth, RSS, allocator metadata, or a complete reservation producer.
 | --- | --- | --- |
 | Publication original (`readBootstrapPublication`) | Extent=min(observed size, limit+1); history<=H+1, each stream<=65537. A 32 KiB read buffer exists alongside the extent-capacity result. | Receipt retains returned backing. A short read can have small len but full extent cap; len alone undercounts storage. Held rereads allocate another result while original remains live. Failed prefixes and read errors remain evidence. |
 | Parser immutable string | At most H-1 bytes after initial checks. | Field strings reference this independent backing as long as parsed Steps survive. Caller and cloned original do not alias it. |
-| Parser line headers | At most (R+2)*sizeof(string), before BEGIN semantic validation. | Needed through END parsing; not retained as a slice by returned history. Field strings still retain the backing string. Unreachable headers are not assumed reclaimed. |
+| Parser line cursor | Fixed string/bool cursor and bounded indices; no (R+2)-element line-header slice. | Walks the independently owned immutable backing; field strings still retain that backing. This removes only transient headers, not either original backing copy. |
 | Parser cloned original | At most H logical bytes; clone after valid BEGIN. | Returned history owns it for mutation checks/reparse. Receipt original coexists. Clone capacity/allocator rounding is separate from logical length. |
 | Parsed Steps | Exactly row_count*sizeof(cOwnerStep), row_count<=R; fixed token working arrays 12/28/12 string headers. | History retains Steps. Malformed STEP input can allocate maximum capacity before rejection. Fixed row/previous-row copies and scalar work also exist; their placement is compiler-dependent. |
 | Semantic fresh parse (`checkCOwnerEvidence`) | Same parser bounds again. | Fresh parse coexists with outer parsed history, receipt originals, packet and potentially inventory snapshot. It lasts through scalar/STEP comparison and semantic checks. Subsequent check calls can allocate again; there is no GC refund contract. |
@@ -51,13 +53,18 @@ stack growth, RSS, allocator metadata, or a complete reservation producer.
 | Frozen inputs (`freezeCOwnerInventory` / handoff) | Args slice clone, bootstrap value and ChildEUID clone, followed by per-call clones. | Clone occurs before a complete independently enforced Args count/backing bound. Caller strings and callback state must be included by a future trusted producer, not assumed small because examples use fixed vectors. |
 | Errors / other stages | Callback errors and errors.Join may retain arbitrary backing before bounded snapshot text is copied; source closure, outer-owner histories and other stages also overlap. | Bounded exported strings do not bound pre-snapshot error objects or caller-owned state. Full bounds remain unresolved. |
 
-On the tested 64-bit layout, the four major parser buffers have logical maxima
-2H + (R+2)*16 + R*480 = 24,336,416 bytes per parse (using H as an upper bound for
+On the tested 64-bit layout, the three major parser buffers have logical maxima
+2H + R*480 = 24,080,384 bytes per parse (using H as an upper bound for
 the H-1 string). This is a structural subtotal, not an admission allowance:
 fixed work values, bounded formatting/conversion allocations, error objects,
 caller inputs, repeated parses/reads, prior retained data and allocator costs are
 not included. Two overlapping parses require two such sets; later unreachability
 cannot be subtracted as an automatic refund.
+
+The earlier source at `edfe7975d0f8f859a9f95b3d23b19f8d3542ac15` included
+16,002 string headers and totaled 24,336,416 logical bytes per parse. Removing that
+slice subtracts 256,032 bytes from this structural subtotal. Earlier receipts
+remain evidence for their original source, not execution of the new cursor.
 
 ## Remaining decision and validation
 
@@ -73,6 +80,11 @@ maximum-count early failure, fixed field shapes and allocation-free bytewise
 comparison. Existing ordinary/diagnostic/failure checks and bounded history fuzzing
 remain applicable. Receipts must name the exact tested source and retain failures;
 portable checks do not prove native memory layout or total process consumption.
+
+Cursor regressions additionally compare exhaustive short delimiter placements
+against `strings.Split`, cover zero rows, 4096/4097-byte BEGIN/END and 512/513-byte
+STEP boundaries and rejection order, and check allocation-free maximum-row
+traversal. Their execution must be established by candidate-specific receipts.
 
 A [proposed single-job component contract](../milestones/M1/SINGLE-C-COMPONENT-MEMORY-TDD.md)
 selects existing job 1 for feasibility review, enumerates known successful-path
