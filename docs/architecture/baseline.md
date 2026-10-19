@@ -62,6 +62,14 @@ restart recovery. A DNS record TTL limits caching, not its authoritative existen
 If the worker stops, last-known records may outlive leases; expiry containment
 must be proved and shown as degraded until a qualified mechanism resolves it.
 
+The [appliance peer transport ADR](../adr/0003-appliance-peer-https-json.md) records
+accepted versioned HTTPS/JSON with mutual TLS and scoped peer authorization.
+The DHCP contract remains proposed and unimplemented: Arxwall owns leases and
+reservations, while Nomvium owns authorized private DNS publication. No shared
+communication service or Aervium dependency is required; HA is a separate design.
+Exact endpoints, wire schema and certificate lifecycle still need coordinated M4
+review. Existing management/native transports and current M1 work are unchanged.
+
 ## Failure and resources
 
 DNS continues with the last acknowledged configuration during management failure.
