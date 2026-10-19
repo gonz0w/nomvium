@@ -41,7 +41,7 @@ make tools go-toolchain hooks
 make verify
 ```
 
-Python 3.14.7 and Go 1.27.1 match the inspected EdgeWall foundation. Bootstrap
+Python 3.14.7 and Go 1.27.2 are checksum-pinned development tools. Bootstrap
 installs checksum-pinned development tools into ignored `.tools/`. Development-only
 fixtures cover toolchain smoke checks, synthetic signed zones,
 bounded native queries, confined user tracing, authenticated source preparation,

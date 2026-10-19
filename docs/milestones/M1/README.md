@@ -15,6 +15,13 @@ dashboard or live-network deployment.
 
 ## Work sequence
 
+The [SC-E01 charged envelope and one-use diagnostic consumer](SINGLE-C-ENVELOPE-TDD.md)
+implements the first closed job-1 preparation component under #177. Its source-only
+adoption does not adopt positive native entry: the complete SINGLE-C/1 manifest,
+real enclosing B, native authority and full original-failure journal remain missing.
+[Portable component and toolchain evidence](../../testing/single-c-envelope.md)
+keeps those limits and the original vulnerability finding explicit.
+
 The connected [native bootstrap implementation](../../testing/native-bootstrap-runtime.md),
 [#177](https://github.com/gonz0w/nomvium/issues/177), follows maintainer adoption
 of the complete integration packet in PR176. Caller/clock/history/credential and

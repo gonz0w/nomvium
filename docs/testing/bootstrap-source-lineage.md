@@ -437,6 +437,13 @@ signature, author DCO and the unchanged reviewed tree were independently checked
 Its failed 120-second source audit and all earlier failures remain authoritative.
 This follow-up stays within #177's adopted disposable research and original bounds.
 
+The profile description and original measurements below remain historical
+Go 1.27.1 evidence, with their exact artifacts retained at
+`13d290e9fa7d06265fc40e4eae6b5a9bd7ab33af`. The current explicit development
+profile was freshly captured for Go 1.27.2 under the unchanged full host fixture;
+[SC-E01's compatibility record](single-c-envelope.md) and current `pgo.json`
+separate that refresh from every original native/performance receipt.
+
 The retained host benchmark makes complete fixed-corpus cost measurements
 repeatable. A frozen Go 1.27.1 PGO profile is available as an explicit build/test
 experiment at tools/bootstrap-authority-review/audit.pgo. It is not automatically
