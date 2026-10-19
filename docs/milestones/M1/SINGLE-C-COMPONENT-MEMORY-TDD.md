@@ -1,6 +1,11 @@
 # Single C component memory admission — proposed contract and Test Design
 
 Status: **Proposed; unadopted; positive admission denied.**
+
+The [SINGLE-C/1 closed producer/consumer recommendation](SINGLE-C-CLOSED-OWNER.md)
+now specifies the proposed argv, fixed operation/failure boundary, consumer
+lifetime and complete additive budget rule. It does not supply an implemented
+producer or a passing memory proof; the historical worksheet below is unchanged.
 Owner decision required: Cam. Initial source reviewed: `edfe7975d0f8f859a9f95b3d23b19f8d3542ac15`.
 The worksheet below incorporates the subsequent line-cursor scratch change;
 its historical subtotal is preserved explicitly. This is not design adoption.
