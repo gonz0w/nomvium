@@ -285,3 +285,12 @@ refusal; component host fixtures are not whole-plan admission. Complete parser,
 lifetime/outer-stage accounting and a reviewed ownership or enforced-cap decision
 remain required before positive admission. No native qualification follows; see
 [completion transport accounting](../testing/c-completion-transport.md).
+
+### C history scratch bounds (portable source)
+
+History parsing now uses exact row capacity and fixed token arrays. Mutation
+checking compares row bytes directly to retained originals, avoiding whole-history
+concatenation even for oversized modeled fields. Independent original reparse and
+all existing byte/row/field/authority checks remain. This reduces specific scratch
+allocations; it does not complete the ten-job reservation, establish a Go RSS bound
+or authorize native qualification. See the [lifetime analysis](../testing/c-history-lifetimes.md).

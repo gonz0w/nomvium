@@ -221,8 +221,8 @@ func FuzzCOwnerHistory(f *testing.F) {
 		}
 		h, e := parseCOwnerHistory(d, coTestBinding())
 		if e == nil {
-			if !bytes.Equal(h.original, d) {
-				t.Fatal("original changed")
+			if !bytes.Equal(h.original, d) || !cOwnerRowsMatchOriginal(h) || cap(h.Steps) != len(h.Steps) {
+				t.Fatal("original/row comparison or exact step capacity changed")
 			}
 			_ = checkCOwnerHistory(h, summary, coTestBinding(), coTestABI)
 		}

@@ -101,10 +101,13 @@ known floor later fits, entry still refuses until complete memory/lifetime
 accounting is implemented under an adopted contract.
 
 The additive `ReserveBytes` contract has no refund or ownership-transfer operation.
-History parsing retains a full string, cloned original and growable parsed steps;
-line/token slices and repeated history reconstruction add scratch. The reader
-rejects more than 16002 lines before splitting, but the packet's 256-KiB decode
-allowance does not cover this history work. Frozen input copies, scratch overlap,
+History parsing retains a full string, cloned original and an exact-capacity
+parsed-step array. Fixed token arrays and bytewise mutation comparison now avoid
+per-row token slices and whole-history reconstruction. The reader still rejects
+more than 16002 lines before splitting; a malformed early row may pay the complete
+step capacity after a valid header. The packet's 256-KiB decode allowance does not
+cover this history work. The [history lifetime analysis](c-history-lifetimes.md)
+records enforced logical bounds and unresolved overlap/allocator costs. Frozen input copies, scratch overlap,
 other bootstrap stages and allocator overhead do not yet have a complete bound.
 Counting fixed skipped/failure frames in the necessary floor is not a complete
 Go heap or native admission proof.
