@@ -70,7 +70,9 @@ The startup ledger records individual command intent, actual child and descendan
 identities and terminal audits. The guardian registry supplements it with a
 parent-suite registration and individual observed session/guardian PID/groups;
 it is explicitly an aggregate registry, not a per-command launch receipt.
-Source owners separately bind their immutable PID immediately at birth.
+Source owners separately bind their immutable PID immediately at birth. The
+parent registry keys a bounded executable digest, allowing path aliases and
+private byte-identical fixture copies without borrowing a different image.
 
 Use the checked-in runner for externally audited evidence:
 

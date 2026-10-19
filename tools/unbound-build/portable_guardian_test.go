@@ -28,12 +28,24 @@ var portableRegistryOnce sync.Once
 var portableRegistry portableFixtureRegistry
 var portableRegistryError error
 
-func portableRegistryPath(parent int, exe string) string {
-	if resolved, err := filepath.EvalSymlinks(exe); err == nil {
-		exe = resolved
+func portableRegistryPath(parent int, exe string) (string, error) {
+	// Fixtures may execute a private byte-identical copy. Bind the registry to
+	// bounded executable content rather than an alias or pathname identity.
+	f, err := os.Open(exe)
+	if err != nil {
+		return "", err
 	}
-	digest := sha256.Sum256([]byte(exe))
-	return filepath.Join("/tmp", fmt.Sprintf("nomvium-fixtures-%d-%d-%x.json", os.Getuid(), parent, digest[:8]))
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil || !st.Mode().IsRegular() || st.Size() > 64<<20 {
+		return "", errors.Join(err, errors.New("portable fixture executable bound"))
+	}
+	digest := sha256.New()
+	n, err := io.Copy(digest, io.LimitReader(f, (64<<20)+1))
+	if err != nil || n != st.Size() {
+		return "", errors.Join(err, errors.New("portable fixture executable read"))
+	}
+	return filepath.Join("/tmp", fmt.Sprintf("nomvium-fixtures-%d-%d-%x.json", os.Getuid(), parent, digest.Sum(nil))), nil
 }
 
 func portableLedgerPath() (string, error) {
@@ -77,7 +89,12 @@ func registerPortableFixtureSuite(t *testing.T) {
 			return
 		}
 		portableRegistry = portableFixtureRegistry{Parent: os.Getpid(), Ledger: ledger, ID: fmt.Sprintf("sessions-%d", os.Getpid())}
-		f, err := os.OpenFile(portableRegistryPath(os.Getpid(), exe), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+		registryPath, err := portableRegistryPath(os.Getpid(), exe)
+		if err != nil {
+			portableRegistryError = err
+			return
+		}
+		f, err := os.OpenFile(registryPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 		if err != nil {
 			portableRegistryError = err
 			return
@@ -104,7 +121,10 @@ func fixtureRegistryForParent() (portableFixtureRegistry, error) {
 	if err != nil {
 		return registry, err
 	}
-	path := portableRegistryPath(os.Getppid(), exe)
+	path, err := portableRegistryPath(os.Getppid(), exe)
+	if err != nil {
+		return registry, err
+	}
 	st, err := os.Lstat(path)
 	if err != nil {
 		return registry, err
@@ -379,5 +399,48 @@ func TestPortableGuardianBoundsStoppedFixtureWithoutOwnerCleanup(t *testing.T) {
 	status, ok := cmd.ProcessState.Sys().(syscall.WaitStatus)
 	if !sawStop || !ok || !status.Signaled() || status.Signal() != syscall.SIGKILL {
 		t.Fatal("missing actual guardian terminal proof", sawStop, status)
+	}
+}
+
+func TestPortableRegistryRecognizesPrivateExecutableCopies(t *testing.T) {
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	original, err := portableRegistryPath(os.Getpid(), exe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	copied := filepath.Join(t.TempDir(), "private-image")
+	source, err := os.Open(exe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer source.Close()
+	target, err := os.OpenFile(copied, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0700)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, copyError := io.Copy(target, io.LimitReader(source, 64<<20))
+	if err := errors.Join(copyError, target.Close()); err != nil {
+		t.Fatal(err)
+	}
+	private, err := portableRegistryPath(os.Getpid(), copied)
+	if err != nil || original != private {
+		t.Fatal("private copy lost ownership registry", err)
+	}
+	altered := filepath.Join(t.TempDir(), "altered-image")
+	if err := os.WriteFile(altered, []byte("different owned fixture bytes"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	different, err := portableRegistryPath(os.Getpid(), altered)
+	if err != nil || different == original {
+		t.Fatal("changed image borrowed registry", err)
+	}
+	if err := os.Truncate(altered, (64<<20)+1); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := portableRegistryPath(os.Getpid(), altered); err == nil {
+		t.Fatal("executable read bound missing")
 	}
 }
