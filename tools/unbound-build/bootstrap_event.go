@@ -111,8 +111,17 @@ func startBootstrapOwner(s bootstrapLaunch, factory func() (bootstrapOps, error)
 		return nil, errors.Join(e, ops.close())
 	}
 	c.process, c.pid, c.result.PID = p, p.Pid, p.Pid
+	returned := false
+	defer func() {
+		if !returned {
+			c.fail(errors.New("bootstrap constructor interrupted after birth"))
+			_, _ = c.cleanup()
+		}
+	}()
 	// A successful birth always returns its owner even on a late failed guard.
-	return c, c.fail(c.checked(context.Background(), "launched"))
+	e = c.fail(c.checked(context.Background(), "launched"))
+	returned = true
+	return c, e
 }
 func bootstrapResult(e error) int {
 	if e != nil {
@@ -391,6 +400,28 @@ func (c *bootstrapOwner) cleanup() (bootstrapReceipt, error) {
 	if c.finished {
 		return c.snapshot(), c.failure
 	}
+	returned := false
+	closeAttempted, releaseAttempted := false, false
+	defer func() {
+		if !returned {
+			// An interrupted reservation cannot authorize a signal or another wait.
+			// Retain the failure; independent fixture guardians provide the portable
+			// hard bound, never permission for native admission after lost authority.
+			if !c.result.Reaped {
+				c.result.OwnershipLost = true
+			}
+			c.fail(errors.New("bootstrap cleanup callback interrupted; acceptance unproven"))
+			c.finished = true
+			if c.process != nil && !releaseAttempted {
+				releaseAttempted = true
+				defer c.process.Release()
+			}
+			if !closeAttempted {
+				closeAttempted = true
+				_ = c.ops.close()
+			}
+		}
+	}()
 	cleanupUntil := c.ops.now().Add(7 * time.Second)
 	if !c.result.Reaped && !c.result.OwnershipLost {
 		// This separate guard must positively retain sole wait/group authority even
@@ -502,10 +533,12 @@ func (c *bootstrapOwner) cleanup() (bootstrapReceipt, error) {
 	if c.result.Observed && c.result.Reaped && uint32(c.result.Event.Data) != c.result.TerminalRaw {
 		c.fail(errors.New("bootstrap event/reap raw mismatch"))
 	}
+	closeAttempted = true
 	closeError := c.ops.close()
 	c.record(bootstrapStep{Stage: "queue-close", Result: bootstrapResult(closeError), Errno: bootstrapErrno(closeError)})
 	c.fail(closeError)
 	if c.process != nil {
+		releaseAttempted = true
 		releaseError := c.process.Release()
 		c.record(bootstrapStep{Stage: "release", Result: bootstrapResult(releaseError), Errno: bootstrapErrno(releaseError)})
 		c.fail(releaseError)
@@ -514,5 +547,6 @@ func (c *bootstrapOwner) cleanup() (bootstrapReceipt, error) {
 	c.result.EncodedZero = c.failure == nil && c.result.Stopped && c.result.Registered && c.result.Resumed && c.result.Observed && c.result.KillSent && c.result.Reaped && c.result.Absent && c.result.TerminalRaw == 0
 	c.result.Execution.Finished, c.result.Execution.Polls, c.result.Execution.CleanRejection = c.last, c.polls, c.pendingClean
 	c.finished = true
+	returned = true
 	return c.snapshot(), c.failure
 }

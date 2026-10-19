@@ -70,6 +70,17 @@ func runBootstrapSelfChild(m bootstrapMode, a bootstrapChildActions) error {
 	}
 }
 
+// A successful process-directed self signal may return before another runtime
+// thread receives it. Give delivery a bounded interval; never race a normal exit
+// against the signal whose actual wait status qualification must observe.
+func bootstrapSelfKill() error {
+	if err := syscall.Kill(os.Getpid(), syscall.SIGKILL); err != nil {
+		return err
+	}
+	time.Sleep(time.Second)
+	return errors.New("self SIGKILL did not terminate child")
+}
+
 // One serial qualification preparation reservation. No compile/arm budget is
 // borrowed; every job reserves its complete 47-second cleanup allowance.
 type bootstrapPreparation struct {
@@ -493,17 +504,23 @@ func (q *bootstrapQualification) runEvidenceLocked(ctx context.Context, m bootst
 		return result, e
 	}
 	err = e
-	if err == nil {
-		err = c.prepare(ctx)
-	}
-	if err == nil {
-		err = c.resume(ctx, func(pid int) error { return authorize(pid, m) })
-	}
-	if err == nil {
-		err = c.observe(ctx)
-	}
-	result, e = c.cleanup()
-	err = errors.Join(err, e)
+	func() {
+		// Exactly one cleanup, including unwind before the normal tail. Keep the
+		// snapshot/history and comparison after this lexical ownership scope.
+		defer func() {
+			result, e = c.cleanup()
+			err = errors.Join(err, e)
+		}()
+		if err == nil {
+			err = c.prepare(ctx)
+		}
+		if err == nil {
+			err = c.resume(ctx, func(pid int) error { return authorize(pid, m) })
+		}
+		if err == nil {
+			err = c.observe(ctx)
+		}
+	}()
 	if compare {
 		// Only this invocation's exact observe-bound rejection may be compared.
 		// All later context/preparation/cleanup failures still return normally.

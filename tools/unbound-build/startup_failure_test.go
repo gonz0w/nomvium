@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -27,9 +26,7 @@ func TestStartupFailureOwnedInterruptionLifecycle(t *testing.T) {
 		t.Fatal(e)
 	}
 	defer log.Close()
-	cmd := exec.Command("/bin/sh", "-c", `trap 'printf "orderly shutdown\n" >&2; exit 0' TERM
-printf 'started\n' >&2
-while :; do :; done`)
+	cmd := portableStartupCommand(t, "grace", true)
 	cmd.Stderr, cmd.SysProcAttr = log, &syscall.SysProcAttr{Setsid: true}
 	f := &traceFixture{cmd: cmd, log: log, tick: time.Now()}
 	var capture startupFailureCapture
@@ -81,7 +78,7 @@ while :; do :; done`)
 	if !out.Started || !out.Reaped || !out.GroupAbsent || out.Exit != -1 || out.Signal != int(syscall.SIGKILL) || !strings.Contains(out.Error, errFailureInterruption.Error()) {
 		t.Fatal(out)
 	}
-	if bytes.Contains(out.Stderr, []byte("orderly shutdown")) {
+	if bytes.Contains(out.Stderr, []byte("stopped")) {
 		t.Fatal("normal SIGTERM reached child")
 	}
 	if !trigger.AttachmentCompleted || !trigger.SignalSent || !trigger.Triggered || trigger.Signal != int(syscall.SIGKILL) || trigger.PID != out.PID {
@@ -108,14 +105,35 @@ func TestStartupFailureActualSignalAndNormalJSON(t *testing.T) {
 				t.Fatal(e)
 			}
 			defer f.Close()
-			cmd := exec.Command("/bin/sh", "-c", `printf 'started\n' >&2; while :; do :; done`)
+			cmd := portableStartupCommand(t, "started", true)
 			cmd.Stderr = f
 			cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 			ready := func(pid int) (bool, startupObservation, error) {
 				b, e := readStartupLog(log)
 				return bytes.Contains(b, []byte("started")), startupObservation{}, e
 			}
-			out := startupChild(cmd, log, false, 2*time.Second, func() error { return nil }, hostState, ready, startupLifecycle{Started: func() error { return errors.Join(errors.New("original fixture failure"), cmd.Process.Signal(sig)) }})
+			out := startupChild(cmd, log, false, 2*time.Second, func() error { return nil }, hostState, ready, startupLifecycle{Started: func() error {
+				original := errors.New("original fixture failure")
+				if err := cmd.Process.Signal(sig); err != nil {
+					return errors.Join(original, err)
+				}
+				// Observe terminal state without consuming the sole wait before returning
+				// the intended failure. Otherwise cleanup SIGKILL races the signal under test.
+				until := time.Now().Add(time.Second)
+				for {
+					state, err := hostState(cmd.Process.Pid)
+					if err != nil {
+						return errors.Join(original, err)
+					}
+					if strings.HasPrefix(state, "Z") {
+						return original
+					}
+					if !time.Now().Before(until) {
+						return errors.Join(original, errors.New("signal fixture terminal deadline"))
+					}
+					time.Sleep(10 * time.Millisecond)
+				}
+			}})
 			if out.Signal != int(sig) || out.Exit != -1 || !out.Reaped || !out.GroupAbsent || !strings.Contains(out.Error, "original fixture failure") {
 				t.Fatal(out)
 			}
@@ -249,15 +267,12 @@ func TestStartupFailureRejectsFailedSignal(t *testing.T) {
 	if e := c.Attach(); e != nil {
 		t.Fatal(e)
 	}
-	// An externally reaped fixture has no live target despite the synthetic
-	// metadata. A successful request must never be fabricated from that snapshot.
+	// A completed sole wait invalidates the owned target despite synthetic
+	// metadata. Rejection must precede any further positive signal.
 	if e := f.cmd.Process.Signal(syscall.SIGKILL); e != nil {
 		t.Fatal(e)
 	}
-	var status syscall.WaitStatus
-	if _, e := syscall.Wait4(f.cmd.Process.Pid, &status, 0, nil); e != nil {
-		t.Fatal(e)
-	}
+	_ = f.cmd.Wait()
 	r, e := c.TriggerFailure(failureInterruption)
 	if e == nil || r.SignalSent || r.Triggered || r.Cause == errFailureInterruption.Error() {
 		t.Fatal(r, e)

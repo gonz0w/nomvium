@@ -23,7 +23,7 @@ func TestBootstrapQualificationChild(t *testing.T) {
 		os.Exit(91)
 	}
 	pid := os.Getpid()
-	e := runBootstrapSelfChild(m, bootstrapChildActions{stop: func() error { return syscall.Kill(pid, syscall.SIGSTOP) }, exit: func(n int) { fmt.Fprintln(os.Stdout, "authorized fixed child"); os.Exit(n) }, signal: func() error { return syscall.Kill(pid, syscall.SIGKILL) }, pending: func() {
+	e := runBootstrapSelfChild(m, bootstrapChildActions{stop: func() error { return syscall.Kill(pid, syscall.SIGSTOP) }, exit: func(n int) { fmt.Fprintln(os.Stdout, "authorized fixed child"); os.Exit(n) }, signal: bootstrapSelfKill, pending: func() {
 		for {
 			time.Sleep(time.Hour)
 		}
@@ -33,6 +33,7 @@ func TestBootstrapQualificationChild(t *testing.T) {
 	}
 }
 func bootstrapQualificationHost(t *testing.T) *bootstrapQualification {
+	registerPortableFixtureSuite(t)
 	t.Helper()
 	q, files := bootstrapRouteFixture(t)
 	_ = q.executable.file.Close()
@@ -118,7 +119,7 @@ func TestBootstrapQualificationHostLifecycle(t *testing.T) {
 				t.Fatal("nonzero lost")
 			}
 			if m == "signal" && !syscall.WaitStatus(r.TerminalRaw).Signaled() {
-				t.Fatal("signal lost")
+				t.Fatalf("signal lost: raw=%d receipt=%+v error=%v", r.TerminalRaw, r, e)
 			}
 		})
 	}

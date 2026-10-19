@@ -74,9 +74,16 @@ func startStoppedChild(spec stoppedLaunch) (*stoppedChild, error) {
 		return nil, e
 	}
 	c.process, c.result.PID = p, p.Pid
+	returned := false
+	defer func() {
+		if !returned {
+			_, _ = c.cleanup(stoppedCleanup{})
+		}
+	}()
 	// Once started, always return the owned object, including a late guard error.
 	// The caller must complete Cleanup even when construction reports failure.
 	e = c.fail(c.guard())
+	returned = true
 	return c, e
 }
 
@@ -228,7 +235,7 @@ func (c *stoppedChild) resume(ctx context.Context, authorize func(int) error) er
 // startup was cancelled. A beforeReap callback clears owned collection while the
 // leader is reserved. It is skipped after early terminal status/ownership loss.
 // No signals or callbacks follow a terminal Wait4; repeated cleanup is read-only.
-func (c *stoppedChild) cleanup(hooks stoppedCleanup) (stoppedReceipt, error) {
+func (c *stoppedChild) cleanup(hooks stoppedCleanup) (out stoppedReceipt, err error) {
 	if !c.mu.TryLock() {
 		return stoppedReceipt{}, errStoppedBusy
 	}
@@ -236,11 +243,17 @@ func (c *stoppedChild) cleanup(hooks stoppedCleanup) (stoppedReceipt, error) {
 	if c.finished {
 		return c.result, c.failure
 	}
-	var groupSignalError error
 	witnessedTerminal := false
+	callbacksCompleted := false
+	defer func() {
+		if !callbacksCompleted {
+			c.fail(errors.New("stopped-child cleanup callback interrupted"))
+		}
+		c.cleanupReserved(witnessedTerminal)
+		out, err = c.result, c.failure
+	}()
 	if c.result.OwnershipLost {
-		c.fail(errors.New("unproven child reservation/reap; cleanup cannot mutate PID"))
-		c.fail(c.process.Release())
+		// No guard or callback may borrow a lost reservation.
 	} else if !c.result.Reaped {
 		c.fail(c.guard())
 		if hooks.Terminal != nil {
@@ -251,6 +264,26 @@ func (c *stoppedChild) cleanup(hooks stoppedCleanup) (stoppedReceipt, error) {
 		if hooks.BeforeReap != nil {
 			c.fail(hooks.BeforeReap(c.result.PID))
 		}
+	}
+	callbacksCompleted = true
+	return c.result, c.failure
+}
+
+// No callbacks here: observer failures, panic and Goexit cannot skip the sole
+// terminal wait. The mutex remains held until this independently deferred core
+// finishes. No positive signal follows a consumed wait/ownership loss.
+func (c *stoppedChild) cleanupReserved(witnessedTerminal bool) {
+	var groupSignalError error
+	if !c.result.Reaped && (c.process == nil || c.result.PID < 2 || c.process.Pid != c.result.PID) {
+		c.result.OwnershipLost = true
+		c.fail(errors.New("changed or missing stopped-child binding"))
+	}
+	if c.result.OwnershipLost {
+		c.fail(errors.New("unproven child reservation/reap; cleanup cannot mutate PID"))
+		if c.process != nil {
+			c.fail(c.process.Release())
+		}
+	} else if !c.result.Reaped {
 		// The positive direct-child PID remains reserved until the one wait below.
 		// Setsid at launch established the group; no adopted/group-wide target API.
 		e := syscall.Kill(-c.result.PID, syscall.SIGKILL)
@@ -310,5 +343,4 @@ func (c *stoppedChild) cleanup(hooks stoppedCleanup) (stoppedReceipt, error) {
 		c.fail(fmt.Errorf("unproven stopped-child cleanup: reaped=%t absent=%t", c.result.Reaped, c.result.GroupAbsent))
 	}
 	c.finished = true
-	return c.result, c.failure
 }

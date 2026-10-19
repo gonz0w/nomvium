@@ -7,7 +7,6 @@ import (
 	"io"
 	"net"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -61,23 +60,21 @@ func supervised(t *testing.T, body string, budget time.Duration) (string, error)
 	defer read.Close()
 	defer write.Close()
 	// Host behavioral fixture only: the production runner selects native ksh/make.
-	cmd := exec.Command("/bin/sh", "-c", body, "fixture", filepath.Join(r, "command.status"))
+	cmd := portableStartupCommand(t, body, true, "supervise")
+	cmd.Args = append(cmd.Args, filepath.Join(r, "command.status"))
 	cmd.Stdin = read
 	var log bytes.Buffer
 	e = supervise(cmd, &log, r, budget)
 	return log.String(), e
 }
 func TestCompletionKillsOwnedDescendants(t *testing.T) {
-	text, e := supervised(t, `sleep 30 &
-printf 'retained\n'
-printf '0\n' > "$1"
-read -r hold`, 3*time.Second)
+	text, e := supervised(t, "build-good", 3*time.Second)
 	if e != nil || text != "retained\n" {
 		t.Fatalf("%q %v", text, e)
 	}
 }
 func TestFailureAndDeadlineRetainDiagnostics(t *testing.T) {
-	for _, body := range []string{`printf 'failed\n'; printf '1\n' > "$1"; read -r hold`, `printf 'failed\n'; sleep 30`} {
+	for _, body := range []string{"build-failed", "build-deadline"} {
 		text, e := supervised(t, body, 1500*time.Millisecond)
 		if e == nil || text != "failed\n" {
 			t.Fatalf("%q %v", text, e)
@@ -130,7 +127,8 @@ func TestSuccessfulStatusCannotHideDiagnosticWriterFailure(t *testing.T) {
 	}
 	defer read.Close()
 	defer write.Close()
-	cmd := exec.Command("/bin/sh", "-c", `printf 'diagnostic\n'; printf '0\n' > "$1"; read -r hold`, "fixture", filepath.Join(r, "command.status"))
+	cmd := portableStartupCommand(t, "build-diagnostic", true, "supervise")
+	cmd.Args = append(cmd.Args, filepath.Join(r, "command.status"))
 	cmd.Stdin = read
 	if e := supervise(cmd, brokenWriter{}, r, 2*time.Second); !errors.Is(e, io.ErrClosedPipe) {
 		t.Fatalf("successful status hid writer failure: %v", e)
@@ -229,7 +227,8 @@ func TestServingGuardCannotBeHiddenBySuccessfulStatus(t *testing.T) {
 	}
 	defer read.Close()
 	defer write.Close()
-	cmd := exec.Command("/bin/sh", "-c", `printf 'retained serving failure\n'; printf '0\n' > "$1"; read -r hold`, "fixture", filepath.Join(root, "command.status"))
+	cmd := portableStartupCommand(t, "build-serving", true, "supervise")
+	cmd.Args = append(cmd.Args, filepath.Join(root, "command.status"))
 	cmd.Stdin = read
 	var log bytes.Buffer
 	guard := errors.New("serving bound")

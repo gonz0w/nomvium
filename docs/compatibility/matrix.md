@@ -34,6 +34,14 @@ supervision and portable rejection tests. The later [native traced component](..
 a scoped research caller and separate candidate evidence. Synthetic adapter tests
 alone do not qualify native descriptor/raw/decoder authentication or broader gates.
 
+The [portable child cleanup repair](../testing/portable-child-cleanup.md) separates
+callback unwind from owned kill/sole-wait cleanup, replaces busy fixtures with
+bounded helpers, and adds retained child ledgers plus independent PID/group
+audits. Test-only same-group guardians bound stopped fixtures. These portable
+mechanisms do not qualify native reservation, memory, runtime or deployment.
+Earlier launcher-group absence receipts remain insufficient for detached-child
+containment; original failed runs and the separate orphan cleanup are preserved.
+
 The [untraced startup driver](../testing/untraced-startup-controls.md) implements
 eight bounded no-query controls using fresh matched builds. The candidate-specific
 receipt records all eight OpenBSD 7.9 AMD64 arms passing; traced collection, native injected failures,

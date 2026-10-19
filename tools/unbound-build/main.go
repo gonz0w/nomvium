@@ -118,7 +118,10 @@ func treeBound(root string, total, single int64) error {
 
 // Never reap the group leader before group cleanup, so its PID cannot be reused.
 // This covers configure/make/compiler descendants, unlike a direct-child watchdog.
-func supervise(cmd *exec.Cmd, output io.Writer, root string, budget time.Duration, guards ...func() error) error {
+func supervise(cmd *exec.Cmd, output io.Writer, root string, budget time.Duration, guards ...func() error) (guarded error) {
+	if cmd == nil || cmd.Process != nil || cmd.ProcessState != nil {
+		return errors.New("supervisor requires a fresh owned command")
+	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	w := &capped{w: output, limit: maxLog}
 	cmd.Stdout, cmd.Stderr = w, w
@@ -133,7 +136,64 @@ func supervise(cmd *exec.Cmd, output io.Writer, root string, budget time.Duratio
 	defer tick.Stop()
 	// The shell writes a status file then waits for stdin. This keeps the leader alive.
 	status := filepath.Join(root, "command.status")
-	var guarded error
+	// Retain diagnostic guards after process cleanup. Separately registered
+	// defers ensure their panic/Goexit cannot suppress kill/sole wait.
+	defer func() {
+		guarded = errors.Join(guarded, w.failure())
+		for _, check := range guards {
+			guarded = errors.Join(guarded, check())
+		}
+	}()
+	owned := cmd.Process
+	defer func() {
+		if cmd.Process != owned || cmd.ProcessState != nil || owned.Pid != pid {
+			guarded = errors.Join(guarded, errors.New("lost supervisor wait ownership"))
+			return
+		}
+		if e := syscall.Kill(-pid, syscall.SIGKILL); e != nil && !errors.Is(e, syscall.ESRCH) {
+			guarded = errors.Join(guarded, e)
+		}
+		wait := make(chan error, 1)
+		go func() { wait <- cmd.Wait() }()
+		reaped := false
+		select {
+		case err := <-wait:
+			reaped = cmd.ProcessState != nil
+			var exit *exec.ExitError
+			if !reaped {
+				guarded = errors.Join(guarded, err, errors.New("missing supervisor actual wait state"))
+			} else {
+				status, ok := cmd.ProcessState.Sys().(syscall.WaitStatus)
+				if !ok || !status.Signaled() || status.Signal() != syscall.SIGKILL {
+					guarded = errors.Join(guarded, errors.New("supervisor leader did not retain reservation until cleanup"))
+				}
+				if err != nil && !errors.As(err, &exit) {
+					guarded = errors.Join(guarded, err)
+				}
+			}
+		case <-time.After(5 * time.Second):
+			guarded = errors.Join(guarded, errors.New("unproven supervisor reap"))
+		}
+		until := time.Now().Add(5 * time.Second)
+		absent := false
+		for reaped {
+			if errors.Is(syscall.Kill(-pid, 0), syscall.ESRCH) && errors.Is(syscall.Kill(pid, 0), syscall.ESRCH) {
+				absent = true
+				fmt.Printf("BUILDPROCESS\t%d\tABSENT\n", pid)
+				break
+			}
+			if !time.Now().Before(until) {
+				break
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		if !absent {
+			guarded = errors.Join(guarded, errors.New("build process PID/group absence unproven"))
+		}
+		if e := os.Remove(status); e != nil && !errors.Is(e, os.ErrNotExist) {
+			guarded = errors.Join(guarded, e)
+		}
+	}()
 	for guarded == nil {
 		select {
 		case <-deadline.C:
@@ -171,37 +231,6 @@ func supervise(cmd *exec.Cmd, output io.Writer, root string, budget time.Duratio
 		}
 	}
 finished:
-	// The leader is still blocked, owning this private session. Kill all descendants
-	// before reaping; no subsequent negative-PID kill is safe after Wait.
-	if e := syscall.Kill(-pid, syscall.SIGKILL); e != nil && !errors.Is(e, syscall.ESRCH) {
-		guarded = e
-	}
-	_ = cmd.Wait()
-	if e := w.failure(); e != nil {
-		guarded = e
-	}
-	for _, check := range guards {
-		if e := check(); e != nil {
-			guarded = e
-		}
-	}
-	// Observation after reaping never sends a signal. A lingering group fails.
-	until := time.Now().Add(5 * time.Second)
-	for {
-		e := syscall.Kill(-pid, 0)
-		if errors.Is(e, syscall.ESRCH) {
-			fmt.Printf("BUILDPROCESS\t%d\tABSENT\n", pid)
-			break
-		}
-		if time.Now().After(until) {
-			guarded = errors.New("build process group remains")
-			break
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-	if e := os.Remove(status); e != nil && !errors.Is(e, os.ErrNotExist) {
-		guarded = e
-	}
 	return guarded
 }
 

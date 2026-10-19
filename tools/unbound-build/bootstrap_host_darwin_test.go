@@ -36,7 +36,9 @@ func TestBootstrapHostFixture(t *testing.T) {
 	}
 	fmt.Fprintln(os.Stdout, "crossed registered barrier")
 	if mode == "signal" {
-		_ = syscall.Kill(os.Getpid(), syscall.SIGKILL)
+		if bootstrapSelfKill() != nil {
+			os.Exit(87)
+		}
 	}
 	n, e := strconv.Atoi(mode)
 	if e != nil {
@@ -45,6 +47,7 @@ func TestBootstrapHostFixture(t *testing.T) {
 	os.Exit(n)
 }
 func bootstrapHostStart(t *testing.T, mode string, guard func(string) error) (*bootstrapOwner, *os.File) {
+	registerPortableFixtureSuite(t)
 	t.Helper()
 	root := t.TempDir()
 	var files [3]*os.File

@@ -160,6 +160,10 @@ func startupChild(cmd *exec.Cmd, log string, invalid bool, budget time.Duration,
 		out.Error = "ambiguous startup lifecycle"
 		return out
 	}
+	if cmd == nil || cmd.Process != nil || cmd.ProcessState != nil || cmd.SysProcAttr == nil || !cmd.SysProcAttr.Setsid || guard == nil || state == nil || (!invalid && ready == nil) {
+		out.Error = "startup requires an unstarted owned session and observers"
+		return out
+	}
 	var hooks startupLifecycle
 	if len(lifecycle) == 1 {
 		hooks = lifecycle[0]
@@ -169,11 +173,25 @@ func startupChild(cmd *exec.Cmd, log string, invalid bool, budget time.Duration,
 		return out
 	}
 	out.PID = cmd.Process.Pid
+	owned := cmd.Process
 	var failure error
 	terminal := false
+	bodyReturned := false
+	// Register callback-free process cleanup before any fallible callback. A
+	// callback may panic or call runtime.Goexit (including testing.T.Fatal); each
+	// separately registered defer still runs. Final retention/guards run last.
 	defer func() {
-		if failure != nil && hooks.Abort != nil {
-			failure = errors.Join(failure, hooks.Abort(failure))
+		data, err := readStartupLog(log)
+		out.Stderr = data
+		failure = errors.Join(failure, err, guard())
+		if failure != nil {
+			out.Error = failure.Error()
+		}
+	}()
+	defer func() {
+		if cmd.Process != owned || cmd.ProcessState != nil || owned.Pid != out.PID {
+			failure = errors.Join(failure, errors.New("lost exclusive startup wait ownership; cleanup cannot mutate PID"))
+			return
 		}
 		// Always complete session cleanup while the leader is still unreaped.
 		e := syscall.Kill(-out.PID, syscall.SIGKILL)
@@ -185,7 +203,11 @@ func startupChild(cmd *exec.Cmd, log string, invalid bool, budget time.Duration,
 		go func() { wait <- cmd.Wait() }()
 		select {
 		case err := <-wait:
-			out.Reaped = true
+			out.Reaped = cmd.ProcessState != nil
+			if !out.Reaped {
+				failure = errors.Join(failure, err, errors.New("missing actual child wait state"))
+				break
+			}
 			out.Exit = cmd.ProcessState.ExitCode()
 			if status, ok := cmd.ProcessState.Sys().(syscall.WaitStatus); ok {
 				if status.Signaled() {
@@ -222,66 +244,77 @@ func startupChild(cmd *exec.Cmd, log string, invalid bool, budget time.Duration,
 		if e != nil && !errors.Is(e, syscall.ESRCH) && !(terminal && out.Reaped && out.GroupAbsent && errors.Is(e, syscall.EPERM)) {
 			failure = errors.Join(failure, e)
 		}
-		data, err := readStartupLog(log)
-		out.Stderr = data
-		failure = errors.Join(failure, err, guard())
-		if failure != nil {
-			out.Error = failure.Error()
+	}()
+	defer func() {
+		if !bodyReturned {
+			failure = errors.Join(failure, errors.New("startup lifecycle interrupted"))
+		}
+		if failure != nil && hooks.Abort != nil {
+			failure = errors.Join(failure, hooks.Abort(failure))
 		}
 	}()
-	deadline := time.Now().Add(budget)
-	for {
-		if failure = guard(); failure != nil {
-			return out
-		}
-		if time.Now().After(deadline) {
-			failure = errors.New("startup or shutdown deadline")
-			return out
-		}
-		s, err := state(out.PID)
-		if err != nil || s == "" {
-			failure = errors.Join(err, errors.New("missing owned child state"))
-			return out
-		}
-		if strings.HasPrefix(s, "Z") {
-			terminal = true
+	// A separate body scope distinguishes an ordinary return from panic/Goexit.
+	func() {
+		deadline := time.Now().Add(budget)
+		for {
+			if failure = guard(); failure != nil {
+				return
+			}
+			if time.Now().After(deadline) {
+				failure = errors.New("startup or shutdown deadline")
+				return
+			}
+			s, err := state(out.PID)
+			if err != nil || s == "" {
+				failure = errors.Join(err, errors.New("missing owned child state"))
+				return
+			}
+			if strings.HasPrefix(s, "Z") {
+				terminal = true
+				if !invalid && !out.Started {
+					failure = errors.New("exit before observed startup")
+				}
+				if failure == nil && hooks.Terminal != nil {
+					failure = hooks.Terminal()
+				}
+				return
+			}
 			if !invalid && !out.Started {
-				failure = errors.New("exit before observed startup")
-			}
-			if failure == nil && hooks.Terminal != nil {
-				failure = hooks.Terminal()
-			}
-			return out
-		}
-		if !invalid && !out.Started {
-			var ok bool
-			ok, out.Observation, err = ready(out.PID)
-			if err != nil {
-				failure = err
-				return out
-			}
-			if ok {
-				if time.Now().After(deadline) {
-					failure = errors.New("startup observation deadline")
-					return out
-				}
-				out.Started = true
-				if hooks.Started != nil {
-					if failure = hooks.Started(); failure != nil {
-						return out
-					}
-				}
-				// The child is still unreaped. Exact session/parent identity is
-				// checked by ready before this first and only orderly signal.
-				if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
+				var ok bool
+				ok, out.Observation, err = ready(out.PID)
+				if err != nil {
 					failure = err
-					return out
+					return
 				}
-				deadline = time.Now().Add(budget)
+				if ok {
+					if time.Now().After(deadline) {
+						failure = errors.New("startup observation deadline")
+						return
+					}
+					out.Started = true
+					if hooks.Started != nil {
+						if failure = hooks.Started(); failure != nil {
+							return
+						}
+					}
+					// The child is still unreaped. Exact session/parent identity is
+					// checked by ready before this first and only orderly signal.
+					if cmd.Process != owned || cmd.ProcessState != nil || owned.Pid != out.PID {
+						failure = errors.New("lost exclusive startup wait ownership")
+						return
+					}
+					if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
+						failure = err
+						return
+					}
+					deadline = time.Now().Add(budget)
+				}
 			}
+			time.Sleep(20 * time.Millisecond)
 		}
-		time.Sleep(20 * time.Millisecond)
-	}
+	}()
+	bodyReturned = true
+	return out
 }
 
 func readStartupLog(path string) ([]byte, error) {

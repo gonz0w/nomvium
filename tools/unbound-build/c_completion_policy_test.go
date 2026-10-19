@@ -145,7 +145,9 @@ func TestCOwnerCompletionPolicyActualHostStop(t *testing.T) {
 			if e != nil {
 				t.Fatal(e)
 			}
-			cmd := exec.Command(cc, "-std=c99", "-D_POSIX_C_SOURCE=200809L", "-O2", "-Wall", "-Wextra", "-Werror", wrapper, "-o", image)
+			args := append([]string{"-std=c99", "-D_POSIX_C_SOURCE=200809L", "-O2", "-Wall", "-Wextra", "-Werror"}, portableCGuardianArgs(t)...)
+			args = append(args, wrapper, "-o", image)
+			cmd := exec.Command(cc, args...)
 			cmd.Env = []string{"PATH=/bin:/usr/bin:/sbin:/usr/sbin", "LC_ALL=C"}
 			compiled := runTraceHelper(cmd, filepath.Join(t.TempDir(), "compile.log"), 10*time.Second)
 			if compiled.Error != "" || compiled.Exit != 0 || !compiled.Reaped || !compiled.GroupAbsent || len(compiled.Stdout) != 0 || len(compiled.Stderr) != 0 {
