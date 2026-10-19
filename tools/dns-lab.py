@@ -1054,6 +1054,7 @@ def run():
     finally:
         if supervisor is not None:
             supervisor.communicate(timeout=20)
+            report['supervisor_returncode'] = supervisor.returncode
             teardown = work / 'teardown.json'
             if teardown.is_file():
                 report['teardown'] = json.loads(teardown.read_text())
@@ -1063,7 +1064,8 @@ def run():
         report['baseline_unchanged'] = digest(image) == PINS['qcow2_sha256']
         report['source_unchanged'] = source == {
             str(path.relative_to(ROOT)): digest(path) for path in inputs}
-        report['passed'] = bool(report.get('native_subset_passed')
+        report['passed'] = bool(report.get('native_subset_passed') and 'error' not in report
+                                and report.get('supervisor_returncode') == 0
                                 and report.get('teardown', {}).get('teardown_verified')
                                 and report['baseline_unchanged'] and report['source_unchanged'])
         report['finished'] = datetime.now(timezone.utc).isoformat()
