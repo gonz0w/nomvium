@@ -264,7 +264,7 @@ func TestCOwnerInventorySnapshotEveryBuffer(t *testing.T) {
 	}
 }
 
-func TestCOwnerInventoryActualOuterSequence(t *testing.T) {
+func TestCOwnerInventoryComponentActualOuterSequence(t *testing.T) {
 	var specs [10]cOwnerCompletionSpec
 	for i, job := range cOwnerQualificationJobs() {
 		s := coBootstrapSpecJob(t, job)
@@ -298,7 +298,7 @@ func TestCOwnerInventoryActualOuterSequence(t *testing.T) {
 		}
 		return proof(pid)
 	}
-	out, err := runner.inventoryCOwner(context.Background(), specs, coQualificationTestFacts())
+	out, err := collectCOwnerInventoryHostComponent(context.Background(), &runner, specs, coQualificationTestFacts())
 	if err != nil || !out.Complete || out.Attempts != 10 || checked != 1 {
 		t.Fatal("actual outer inventory, modeled inner", out.Attempts, err)
 	}
@@ -316,7 +316,7 @@ func TestCOwnerInventoryActualOuterSequence(t *testing.T) {
 	runner.mu.Unlock()
 }
 
-func TestCOwnerInventoryActualFailureStopsSequence(t *testing.T) {
+func TestCOwnerInventoryComponentActualFailureStopsSequence(t *testing.T) {
 	var specs [10]cOwnerCompletionSpec
 	for i, job := range cOwnerQualificationJobs() {
 		s := coBootstrapSpecJob(t, job)
@@ -338,7 +338,7 @@ func TestCOwnerInventoryActualFailureStopsSequence(t *testing.T) {
 		specs[i].Provenance = func(int) error { calls++; return nil }
 	}
 	var runner completionRunner
-	out, err := runner.inventoryCOwner(context.Background(), specs, coQualificationTestFacts())
+	out, err := collectCOwnerInventoryHostComponent(context.Background(), &runner, specs, coQualificationTestFacts())
 	if !errors.Is(err, sentinel) || out.Complete || out.Attempts != 2 || calls != 0 || out.Items[1].Receipt.Outer.Outer.PID != 0 {
 		t.Fatal("failed preparation advanced", out.Attempts, calls, err)
 	}
@@ -377,4 +377,15 @@ func TestCOwnerInventorySnapshotBoundsAndPayload(t *testing.T) {
 	if out.retainedPayloadBytes() != want {
 		t.Fatal("failed/original payload undercount", out.retainedPayloadBytes(), want)
 	}
+}
+
+// Component-only host fixture. This explicitly bypasses whole-plan admission to
+// exercise prior sequencing/alias/cleanup contracts with synthetic reservations.
+// It is test-only and must never be used as a successful concrete-entry receipt.
+func collectCOwnerInventoryHostComponent(ctx context.Context, runner *completionRunner, specs [10]cOwnerCompletionSpec, facts cOwnerQualificationFacts) (cOwnerInventory, error) {
+	if !runner.mu.TryLock() {
+		return emptyCOwnerInventory(), errors.New("component runner busy")
+	}
+	defer runner.mu.Unlock()
+	return collectCOwnerInventory(ctx, specs, facts, runner.runCOwnerCheckedLocked)
 }

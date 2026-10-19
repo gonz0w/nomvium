@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"strings"
 	"testing"
 	"unsafe"
@@ -224,50 +223,39 @@ func TestCCompletionPrelaunchDecodeReservation(t *testing.T) {
 	}
 }
 
-// Exercise the concrete producer with the existing strict aggregate, not a
-// successful reservation stub. Conservative independent copies must fail closed
-// before the next child is born; no allowance release/reset is invented.
+// The concrete entry rejects the WHOLE impossible schedule before its first
+// reservation/child, even if callbacks would otherwise approve every request.
 func TestCCompletionInventoryStrictAggregate(t *testing.T) {
-	var specs [10]cOwnerCompletionSpec
-	var charged int64
-	var requests []int64
-	denied := errors.New("strict aggregate cannot cover retained copies")
-	for i, job := range cOwnerQualificationJobs() {
-		s := coBootstrapSpecJob(t, job)
-		s.Binding.Ordinal, s.Bootstrap.Expected.Ordinal = i+1, i+1
-		data, err := s.Bootstrap.Expected.marshal()
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(s.Bootstrap.CapsuleFile.Name(), data, 0600); err != nil {
-			t.Fatal(err)
-		}
-		s.Outer.Launch.Args[4] = "v2-qualification"
-		s.ReserveBytes = func(n int64) error {
-			requests = append(requests, n)
-			if n < 0 || n > bootstrapExportLimit-charged {
-				return denied
+	for _, permissive := range []bool{false, true} {
+		specs := coInventoryModelSpecs(t)
+		callbacks := 0
+		for i := range specs {
+			specs[i].ReserveBytes = func(int64) error {
+				callbacks++
+				if permissive {
+					return nil
+				}
+				return errors.New("must not reach per-job debit")
 			}
-			charged += n
-			return nil
+			specs[i].Provenance = func(int) error { callbacks++; return nil }
+			specs[i].Outer.Launch.Guard = func(string) error { callbacks++; return nil }
+			specs[i].Outer.Reservation = func(string) error { callbacks++; return nil }
 		}
-		specs[i] = s
-	}
-	out, err := new(completionRunner).inventoryCOwner(context.Background(), specs, coQualificationTestFacts())
-	if !errors.Is(err, denied) || out.Complete || out.Attempts < 2 || out.Attempts >= 10 || charged > bootstrapExportLimit {
-		t.Fatal("aggregate was enlarged, reset or ignored", out.Attempts, charged, err)
-	}
-	blocked := out.Items[out.Attempts-1]
-	if blocked.Receipt.Outer.Outer.PID != 0 || blocked.Receipt.Completion != nil || blocked.Receipt.HistoryReadAttempted || blocked.Error == "" {
-		t.Fatal("unreserved child/evidence created")
-	}
-	for _, item := range out.Items[:out.Attempts-1] {
-		outer := item.Receipt.Outer.Outer
-		if !item.Receipt.Qualification.Matched || !outer.Reaped || !outer.Absent || !metadataProducerAbsent(outer.PID) {
-			t.Fatal("earlier concrete child not safely completed", item.Job)
+		var runner completionRunner
+		out, err := runner.inventoryCOwner(context.Background(), specs, coQualificationTestFacts())
+		if !errors.Is(err, errCOwnerInventoryMemory) || out.Complete || out.Attempts != 0 || callbacks != 0 || out.Error == "" {
+			t.Fatal("impossible schedule reached callback or child", out.Attempts, callbacks, err)
 		}
+		for _, item := range out.Items {
+			if item.Attempted || item.Receipt.Outer.Outer.PID != 0 || item.Receipt.Completion != nil || item.Receipt.HistoryReadAttempted {
+				t.Fatal("denied inventory retained attempted evidence", item.Job)
+			}
+		}
+		if !runner.mu.TryLock() {
+			t.Fatal("preflight acquired/retained runner lock")
+		}
+		runner.mu.Unlock()
 	}
-	t.Logf("strict_limit=%d charged=%d attempted=%d snapshot_request=%d handoff_request=%d denied_request=%d", bootstrapExportLimit, charged, out.Attempts, requests[0], requests[1], requests[len(requests)-1])
 }
 
 func TestCCompletionSkippedFramesAndFailedSnapshot(t *testing.T) {

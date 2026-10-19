@@ -82,26 +82,43 @@ bounded decode allowance; inventory collection separately reserves its maximum
 independent snapshot, including overflow prefixes, strings and step storage.
 Redundant temporary command/history clones were removed from the final recheck.
 
-These reservations are conservative and do not increase the strict 128-MiB
-aggregate. Ten worst-case histories plus independent snapshots and diagnostics
-cannot all fit that ceiling. A real coordinator must reject an insufficient
-reservation; tighter proven per-job bounds or ownership transfer require separate
-review. Native whole-inventory reservation/admission is therefore still open.
-Most portable fixtures use synthetic reservation callbacks and cannot prove
-aggregate admission. A separate concrete Go-handoff regression applies the
-existing strict aggregate to additive reservations and verifies denial before
-the next child, while preserving and reaping earlier children. No clock, process, file or execution limit is relaxed.
+The concrete `inventoryCOwner` entry now rejects the complete current ten-job
+schedule before taking the runner lock, freezing inputs, calling provenance or
+guards, charging any per-job reservation, or starting any child. It derives its
+charges from the same fixed handoff/snapshot constants used by collection; no
+caller-supplied smaller allowance or permissive callback can bypass the preflight.
+Checked arithmetic rejects missing/nonpositive charges and overflow before any
+side effect. The strict aggregate remains 134,217,727 bytes (<128 MiB).
+
+Ten existing per-job reservations total 350,781,740 bytes (about 334.53 MiB) on
+the qualified host layout, plus the fixed inventory and bounded failure-error
+frame. This is a sufficient lower bound on the **required additive reservation**,
+not a lower bound on actual live memory. The exact layout-dependent floor is
+reported by the portable regression. Those conservative maxima already exceed
+the aggregate before unresolved scratch/outer costs. A numerically fitting
+synthetic arithmetic case cannot be supplied to the concrete entry. Even if the
+known floor later fits, entry still refuses until complete memory/lifetime
+accounting is implemented under an adopted contract.
 
 The additive `ReserveBytes` contract has no refund or ownership-transfer operation.
-Neither a smaller arbitrary allowance nor assumed release of earlier originals is
-justified by the adopted design. The history reader also allocates transient
-strings, a cloned original, parsed steps and reconstructed history; the packet's
-256-KiB decode allowance does not cover those history-parser allocations. These
-retained/export charges are not a bound on the Go process's total live heap or
-allocator overhead. The caller must still reserve baseline fixed inventory frames, including an
-immediate failed return, before calling this internal collector. That outer
-reservation producer remains unwired. Completing native whole-inventory sizing
-remains a separate reviewed prerequisite; this batch demonstrates conservative rejection only.
+History parsing retains a full string, cloned original and growable parsed steps;
+line/token slices and repeated history reconstruction add scratch. The reader
+rejects more than 16002 lines before splitting, but the packet's 256-KiB decode
+allowance does not cover this history work. Frozen input copies, scratch overlap,
+other bootstrap stages and allocator overhead do not yet have a complete bound.
+Counting fixed skipped/failure frames in the necessary floor is not a complete
+Go heap or native admission proof.
+
+Positive ten-job admission therefore needs a reviewed ownership/retention contract
+with explicit overlap and release points, or trusted smaller prelaunch bounds
+actually enforced by every read/parser/retention path. Neither arbitrary reduced
+caps, output-derived lengths, successful test payloads nor assumed Go collection
+can supply that proof. Existing per-file limits and ownership remain unchanged.
+The private collector and test-only host wrapper continue to exercise sequencing,
+failed-original retention and snapshot aliasing as component research; they grant
+no authority to the concrete entry. The earlier partial-launch aggregate receipt
+remains historical evidence; the new entry regression proves refusal before the
+first callback or child, including when all per-job callbacks would approve.
 
 The October 19 portable integration check uses pinned offline Go with two workers,
 a private HOME and write caches, a 210-second Go timeout and a 240-second outer

@@ -274,3 +274,14 @@ assets. Both VMs were destroyed with verified teardown/drift checks; aggregate
 admission. Final artifact sealing was correctly skipped; terminal-seal boundary
 cases remain host evidence. Original failures and all native/bootstrap/performance/
 release gates remain open.
+
+### COMMAND/v2 whole-inventory refusal (portable source)
+
+The concrete ten-job C inventory entry preflights its fixed additive reservation
+floor and refuses the current impossible schedule before callbacks, per-job debits
+or child creation. Strict <128 MiB and all existing caps remain unchanged. Checked
+arithmetic/base-failure-frame and no-bypass regressions cover this conservative
+refusal; component host fixtures are not whole-plan admission. Complete parser,
+lifetime/outer-stage accounting and a reviewed ownership or enforced-cap decision
+remain required before positive admission. No native qualification follows; see
+[completion transport accounting](../testing/c-completion-transport.md).

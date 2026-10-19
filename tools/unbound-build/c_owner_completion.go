@@ -13,6 +13,11 @@ import (
 )
 
 // Unwired internal native caller contract: six fixed held files plus a held root.
+// Shared with whole-inventory preflight: these are additive reservations,
+// not observed payload sizes or an estimate of the Go process heap.
+const cOwnerHandoffEvidenceReserve = cOwnerHistoryMax + 1 + 4*((64<<10)+1)
+const cOwnerV2HandoffReserve = cOwnerHandoffEvidenceReserve + 2*(bootstrapCapsuleMax+1) + cCompletionDecodeReserve
+
 // Authentication/aggregate reservation are independent trusted capabilities.
 type cOwnerCompletionSpec struct {
 	Outer        completionSpec
@@ -252,9 +257,9 @@ func (runner *completionRunner) runCOwnerCheckedLocked(ctx context.Context, inpu
 	// Reserve all output maxima before launch, inside caller's unchanged aggregate.
 	// Each of the four command/outer streams can retain one overflow sentinel
 	// as failed evidence. Reserve those actual bytes before a child is born.
-	byteReserve := int64(cOwnerHistoryMax + 1 + 4*((64<<10)+1))
+	byteReserve := int64(cOwnerHandoffEvidenceReserve)
 	if s.Bootstrap != nil {
-		byteReserve += 2*(bootstrapCapsuleMax+1) + cCompletionDecodeReserve
+		byteReserve = int64(cOwnerV2HandoffReserve)
 	}
 	if e = bootstrapInputOperation(ctx.Err, func() error { return s.ReserveBytes(byteReserve) }); e != nil {
 		return out, e

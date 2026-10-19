@@ -12,6 +12,11 @@ import (
 	"unsafe"
 )
 
+// Includes overflow originals, copied text/steps, receipt and owned packet.
+// This existing conservative maximum is charged independently for every job.
+const cOwnerInventorySnapshotReserve = cOwnerHistoryMax + 1 + 4*((64<<10)+1) + 2*(bootstrapCapsuleMax+1) +
+	5*4097 + 129 + 4097*(129+4097+int(unsafe.Sizeof(bootstrapStep{}))) + int(unsafe.Sizeof(cOwnerCompletionReceipt{})) + int(unsafe.Sizeof(cCompletionPacket{}))
+
 // Fixed command qualifications only; ABI/clock/profile jobs and compiler jobs
 // remain separate counted prerequisites. This inventory grants no admission.
 func cOwnerQualificationJobs() [10]int { return [10]int{1, 2, 3, 5, 6, 7, 8, 9, 10, 11} }
@@ -176,8 +181,9 @@ func checkCOwnerInventoryItem(s cOwnerCompletionSpec, facts cOwnerQualificationF
 	return nil
 }
 
-// Private collector seam for behavioral tests. Native entry calls only the
-// concrete handoff below. No operator command/PID/runner API is introduced.
+// Private component seam for behavioral tests, not whole-inventory admission.
+// The concrete entry below must preflight before reaching this collector.
+// No operator command/PID/runner API is introduced.
 func collectCOwnerInventory(ctx context.Context, input [10]cOwnerCompletionSpec, facts cOwnerQualificationFacts, run func(context.Context, cOwnerCompletionSpec, *cOwnerQualificationFacts) (cOwnerCompletionReceipt, error)) (out cOwnerInventory, err error) {
 	out = emptyCOwnerInventory()
 	finish := func(e error) (cOwnerInventory, error) {
@@ -213,9 +219,7 @@ func collectCOwnerInventory(ctx context.Context, input [10]cOwnerCompletionSpec,
 		// This conservative ceiling includes overflow bytes, strings, step values
 		// and the owned fixed packet. A caller whose unchanged aggregate cannot
 		// cover it must deny; this collector never enlarges that aggregate.
-		const snapshotBytes = cOwnerHistoryMax + 1 + 4*((64<<10)+1) + 2*(bootstrapCapsuleMax+1) +
-			5*4097 + 129 + 4097*(129+4097+int(unsafe.Sizeof(bootstrapStep{}))) + int(unsafe.Sizeof(cOwnerCompletionReceipt{})) + int(unsafe.Sizeof(cCompletionPacket{}))
-		if e := bootstrapInputOperation(ctx.Err, func() error { return s.ReserveBytes(int64(snapshotBytes)) }); e != nil {
+		if e := bootstrapInputOperation(ctx.Err, func() error { return s.ReserveBytes(int64(cOwnerInventorySnapshotReserve)) }); e != nil {
 			message := e.Error()
 			item.Truncated = len(message) > 4096
 			item.Error = strings.Clone(message[:min(len(message), 4097)])
@@ -246,6 +250,13 @@ func collectCOwnerInventory(ctx context.Context, input [10]cOwnerCompletionSpec,
 // reserves the WHOLE time/process/export inventory before calling; per-job guards
 // and reservations retain their original limits and no retry/reset is supplied.
 func (runner *completionRunner) inventoryCOwner(ctx context.Context, specs [10]cOwnerCompletionSpec, facts cOwnerQualificationFacts) (cOwnerInventory, error) {
+	// No caller-supplied allowance or permissive callback can bypass this check.
+	// Refuse the complete impossible schedule before a lock, debit or child.
+	if err := checkCOwnerInventoryMemory(); err != nil {
+		out := emptyCOwnerInventory()
+		out.Error = err.Error()
+		return out, err
+	}
 	if !runner.mu.TryLock() {
 		out := emptyCOwnerInventory()
 		out.Error = "completion runner busy"
