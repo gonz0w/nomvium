@@ -14,12 +14,19 @@ failures, rechecks retained decoded evidence, and reserves decode/snapshot copie
 before launch. Its bounded Go check is separate from those historical codec
 receipts. Conservative worst-case copy reservation does not fit all ten jobs in
 the unchanged aggregate; native admission remains blocked pending a reviewed
-complete reservation. Full foundation verification and native qualification
-remain pending.
+complete reservation. Portable foundation verification remains a per-candidate
+gate. Native qualification remains pending.
 Profile #53 remains unfrozen and no AMD64 fixture is identified. Historical failed
 source-audit, missing authority and broader native/stability/personal-use gates
 remain open. No runtime support, dependency, descriptor, host setting, service or
 deployment is added by adoption.
+
+## Advisory standards reference — 2026-10-18
+
+[Shared development guidance](../standards/README.md) is pinned to `7a99fb2e6855d9f73752b182118637d9e79dc03c`
+with exact adopted prose hashes. This documentation-only reference changes no
+runtime, dependency, UI asset, CI execution, review/merge policy or support
+claim. Existing native/manual/stability/security gates remain separate.
 
 The [owned startup trace collector prerequisite](../testing/startup-trace-collector.md)
 supplies fixed PID-only attachment/file-scoped clear/full decode, owned helper
