@@ -8,9 +8,12 @@ make verify
 ```
 
 Bootstrap verifies downloaded archive hashes and requires hash-pinned PyYAML
-binary wheels. Go 1.27.1 uses repository-local caches and disables automatic
-toolchain switching. Tool pins match the inspected EdgeWall foundation; they
-need ordinary review when updated. No host service or global package is installed.
+binary wheels. Go 1.27.2 uses repository-local caches and disables automatic
+toolchain switching. Tool pins require ordinary review when updated. The 1.27.2 security patch
+addresses the standard-library advisories reported against 1.27.1; all five
+archive hashes were checked against official public Go release metadata.
+Changing the source/toolchain pin does not qualify a new native bootstrap or
+rebind historical native receipts. No host service or global package is installed.
 SSH signing uses the existing sibling signing key outside the repository. The
 local allowed-signers file under `.tools/` trusts the inspected maintainer public
 key for verification. Recreate it deliberately on another checkout; bootstrap

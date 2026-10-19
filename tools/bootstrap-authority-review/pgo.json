@@ -1,13 +1,162 @@
 {
-  "go_version": "1.27.1",
+  "go_version": "1.27.2",
   "main_package": "./tools/bootstrap-authority-review",
-  "source_commit": "bf3932c9ca54e107b03e8a6f748d9a81500616bc",
-  "profile_sha256": "4e6484e24b73186e2ff3f9c57acd1b5e97c6994b6be8287da597e65abeca9817",
-  "graph_sha256": "28aa0aaeb6c16357eb721016e47d3ae906ff6131133ef35ba7c67ac84467d2bc",
+  "source_commit": "13d290e9fa7d06265fc40e4eae6b5a9bd7ab33af",
+  "source_context": "Signed source base plus staged Go1.27.2 toolchain-pin/docs delta; all captured bootstrapauthority/filemeta Go source bytes unchanged. Exact capture inputs retained by manifest hash.",
+  "capture_inputs_sha256": "458211b952dc418e6448d12daa35361921b313e5e2c51bccaa85c5009852e913",
+  "profile_sha256": "13b2f7c371d93d5e4245f6588cd7a86bffda84d73fd4b3d29e94719531a802b6",
+  "graph_sha256": "f03c6c8bef16bf8e035b7cd8a0f2dd132c5820e61d275b879d943d2a131cd594",
   "input_pins_sha256": "70e57e52d60013d40e4a89f48c492195fa9dc3a53f7498eba1404bd50e7f3d89",
-  "original_profile_sha256": "4a160ea89060fe40cc8442b6ec692976a363ee3dbcff8788c4d2872976237453",
-  "format": "Go CPU pprof; gzip protobuf; path strings sanitized",
+  "original_profile_sha256": "ea8f314173614cd547397f23d49cc0fa37df5c153241c4efa60e4c878c2cddf7",
+  "format": "Go CPU pprof; gzip protobuf; only absolute path strings sanitized; raw and sanitized Go1.27.2 compiler graphs identical",
   "development_only": true,
   "native_admission": false,
-  "automatic": false
+  "automatic": false,
+  "host_os": "darwin",
+  "host_arch": "arm64",
+  "host_cpu": "Apple M5 Max",
+  "gomaxprocs": 2,
+  "benchmark": "BenchmarkReviewSourceCost; -pgo=off -run ^$ -benchtime=1x -count=1; unchanged 120-second guard",
+  "source_files": [
+    {
+      "path": "go.mod",
+      "sha256": "3a9dda337656c357be133a7dca5ab256ef4ef86a03b4f3863a20c40b73fa3de2"
+    },
+    {
+      "path": ".go-version",
+      "sha256": "6c075150045fda9bac31bb93cf5a0a0bc91622a75c1f10fb2971e6f994c6d4d6"
+    },
+    {
+      "path": "tools/internal/bootstrapauthority/audit_media.go",
+      "sha256": "70aa929417c5849ea1c9395c0f630e0d803231344288ae5d44991a64ff459ed9"
+    },
+    {
+      "path": "tools/internal/bootstrapauthority/audit_media_test.go",
+      "sha256": "b690424ad9efc9be8bee92f249ac2d27e5af80bd1e09a76dafb518216edfe493"
+    },
+    {
+      "path": "tools/internal/bootstrapauthority/bundle.go",
+      "sha256": "822fe58257092909de06744e3fe0143ee97015778cb02e0b4282e8fd7f96a29b"
+    },
+    {
+      "path": "tools/internal/bootstrapauthority/bundle_closure_test.go",
+      "sha256": "5320560bce434fe1ba54f9fe59a8457638c5c89857baaba6eba2d5fb2c7f5e5c"
+    },
+    {
+      "path": "tools/internal/bootstrapauthority/bundle_test.go",
+      "sha256": "ae8fb07463de92662eaa9ba560f8fadc35a3c951a6ba4a8df93ef79e27b8506e"
+    },
+    {
+      "path": "tools/internal/bootstrapauthority/construction_observation.go",
+      "sha256": "c29be395b58a2edf6d3a38c543e5a501278004f99f48eb664caa207fe54a7030"
+    },
+    {
+      "path": "tools/internal/bootstrapauthority/construction_observation_test.go",
+      "sha256": "560ccab593eb5b1628c954ae977ca2b2c5c7aba6e82d35c9a99ce6422459c2e7"
+    },
+    {
+      "path": "tools/internal/bootstrapauthority/cost_test.go",
+      "sha256": "300e29d95c6605cc31048e2f23af2cbe6a8e72279f7b83ab8081a4c544c659d2"
+    },
+    {
+      "path": "tools/internal/bootstrapauthority/installed_drift_test.go",
+      "sha256": "c07181be930a054667b5446c2e4b418bc315782b080e62d856abc8cc0d21b67d"
+    },
+    {
+      "path": "tools/internal/bootstrapauthority/installed_keys.go",
+      "sha256": "1b769a56ae493407bd5c5a7f7290fe11bd519e20d4c697e897cac01869606cf6"
+    },
+    {
+      "path": "tools/internal/bootstrapauthority/inventory.go",
+      "sha256": "21c0cdb06a353dba4c78c6e4537787dad11b6e0283911319fb575deddd860f52"
+    },
+    {
+      "path": "tools/internal/bootstrapauthority/inventory_test.go",
+      "sha256": "d201f2a3e8aaaa485b559bcf9a042e3bfb6f1f817475d25a4815854e9c46d7a5"
+    },
+    {
+      "path": "tools/internal/bootstrapauthority/io_handoff_test.go",
+      "sha256": "70276faddb31a97198722f2a5b91ee4d1b82b9bcca2066083b5dc76eb36e8b2a"
+    },
+    {
+      "path": "tools/internal/bootstrapauthority/key_handoff_test.go",
+      "sha256": "e250f7ee4d53d754558705012bb4871820a73d85ae70f9f274270a2dcc12469d"
+    },
+    {
+      "path": "tools/internal/bootstrapauthority/media.go",
+      "sha256": "b11d79f6466fb0a058845e2d2063c66caa32c8f3f59a36ca40525d050ad21ae9"
+    },
+    {
+      "path": "tools/internal/bootstrapauthority/media_handoff_test.go",
+      "sha256": "7d6bb59f7ecd0af3d6c401167666a8ae41dfd5c232c36cab24e836eb26a0a819"
+    },
+    {
+      "path": "tools/internal/bootstrapauthority/media_test.go",
+      "sha256": "38200ad4e2f767b8c9ca0e86638708c63b0866634e94922a0634d2649dda391a"
+    },
+    {
+      "path": "tools/internal/bootstrapauthority/patch_media.go",
+      "sha256": "01f5739a40189478c6d7b45246fd6aa37879ea9c08efdb79f8eecdf2eee6c36d"
+    },
+    {
+      "path": "tools/internal/bootstrapauthority/patch_media_test.go",
+      "sha256": "d3c20872be8d3dee7fab420efc735b8133af002a33edfc5d41fc1d079544f351"
+    },
+    {
+      "path": "tools/internal/bootstrapauthority/profile_test.go",
+      "sha256": "58de7f1e639419f4cd20593bd9dcbdda3bad208da7dfdb53b8d22fdb42437d8c"
+    },
+    {
+      "path": "tools/internal/bootstrapauthority/signify.go",
+      "sha256": "21555dbac0ee8c84dfe9262a00fe765f2491b3a0b38509c11c228bfe8e10a79d"
+    },
+    {
+      "path": "tools/internal/bootstrapauthority/signify_test.go",
+      "sha256": "87af1f25173a57b058bb75276b5e2644a2f2a789cc0216e59a9dfaa222f1c6d7"
+    },
+    {
+      "path": "tools/internal/bootstrapauthority/source_lineage.go",
+      "sha256": "db1262d38aaa133fd1992305b572df3e1113827cf36b2749ebb4f04eaa34c8fe"
+    },
+    {
+      "path": "tools/internal/bootstrapauthority/source_lineage_test.go",
+      "sha256": "eb54fe2f23f1d6f05daaf8296a779c261709c1191d774ccf07fe6f6e943b547b"
+    },
+    {
+      "path": "tools/internal/bootstrapauthority/source_patch.go",
+      "sha256": "d54c92b99bbe39d85f306cad1aaef826be37346b8a2be7d9e178ed99cbe02224"
+    },
+    {
+      "path": "tools/internal/filemeta/metadata.go",
+      "sha256": "db6a9690437233f7163f662b2872e9de14efe70e45608a6a3b7789e6eeaddf61"
+    },
+    {
+      "path": "tools/internal/filemeta/metadata_ctim.go",
+      "sha256": "83aabc8cdacb1425831a30e7c80686d7b257e15961ea10d4c020e2dd45b0b527"
+    },
+    {
+      "path": "tools/internal/filemeta/metadata_darwin.go",
+      "sha256": "c3778c5d638182d1b8552376997c26206fb42e8c79bfc3a2ed39596c1f4dee0d"
+    },
+    {
+      "path": "tools/internal/filemeta/metadata_other.go",
+      "sha256": "e491d4e25d212af44f1fd59d61aeb564e8c6bb0b0c0f2f28062ff75d4ae7ebe9"
+    },
+    {
+      "path": "tools/internal/filemeta/metadata_test.go",
+      "sha256": "9e1c57377b3eba7b30d4aaba189f46cd5d484a0ca8693942842f7d53ea539db9"
+    }
+  ],
+  "go_binary_sha256": "516c1fbb53b5f8f4852f0c3c379d45bcff53a1032e5cd1a9ca1738f03ba07cb1",
+  "sanitized_path_strings": 84,
+  "capture_log_sha256": "b7fe0a6f75245c8c1651f5fc4d736d5d1f53ad0c0e6b4e8a2959f52439efb7b0",
+  "previous_profile": {
+    "retained_at_commit": "13d290e9fa7d06265fc40e4eae6b5a9bd7ab33af",
+    "metadata_sha256": "76e1657365eceb7ed98a43463d1e14bb13328afba56b7f9ee5cc39d761ae9c06",
+    "go_version": "1.27.1",
+    "source_commit": "bf3932c9ca54e107b03e8a6f748d9a81500616bc",
+    "profile_sha256": "4e6484e24b73186e2ff3f9c57acd1b5e97c6994b6be8287da597e65abeca9817",
+    "graph_sha256": "28aa0aaeb6c16357eb721016e47d3ae906ff6131133ef35ba7c67ac84467d2bc",
+    "original_profile_sha256": "4a160ea89060fe40cc8442b6ec692976a363ee3dbcff8788c4d2872976237453"
+  }
 }
