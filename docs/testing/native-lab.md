@@ -1845,3 +1845,27 @@ the [component contract/receipt](traced-startup-controls.md) records hashes and
 limits. Source-bound native collection and host replay must both pass, together
 with independent owned VM teardown. Native injected-failure/resource-profile,
 packet/emission/serving/capability and stability acceptance remain separate gates.
+
+## Ordinary host owner custody
+
+Ordinary mode now has an explicit conservative 1800-second total lifetime,
+including a 20-second cleanup reserve. This is new source policy, not evidence that
+older 7200/10800-second diagnostic campaigns fit the profile. Those campaigns
+remain blocked pending a separately justified profile. `--ordinary-seconds 1..1800`
+can only shorten the total limit; its reserve is min(20, duration/2). Bootstrap
+mode retains its existing separate contract and limits.
+
+Before birth the owner requires WNOWAIT and default SIGCHLD. It retains the born
+leader through its final group signal, then consumes the actual terminal wait.
+ECHILD/unknown ownership never grants a later signal/wait. Independent cleanup
+stages preserve errors and the first trigger; expiration remains sticky. A private
+`.ownership.json` retains raw wait status, signal errno observations, timing and
+PID/original group absence. Darwin EPERM is redundant only with a prior observed
+exit, real terminal wait and both identities absent. No positive signal follows
+that wait. Detached sessions remain outside this proof.
+
+Cleanup success is separate from campaign acceptance: `dns-lab.py` requires the
+actual supervisor exit to be zero as well as cleanup and existing native/integrity
+gates. Expiry, unknown ownership, finalization or late publication cannot publish
+a passed campaign. Portable finite regressions establish host tooling behavior;
+OpenBSD bootstrap, memory and lifetime acceptance remain open under #177.
