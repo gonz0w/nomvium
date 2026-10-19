@@ -36,7 +36,9 @@ func TestBootstrapHostFixture(t *testing.T) {
 	}
 	fmt.Fprintln(os.Stdout, "crossed registered barrier")
 	if mode == "signal" {
-		_ = syscall.Kill(os.Getpid(), syscall.SIGKILL)
+		if bootstrapSelfKill() != nil {
+			os.Exit(87)
+		}
 	}
 	n, e := strconv.Atoi(mode)
 	if e != nil {

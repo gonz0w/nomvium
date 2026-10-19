@@ -19,7 +19,9 @@ It binds the direct process immediately after Start. Separate registered defers
 run Abort, then callback-free group termination and the sole wait, then retained
 stderr/final guards. An interrupted body supplies an explicit failure to Abort.
 Panic and Goexit still propagate. Observer errors remain failures; ps permission
-is not needed to terminate the already owned unreaped child. Actual wait state,
+is not needed to terminate the already owned unreaped child. The fixed bootstrap self-signal action also waits a bounded second if a
+successful process-directed SIGKILL returns, preventing ordinary error/zero exit
+from racing the signal under qualification. Actual wait state,
 PID absence and group absence remain distinct facts. No positive signal follows
 Wait, observed ownership loss, or changed process identity.
 

@@ -35,7 +35,9 @@ func TestStoppedChildFixture(t *testing.T) {
 		os.Exit(0)
 	}
 	if mode == "early-signal" {
-		_ = syscall.Kill(os.Getpid(), syscall.SIGKILL)
+		if bootstrapSelfKill() != nil {
+			os.Exit(87)
+		}
 	}
 	if mode != "hang" {
 		if syscall.Kill(os.Getpid(), syscall.SIGSTOP) != nil {
@@ -48,7 +50,9 @@ func TestStoppedChildFixture(t *testing.T) {
 		case "nonzero":
 			os.Exit(23)
 		case "signal":
-			_ = syscall.Kill(os.Getpid(), syscall.SIGKILL)
+			if bootstrapSelfKill() != nil {
+				os.Exit(87)
+			}
 		}
 	}
 	time.Sleep(5 * time.Second)

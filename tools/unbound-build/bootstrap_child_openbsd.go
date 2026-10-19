@@ -69,7 +69,7 @@ func bootstrapSelfChildNative(m bootstrapMode) error {
 	if e != nil || pid <= 1 || os.Getppid() <= 1 || g != pid || session != pid {
 		return errors.New("self-child private session")
 	}
-	return runBootstrapSelfChild(m, bootstrapChildActions{stop: func() error { return syscall.Kill(pid, syscall.SIGSTOP) }, exit: os.Exit, signal: func() error { return syscall.Kill(pid, syscall.SIGKILL) }, pending: func() {
+	return runBootstrapSelfChild(m, bootstrapChildActions{stop: func() error { return syscall.Kill(pid, syscall.SIGSTOP) }, exit: os.Exit, signal: bootstrapSelfKill, pending: func() {
 		for {
 			time.Sleep(time.Hour)
 		}
