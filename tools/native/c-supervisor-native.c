@@ -27,6 +27,7 @@ NV_CO_PROC_WIDTH(p_pid);NV_CO_PROC_WIDTH(p_ppid);NV_CO_PROC_WIDTH(p__pgid);NV_CO
  * budgets independently before connecting this internal API. No supplied argv. */
 #include "bootstrap-registry.h"
 #include "c-supervisor-completion.h"
+#include "c-supervisor-completion-wire.h"
 #include <sha2.h>
 typedef char nv_co_offset_width[sizeof(off_t)*CHAR_BIT==64&&(off_t)-1<0?1:-1];
 typedef char nv_co_sha_text[SHA256_DIGEST_STRING_LENGTH==65?1:-1];
@@ -39,10 +40,9 @@ struct nv_co_native_input {
  int files[7];
  int (*qualified)(void *,enum nv_co_op,int,int);
  int (*reserved)(void *,enum nv_co_op,int,int);
- /* Actual completion-phase profile/route/VM authority and reviewed bounded
-  * metadata transport remain mandatory producer work, never zero-return stubs. */
+ /* Actual completion-phase profile/route/VM authority remains mandatory
+  * producer work, never a zero-return stub. Encoding is the fixed FD1 adapter. */
  int (*completion_qualified)(void *);
- void (*publish_completion)(void *,const struct nv_co_completion_record *,size_t,struct nv_co_publication *);
 
  void *authority;
 };
@@ -296,11 +296,10 @@ static int nv_co_native_completion_guard(void *ctx) {
  if(getpid()!=c->in.binding.outer||getppid()!=c->in.capsule.parent||getuid()!=0||geteuid()!=0){errno=EPERM;return -1;}
  return c->in.completion_qualified(c->in.authority);
 }
-static void nv_co_native_completion_publish(void *ctx,const struct nv_co_completion_record *record,size_t cap,struct nv_co_publication *out) {
- struct nv_co_native_completion *c=ctx;
- c->in.publish_completion(c->in.authority,record,cap,out);
-}
 static ssize_t nv_co_native_completion_write(void *ctx,const char *bytes,size_t count) {(void)ctx;return write(1,bytes,count);}
+static void nv_co_native_completion_publish(void *ctx,const struct nv_co_completion_record *record,size_t cap,struct nv_co_publication *out) {
+ nv_co_wire_publish(record,cap,nv_co_native_completion_write,ctx,out);
+}
 static int nv_co_native_completion_stop(void *ctx) {(void)ctx;return kill(getpid(),SIGSTOP);}
 static int nv_co_native_complete(const struct nv_co_native_input *input,struct nv_boot_control_report *controls,
  int diagnostic,struct nv_co_completion_report *out) {
@@ -312,7 +311,7 @@ static int nv_co_native_complete(const struct nv_co_native_input *input,struct n
   * create a second command, including after failed preflight or publication. */
  memset(out,0,sizeof(*out));out->used=out->failed=1;
  if(controls==NULL)return 1;memset(controls,0,sizeof(*controls));
- if(input==NULL||input->completion_qualified==NULL||input->publish_completion==NULL)return 1;
+ if(input==NULL||input->completion_qualified==NULL)return 1;
  c.in=*input;nv_co_native_abi(&c.in.binding);
  result=nv_c_supervisor_native(&c.in,&owner,controls);
  (void)nv_co_complete(&c.in.binding,&c.in.capsule,c.in.source_file,&owner,controls,result,diagnostic,&ops,&c,&completed);

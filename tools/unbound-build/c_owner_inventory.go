@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+	"unsafe"
 )
 
 // Fixed command qualifications only; ABI/clock/profile jobs and compiler jobs
@@ -37,16 +38,21 @@ func emptyCOwnerInventory() (r cOwnerInventory) {
 	return r
 }
 
-// Payload floor only. The trusted native producer must also count scalar/framing
-// bytes, other stages and all failed exports inside the existing 128 MiB ceiling.
+// Retained values and payload. Optional owned packet arrays count even when
+// invalid; skipped items have no packet allocation. The trusted native producer must also count transient copies,
+// other stages and failed exports inside the existing 128 MiB ceiling.
 func (r cOwnerInventory) retainedPayloadBytes() int64 {
-	total := int64(len(r.Error))
+	total := int64(unsafe.Sizeof(r)) + int64(len(r.Error))
 	for _, item := range r.Items {
 		v := item.Receipt
+		if v.Completion != nil {
+			total += int64(unsafe.Sizeof(*v.Completion))
+		}
 		total += int64(len(item.Error) + len(v.HistoryError) + len(v.Outer.Error) + len(v.Outer.Outer.Error) + len(v.Outer.Outer.Execution.Point))
 		for _, b := range [][]byte{v.History, v.CommandOutput, v.CommandStderr, v.Capsule, v.CapsuleLastRead, v.Outer.Output, v.Outer.Stderr} {
 			total += int64(len(b))
 		}
+		total += int64(len(v.Outer.Outer.History)) * int64(unsafe.Sizeof(bootstrapStep{}))
 		for _, s := range v.Outer.Outer.History {
 			total += int64(len(s.Stage) + len(s.Error))
 		}
@@ -58,6 +64,10 @@ func (r cOwnerInventory) retainedPayloadBytes() int64 {
 // exact bound. Copy before any later callback can reuse backing storage.
 func (r cOwnerCompletionReceipt) inventorySnapshot() (cOwnerCompletionReceipt, bool) {
 	truncated := false
+	if r.Completion != nil {
+		packet := *r.Completion
+		r.Completion = &packet
+	}
 	cut := func(b []byte, limit int) []byte {
 		truncated = truncated || len(b) > limit
 		return bytes.Clone(b[:min(len(b), limit+1)])
@@ -137,7 +147,29 @@ func checkCOwnerInventoryItem(s cOwnerCompletionSpec, facts cOwnerQualificationF
 	if err != nil {
 		return err
 	}
-	q, err := checkCOwnerQualification(h, r.Outer.Output, b, facts)
+	if !r.CompletionDecoded || r.Completion == nil {
+		return errors.New("missing decoded C completion evidence")
+	}
+	packet, err := parseCCompletionPacket(r.Outer.Output)
+	if err != nil || packet != *r.Completion {
+		return errors.Join(errors.New("C inventory packet differs from retained decode"), err)
+	}
+	// File lengths are re-observed through the caller-held descriptors under its
+	// original guard, never learned from packet counters or receipt metadata.
+	if s.Files[5] == nil || s.Bootstrap.ImageFile == nil {
+		return errors.New("missing C inventory held files")
+	}
+	var source, image os.FileInfo
+	if err := bootstrapInputOperation(func() error { return s.Outer.Launch.Guard("C-inventory-recheck") }, func() (err error) { source, err = s.Files[5].Stat(); return }); err != nil {
+		return err
+	}
+	if err := bootstrapInputOperation(func() error { return s.Outer.Launch.Guard("C-inventory-recheck") }, func() (err error) { image, err = s.Bootstrap.ImageFile.Stat(); return }); err != nil {
+		return err
+	}
+	if err := compareCCompletionPacket(packet, s, b, h, r.Capsule, r.CapsuleLastRead, source.Size(), image.Size(), &facts); err != nil {
+		return err
+	}
+	q, err := checkCOwnerQualification(h, packet.Summary[:packet.SummaryLength], b, facts)
 	if err != nil || q != r.Qualification {
 		return errors.Join(errors.New("C inventory comparison differs from original evidence"), err)
 	}
@@ -177,6 +209,18 @@ func collectCOwnerInventory(ctx context.Context, input [10]cOwnerCompletionSpec,
 		s.Bootstrap = s.Bootstrap.snapshot()
 		s.Outer.Launch.Args = slices.Clone(s.Outer.Launch.Args)
 		f := facts
+		// Reserve an independent bounded snapshot before the runner may launch.
+		// This conservative ceiling includes overflow bytes, strings, step values
+		// and the owned fixed packet. A caller whose unchanged aggregate cannot
+		// cover it must deny; this collector never enlarges that aggregate.
+		const snapshotBytes = cOwnerHistoryMax + 1 + 4*((64<<10)+1) + 2*(bootstrapCapsuleMax+1) +
+			5*4097 + 129 + 4097*(129+4097+int(unsafe.Sizeof(bootstrapStep{}))) + int(unsafe.Sizeof(cOwnerCompletionReceipt{})) + int(unsafe.Sizeof(cCompletionPacket{}))
+		if e := bootstrapInputOperation(ctx.Err, func() error { return s.ReserveBytes(int64(snapshotBytes)) }); e != nil {
+			message := e.Error()
+			item.Truncated = len(message) > 4096
+			item.Error = strings.Clone(message[:min(len(message), 4097)])
+			return finish(e)
+		}
 		r, e := run(ctx, s, &f)
 		item.Receipt, item.Truncated = r.inventorySnapshot()
 		if e == nil {

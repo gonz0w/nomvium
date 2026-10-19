@@ -33,6 +33,8 @@ type cOwnerCompletionReceipt struct {
 	CapsuleLastRead                                                              []byte // Last guarded read; may precede a metadata failure.
 	CapsuleTruncated                                                             bool
 	HistoryError                                                                 string
+	Completion                                                                   *cCompletionPacket // Owned only after reservation/decode; nil for skipped evidence.
+	CompletionDecoded                                                            bool
 }
 type cOwnerRoutes struct {
 	root     *os.File
@@ -227,8 +229,10 @@ func (runner *completionRunner) runCOwnerCheckedLocked(ctx context.Context, inpu
 		return out, errors.New("invalid fixed C binding")
 	}
 	var fixed cOwnerQualificationFacts
+	var fixedQualification *cOwnerQualificationFacts
 	if qualification != nil {
 		fixed = *qualification
+		fixedQualification = &fixed
 		if fixed.Owner != s.ABI {
 			return out, errors.New("qualification and owner ABI disagree")
 		}
@@ -250,7 +254,7 @@ func (runner *completionRunner) runCOwnerCheckedLocked(ctx context.Context, inpu
 	// as failed evidence. Reserve those actual bytes before a child is born.
 	byteReserve := int64(cOwnerHistoryMax + 1 + 4*((64<<10)+1))
 	if s.Bootstrap != nil {
-		byteReserve += 2 * (bootstrapCapsuleMax + 1)
+		byteReserve += 2*(bootstrapCapsuleMax+1) + cCompletionDecodeReserve
 	}
 	if e = bootstrapInputOperation(ctx.Err, func() error { return s.ReserveBytes(byteReserve) }); e != nil {
 		return out, e
@@ -307,7 +311,8 @@ func (runner *completionRunner) runCOwnerCheckedLocked(ctx context.Context, inpu
 	if s.Bootstrap != nil {
 		s.Outer.bootstrapFiles = &[2]*os.File{s.Bootstrap.CapsuleFile, s.Bootstrap.ImageFile}
 	}
-	s.Outer.diagnosticEmptyOutput = qualification != nil && (s.Binding.Job == 10 || s.Binding.Job == 11)
+	// A v2 pending diagnostic still publishes a nonempty packet with an empty summary.
+	s.Outer.diagnosticEmptyOutput = false
 	out.Outer, err = runner.runLocked(ctx, s.Binding.Kind, s.Outer, func(actual int, summary, stderr []byte) error {
 		if e := s.Provenance(actual); e != nil {
 			return e
@@ -324,6 +329,18 @@ func (runner *completionRunner) runCOwnerCheckedLocked(ctx context.Context, inpu
 		if e != nil {
 			return e
 		}
+		if s.Binding.Version == 2 {
+			p, decodeErr := parseCCompletionPacket(summary)
+			if decodeErr != nil {
+				return decodeErr
+			}
+			out.Completion, out.CompletionDecoded = &p, true
+			if e := compareCCompletionPacket(p, s, b, h, out.Capsule, controls.lastCapsule,
+				routes.files[5].initial.Size(), controls.image.initial.Size(), fixedQualification); e != nil {
+				return e
+			}
+			summary = out.Completion.Summary[:out.Completion.SummaryLength]
+		}
 		if qualification != nil {
 			out.Qualification, e = checkCOwnerQualification(h, summary, b, fixed)
 		} else {
@@ -336,7 +353,7 @@ func (runner *completionRunner) runCOwnerCheckedLocked(ctx context.Context, inpu
 		if len(out.CommandOutput) != 0 || len(out.CommandStderr) != 0 || len(stderr) != 0 {
 			return errors.New("unexpected fixed C command output")
 		}
-		original := [][]byte{bytes.Clone(out.CommandOutput), bytes.Clone(out.CommandStderr), bytes.Clone(out.History)}
+		original := [][]byte{out.CommandOutput, out.CommandStderr, out.History}
 		if e := s.Outer.Launch.Guard("C-history-checked"); e != nil {
 			return e
 		}

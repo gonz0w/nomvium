@@ -11,10 +11,28 @@ import (
 	"strconv"
 	"syscall"
 	"testing"
+	"unsafe"
 )
 
 // Value/shape models only; empty file values are never used for native I/O.
-func coInventoryModelSpecs() (out [10]cOwnerCompletionSpec) {
+func coInventoryModelSpecs(t *testing.T) (out [10]cOwnerCompletionSpec) {
+	t.Helper()
+	source, err := os.CreateTemp(t.TempDir(), "source")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { source.Close() })
+	image, err := os.CreateTemp(t.TempDir(), "image")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { image.Close() })
+	if err := source.Truncate(17); err != nil {
+		t.Fatal(err)
+	}
+	if err := image.Truncate(131073); err != nil {
+		t.Fatal(err)
+	}
 	for i, job := range cOwnerQualificationJobs() {
 		b := coQualificationBinding(job)
 		b.Outer, b.Ordinal = 0, i+1
@@ -22,9 +40,9 @@ func coInventoryModelSpecs() (out [10]cOwnerCompletionSpec) {
 		c.Parent, c.Ordinal, c.Image, c.Source, c.Vector, c.ExecEnd = os.Getpid(), b.Ordinal, b.Artifact, b.Input, b.Vector, b.ExecEnd
 		c.StageEnd = c.ExecEnd + 10000000000
 		out[i] = cOwnerCompletionSpec{
-			Binding: b, ABI: coTestABI, Executable: b.Artifact,
+			Files: [6]*os.File{5: source}, Binding: b, ABI: coTestABI, Executable: b.Artifact,
 			Outer:      completionSpec{Expected: b.Artifact, Launch: bootstrapLaunch{Args: []string{"model"}, Guard: func(string) error { return nil }}, Reservation: func(string) error { return nil }},
-			Bootstrap:  &cOwnerBootstrapHandoff{Expected: c, SourceFile: b.Input, CapsuleFile: &os.File{}, ImageFile: &os.File{}},
+			Bootstrap:  &cOwnerBootstrapHandoff{Expected: c, SourceFile: b.Input, CapsuleFile: &os.File{}, ImageFile: image},
 			Provenance: func(int) error { return nil }, ReserveBytes: func(int64) error { return nil },
 		}
 	}
@@ -38,9 +56,16 @@ func coInventoryModelReceipt(s cOwnerCompletionSpec) cOwnerCompletionReceipt {
 	h, _ := parseCOwnerHistory(history, b)
 	q, _ := checkCOwnerQualification(h, summary, b, coQualificationTestFacts())
 	capsule, _ := s.Bootstrap.commandBinding(s)
+	source, _ := s.Files[5].Stat()
+	image, _ := s.Bootstrap.ImageFile.Stat()
+	packet := coTransportPacket(s, b, history, summary, source.Size(), image.Size(), true)
+	wire, err := packet.marshal()
+	if err != nil {
+		panic(err)
+	}
 	return cOwnerCompletionReceipt{
-		Qualification: q, History: history, Capsule: capsule, CapsuleLastRead: bytes.Clone(capsule),
-		Outer: completionReceipt{Kind: b.Kind, Output: summary, Outer: bootstrapReceipt{
+		Completion: &packet, CompletionDecoded: true, Qualification: q, History: history, Capsule: capsule, CapsuleLastRead: bytes.Clone(capsule),
+		Outer: completionReceipt{Kind: b.Kind, Output: wire, Outer: bootstrapReceipt{
 			PID: b.Outer, Group: b.Outer, Session: b.Outer, Stopped: true, KillAttempted: true, KillSent: true, Reaped: true, Absent: true,
 			StopRaw: uint32(syscall.SIGSTOP)<<8 | 0x7f, TerminalRaw: uint32(syscall.SIGKILL), History: []bootstrapStep{{Stage: "model cleanup"}},
 		}},
@@ -50,7 +75,7 @@ func coInventoryModelReceipt(s cOwnerCompletionSpec) cOwnerCompletionReceipt {
 func TestCOwnerInventoryFixedOrderAndFailureRetention(t *testing.T) {
 	for failAt := -1; failAt < 10; failAt++ {
 		t.Run(strconv.Itoa(failAt), func(t *testing.T) {
-			specs := coInventoryModelSpecs()
+			specs := coInventoryModelSpecs(t)
 			var jobs []int
 			var previous cOwnerCompletionReceipt
 			sentinel := errors.New("original guard/cleanup failure")
@@ -97,7 +122,7 @@ func TestCOwnerInventoryFixedOrderAndFailureRetention(t *testing.T) {
 func TestCOwnerInventoryPreflightsWholeSequence(t *testing.T) {
 	for _, mode := range []string{"last-raw", "compiler", "ordinal", "foreign-outer", "abi", "image", "source", "fixture", "namespace", "vm", "inputs", "capsule", "missing-handoff", "nil-context", "cancelled", "nil-runner"} {
 		t.Run(mode, func(t *testing.T) {
-			specs, facts := coInventoryModelSpecs(), coQualificationTestFacts()
+			specs, facts := coInventoryModelSpecs(t), coQualificationTestFacts()
 			s := &specs[9]
 			switch mode {
 			case "last-raw":
@@ -156,7 +181,7 @@ func TestCOwnerInventoryRejectsRepairedResults(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
-			specs := coInventoryModelSpecs()
+			specs := coInventoryModelSpecs(t)
 			calls := 0
 			out, err := collectCOwnerInventory(ctx, specs, coQualificationTestFacts(), func(_ context.Context, s cOwnerCompletionSpec, _ *cOwnerQualificationFacts) (cOwnerCompletionReceipt, error) {
 				calls++
@@ -219,7 +244,7 @@ func TestCOwnerInventoryRejectsRepairedResults(t *testing.T) {
 }
 
 func TestCOwnerInventorySnapshotEveryBuffer(t *testing.T) {
-	r := coInventoryModelReceipt(coInventoryModelSpecs()[0])
+	r := coInventoryModelReceipt(coInventoryModelSpecs(t)[0])
 	r.CommandOutput, r.CommandStderr, r.Outer.Stderr = []byte("a"), []byte("b"), []byte("c")
 	snapshot, truncated := r.inventorySnapshot()
 	if truncated || !reflect.DeepEqual(snapshot, r) {
@@ -229,6 +254,11 @@ func TestCOwnerInventorySnapshotEveryBuffer(t *testing.T) {
 		b[0] ^= 1
 	}
 	r.Outer.Outer.History[0].Stage = "changed"
+	r.Completion.Original[0] ^= 1
+	r.Completion.Numbers[0][0] ^= 1
+	if snapshot.Completion == r.Completion || *snapshot.Completion == *r.Completion {
+		t.Fatal("fixed packet snapshot aliases original")
+	}
 	if snapshot.CommandOutput[0] != 'a' || snapshot.CommandStderr[0] != 'b' || snapshot.Outer.Stderr[0] != 'c' || snapshot.History[0] != 'N' || snapshot.Outer.Outer.History[0].Stage != "model cleanup" {
 		t.Fatal("snapshot aliases originals")
 	}
@@ -276,7 +306,7 @@ func TestCOwnerInventoryActualOuterSequence(t *testing.T) {
 		if !item.Receipt.Outer.Outer.Reaped || !item.Receipt.Outer.Outer.Absent || !metadataProducerAbsent(item.Receipt.Outer.Outer.PID) {
 			t.Fatal("actual outer survived", item.Job)
 		}
-		if item.Job >= 10 && (!item.Receipt.Qualification.CommandFailed || len(item.Receipt.Outer.Output) != 0) {
+		if item.Job >= 10 && (!item.Receipt.Qualification.CommandFailed || len(item.Receipt.Outer.Output) == 0 || item.Receipt.Completion.SummaryLength != 0) {
 			t.Fatal("pending failure/empty summary changed")
 		}
 	}
@@ -323,7 +353,7 @@ func TestCOwnerInventoryActualFailureStopsSequence(t *testing.T) {
 }
 
 func TestCOwnerInventorySnapshotBoundsAndPayload(t *testing.T) {
-	r := coInventoryModelReceipt(coInventoryModelSpecs()[0])
+	r := coInventoryModelReceipt(coInventoryModelSpecs(t)[0])
 	r.CommandOutput, r.CommandStderr = make([]byte, (64<<10)+2), make([]byte, (64<<10)+2)
 	r.Outer.Output, r.Outer.Stderr = make([]byte, (64<<10)+2), make([]byte, (64<<10)+2)
 	r.Capsule, r.CapsuleLastRead = make([]byte, bootstrapCapsuleMax+2), make([]byte, bootstrapCapsuleMax+2)
@@ -343,7 +373,7 @@ func TestCOwnerInventorySnapshotBoundsAndPayload(t *testing.T) {
 	}
 	out := emptyCOwnerInventory()
 	out.Error, out.Items[0].Error, out.Items[0].Receipt = "failed inventory", "failed item", snapshot
-	want := int64(len(out.Error) + len(out.Items[0].Error) + len(snapshot.History) + 4*((64<<10)+1) + 2*(bootstrapCapsuleMax+1) + 4*4097 + 129)
+	want := int64(unsafe.Sizeof(out)) + int64(unsafe.Sizeof(cCompletionPacket{})) + int64(len(snapshot.Outer.Outer.History))*int64(unsafe.Sizeof(bootstrapStep{})) + int64(len(out.Error)+len(out.Items[0].Error)+len(snapshot.History)+4*((64<<10)+1)+2*(bootstrapCapsuleMax+1)+4*4097+129)
 	if out.retainedPayloadBytes() != want {
 		t.Fatal("failed/original payload undercount", out.retainedPayloadBytes(), want)
 	}

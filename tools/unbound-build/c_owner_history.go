@@ -311,8 +311,12 @@ func parseCOwnerHistory(data []byte, b cOwnerBinding) (cOwnerHistory, error) {
 
 // Independently qualified native facts, not host constants or learned row values.
 type cOwnerABI struct {
-	Command                                                            commandOwnerABI
-	Stop, EINTR, EAGAIN, Filter                                        int
+	Command                     commandOwnerABI
+	Stop, EINTR, EAGAIN, Filter int
+	// COMMAND/v2 binding row also exports these native constants. The wire
+	// checker requires independent qualified values; zero never learns a value
+	// from emitted bytes. Historical v1 callers do not use this extension.
+	Killed, Dumped, ECHILD                                             int
 	StopRaw                                                            uint32
 	ReceiptFlags, EventFlags, ExecFlags, ExitFlags, ExecNote, ExitNote uint32
 }

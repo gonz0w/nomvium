@@ -1,6 +1,7 @@
 # Native C completion publication and failure evidence
 
-Status: Proposed amendment for maintainer review; **not adopted or implemented**.
+Status: Adopted for scoped disposable bootstrap research on 2026-10-18;
+implementation and qualification remain incomplete.
 Owner: Cam. Date: 2026-10-16. Connected outcome:
 [#177](https://github.com/gonz0w/nomvium/issues/177), under #55/#22.
 Requirements: LIMIT-02, LIMIT-04–LIMIT-05, CONTROL-03, PROBE-08, M1-01, M1-09.
@@ -9,11 +10,18 @@ and [C supervisor contract](C-SUPERVISOR-TDD.md) only at the internal COMMAND
 metadata handoff. The [generated-input provenance amendment](NATIVE-GENERATED-INPUTS-TDD.md),
 installed authority and all execution/acceptance gates remain prerequisites.
 
+The maintainer explicitly answered "dns: yes" to adoption of this COMMAND/v2
+contract on 2026-10-18, reviewed at Git blob
+`e310cad1b05bd71cae8e7e36eee154040dbedc1d`. This permits the bounded encoder,
+reader, independent comparison, accounting and portable tests in the existing
+Draft PR #206. It does not freeze qualification profile #53, identify an AMD64
+fixture, authorize a native campaign or accept any native/runtime capability.
+
 The independently authorized bounded failure-file retention described in the
 [current completion owner](../../testing/supervisor-completion.md) does not adopt
 this proposal. No wire encoder/parser, new descriptor, native entry or acceptance
-is supplied by this document. Keep the connected PR Draft; record explicit
-maintainer adoption before implementing this new wire contract. The broader
+is supplied by this document. Keep the connected PR Draft while the declared
+capability remains incomplete. The broader
 qualification profile #53 remains Review/unfrozen.
 
 ## Problem, source boundary and proposed outcome

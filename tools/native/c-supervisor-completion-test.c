@@ -62,7 +62,10 @@ static int completion_stop(void *ctx) {
  if(strcmp(m->mode,"stop-error")==0){errno=EPERM;return -1;}
  errno=55;return 0; /* Returning models unexpected resume, never success. */
 }
-int main(int argc,char **argv) {
+#ifndef NV_COMPLETION_TEST_ENTRY
+#define NV_COMPLETION_TEST_ENTRY main
+#endif
+int NV_COMPLETION_TEST_ENTRY(int argc,char **argv) {
  struct completion_model m;struct nv_co_report owner;struct nv_boot_controls control={0};
  struct nv_co_ops inner={now,guard,call,history_write,pause_model};
  struct nv_co_completion_ops ops={completion_now,completion_guard,completion_publish,completion_write,completion_stop};

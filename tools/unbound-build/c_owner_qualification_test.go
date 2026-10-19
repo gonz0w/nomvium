@@ -246,7 +246,7 @@ func TestCOwnerQualificationActualOuter(t *testing.T) {
 			if !r.Outer.Outer.Reaped || !r.Outer.Outer.Absent || r.Outer.Outer.Resumed || r.Outer.Outer.TerminalRaw != uint32(syscall.SIGKILL) || !metadataProducerAbsent(r.Outer.Outer.PID) {
 				t.Fatal("independent outer cleanup lost")
 			}
-			if job >= 10 && len(r.Outer.Output) != 0 {
+			if job >= 10 && (len(r.Outer.Output) == 0 || r.Completion.SummaryLength != 0) {
 				t.Fatal("pending summary invented")
 			}
 		})

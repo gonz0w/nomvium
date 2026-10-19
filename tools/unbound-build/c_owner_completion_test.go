@@ -48,6 +48,7 @@ func TestCOwnerCompletionFixture(t *testing.T) {
 			copy(b.Input[:], d)
 		}
 	}
+	var transportCapsule bootstrapCapsule
 	if strings.HasPrefix(os.Args[index+1], "v2-") {
 		// Real inherited FD11/12, synthetic native expectations and C history. This
 		// Go child cannot establish a native C runtime's thread/descriptor profile.
@@ -66,6 +67,7 @@ func TestCOwnerCompletionFixture(t *testing.T) {
 		if e != nil || capsule.Parent != os.Getppid() || capsule.Image != b.Artifact || capsule.Source != b.Input || capsule.Vector != b.Vector || capsule.Role != "COMMAND" {
 			os.Exit(103)
 		}
+		transportCapsule = capsule
 		image := os.NewFile(12, "supervisor-image")
 		digest, e := bootstrapDigest(image, 64<<20, installedNoDeadline)
 		if e != nil || digest != b.Artifact {
@@ -129,12 +131,38 @@ func TestCOwnerCompletionFixture(t *testing.T) {
 		if _, e := os.NewFile(7, "command-error").WriteString("synthetic compile failure\n"); e != nil {
 			os.Exit(93)
 		}
-	case "normal", "v2-normal", "v2-root-uid":
+	case "normal", "v2-normal", "v2-root-uid", "v2-packet-corrupt", "v2-packet-counter":
 	default:
 		os.Exit(94)
 	}
 	if _, e := os.NewFile(8, "history").WriteString(strings.Join(lines, "\n")); e != nil {
 		os.Exit(95)
+	}
+	if b.Version == 2 {
+		source := os.NewFile(10, "source")
+		image := os.NewFile(12, "image")
+		si, se := source.Stat()
+		ii, ie := image.Stat()
+		if se != nil || ie != nil {
+			os.Exit(108)
+		}
+		digest, de := bootstrapDigest(source, 64<<20, installedNoDeadline)
+		if de != nil {
+			os.Exit(109)
+		}
+		s := cOwnerCompletionSpec{Binding: b, ABI: coTestABI, Bootstrap: &cOwnerBootstrapHandoff{Expected: transportCapsule, SourceFile: digest}}
+		p := coTransportPacket(s, b, []byte(strings.Join(lines, "\n")), summary, si.Size(), ii.Size(), os.Args[index+1] == "v2-qualification")
+		if os.Args[index+1] == "v2-packet-counter" {
+			p.Numbers[3][7]++
+		}
+		var err error
+		summary, err = p.marshal()
+		if err != nil {
+			os.Exit(110)
+		}
+		if os.Args[index+1] == "v2-packet-corrupt" {
+			summary[0] = 'X'
+		}
 	}
 	if _, e := os.Stdout.Write(summary); e != nil {
 		os.Exit(96)
