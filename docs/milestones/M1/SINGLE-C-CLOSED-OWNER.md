@@ -28,6 +28,11 @@ proof or native authority. A future implementation PR must supply the complete
 source-derived allocation manifest and enforce every debit. A caller table,
 "complete" flag or measured small workload cannot stand in for that manifest.
 
+[SC-E01](SINGLE-C-ENVELOPE-TDD.md) adopts and implements only a closed inert
+preparation envelope and one-use diagnostic consumer. Its component debit is not
+the complete producer/consumer charge below. Parent positive-entry adoption and
+the real full-plan proof remain pending; every SC-E01 output reports that denial.
+
 ## Closed construction and entry
 
 The trusted bootstrap preparation owner alone can construct the producer from
