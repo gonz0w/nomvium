@@ -40,3 +40,10 @@ listener, current-owner or publication authority is created.
 The bounded [A-CORE/1 contract](admin-core-contract.md) freezes the first real
 verifier/session source increment. Real provisioning, transport and native
 publication authority remain unavailable.
+
+[A-BOOT/1](admin-bootstrap-contract.md) continues the same capability with a
+fixed protected verifier-file loader and one-attempt shared management bootstrap.
+Its opaque policy label establishes no active owner or zone rights. Independent
+configuration/operation/state expectations were signed before bootstrap Go;
+actual provisioning, service/HTTP/CLI wiring and native qualification remain
+separate. A failed first startup cannot be reset or retried in the same process.

@@ -338,9 +338,32 @@ and independent source/evidence review are reported in PR219; old failed secret
 scans remain retained, with public fixture bytes represented without weakening
 controls. Every valid fixture uses deterministic private entropy.
 
-This source has no credential-file/HTTP/browser/native adapter, provisioning,
+The core alone has no credential-file/HTTP/browser/native adapter, provisioning,
 listener or active-owner/publication authority. The default OS RNG fatal/block
 behavior and actual restart recovery are unqualified. Future trusted bootstrap
 must share one state across adapters and actually stop the old management process
 for replacement. Strict134217727bytes and M1 ownership/lifetime/positive-admission
 proof remain unchanged; portable source caps are not native RSS acceptance.
+
+### Protected administrator verifier bootstrap (portable source)
+
+[A-BOOT/1](../milestones/M2/admin-bootstrap-contract.md) implements a fixed
+OpenBSD-path verifier loader under explicit root-protected ancestry assumptions,
+two capped held-FD reads, before/after metadata comparisons and one reverse close
+attempt per acquired descriptor. A sticky process-global startup publishes one
+shared Manager and opaque policy label; concurrent getters refuse during blocked
+startup, and failed startup cannot reset/retry. Later file changes do not reload it.
+The51configuration/205loader/9script58transition independent expectations were
+signed before bootstrap Go. Candidate-specific verify, explicit OpenBSD/amd64
+package/test compile, race, static/advisory and bounded bootstrap fuzz results
+belong to the new exact-candidate evidence in PR219, separate from old5f checks.
+
+Darwin public-pattern temporary files exercise only backend reads/metadata and
+final symlink refusal. Full-path O_NOFOLLOW relies on the protected ancestry;
+there is no descriptor-relative, malicious sameUID/root atomic snapshot, ACL,
+filesystem deadline, native closure/RSS or default entropy recovery guarantee.
+There is still no real provisioning, service-entrypoint, HTTP/browser/CLI adapter,
+active-owner bridge, durable publisher or native publication qualification.
+The strict134217727-byte maximum and M1 positive-admission/ownership/lifetime
+gates remain unchanged. The old5f source and failed/successful evidence remain
+historical; new checked source does not retroactively change those receipts.

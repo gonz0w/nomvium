@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
-// Package adminauth authenticates one configured management principal. It has
-// no HTTP, file, native caller, zone, current-owner or publication authority.
+// Package adminauth authenticates one configured management principal and loads
+// its protected startup configuration. It grants no HTTP, native caller, zone,
+// current-owner or publication authority.
 package adminauth
 
 import (
@@ -38,7 +39,8 @@ const (
 // Manager is a handle: value copies share exactly one private state, including
 // rate/capacity/clock invalidation. Trusted bootstrap must construct one instance
 // for all adapters. Constructing another does not revoke this state or constitute
-// a legitimate recovery/restart. This package does not wire runtime bootstrap.
+// a legitimate recovery/restart. StartBootstrap shares this state; an actual
+// service entrypoint and transport wiring remain absent.
 type Manager struct{ state *state }
 
 type state struct {
@@ -108,8 +110,9 @@ func (c *Context) Principal() string {
 	return c.owner.principal
 }
 
-// New copies a trusted fixed verifier, not a request-claimed identity. There is
-// no secret generator or loader. Production entropy is deliberately unwired in
+// New is the trusted core constructor used after StartBootstrap validates its
+// protected file. It does not generate credentials or load files itself.
+// Production entropy is deliberately unwired in
 // fixtures: pinned rand.Read may terminate on OS failure and has no core-enforced
 // completion deadline. A returned private-provider error is separately handled.
 func New(principal string, verifier [32]byte) (*Manager, error) {

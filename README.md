@@ -31,7 +31,9 @@ a fixed trusted snapshot, including permission on both sides of record moves.
 It returns review data only; live identity/current-authority and apply remain separate.
 The [administrator core](docs/milestones/M2/admin-core-contract.md) implements
 model-A fixed-verifier authentication and bounded process-local browser/CLI-class
-sessions. It is unwired to credential files, HTTP or native publication.
+sessions. The [protected bootstrap](docs/milestones/M2/admin-bootstrap-contract.md)
+adds fixed-path verifier loading and a one-attempt shared Manager source API.
+Actual provisioning, service-entrypoint/HTTP wiring and native publication remain absent.
 Serving, publication and native namespace authority remain unavailable.
 
 ## Current status

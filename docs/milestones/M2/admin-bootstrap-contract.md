@@ -1,11 +1,12 @@
 # A-BOOT/1 verifier loading and shared management bootstrap
 
-Status: proposed scoped source contract for independent review, 2026-10-20.
+Status: adopted for scoped source work, 2026-10-20; runtime unqualified.
 Continues the selected model A in the existing administrator-access Draft PR219.
 Read [PRD](admin-access-PRD.md), [EDD](admin-access-EDD.md),
 [Test Design](admin-access-TDD.md) and [A-CORE/1](admin-core-contract.md).
 Refs A-CUSTODY/A-IDENTITY/A-SESSION/A-ABUSE/A-SCOPE/A-EFFECT and #63/#66.
-No Go implementation or new loader fixture expectation exists at this proposal.
+The original reviewed proposal and independent literal expectations were signed
+before bootstrap Go at909db01cf1c05ec80f0194ed055e832d1248ae48.
 
 ## Observable outcome and authority
 

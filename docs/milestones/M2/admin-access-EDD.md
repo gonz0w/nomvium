@@ -26,13 +26,13 @@ R-M03 syntax; no identity is supplied by the login request. Credential authority
 and zone authority are separate. A management configuration cannot grant native
 zone rights: the publication owner's independently held policy is authoritative.
 
-The future local loader uses an explicit private directory and fixed file, not
+The [A-BOOT/1 source loader](admin-bootstrap-contract.md) uses an explicit private directory and fixed file, not
 a request path: directory mode 0700 and regular single-link file mode 0600, both
 owned by the dedicated management UID. Open with no symlink traversal, compare
 held inode/ownership/type/mode/link facts and bound the entire configuration to
 4096 bytes; missing, extra, malformed, substituted or unsafe configuration fails
-closed. Exact file format/path and setup command belong to the reviewed local
-adapter before it is implemented, not to an internet-facing API. Host root can
+closed. Its exact format, fixed protected path and shared startup API are in
+A-BOOT/1; setup/provisioning remains a separately qualified operation. Host root can
 replace that state. The management UID is not a protection boundary against a
 compromised management process; independent native authorization is still required.
 

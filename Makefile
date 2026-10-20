@@ -74,7 +74,14 @@ model-fuzz:
 .PHONY: auth-oracle auth-race auth-fuzz
 auth-oracle:
 	.tools/venv/bin/python3 internal/adminauth/testdata/oracle.py --check
+	.tools/venv/bin/python3 internal/adminauth/testdata/bootstrap-oracle.py --check
 auth-race:
 	sh tools/go.sh test -race -count=1 -timeout=60s ./internal/adminauth
 auth-fuzz:
 	sh tools/go.sh test ./internal/adminauth -run '^$$' -fuzz '^FuzzSessionCore$$' -fuzztime=3s -parallel=1 -timeout=20s
+	sh tools/go.sh test ./internal/adminauth -run '^$$' -fuzz '^FuzzBootstrap$$' -fuzztime=3s -parallel=1 -timeout=20s
+
+.PHONY: auth-openbsd-compile
+auth-openbsd-compile:
+	@mkdir -p .tools/build
+	GOOS=openbsd GOARCH=amd64 CGO_ENABLED=0 sh tools/go.sh test -c -o .tools/build/adminauth-tests-openbsd-amd64 ./internal/adminauth
