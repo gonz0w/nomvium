@@ -1,7 +1,7 @@
 # Independent administrator core vectors
 
-`oracle.py` and `independent.json` were independently authored and signed before
-Go implementation. Schema v2 retains exact ASCII transfer bytes as integer arrays;
+The original `oracle.py` and `independent.json` versions were independently
+authored and signed before Go implementation. Schema v2 retains exact ASCII transfer bytes as integer arrays;
 this representation avoids classifying deterministic public tokens as API keys
 without weakening secret scanning. The original532 token/CSRF fields round-trip to the
 retained v1 JSON; original failure/preimages remain in private review evidence.

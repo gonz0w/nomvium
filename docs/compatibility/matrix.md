@@ -330,8 +330,10 @@ Native ownership/lifetime/memory gates retain their original bounds.
 a fixed configured verifier/principal, epoch/class-bound browser/CLI sessions,
 64-row capacity, global per-instance login budget, exact-row final admission and
 logout/replacement/clock invalidation. Manager copies share one private state.
-Independent3-verifier/24-derivation/60-scenario/515-transition literal vectors
-were signed before Go. Candidate-specific verify/race/bounded-fuzz/static/advisory
+The original independent3-verifier/24-derivation/59-scenario/505-transition
+literal vectors were signed before Go. A later independently authored10-step
+precedence regression extends coverage to60scenarios/515transitions after source
+implementation; it does not reclassify the original pre-Go freeze. Candidate-specific verify/race/bounded-fuzz/static/advisory
 and independent source/evidence review are reported in PR219; old failed secret
 scans remain retained, with public fixture bytes represented without weakening
 controls. Every valid fixture uses deterministic private entropy.
