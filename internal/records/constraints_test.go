@@ -113,3 +113,49 @@ func TestFieldBoundaries(t *testing.T) {
 		t.Fatal("valid collection maxima", e)
 	}
 }
+
+func TestIsolatedCollectionAndRRsetBounds(t *testing.T) {
+	raw := `{"version":1,"zones":[],"records":[]}`
+	for _, n := range []int{8, 9} {
+		b := mutate(t, raw, func(m map[string]any) {
+			zones := []any{}
+			for i := 0; i < n; i++ {
+				s := string(rune('a' + i))
+				zones = append(zones, map[string]any{"id": s, "name": s + ".test.", "kind": "forward"})
+			}
+			m["zones"] = zones
+		})
+		if _, e := ParseDraft(b); (e == nil) != (n == 8) {
+			t.Fatal("isolated zone cap", n, e)
+		}
+	}
+	for _, n := range []int{256, 257} {
+		b := mutate(t, raw, func(m map[string]any) {
+			m["zones"] = []any{map[string]any{"id": "lan", "name": "home.arpa.", "kind": "forward"}}
+			records := []any{}
+			for i := 0; i < n; i++ {
+				s := string(rune('a'+i/26)) + string(rune('a'+i%26))
+				records = append(records, map[string]any{"id": s, "zone_id": "lan", "name": s + ".home.arpa.", "type": "A", "value": "192.0.2.1", "ttl": 1, "owner": map[string]any{"kind": "manual", "source": ""}})
+			}
+			m["records"] = records
+		})
+		if _, e := ParseDraft(b); (e == nil) != (n == 256) {
+			t.Fatal("isolated record cap", n, e)
+		}
+	}
+	// Equal name/type values with different TTL remain one inconsistent RRset.
+	b := mutate(t, goldens(t).Valid[0].Input, func(m map[string]any) {
+		rs := m["records"].([]any)
+		r := map[string]any{}
+		for k, v := range rs[2].(map[string]any) {
+			r[k] = v
+		}
+		r["id"] = "other"
+		r["value"] = "192.0.2.11"
+		r["ttl"] = 2
+		m["records"] = append(rs, r)
+	})
+	if _, e := ParseDraft(b); e == nil {
+		t.Fatal("RRset TTL conflict accepted")
+	}
+}
