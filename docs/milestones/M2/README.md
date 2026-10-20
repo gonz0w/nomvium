@@ -27,3 +27,11 @@ bounded implementation after scoped review; its native publication and ownership
 acceptance remains open. #177's closed issue state does not establish its unchecked
 bootstrap criteria. #212's denied metadata is untouched. Native construction,
 ownership/lifetime/memory and the strict 134217727-byte gate remain unchanged.
+
+The [administrator access decision](admin-access-decision.md) and its scoped
+[PRD](admin-access-PRD.md), [EDD](admin-access-EDD.md) and
+[Test Design](admin-access-TDD.md) are concrete **proposals**, not adopted source
+or runtime behavior. They compare a dedicated appliance secret with an enrolled
+OpenBSD-account verifier and recommend the former with explicit local custody,
+recovery and session invalidation. The access-model choice remains outstanding;
+no new authentication, credential, listener or publication authority is created.
