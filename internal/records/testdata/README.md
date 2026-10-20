@@ -21,4 +21,4 @@ These are supplied-draft component facts, not current state or publication proof
 
 Run the oracle with `--check` to verify reproducibility without rewriting fixtures.
 Product tests read the retained literals directly. The earlier R-M01 fixtures
-below remain unchanged.
+above remain unchanged.
