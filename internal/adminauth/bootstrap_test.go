@@ -126,7 +126,7 @@ func newBootstrapFiles(f *bootstrapFixture, spec map[string]any) *bootstrapFiles
 	return &bootstrapFilesFake{fixture: f, spec: spec, trace: make([]map[string]any, 0), uncertain: make([]int, 0)}
 }
 
-var bootstrapFixtureError = errors.New("synthetic private provider detail must not escape")
+var errBootstrapFixture = errors.New("synthetic private provider detail must not escape")
 
 func (f *bootstrapFilesFake) record(call map[string]any) error {
 	f.mu.Lock()
@@ -141,7 +141,7 @@ func (f *bootstrapFilesFake) record(call map[string]any) error {
 			return nil
 		}
 	}
-	return bootstrapFixtureError
+	return errBootstrapFixture
 }
 
 func (f *bootstrapFilesFake) effectiveUID() int64 {
@@ -192,7 +192,7 @@ func (f *bootstrapFilesFake) facts(node int, phase string) verifierFacts {
 func (f *bootstrapFilesFake) lstat(name string) (verifierFacts, error) {
 	node := f.node(name)
 	if node < 0 {
-		return verifierFacts{}, bootstrapFixtureError
+		return verifierFacts{}, errBootstrapFixture
 	}
 	f.mu.Lock()
 	phase := "before"
@@ -214,7 +214,7 @@ func (f *bootstrapFilesFake) lstat(name string) (verifierFacts, error) {
 func (f *bootstrapFilesFake) open(name string, directory bool) (int, error) {
 	node := f.node(name)
 	if node < 0 {
-		return -1, bootstrapFixtureError
+		return -1, errBootstrapFixture
 	}
 	flags := []string{"RDONLY", "CLOEXEC", "NOFOLLOW", "NONBLOCK"}
 	if directory {
@@ -228,7 +228,7 @@ func (f *bootstrapFilesFake) open(name string, directory bool) (int, error) {
 
 func (f *bootstrapFilesFake) fstat(node int) (verifierFacts, error) {
 	if node < 0 || node >= 5 {
-		return verifierFacts{}, bootstrapFixtureError
+		return verifierFacts{}, errBootstrapFixture
 	}
 	f.mu.Lock()
 	phase := "after-open"
@@ -269,7 +269,7 @@ func (f *bootstrapFilesFake) pread(node int, data []byte, offset int64) (int, er
 		count = int(number(value))
 	}
 	if settings["error"] != nil {
-		return count, bootstrapFixtureError
+		return count, errBootstrapFixture
 	}
 	return count, nil
 }
@@ -278,7 +278,7 @@ func (f *bootstrapFilesFake) close(node int) error {
 	err := f.record(map[string]any{"op": "close", "node": node})
 	for _, value := range f.specList("close_errors") {
 		if int(number(value)) == node {
-			err = bootstrapFixtureError
+			err = errBootstrapFixture
 		}
 	}
 	if err != nil {
@@ -298,7 +298,7 @@ func (f *bootstrapFilesFake) factory(principal string, verifier [32]byte) (*Mana
 	_ = f.record(map[string]any{"op": "factory", "principal": principal, "verifier_bytes": byteList(verifier[:])})
 	switch field(f.spec, "factory", "valid") {
 	case "error":
-		return nil, bootstrapFixtureError
+		return nil, errBootstrapFixture
 	case "nil-manager":
 		return nil, nil
 	case "nil-state":
@@ -310,7 +310,7 @@ func (f *bootstrapFilesFake) factory(principal string, verifier [32]byte) (*Mana
 	}
 	return newManager(principal, verifier, func() (int64, error) {
 		if f.clockFailure.Load() {
-			return 0, bootstrapFixtureError
+			return 0, errBootstrapFixture
 		}
 		return 0, nil
 	}, func(dst []byte) error {

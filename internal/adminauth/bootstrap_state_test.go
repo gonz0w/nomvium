@@ -248,7 +248,7 @@ func TestBootstrapPendingPrivateEntropyNeverPublishes(t *testing.T) {
 					}
 					return nil
 				case <-timer.C:
-					return bootstrapFixtureError
+					return errBootstrapFixture
 				}
 			})
 		})
