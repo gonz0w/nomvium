@@ -58,6 +58,7 @@ type state struct {
 	slots     int
 	poisoned  bool
 	rows      [64]row
+	http      *httpShared
 }
 
 type row struct {
@@ -265,9 +266,10 @@ func (s *state) debit() error {
 // A pending login is private synchronous implementation state, not an API,
 // ticket, native authority or request-supplied callback.
 type pendingLogin struct {
-	owner    *state
-	channel  Channel
-	previous *Context
+	owner       *state
+	channel     Channel
+	previous    *Context
+	reservation workHandle
 }
 
 func (m *Manager) begin(channel Channel, secret string, previous *Context) (*pendingLogin, error) {
@@ -277,16 +279,28 @@ func (m *Manager) begin(channel Channel, secret string, previous *Context) (*pen
 	s := m.state
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.slots == 2 {
-		return nil, ErrBusy
+	held, err := s.claimLocked(loginWork)
+	if err != nil {
+		return nil, err
 	}
-	s.slots++
-	var result *pendingLogin
+	transferred := false
 	defer func() {
-		if result == nil {
-			s.slots--
+		if !transferred {
+			held.releaseLocked()
 		}
 	}()
+	result, err := m.prepareLocked(held, channel, secret, previous)
+	transferred = err == nil
+	return result, err
+}
+
+// prepareLocked shares credential policy with public Login. The private caller
+// already owns this reservation; it neither claims nor releases another slot.
+func (m *Manager) prepareLocked(reservation workHandle, channel Channel, secret string, previous *Context) (*pendingLogin, error) {
+	if m == nil || m.state == nil || !validChannel(channel) || len(secret) > 43 || !reservation.loginFor(m.state) {
+		return nil, ErrInput
+	}
+	s := m.state
 	if err := s.sample(); err != nil {
 		return nil, err
 	}
@@ -317,13 +331,17 @@ func (m *Manager) begin(channel Channel, secret string, previous *Context) (*pen
 	if err := s.serialAvailable(); err != nil {
 		return nil, err
 	}
-	result = &pendingLogin{s, channel, held}
-	return result, nil
+	return &pendingLogin{s, channel, held, reservation}, nil
 }
 
 func (p *pendingLogin) finish() (*Session, error) {
+	defer p.reservation.release()
+	return p.complete()
+}
+
+// HTTP retains its sole reservation through output; public finish owns release.
+func (p *pendingLogin) complete() (*Session, error) {
 	s := p.owner
-	defer func() { s.mu.Lock(); s.slots--; s.mu.Unlock() }()
 	for range 8 {
 		var raw, csrfRaw [32]byte
 		s.entropyMu.Lock()

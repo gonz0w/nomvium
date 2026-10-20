@@ -33,7 +33,10 @@ The [administrator core](docs/milestones/M2/admin-core-contract.md) implements
 model-A fixed-verifier authentication and bounded process-local browser/CLI-class
 sessions. The [protected bootstrap](docs/milestones/M2/admin-bootstrap-contract.md)
 adds fixed-path verifier loading and a one-attempt shared Manager source API.
-Actual provisioning, service-entrypoint/HTTP wiring and native publication remain absent.
+The [A-HTTP protocol](docs/milestones/M2/admin-http-contract.md) adds in-memory
+browser/CLI-class login, prelogin, status and logout handlers sharing that Manager.
+Actual provisioning, service-entrypoint/listener wiring, a CLI executable and
+native publication remain absent.
 Serving, publication and native namespace authority remain unavailable.
 
 ## Current status

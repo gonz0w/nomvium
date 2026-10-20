@@ -362,8 +362,34 @@ Darwin public-pattern temporary files exercise only backend reads/metadata and
 final symlink refusal. Full-path O_NOFOLLOW relies on the protected ancestry;
 there is no descriptor-relative, malicious sameUID/root atomic snapshot, ACL,
 filesystem deadline, native closure/RSS or default entropy recovery guarantee.
-There is still no real provisioning, service-entrypoint, HTTP/browser/CLI adapter,
+The later authentication-only A-HTTP handlers are scoped separately below. There
+is still no real provisioning, service entrypoint/listener, CLI executable,
 active-owner bridge, durable publisher or native publication qualification.
 The strict134217727-byte maximum and M1 positive-admission/ownership/lifetime
 gates remain unchanged. The old5f source and failed/successful evidence remain
 historical; new checked source does not retroactively change those receipts.
+
+
+### Authentication protocol handlers (portable in-memory source)
+
+[A-HTTP/1](../milestones/M2/admin-http-contract.md) implements six fixed paths
+and seven browser/CLI-class authentication operations on the same bootstrap
+Manager. One numeric authority binding, shared two-login/sixteen-authenticated
+prebody slots, exact parsed envelopes and closed body grammars, bounded stateless
+prelogin MAC/CSRF, same-row nonrenewing final admission and failed-delivery cleanup
+are source behavior. Full literal response bytes/provider/I/O counts and state
+are replayed against the signed pre-Go26/12/219/8script52step freeze. Model phase,
+slot and absent-owner labels are not production telemetry; separate public
+concurrency/copy tests and source review establish actual shared ownership.
+Later ASCII-header and clock-panic regressions preserve the original literals.
+
+Candidate-specific verify, OpenBSD/amd64 package/test compile without execution,
+race, static/advisory and bounded HTTP fuzz evidence belongs to this exact source
+candidate in PR219. Earlier successful/failed receipts remain historical.
+No production entropy is invoked by valid fixtures; all patterns are public and
+non-authorizing. In-memory Handler Read/Close counts do not qualify net/http's
+own drain/close behavior, raw framing, actual I/O deadlines, listener admission,
+service startup or remote delivery. No current-owner provider, policy resolution,
+record/publication bridge, durable generation architecture or native authority is
+introduced. Strict134217727bytes and native M1 ownership/lifetime/RSS/positive
+admission and real provisioning/publication gates remain unqualified.

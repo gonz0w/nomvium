@@ -47,3 +47,23 @@ Its opaque policy label establishes no active owner or zone rights. Independent
 configuration/operation/state expectations were signed before bootstrap Go;
 actual provisioning, service/HTTP/CLI wiring and native qualification remain
 separate. A failed first startup cannot be reset or retried in the same process.
+
+[A-HTTP/1](admin-http-contract.md) adds the finite authentication protocol and
+in-memory handler source: exact parsed-request grammar, shared prebody login and
+authenticated work slots, stateless five-minute prelogin MAC/CSRF pairing,
+nonrenewing final session admission, bounded templates/fixed errors and exact
+new-row cleanup on failed output. Prelogin pairing can replay within its window;
+clearing its cookie does not establish single use. The original26constructor,
+12crypto,219request and8script/52step independent literals were signed at
+7a6e4083776773748625d2d9adde258e6823ea7d before HTTP Go. Later focused Unicode
+and clock-panic regressions close review findings without changing that freeze.
+
+These are in-memory handler checks, not a running management service or complete
+CLI. A real entrypoint must enforce connection/header/raw transport bounds and
+qualify actual deadline/no-drain behavior; net/http parsed fields and handler
+Read/Close counts do not prove raw framing or server cleanup. The current-owner
+bridge, policy-reference resolution, real assignments/current revisions, durable
+nonreused ownership generations and publisher caller enforcement still require
+their own design and integration. No successful owner provider is fabricated.
+Native provisioning/ownership/lifetime/RSS/publication qualification is unrun;
+strict134217727bytes remains unchanged.

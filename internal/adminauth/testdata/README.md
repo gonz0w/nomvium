@@ -35,3 +35,25 @@ cleanup. Darwin temporary-file checks exercise only the backend's public-pattern
 reads and final symlink refusal. They do not validate the real protected path,
 OpenBSD custody, ACLs, a listener, recovery or runtime RNG. Run make auth-oracle;
 auth-openbsd-compile compiles the actual target package/tests without execution.
+
+
+The separate `http-oracle.py`/`http-independent.json` freeze for
+[A-HTTP/1](../../../docs/milestones/M2/admin-http-contract.md) contains26constructor,
+12prelogin-crypto,219request and8state scripts/52steps, signed at7a6e4083 before
+HTTP Go. Complete response header/body bytes, fixed errors, private provider/I/O
+counts and full state are literal expectations. Its phase names are ordered test
+fault schedules, not production APIs or observed owner/slot telemetry. The Go
+harness compares actual counts/output/state; public handler concurrency/copy and
+reservation tests separately exercise shared ownership and prebody refusal.
+The Python Connection helper's Unicode `.lower()` is broader than the contract's
+ASCII matching; every original case uses ASCII there, and later Go Kelvin-sign
+400 regressions pin the contract without altering signed expectations. Later
+clock-panic regressions cover exception-safe private reservation handoff.
+
+Only deterministic private providers create valid fixture Managers/Bootstrap
+handles. Synthetic row interference tests do not create a real current owner.
+No fixture starts a listener, calls valid production New/StartBootstrap, generates
+or provisions credentials, validates raw framing/server body drain/deadlines,
+or grants native/publication authority. `make auth-oracle` reproduces literal
+files; `auth-fuzz` includes bounded HTTP source fuzzing. OpenBSD compile is not
+native execution or acceptance.

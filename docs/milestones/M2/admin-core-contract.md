@@ -12,10 +12,11 @@ process-local session lifecycle shared by future trusted browser/CLI adapters.
 It authenticates a fixed configured principal; it does not authenticate an OS
 account, read configuration, provision a secret, serve HTTP or perform a native
 operation. Model A is adopted; native provisioning and runtime acceptance are not.
-The HTTP adapter must still enforce Host/Origin/prelogin/CSRF routing, outer and
-class work slots, body/time bounds and safe credential delivery before wiring this
-core. No stub current-owner view, apply operation, public route or wire schema is
-introduced. Independent publisher authority, assigned zones, current revisions,
+The later [A-HTTP/1](admin-http-contract.md) source supplies authentication-only
+Host/Origin/prelogin/CSRF routing, shared prebody/class work slots and bounded
+in-memory handler behavior. Its real service transport and credential delivery
+remain unqualified. This core alone introduces no current-owner view, apply
+operation or wire schema. Independent publisher authority, assigned zones, current revisions,
 caller validation and existing R-M03 checks remain unchanged and mandatory.
 
 ## Exact internal source interface

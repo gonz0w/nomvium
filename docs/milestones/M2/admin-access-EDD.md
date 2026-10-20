@@ -5,7 +5,9 @@ Read the [decision](admin-access-decision.md), [PRD](admin-access-PRD.md) and
 [Test Design](admin-access-TDD.md). This is one coherent authentication/session
 capability; helper implementation is not a separate product outcome.
 [A-CORE/1](admin-core-contract.md) freezes the first internal source interface.
-No HTTP resource path or public wire schema is adopted here.
+The later [A-HTTP/1](admin-http-contract.md) contract adopts the finite
+authentication-only routes, closed wire forms and in-memory handler boundaries;
+this broader design does not add record/current-owner routes.
 
 ## Trusted configuration and recommended credential model
 
