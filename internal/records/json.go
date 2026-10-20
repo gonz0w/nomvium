@@ -197,6 +197,8 @@ func sortObjects(a []any) {
 func canonical(v any) []byte { return appendValue(nil, v) }
 func appendValue(b []byte, v any) []byte {
 	switch v := v.(type) {
+	case nil:
+		return append(b, "null"...)
 	case map[string]any:
 		keys := make([]string, 0, len(v))
 		for k := range v {

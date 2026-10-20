@@ -311,5 +311,7 @@ or authorize native qualification. See the [lifetime analysis](../testing/c-hist
 
 [R-M01/1](../milestones/M2/README.md) implements only private A/AAAA/PTR draft
 validation, canonical export and supplied-draft manual-change constraints.
+R-M02/1 adds deterministic bounded manual-change review with complete record
+snapshots, unchanged external provenance and both supplied-draft revisions.
 No serving, publication, live namespace authority or lease lifecycle is qualified.
 Native ownership/lifetime/memory gates retain their original bounds.

@@ -23,6 +23,8 @@ and candidate evidence remain authoritative in Git.
 
 The scoped [private record model](docs/milestones/M2/README.md) adds bounded
 A/AAAA/PTR draft validation and provenance-preserving structural constraints.
+Its [manual-change preview](docs/milestones/M2/manual-preview-PRD.md) retains full
+before/after changes, unchanged external context and both supplied-draft revisions.
 Serving, publication and native namespace authority remain unavailable.
 
 ## Current status
