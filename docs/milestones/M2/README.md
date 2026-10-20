@@ -3,9 +3,14 @@
 Status: Adopted for scoped source implementation after independent design review
 on 2026-10-20. Refs #63/#64; DNS-03/DNS-06.
 Read [requirements](records-PRD.md), [design](records-EDD.md) and
-[tests](records-TDD.md) together. Only R-M01/1's in-memory draft model is in scope.
+[tests](records-TDD.md) together. R-M01/1's in-memory draft model is in scope.
 This is no adoption of a DNS daemon, zone-file format, storage system, apply API,
 DHCP provider contract, serving path or native authority.
+
+The independently reviewed R-M02/1 extension adds a bounded supplied-draft manual-change preview:
+[requirements](manual-preview-PRD.md), [design](manual-preview-EDD.md) and
+[tests](manual-preview-TDD.md). Its design and independent vectors were reviewed
+before implementation; no publication authority follows from a preview.
 
 The broader M2 packet and M1 backend/publication/privilege/recovery decisions
 remain incomplete. #63 is materially advanced, not wholly closed. #64 gains a

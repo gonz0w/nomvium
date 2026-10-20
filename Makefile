@@ -68,3 +68,4 @@ model-race:
 	sh tools/go.sh test -race -count=1 -timeout=60s ./internal/records
 model-fuzz:
 	sh tools/go.sh test ./internal/records -run '^$$' -fuzz '^FuzzModel$$' -fuzztime=3s -parallel=1 -timeout=20s
+	sh tools/go.sh test ./internal/records -run '^$$' -fuzz '^FuzzManualPreview$$' -fuzztime=3s -parallel=1 -timeout=20s
