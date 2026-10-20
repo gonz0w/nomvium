@@ -191,7 +191,6 @@ func identifier(s string) bool {
 func sortObjects(a []any) {
 	sort.Slice(a, func(i, j int) bool { return text(a[i].(map[string]any)["id"]) < text(a[j].(map[string]any)["id"]) })
 }
-func sortStrings(a []any) { sort.Slice(a, func(i, j int) bool { return text(a[i]) < text(a[j]) }) }
 
 // Restricted JCS: all member names are fixed ASCII; numeric values are bounded
 // integers. Keep valid Unicode bytes, including U+2028/U+2029 and HTML characters.
