@@ -1,14 +1,15 @@
 # M2 administrator authentication and session design
 
-Status: **Conditional option-A design for review, not adopted, 2026-10-20.**
+Status: **Option A adopted for scoped source work, 2026-10-20; runtime unqualified.**
 Read the [decision](admin-access-decision.md), [PRD](admin-access-PRD.md) and
 [Test Design](admin-access-TDD.md). This is one coherent authentication/session
-capability; helper implementation is not a separate product outcome. No Go API,
-HTTP resource path or public wire schema is adopted by this proposal.
+capability; helper implementation is not a separate product outcome.
+[A-CORE/1](admin-core-contract.md) freezes the first internal source interface.
+No HTTP resource path or public wire schema is adopted here.
 
 ## Trusted configuration and recommended credential model
 
-Only after option A is adopted, a trusted local setup operation provisions one
+A future separately qualified trusted local setup operation provisions one
 independent 32-byte secret using Go `crypto/rand`. Its human-transfer form is
 exactly 43 ASCII characters of strict unpadded URL-safe base64, decoding to exactly
 32 bytes and re-encoding identically. It is not a user-chosen password: do not
@@ -38,7 +39,7 @@ compromised management process; independent native authorization is still requir
 Read configuration once at startup. There is no in-process credential or policy
 reload and no remote enrollment/rotation/recovery operation in this first profile.
 The bounded verifier/session core may be tested with public non-authorizing
-synthetic inputs after adoption; that does not qualify real file/provisioning
+synthetic inputs under A-CORE/1; that does not qualify real file/provisioning
 authority. No actual account, path, secret or persistent access is provisioned now.
 
 ## Credential lifecycle and session invalidation
@@ -77,8 +78,8 @@ the configured administrator. Its private authenticated context is created only
 after verification or a valid session lookup, and binds principal, process epoch
 and session class. Request bodies, route parameters and headers cannot supply a
 replacement principal or assignment list. A caller-supplied authenticated Boolean
-is never a substitute. Exact typed source interfaces are frozen with implementation
-design after the custody choice, rather than naming a speculative future RPC.
+is never a substitute. Exact typed source interfaces are frozen in A-CORE/1 for this selected model; they name no
+speculative future RPC.
 
 Both clients exchange the login secret for a short-lived opaque session. Browser
 sign-in is a bounded same-origin form with a prelogin cookie and matching CSRF

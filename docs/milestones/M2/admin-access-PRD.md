@@ -1,8 +1,8 @@
 # M2 administrator authentication and session requirements
 
-Status: **Concrete proposal, not adopted or implemented, 2026-10-20.**
-The [credential custody decision](admin-access-decision.md) is the outstanding
-model choice. Refs #63/#66 and DNS-03/DNS-07/DNS-08/DNS-09/DNS-10.
+Status: **Model A adopted for scoped source work, 2026-10-20; runtime unqualified.**
+The [credential custody decision](admin-access-decision.md) records the selected
+model and its custody/recovery consequences; [A-CORE/1](admin-core-contract.md) scopes the first component. Refs #63/#66 and DNS-03/DNS-07/DNS-08/DNS-09/DNS-10.
 
 An operator can sign in to private Nomvium management using the selected local
 administrator credential, review complete manual record changes from the CLI or
@@ -22,9 +22,9 @@ catalog, successful review or healthy native DNS. DNS serving remains independen
 | A-UX | The browser works with keyboard and no JavaScript, shows clear signed-out/expired/busy/unavailable states, preserves light/dark/reduced-motion behavior, and never renders secrets. CLI secret input uses protected input rather than flags, shell history or environment variables; output is bounded and redacted. |
 | A-EVIDENCE | Source, browser, native authentication/file/peer/confinement, recovery and resource evidence have separate exact candidate boundaries. The strict process maximum remains 134217727 bytes. Source caps do not establish RSS or M1/M2 acceptance. |
 
-The [EDD](admin-access-EDD.md) specifies the recommended A profile conditionally
-so the operator can review an actual access experience. Selecting B preserves
-these outcomes but requires its native verifier subdesign before implementation.
+The [EDD](admin-access-EDD.md) specifies the selected A profile.
+[A-CORE/1](admin-core-contract.md) freezes its first bounded source component.
+B remains an unselected alternative requiring its own native verifier subdesign.
 No HTTP routes, public wire schema, runtime account, listener, actual credential,
 persistent session store, DNS publication or deployment is created by this packet.
 

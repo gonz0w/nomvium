@@ -1,11 +1,11 @@
 # M2 administrator authentication and session Test Design
 
-Status: **Proposed with conditional option A, not executed, 2026-10-20.**
+Status: **Option A selected, scoped source qualification pending, 2026-10-20.**
 Traceability: [PRD](admin-access-PRD.md), [EDD](admin-access-EDD.md),
 [credential custody choice](admin-access-decision.md). No source acceptance yet.
 
-Before Go implementation, adopt A or B and independently freeze its exact core
-interface and expected vectors. Public, deliberately non-authorizing byte arrays
+Model A is selected. Before Go implementation, independently freeze the exact
+[A-CORE/1](admin-core-contract.md) interface and expected vectors. Public, deliberately non-authorizing byte arrays
 and synthetic clocks/verifier results may supply deterministic component cases.
 Never commit generated fixture credentials, real secrets, private keys, operator
 inventories or anything enrolled in a live service. Implementation tests consume
@@ -48,7 +48,7 @@ temporary parsing/allocation before use; do not infer safety from a small sample
 The process maximum stays 134217727 bytes, with actual native/lifetime/RSS proof
 separate from the source component's logical limits.
 
-After a model is adopted and source exists, independently review source and
+After the selected model source exists, independently review source and
 literal vectors; run clean-candidate `make verify`, relevant contract/handler
 tests, race, focused static/advisory checks and three-second single-worker fuzz
 targets with explicit input caps through the owned portable runner. Bind actual
@@ -60,6 +60,6 @@ browser, native security/resource and combined M2 acceptance need separate
 disposable fixtures and authorization. No native campaign is part of this design
 PR. Option B additionally needs its complete native verifier/helper test packet.
 
-This proposal can pass document/link/secret-hygiene and independent design review
-while remaining unadopted. Those checks do not validate a verifier implementation,
+Document/link/secret-hygiene and independent design checks alone do not validate
+a verifier implementation,
 authenticate an operator, qualify a publication path or authorize deployment.

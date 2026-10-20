@@ -30,8 +30,12 @@ ownership/lifetime/memory and the strict 134217727-byte gate remain unchanged.
 
 The [administrator access decision](admin-access-decision.md) and its scoped
 [PRD](admin-access-PRD.md), [EDD](admin-access-EDD.md) and
-[Test Design](admin-access-TDD.md) are concrete **proposals**, not adopted source
-or runtime behavior. They compare a dedicated appliance secret with an enrolled
+[Test Design](admin-access-TDD.md) describe selected **model A**. Source and
+runtime qualification remain separate from that adoption. They compare a dedicated appliance secret with an enrolled
 OpenBSD-account verifier and recommend the former with explicit local custody,
-recovery and session invalidation. The access-model choice remains outstanding;
+recovery and session invalidation. The operator selected dedicated-secret model A;
 no new authentication, credential, listener or publication authority is created.
+
+The bounded [A-CORE/1 contract](admin-core-contract.md) freezes the first real
+verifier/session source increment. Real provisioning, transport and native
+publication authority remain unavailable.

@@ -1,15 +1,15 @@
 # Administrator access and credential custody decision
 
-Status: **Proposed decision for review, 2026-10-20. Not adopted.**
+Status: **Model A selected by the operator, 2026-10-20. Runtime not provisioned.**
 Refs DNS-08/DNS-09/DNS-10 and #63/#66. No implementation or runtime change.
 Read the [PRD](admin-access-PRD.md), [EDD](admin-access-EDD.md) and
 [Test Design](admin-access-TDD.md) together.
 
 Cam approved one authenticated administrator limited to assigned private zones.
 R-M03/1 implements that authorization policy over a fixed trusted snapshot. The
-approval does not choose how the operator proves identity or who holds, replaces
-and recovers the login credential. This packet makes that remaining choice
-concrete. Routine encodings, finite limits and standard-library choices below
+approval originally left credential custody open. The operator has now selected
+model A, including operator custody, local fresh replacement/restart recovery and
+the old-verifier rollback limitation. The alternatives below preserve the rationale. Routine encodings, finite limits and standard-library choices below
 are proposed engineering details, not requests for separate permission.
 
 ## Two complete access models
@@ -27,14 +27,16 @@ local-only recovery. If that custody/recovery experience is undesirable, choose 
 and review its real native authentication boundary instead. These models cannot
 be selected by a request flag or silently tried in fallback order.
 
-The concrete decision needed is whether initial Nomvium management uses **A, a
-dedicated locally provisioned secret with local recovery**, or **B, the enrolled
-OpenBSD account with its separately qualified helper**. Accepting A also accepts
-the custody/restart invalidation behavior described here; it does not authorize
-creating a real secret, provisioning access or starting a service.
+Initial Nomvium management selects **A, a dedicated locally provisioned secret
+with local recovery**. B remains an unselected alternative, never a fallback.
+The selection accepts the custody/restart invalidation behavior and old-verifier
+rollback limitation; it does not authorize creating a real secret, provisioning
+access or starting a service.
 
-This packet remains a draft PR until the model is adopted. No alternative-specific
-Go source is added now: doing so would embed a consequential trust/custody choice.
+Model A is now selected. Continue the bounded [A-CORE/1 source contract](admin-core-contract.md)
+in the same Draft PR; broader management/native acceptance remains incomplete.
+The original proposed packet and its signed evidence remain historical. No real
+credential or persistent access is provisioned by source development.
 There is no need for another inert checker or for a blanket proceed confirmation.
 
 ## Existing reference and explicit differences
@@ -62,9 +64,9 @@ automation credentials are outside this initial decision and are not defaults.
 
 ## What can progress before runtime adoption
 
-Review this scoped packet and its abuse/lifecycle cases independently. After A or
-B is adopted, freeze independent pre-Go vectors and implement the real bounded
-component for that model. Do not wait for Suite-Standards or the DNS backend to
+Review this scoped packet and its abuse/lifecycle cases independently. With A
+selected, freeze independent pre-Go vectors and implement its real bounded
+component under A-CORE/1. Do not wait for Suite-Standards or the DNS backend to
 review this decision. Conversely, native authentication/provisioning, active-owner
 freshness, persistent publication, cache behavior and deployment cannot be inferred
 from a source verifier/session result.
