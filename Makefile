@@ -62,3 +62,9 @@ lab-bootstrap-image-boot:
 
 lab-bootstrap-installed-inputs:
 	.tools/venv/bin/python3 tools/bootstrap-installed-input-lab.py
+
+.PHONY: model-race model-fuzz
+model-race:
+	sh tools/go.sh test -race -count=1 -timeout=60s ./internal/records
+model-fuzz:
+	sh tools/go.sh test ./internal/records -run '^$$' -fuzz '^FuzzModel$$' -fuzztime=3s -parallel=1 -timeout=20s

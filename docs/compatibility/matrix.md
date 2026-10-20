@@ -305,3 +305,11 @@ concatenation even for oversized modeled fields. Independent original reparse an
 all existing byte/row/field/authority checks remain. This reduces specific scratch
 allocations; it does not complete the ten-job reservation, establish a Go RSS bound
 or authorize native qualification. See the [lifetime analysis](../testing/c-history-lifetimes.md).
+
+
+### Scoped in-memory model (2026-10-20)
+
+[R-M01/1](../milestones/M2/README.md) implements only private A/AAAA/PTR draft
+validation, canonical export and supplied-draft manual-change constraints.
+No serving, publication, live namespace authority or lease lifecycle is qualified.
+Native ownership/lifetime/memory gates retain their original bounds.
