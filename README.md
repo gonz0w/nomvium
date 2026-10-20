@@ -25,6 +25,10 @@ The scoped [private record model](docs/milestones/M2/README.md) adds bounded
 A/AAAA/PTR draft validation and provenance-preserving structural constraints.
 Its [manual-change preview](docs/milestones/M2/manual-preview-PRD.md) retains full
 before/after changes, unchanged external context and both supplied-draft revisions.
+The [manual-admission policy](docs/milestones/M2/manual-admission-PRD.md) compares
+a separately authenticated principal, assigned zones and exact revisions against
+a fixed trusted snapshot, including permission on both sides of record moves.
+It returns review data only; live identity/current-authority and apply remain separate.
 Serving, publication and native namespace authority remain unavailable.
 
 ## Current status

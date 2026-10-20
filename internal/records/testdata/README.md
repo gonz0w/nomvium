@@ -22,3 +22,15 @@ These are supplied-draft component facts, not current state or publication proof
 Run the oracle with `--check` to verify reproducibility without rewriting fixtures.
 Product tests read the retained literals directly. The earlier R-M01 fixtures
 above remain unchanged.
+
+# Manual-admission policy vectors
+
+`manual-admission-oracle.py` independently defines 31 construction, 36 accepted
+and 53 refused R-M03 cases, reusing the read-only independent R-M02 oracle for
+complete review bytes. Its literal JSON retains separate trusted setup,
+authenticated-principal, request stamp/revisions and candidate inputs, including
+both-side zone permissions, exact error precedence and maximum valid catalogs.
+The oracle and literals were reviewed and signed before Go implementation.
+Run `--check` to compare without rewriting. Tests read literals and their fixed
+dependency hashes; they never invoke Python or infer expected results through Go.
+These synthetic policy comparisons prove neither authentication nor live freshness.

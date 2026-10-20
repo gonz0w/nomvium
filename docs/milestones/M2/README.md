@@ -12,6 +12,15 @@ The independently reviewed R-M02/1 extension adds a bounded supplied-draft manua
 [tests](manual-preview-TDD.md). Its design and independent vectors were reviewed
 before implementation; no publication authority follows from a preview.
 
+The independently reviewed R-M03/1 [requirements](manual-admission-PRD.md),
+[design](manual-admission-EDD.md) and [Test Design](manual-admission-TDD.md)
+add a fixed-snapshot manual-admission policy under Cam's approved single-admin,
+explicitly assigned private-zone scope. It compares a separately authenticated
+principal, exact stamp/current/candidate revisions and both changed record zones.
+Identity verification and live-owner freshness remain separate; the returned
+complete review is not an apply capability. Native validation, generation
+allocation, serialization, persistence and recovery are not implemented here.
+
 The broader M2 packet and M1 backend/publication/privilege/recovery decisions
 remain incomplete. #63 is materially advanced, not wholly closed. #64 gains a
 bounded implementation after scoped review; its native publication and ownership
