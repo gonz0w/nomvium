@@ -21,6 +21,10 @@ Live work: [shared private Project](https://github.com/users/gonz0w/projects/3),
 [canonical GitHub workflow](docs/engineering/github-workflow.md). Specifications
 and candidate evidence remain authoritative in Git.
 
+The scoped [private record model](docs/milestones/M2/README.md) adds bounded
+A/AAAA/PTR draft validation and provenance-preserving structural constraints.
+Serving, publication and native namespace authority remain unavailable.
+
 ## Current status
 
 Repository foundation and an isolated native qualification spike. There is no DNS
