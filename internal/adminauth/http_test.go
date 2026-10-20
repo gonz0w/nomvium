@@ -367,7 +367,7 @@ func replayHTTPRequest(t testing.TB, m *Manager, p *fixtureProvider, h *HTTPHand
 			value = v
 		}
 		if values, ok := value.([]any); ok {
-			value = values[0] // Repeated commit samples use the literal ordered stage occurrence.
+			// Repeated commit samples use the literal ordered stage occurrence.
 			count := 0
 			for _, prior := range phases[:authIndex-1] {
 				if prior == phase {

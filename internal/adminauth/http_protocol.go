@@ -373,9 +373,7 @@ func parseHTTPBody(e httpEnvelope, data []byte) (string, string, int) {
 		}
 		return secret, csrf, 0
 	}
-	if strings.HasSuffix(text, "\n") {
-		text = text[:len(text)-1]
-	}
+	text = strings.TrimSuffix(text, "\n")
 	if e.operation == logoutRequest {
 		if text != "{}" {
 			return "", "", 400
