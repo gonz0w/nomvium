@@ -159,3 +159,21 @@ func TestIsolatedCollectionAndRRsetBounds(t *testing.T) {
 		t.Fatal("RRset TTL conflict accepted")
 	}
 }
+
+func TestDuplicateIdentities(t *testing.T) {
+	raw := goldens(t).Valid[0].Input
+	for _, field := range []string{"zones", "records"} {
+		t.Run(field, func(t *testing.T) {
+			b := mutate(t, raw, func(m map[string]any) {
+				a := m[field].([]any)
+				a[0].(map[string]any)["id"] = a[1].(map[string]any)["id"]
+				if field == "zones" {
+					m["records"] = []any{}
+				}
+			})
+			if _, e := ParseDraft(b); e == nil {
+				t.Fatal("distinct objects with duplicate ID accepted")
+			}
+		})
+	}
+}
