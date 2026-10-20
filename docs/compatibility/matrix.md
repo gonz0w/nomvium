@@ -323,3 +323,22 @@ for source acceptance. This does not verify credentials, prove live freshness,
 serialize or persist publication, allocate generations, or grant an apply token.
 No serving, publication, live namespace authority or lease lifecycle is qualified.
 Native ownership/lifetime/memory gates retain their original bounds.
+
+### Administrator verifier/session core (portable source)
+
+[A-CORE/1](../milestones/M2/admin-core-contract.md) implements selected model A:
+a fixed configured verifier/principal, epoch/class-bound browser/CLI sessions,
+64-row capacity, global per-instance login budget, exact-row final admission and
+logout/replacement/clock invalidation. Manager copies share one private state.
+Independent3-verifier/24-derivation/59-scenario/505-transition literal vectors
+were signed before Go. Candidate-specific verify/race/bounded-fuzz/static/advisory
+and independent source/evidence review are reported in PR219; old failed secret
+scans remain retained, with public fixture bytes represented without weakening
+controls. Every valid fixture uses deterministic private entropy.
+
+This source has no credential-file/HTTP/browser/native adapter, provisioning,
+listener or active-owner/publication authority. The default OS RNG fatal/block
+behavior and actual restart recovery are unqualified. Future trusted bootstrap
+must share one state across adapters and actually stop the old management process
+for replacement. Strict134217727bytes and M1 ownership/lifetime/positive-admission
+proof remain unchanged; portable source caps are not native RSS acceptance.

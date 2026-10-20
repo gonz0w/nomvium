@@ -40,7 +40,7 @@ go-check:
 	GOOS=openbsd GOARCH=amd64 CGO_ENABLED=0 sh tools/go.sh build ./tools/research-patch
 	GOOS=openbsd GOARCH=amd64 CGO_ENABLED=0 sh tools/go.sh test -c -o .tools/build/research-patch-tests-openbsd-amd64 ./tools/research-patch
 
-verify: check lint test secrets go-check
+verify: auth-oracle check lint test secrets go-check
 
 native-lab:
 	.tools/venv/bin/python3 tools/dns-lab.py
@@ -70,3 +70,11 @@ model-fuzz:
 	sh tools/go.sh test ./internal/records -run '^$$' -fuzz '^FuzzModel$$' -fuzztime=3s -parallel=1 -timeout=20s
 	sh tools/go.sh test ./internal/records -run '^$$' -fuzz '^FuzzManualPreview$$' -fuzztime=3s -parallel=1 -timeout=20s
 	sh tools/go.sh test ./internal/records -run '^$$' -fuzz '^FuzzManualAdmission$$' -fuzztime=3s -parallel=1 -timeout=20s
+
+.PHONY: auth-oracle auth-race auth-fuzz
+auth-oracle:
+	.tools/venv/bin/python3 internal/adminauth/testdata/oracle.py --check
+auth-race:
+	sh tools/go.sh test -race -count=1 -timeout=60s ./internal/adminauth
+auth-fuzz:
+	sh tools/go.sh test ./internal/adminauth -run '^$$' -fuzz '^FuzzSessionCore$$' -fuzztime=3s -parallel=1 -timeout=20s

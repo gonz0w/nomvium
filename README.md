@@ -29,6 +29,9 @@ The [manual-admission policy](docs/milestones/M2/manual-admission-PRD.md) compar
 a separately authenticated principal, assigned zones and exact revisions against
 a fixed trusted snapshot, including permission on both sides of record moves.
 It returns review data only; live identity/current-authority and apply remain separate.
+The [administrator core](docs/milestones/M2/admin-core-contract.md) implements
+model-A fixed-verifier authentication and bounded process-local browser/CLI-class
+sessions. It is unwired to credential files, HTTP or native publication.
 Serving, publication and native namespace authority remain unavailable.
 
 ## Current status

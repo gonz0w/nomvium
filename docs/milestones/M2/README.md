@@ -34,7 +34,8 @@ The [administrator access decision](admin-access-decision.md) and its scoped
 runtime qualification remain separate from that adoption. They compare a dedicated appliance secret with an enrolled
 OpenBSD-account verifier and recommend the former with explicit local custody,
 recovery and session invalidation. The operator selected dedicated-secret model A;
-no new authentication, credential, listener or publication authority is created.
+the bounded verifier/session core supplies source identity only. No credential,
+listener, current-owner or publication authority is created.
 
 The bounded [A-CORE/1 contract](admin-core-contract.md) freezes the first real
 verifier/session source increment. Real provisioning, transport and native
