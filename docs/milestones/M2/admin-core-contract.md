@@ -157,8 +157,10 @@ Construction validates trusted config before clock/entropy. Login checks receive
 channel/size, work slot, serialized clock, rate debit, encoding, verifier, previous
 context and capacity/serial exhaustion, then entropy/serialized candidate commit. Each other method
 checks receiver/basic encoding where applicable, serialized clock, exact row/class/
-expiry, and then CSRF or operation-specific behavior. Poisoned managers always
-refuse otherwise structurally valid operations as unavailable. All refused Login/
+expiry, and then CSRF or operation-specific behavior. After receiver/channel/size and the nonwaiting Login-slot checks, eligible
+operations sample the private clock and refuse a poisoned state as unavailable.
+Both occupied Login slots therefore return busy even if another operation has
+already poisoned the state; no slot is admitted and no authentication occurs. All refused Login/
 Lookup return nil; refused final admission cannot return a principal/result.
 
 ## Qualification and remaining work

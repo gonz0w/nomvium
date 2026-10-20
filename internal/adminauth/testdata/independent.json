@@ -35539,6 +35539,314 @@
           }
         }
       ]
+    },
+    {
+      "id": "poisoned-state-both-login-slots-precede-terminal-refusal",
+      "steps": [
+        {
+          "op": "new",
+          "want": {
+            "error": "",
+            "result_is_nil": false,
+            "state": {
+              "poisoned": false,
+              "clock_ns": 0,
+              "budget": 10,
+              "refill_reference_ns": 0,
+              "last_serial": 0,
+              "login_slots_held": 0,
+              "private_entropy_draws_including_epoch": 1,
+              "live_rows": 0
+            }
+          }
+        },
+        {
+          "op": "login",
+          "id": "s1",
+          "now": 0,
+          "draws": [
+            "repeat:1",
+            "repeat:2"
+          ],
+          "want": {
+            "error": "",
+            "result_is_nil": false,
+            "token": [
+              54,
+              80,
+              45,
+              66,
+              54,
+              51,
+              85,
+              103,
+              83,
+              99,
+              114,
+              67,
+              52,
+              55,
+              88,
+              119,
+              49,
+              52,
+              121,
+              101,
+              98,
+              49,
+              70,
+              73,
+              50,
+              95,
+              118,
+              68,
+              95,
+              110,
+              74,
+              80,
+              101,
+              113,
+              83,
+              113,
+              50,
+              57,
+              116,
+              107,
+              48,
+              122,
+              73
+            ],
+            "csrf": [
+              107,
+              57,
+              74,
+              115,
+              121,
+              49,
+              48,
+              86,
+              53,
+              77,
+              82,
+              109,
+              101,
+              76,
+              99,
+              102,
+              111,
+              87,
+              106,
+              118,
+              55,
+              103,
+              70,
+              88,
+              48,
+              116,
+              112,
+              68,
+              104,
+              72,
+              87,
+              49,
+              66,
+              66,
+              117,
+              54,
+              108,
+              98,
+              107,
+              97,
+              86,
+              102,
+              103
+            ],
+            "principal": "admin",
+            "entropy_draws": 2,
+            "state": {
+              "poisoned": false,
+              "clock_ns": 0,
+              "budget": 9,
+              "refill_reference_ns": 0,
+              "last_serial": 1,
+              "login_slots_held": 0,
+              "private_entropy_draws_including_epoch": 3,
+              "live_rows": 1
+            }
+          }
+        },
+        {
+          "op": "begin_login",
+          "id": "a",
+          "now": 0,
+          "want": {
+            "error": "",
+            "state": {
+              "poisoned": false,
+              "clock_ns": 0,
+              "budget": 8,
+              "refill_reference_ns": 0,
+              "last_serial": 1,
+              "login_slots_held": 1,
+              "private_entropy_draws_including_epoch": 3,
+              "live_rows": 1
+            }
+          }
+        },
+        {
+          "op": "begin_login",
+          "id": "b",
+          "now": 0,
+          "want": {
+            "error": "",
+            "state": {
+              "poisoned": false,
+              "clock_ns": 0,
+              "budget": 7,
+              "refill_reference_ns": 0,
+              "last_serial": 1,
+              "login_slots_held": 2,
+              "private_entropy_draws_including_epoch": 3,
+              "live_rows": 1
+            }
+          }
+        },
+        {
+          "op": "lookup",
+          "id": "lookup-s1",
+          "token": {
+            "session": "s1"
+          },
+          "now": "error",
+          "want": {
+            "error": "ErrUnavailable",
+            "result_is_nil": true,
+            "state": {
+              "poisoned": true,
+              "clock_ns": 0,
+              "budget": 7,
+              "refill_reference_ns": 0,
+              "last_serial": 1,
+              "login_slots_held": 2,
+              "private_entropy_draws_including_epoch": 3,
+              "live_rows": 0
+            }
+          }
+        },
+        {
+          "op": "login",
+          "id": "busy-before-clock",
+          "now": 0,
+          "draws": [
+            "repeat:1",
+            "repeat:2"
+          ],
+          "want": {
+            "error": "ErrBusy",
+            "result_is_nil": true,
+            "state": {
+              "poisoned": true,
+              "clock_ns": 0,
+              "budget": 7,
+              "refill_reference_ns": 0,
+              "last_serial": 1,
+              "login_slots_held": 2,
+              "private_entropy_draws_including_epoch": 3,
+              "live_rows": 0
+            }
+          }
+        },
+        {
+          "op": "finish_login",
+          "pending": "a",
+          "id": "failed-a",
+          "now": 0,
+          "draws": [
+            "repeat:3",
+            "repeat:4"
+          ],
+          "want": {
+            "error": "ErrUnavailable",
+            "result_is_nil": true,
+            "state": {
+              "poisoned": true,
+              "clock_ns": 0,
+              "budget": 7,
+              "refill_reference_ns": 0,
+              "last_serial": 1,
+              "login_slots_held": 1,
+              "private_entropy_draws_including_epoch": 5,
+              "live_rows": 0
+            }
+          }
+        },
+        {
+          "op": "login",
+          "id": "eligible-but-poisoned",
+          "now": 0,
+          "draws": [
+            "repeat:1",
+            "repeat:2"
+          ],
+          "want": {
+            "error": "ErrUnavailable",
+            "result_is_nil": true,
+            "state": {
+              "poisoned": true,
+              "clock_ns": 0,
+              "budget": 7,
+              "refill_reference_ns": 0,
+              "last_serial": 1,
+              "login_slots_held": 1,
+              "private_entropy_draws_including_epoch": 5,
+              "live_rows": 0
+            }
+          }
+        },
+        {
+          "op": "finish_login",
+          "pending": "b",
+          "id": "failed-b",
+          "now": 0,
+          "draws": [
+            "repeat:5",
+            "repeat:6"
+          ],
+          "want": {
+            "error": "ErrUnavailable",
+            "result_is_nil": true,
+            "state": {
+              "poisoned": true,
+              "clock_ns": 0,
+              "budget": 7,
+              "refill_reference_ns": 0,
+              "last_serial": 1,
+              "login_slots_held": 0,
+              "private_entropy_draws_including_epoch": 7,
+              "live_rows": 0
+            }
+          }
+        },
+        {
+          "op": "admit",
+          "context": "s1",
+          "now": 0,
+          "successful": true,
+          "want": {
+            "error": "ErrUnavailable",
+            "state": {
+              "poisoned": true,
+              "clock_ns": 0,
+              "budget": 7,
+              "refill_reference_ns": 0,
+              "last_serial": 1,
+              "login_slots_held": 0,
+              "private_entropy_draws_including_epoch": 7,
+              "live_rows": 0
+            }
+          }
+        }
+      ]
     }
   ]
 }

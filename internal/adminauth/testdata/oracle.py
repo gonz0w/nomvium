@@ -523,6 +523,15 @@ def build():
         {"op": "finish_login", "pending": "b", "id": "failed", "now": 0, "draws": ["repeat:3", "repeat:4"]}, lookup(session="last")])
     add("time-near-int64-limit-no-addition-overflow", [new(now=MAX_TIME - IDLE), login(now=MAX_TIME - IDLE),
         lookup(now=MAX_TIME - 1), lookup(now=MAX_TIME)])
+    add("poisoned-state-both-login-slots-precede-terminal-refusal", [new(), login(),
+        {"op": "begin_login", "id": "a", "now": 0},
+        {"op": "begin_login", "id": "b", "now": 0}, lookup(now="error"),
+        login(name="busy-before-clock"),
+        {"op": "finish_login", "pending": "a", "id": "failed-a", "now": 0,
+         "draws": ["repeat:3", "repeat:4"]},
+        login(name="eligible-but-poisoned"),
+        {"op": "finish_login", "pending": "b", "id": "failed-b", "now": 0,
+         "draws": ["repeat:5", "repeat:6"]}, operation("admit", successful=True)])
     return transfer_literal_bytes({"schema": "nomvium-adminauth-independent-v2", "contract": "A-CORE/1",
             "scope": "Public non-authorizing arrays; deterministic private clock/entropy only; never provision.",
             "transfer_literal_representation": {"keys": ["token", "csrf"],
