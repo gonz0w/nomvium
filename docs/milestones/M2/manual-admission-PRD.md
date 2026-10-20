@@ -1,7 +1,7 @@
 # R-M03/1 manual-change admission policy requirements
 
-Status: Scoped requirements authorized by Cam on 2026-10-20; exact source design
-and Test Design under independent review. Refs DNS-03/DNS-07/DNS-08/DNS-09 and
+Status: Scoped requirements authorized by Cam on 2026-10-20; adopted source design
+and Test Design after independent review. Refs DNS-03/DNS-07/DNS-08/DNS-09 and
 #63/#64. Extends R-M01/1 and R-M02/1; no runtime adoption.
 
 The initial manual-publication principal is one authenticated administrator,

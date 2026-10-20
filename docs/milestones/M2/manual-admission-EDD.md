@@ -1,6 +1,7 @@
 # R-M03/1 fixed-snapshot manual admission policy
 
-Status: Review draft under the authorized 2026-10-20 administrator/zone scope.
+Status: Adopted source design after independent review under the authorized
+2026-10-20 administrator/zone scope; no runtime adoption.
 Read the [requirements](manual-admission-PRD.md) and
 [Test Design](manual-admission-TDD.md). Go standard library only.
 

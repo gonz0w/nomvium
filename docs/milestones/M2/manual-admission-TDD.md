@@ -1,6 +1,7 @@
 # R-M03/1 manual admission policy Test Design
 
-Status: Review draft before product implementation, 2026-10-20.
+Status: Adopted source Test Design after independent review before Go
+implementation, 2026-10-20. Independent literal vectors were frozen with it.
 
 Before Go implementation, an independent reviewer authors retained literal JSON
 fixtures and a Python reference oracle without importing/invoking product code.

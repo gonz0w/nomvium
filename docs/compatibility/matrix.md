@@ -313,5 +313,13 @@ or authorize native qualification. See the [lifetime analysis](../testing/c-hist
 validation, canonical export and supplied-draft manual-change constraints.
 R-M02/1 adds deterministic bounded manual-change review with complete record
 snapshots, unchanged external provenance and both supplied-draft revisions.
+R-M03/1 adds an immutable fixed-snapshot manual-admission policy for one separately
+authenticated administrator and explicit zone assignments. Exact authority stamp,
+current/candidate revisions and both sides of changed records are compared before
+returning the unchanged complete R-M02 review. Independent design and 31
+construction/36 accepted/53 refused literal cases were frozen before Go;
+candidate-specific clean verify/race/fuzz/static/advisory evidence is required
+for source acceptance. This does not verify credentials, prove live freshness,
+serialize or persist publication, allocate generations, or grant an apply token.
 No serving, publication, live namespace authority or lease lifecycle is qualified.
 Native ownership/lifetime/memory gates retain their original bounds.
