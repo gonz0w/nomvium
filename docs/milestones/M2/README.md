@@ -1,5 +1,11 @@
 # M2 focused private record-model packet
 
+The maintainer adopted the [serialized intended-state owner semantics](owner-state-semantics.md)
+on 2026-10-21: durable intended state, review-only integration first and pending
+native failure blocking further normal changes until authorized recovery.
+Storage, caller identity, restore handling and positive owner integration remain
+unimplemented/unadopted as detailed there; no native authority follows.
+
 Status: Adopted for scoped source implementation after independent design review
 on 2026-10-20. Refs #63/#64; DNS-03/DNS-06.
 Read [requirements](records-PRD.md), [design](records-EDD.md) and

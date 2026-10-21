@@ -37,6 +37,10 @@ The [A-HTTP protocol](docs/milestones/M2/admin-http-contract.md) adds in-memory
 browser/CLI-class login, prelogin, status and logout handlers sharing that Manager.
 Actual provisioning, service-entrypoint/listener wiring, a CLI executable and
 native publication remain absent.
+The [intended-state owner semantics](docs/milestones/M2/owner-state-semantics.md)
+are adopted: one serialized durable owner, review-only integration first and
+pending native failure blocking normal changes until recovery. Its concrete
+storage/caller/restore design and actual owner bridge remain absent.
 Serving, publication and native namespace authority remain unavailable.
 
 ## Current status
