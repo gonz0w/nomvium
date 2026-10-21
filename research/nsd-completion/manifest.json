@@ -51,7 +51,7 @@
     {
       "file": "server.c",
       "pre_sha256": "2f92c12cbb41477b2351831102941048b1c085991bc1d857037defa960f79ce4",
-      "post_sha256": "8908ecaaa036c5237f5b7fdb8aa777a236718b5e03246709b52f7b8f1ffc4e33"
+      "post_sha256": "43b664db8889c120dfca86f517f560ad532e5d6d100fe98187ab783807697772"
     },
     {
       "file": "xfrd.h",

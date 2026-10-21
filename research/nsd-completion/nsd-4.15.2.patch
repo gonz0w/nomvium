@@ -422,7 +422,16 @@
  
  	/* Fork the child processes... */
  	for (i = 0; i < nsd->child_count; ++i) {
-@@ -2522,13 +2528,69 @@
+@@ -1737,6 +1743,8 @@
+ void
+ server_start_xfrd(struct nsd *nsd, int del_db, int reload_active)
+ {
++	/* Losing the requesting xfrd lifetime cannot issue a replacement. */
++	if(nv_active(nsd->nv)) { nv_fail(nsd->nv);return; }
+ 	pid_t pid;
+ 	int sockets[2] = {0,0};
+ 	struct ipc_handler_conn_data *data;
+@@ -2522,13 +2530,69 @@
  	event_base_loopexit(cb_data->base, NULL);
  }
  
@@ -493,7 +502,7 @@
  {
  	pid_t mypid;
  	sig_atomic_t cmd;
-@@ -2540,6 +2602,11 @@
+@@ -2540,6 +2604,11 @@
  	struct event signal_event, cmd_event;
  	struct timeval reload_sync_timeout;
  	size_t xfrs_processed = 0;
@@ -505,7 +514,7 @@
  	/* For swapping filedescriptors from the serve childs to the xfrd
  	 * and/or the dnstap collector */
  	int *swap_fd_send;
-@@ -2547,7 +2614,9 @@
+@@ -2547,7 +2616,9 @@
  	/* ignore SIGCHLD from the previous server_main that used this pid */
  	memset(&ign_sigchld, 0, sizeof(ign_sigchld));
  	ign_sigchld.sa_handler = SIG_IGN;
@@ -516,7 +525,7 @@
  
  #ifdef HAVE_CPUSET_T
  	if(nsd->use_cpu_affinity) {
-@@ -2645,6 +2714,7 @@
+@@ -2645,6 +2716,7 @@
  	swap_fd_send = nsd->serve2xfrd_fd_send;
  	nsd->serve2xfrd_fd_send = nsd->serve2xfrd_fd_swap;
  	nsd->serve2xfrd_fd_swap = swap_fd_send;
@@ -524,7 +533,7 @@
  	/* Start new child processes */
  	if (server_start_children(nsd, server_region, netio, &nsd->
  		xfrd_listener->fd) != 0) {
-@@ -2675,6 +2745,10 @@
+@@ -2675,6 +2747,10 @@
  			strerror(errno));
  	}
  
@@ -535,7 +544,7 @@
  	reload_sync_timeout.tv_sec = RELOAD_SYNC_TIMEOUT;
  	reload_sync_timeout.tv_usec = 0;
  
-@@ -2706,6 +2780,7 @@
+@@ -2706,6 +2782,7 @@
  	sigaction(SIGCHLD, &old_sigchld, NULL);
  	event_base_free(cb_data.base);
  	cmd = cb_data.to_read.cmd;
@@ -543,7 +552,7 @@
  
  	if(cmd == NSD_QUIT) {
  		/* small race condition possible here, parent got quit cmd. */
-@@ -2721,8 +2796,16 @@
+@@ -2721,8 +2798,16 @@
  
  	/* send soainfo to the xfrd process, signal it that reload is done,
  	 * it picks up the taskudb */
@@ -562,7 +571,7 @@
  		log_msg(LOG_ERR, "problems sending reload_done xfrd: %s",
  			strerror(errno));
  	}
-@@ -2732,6 +2815,7 @@
+@@ -2732,6 +2817,7 @@
  			strerror(errno));
  	}
  
@@ -570,7 +579,7 @@
  	/* try to reopen file */
  	if (nsd->file_rotation_ok)
  		log_reopen(nsd->log_filename, 1);
-@@ -2836,6 +2920,11 @@
+@@ -2836,6 +2922,11 @@
  		case NSD_RUN:
  			/* see if any child processes terminated */
  			while((child_pid = waitpid(-1, &status, WNOHANG)) != -1 && child_pid != 0) {
@@ -582,7 +591,7 @@
  				int is_child = delete_child_pid(nsd, child_pid);
  				if (is_child != -1 && nsd->children[is_child].need_to_exit) {
  					if(nsd->children[is_child].child_fd == -1)
-@@ -2851,7 +2940,8 @@
+@@ -2851,7 +2942,8 @@
  					sig_atomic_t cmd = NSD_RELOAD_FAILED;
  					pid_t mypid;
  					log_msg(LOG_WARNING,
@@ -592,7 +601,7 @@
  					       (int) child_pid, status);
  #ifdef HAVE_SETPROCTITLE
  					setproctitle("main");
-@@ -2955,6 +3045,7 @@
+@@ -2955,6 +3047,7 @@
  				pid_t mypid;
  				nsd->reload_failed = 0;
  				log_msg(LOG_WARNING,
@@ -600,7 +609,7 @@
  				       "Reload process %d failed, continuing with old database",
  				       (int) reload_pid);
  #ifdef HAVE_SETPROCTITLE
-@@ -3052,7 +3143,7 @@
+@@ -3052,7 +3145,7 @@
  				server_reload(nsd, server_region, netio
  				                 , reload_sockets[1]
  				                 , &xfrs2process
@@ -609,7 +618,7 @@
  				DEBUG(DEBUG_IPC,2, (LOG_INFO, "Reload exited to become new main"));
  				close(reload_sockets[1]);
  				DEBUG(DEBUG_IPC,2, (LOG_INFO, "Reload closed"));
-@@ -3345,9 +3436,9 @@
+@@ -3345,9 +3438,9 @@
  	memset(handler, 0, sizeof(*handler));
  	event_set(handler, sock->s, EV_PERSIST|EV_READ, handle_udp, data);
  	if(event_base_set(nsd->event_base, handler) != 0)
@@ -621,7 +630,7 @@
  }
  
  void
-@@ -3399,9 +3490,9 @@
+@@ -3399,9 +3492,9 @@
  	memset(handler, 0, sizeof(*handler));
  	event_set(handler, sock->s, EV_PERSIST|EV_READ,	handle_tcp_accept, data);
  	if(event_base_set(nsd->event_base, handler) != 0)
@@ -633,7 +642,7 @@
  	data->event_added = 1;
  }
  
-@@ -3601,6 +3692,12 @@
+@@ -3601,6 +3694,12 @@
  	log_set_process_role(child_name);
  #endif
  	DEBUG(DEBUG_IPC, 2, (LOG_INFO, "child process started"));
@@ -646,7 +655,7 @@
  
  #ifdef HAVE_CPUSET_T
  	if(nsd->use_cpu_affinity) {
-@@ -3635,9 +3732,9 @@
+@@ -3635,9 +3734,9 @@
  		event_set(handler, nsd->this_child->parent_fd, EV_PERSIST|
  			EV_READ, child_handle_parent_command, user_data);
  		if(event_base_set(event_base, handler) != 0)
@@ -658,7 +667,7 @@
  	}
  
  	if(nsd->reuseport) {
-@@ -3763,8 +3860,12 @@
+@@ -3763,8 +3862,12 @@
  	}
  #endif
  
