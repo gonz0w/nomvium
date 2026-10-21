@@ -1,0 +1,164 @@
+/* SPDX-License-Identifier: BSD-3-Clause */
+#include "entry.h"
+#include <sys/resource.h>
+#include <assert.h>
+#include <stddef.h>
+#include <stdio.h>
+#include <string.h>
+
+static const char hash[] = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+struct fixture { int stage, fail, execs; enum nv_role role; };
+static int qualification(void *v, enum nv_role r, const struct nv_profile *p)
+{
+	struct fixture *f = v;
+	(void)r; (void)p;
+	return f->fail == 99 ? -1 : 0;
+}
+static int step(struct fixture *f) { return ++f->stage == f->fail ? -1 : 0; }
+static int identity(void *v, enum nv_role r, const struct nv_profile *p)
+{
+	struct fixture *f = v;
+	assert(p->uid == 1000 && p->gid == 1000);
+	f->role = r;
+	return step(f);
+}
+static int descriptors(void *v, enum nv_role r)
+{
+	struct fixture *f = v;
+	assert(r == f->role && f->stage == 1);
+	return step(f);
+}
+static int shared(void *v)
+{
+	struct fixture *f = v;
+	assert(f->role == NV_P && f->stage == 2);
+	return step(f);
+}
+static int image(void *v, const char *name, const char *digest)
+{
+	struct fixture *f = v;
+	assert(!strcmp(name, nv_targets[f->role]) && !strcmp(digest, hash));
+	assert(f->stage == (f->role == NV_P ? 3 : 2));
+	return step(f);
+}
+static int limits(void *v, const struct nv_limit *l)
+{
+	assert(l->data == 4096 && l->stack == 4096); /* Synthetic, not usable limits. */
+	return step(v);
+}
+static int execute(void *v, const char *name, char *const *argv, char *const *env)
+{
+	struct fixture *f = v;
+	assert(!strcmp(name, nv_targets[f->role]) && !strcmp(argv[0], name));
+	assert(!strcmp(env[0], "PATH=/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin:/usr/local/sbin"));
+	assert(!strcmp(env[1], "LANG=C") && env[2] == NULL);
+	++f->execs;
+	return step(f); /* Even a spurious zero return can never be applied success. */
+}
+static struct nv_profile profile(void)
+{
+	struct nv_profile p = {0};
+	int i;
+	p.uid = p.gid = 1000;
+	p.closed_peak = 8192;
+	p.zone = "home.arpa.";
+	for (i = 0; i < NV_ROLES; ++i) {
+		p.digest[i] = hash;
+		p.limits[i].data = p.limits[i].stack = 4096;
+	}
+	return p;
+}
+/* Compile system.c with only its get/set-limit syscalls redirected. No real
+ * limit, exec, credential, closefrom, protected file or process effect is run. */
+static int limit_call, limit_fail, limit_mismatch, raising;
+static struct rlimit fake_limits[2];
+int nv_fixture_getrlimit(int resource, struct rlimit *r)
+{
+	int i = resource == RLIMIT_DATA ? 0 : 1;
+	assert(resource == RLIMIT_DATA || resource == RLIMIT_STACK);
+	if (++limit_call == limit_fail) return -1;
+	*r = fake_limits[i];
+	if (limit_call == 3 && limit_mismatch) ++r->rlim_max;
+	return 0;
+}
+int nv_fixture_setrlimit(int resource, const struct rlimit *r)
+{
+	int i = resource == RLIMIT_DATA ? 0 : 1;
+	assert(resource == RLIMIT_DATA || resource == RLIMIT_STACK);
+	assert(r->rlim_cur == 4096 && r->rlim_max == 4096 && !raising);
+	if (++limit_call == limit_fail) return -1;
+	fake_limits[i] = *r;
+	return 0;
+}
+static void check_limits(void)
+{
+	struct nv_limit l = {4096, 4096};
+	int fail;
+	for (fail = 0; fail <= 6; ++fail) {
+		limit_call = limit_mismatch = raising = 0;
+		limit_fail = fail;
+		fake_limits[0].rlim_cur = fake_limits[0].rlim_max = 8192;
+		fake_limits[1] = fake_limits[0];
+		assert((nv_system_ops.limits(NULL, &l) == 0) == (fail == 0));
+		assert(limit_call == (fail ? fail : 6));
+	}
+	limit_call = limit_fail = 0;
+	limit_mismatch = 1;
+	fake_limits[0].rlim_cur = fake_limits[0].rlim_max = 8192;
+	assert(nv_system_ops.limits(NULL, &l) != 0 && limit_call == 3);
+	limit_call = limit_mismatch = 0;
+	raising = 1;
+	fake_limits[0].rlim_cur = fake_limits[0].rlim_max = 2048;
+	assert(nv_system_ops.limits(NULL, &l) != 0 && limit_call == 1);
+}
+int main(void)
+{
+	struct fixture f = {0};
+	struct nv_ops o = {&f, qualification, identity, descriptors, shared, image, limits, execute};
+	struct nv_profile p = profile(), bad;
+	char *vectors[][10] = {
+		{NV_ENTRY_PATH, "publisher", NULL},
+		{NV_ENTRY_PATH, "management", NULL},
+		{NV_ENTRY_PATH, "checkzone", "home.arpa.", "/var/nsd/zones/nomvium.zone.next", NULL},
+		{NV_ENTRY_PATH, "nsd-control", "-c", "/var/nsd/etc/nsd.conf", "nomvium_status", (char *)hash, NULL},
+		{NV_ENTRY_PATH, "unbound-control", "-c", "/var/unbound/etc/unbound.conf", "flush_zone", "home.arpa.", NULL},
+		{NV_ENTRY_PATH, "nsd-control", "-c", "/var/nsd/etc/nsd.conf", "nomvium_begin", "home.arpa.", "4294967295", (char *)hash, (char *)hash, NULL}
+	};
+	int i, n, fail;
+	for (i = 0; i < 6; ++i) {
+		for (n = 0; vectors[i][n]; ++n) {}
+		for (fail = 0; fail <= (i ? 5 : 6); ++fail) {
+			memset(&f, 0, sizeof(f));
+			f.fail = fail;
+			assert(nv_entry(n, vectors[i], &p, &o) == 78);
+			assert(f.execs == (fail == 0 || fail == (i ? 5 : 6)));
+		}
+	}
+	for (i = 0; i < 8; ++i) {
+		memset(&f, 0, sizeof(f));
+		bad = p;
+		switch (i) {
+		case 0: bad.closed_peak = NV_ENTRY_MAX + 1; break;
+		case 1: bad.closed_peak = 0; break;
+		case 2: bad.uid = 0; break;
+		case 3: bad.gid = 0; break;
+		case 4: bad.limits[0].data = 0; break;
+		case 5: bad.limits[0].stack = UINT64_MAX; break;
+		case 6: bad.digest[0] = "bad"; break;
+		case 7: bad.limits[0].data = 8192; break;
+		}
+		assert(nv_entry(2, vectors[0], &bad, &o) == 78 && f.stage == 0);
+	}
+	memset(&f, 0, sizeof(f));
+	assert(nv_entry(2, vectors[0], NULL, &o) == 78 && f.stage == 0);
+	f.fail = 99;
+	assert(nv_entry(2, vectors[0], &p, &o) == 78 && f.stage == 0);
+	assert(nv_entry(2, vectors[0], &p, &nv_system_ops) == 78);
+	vectors[0][1] = "arbitrary-executable";
+	assert(nv_entry(2, vectors[0], &p, &o) == 78 && f.stage == 0);
+	vectors[5][6] = "4294967296";
+	assert(nv_entry(9, vectors[5], &p, &o) == 78 && f.stage == 0);
+	check_limits();
+	puts("entry engine and redirected limit syscalls passed; no native effects");
+	return 0;
+}

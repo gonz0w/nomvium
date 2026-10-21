@@ -14,7 +14,7 @@ import (
 // Compiled source only. All production entrypoints refuse qualification before
 // this backend can be reached. No native process or credential operation is
 // executed by portable tests; they substitute the private backend interface.
-type publisherOSProcessBackend struct{}
+type publisherOSProcessBackend struct{ entry *publisherEntryBinding }
 
 var _ publisherProcessBackend = publisherOSProcessBackend{}
 
@@ -94,7 +94,11 @@ func (p *publisherOSChild) stop() error {
 	}
 	return kill()
 }
-func (publisherOSProcessBackend) start(s publisherProcessSpec) (publisherChildProcess, io.ReadWriteCloser, error) {
+func (b publisherOSProcessBackend) start(s publisherProcessSpec) (publisherChildProcess, io.ReadWriteCloser, error) {
+	arguments, err := b.entry.prepare(s)
+	if err != nil {
+		return nil, nil, err // No direct-target fallback or native setup effects.
+	}
 	if s.executable == "" || s.management && (s.uid == 0 || s.gid == 0 || s.output != nil) {
 		return nil, nil, ErrUnavailable
 	}
@@ -155,7 +159,9 @@ func (publisherOSProcessBackend) start(s publisherProcessSpec) (publisherChildPr
 		attr.Files = append(attr.Files, inherited) // Exactly fd3, no descriptor passing.
 		attr.Sys.Credential = &syscall.Credential{Uid: s.uid, Gid: s.gid, Groups: []uint32{s.gid}}
 	}
-	child.process, err = os.StartProcess(s.executable, append([]string{s.executable}, s.arguments...), attr)
+	// Credential drop and protocol fd3 remapping precede the non-setuid entry.
+	// P's installation fd3 is CLOEXEC; it is never inherited by these children.
+	child.process, err = os.StartProcess(publisherEntryPath, append([]string{publisherEntryPath}, arguments...), attr)
 	// StartProcess borrows these *os.File objects; it does not close them. Adapter
 	// makes each parent-side close once, including after an unsuccessful Start.
 	if inherited != nil && inherited.Close() != nil {

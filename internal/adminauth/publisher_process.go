@@ -245,7 +245,7 @@ func (l *publisherManagementLauncher) terminal(noApply bool) error { return l.ch
 // Only fixed executable paths are accepted. Every ancestor is held and checked
 // against its named identity; read/hash is bounded and close is attempted once.
 func publisherExecutable(f verifierFiles, name, want string) (unknown bool, result error) {
-	if f == nil || !digestText(want) || name != "/usr/local/libexec/nomvium-management" && name != "/usr/local/sbin/nsd-checkzone" && name != "/usr/local/sbin/nsd-control" && name != "/usr/local/sbin/unbound-control" {
+	if f == nil || !digestText(want) || name != publisherEntryPath && name != "/usr/local/libexec/nomvium-management" && name != "/usr/local/sbin/nsd-checkzone" && name != "/usr/local/sbin/nsd-control" && name != "/usr/local/sbin/unbound-control" {
 		return false, ErrConfiguration
 	}
 	parts := strings.Split(strings.TrimPrefix(name, "/"), "/")
