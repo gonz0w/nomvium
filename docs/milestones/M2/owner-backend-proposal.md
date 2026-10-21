@@ -1,9 +1,18 @@
 # O-BACKEND/1: bounded intended-state owner and review bridge proposal
 
-Status: **Proposed, not adopted or implemented.** 2026-10-21.
+Status: **Checkpoint/cold-recovery direction adopted for scoped source work;
+physical storage and current-owner integration unimplemented/unqualified.**
+2026-10-21. Future publisher architecture remains proposed.
 Continues the [adopted logical semantics](owner-state-semantics.md), selected
 model A and [R-M03](manual-admission-EDD.md). Refs #63/#64/#65/#66.
-This specifies the next design, not a successful current-owner provider. No
+The maintainer approved the checkpoint/cold-recovery direction at12:16:56UTC
+in reply `Sentinel_3efbad34df908191b9dc60e075200563` to question
+`Sentinel_23267020af98819187be0aa203f1e994` at11:55:21UTC. This permits scoped
+source implementation after exact contract/test freeze, not actual fencing,
+native DNS, credential/security changes, activation or deployment. The proposed
+publisher channel/policy/durable-fence architecture is not adopted by that reply.
+The first [checkpoint source contract](checkpoint-source-contract.md) remains
+effect-free. This paper does not supply a successful current-owner provider. No
 store, account, policy, IPC endpoint, credential, native operation or deployment
 is created. Draft219 and all native/resource/security holds remain unchanged.
 
@@ -28,8 +37,8 @@ For restore/clone recovery, recommend an **operator-fenced cold recovery profile
 prove the old instance cannot publish, enroll a new incarnation recorded outside
 the restored/cloned image, and reconcile native state before resuming. Transparent
 live clone/snapshot resume is unsupported in this profile. Local state alone
-cannot detect an unannounced whole-image rollback. Acceptance of that limitation
-is a consequential operating-profile choice, still pending; do not treat the
+cannot detect an unannounced whole-image rollback. The maintainer accepted that
+operating profile for source work; actual qualification remains absent. Do not treat the
 accepted old-verifier rollback limitation as publication-generation permission.
 
 | Recommended arrangement | Practical alternative and consequence |
@@ -297,11 +306,12 @@ architecture and needs its own decision. Do not silently add such a service.
 Routine engineering within an accepted profile: exact closed codec, deterministic
 encoding, fixed-name adapter operations, bounds, enum/errors, lock order and fault
 injection. Independent review must still freeze those details before source.
-The material adoption question is the storage/trust arrangement and especially
-whether the operator-fenced cold restore/clone limitation is acceptable, versus
-adding a new external fencing dependency. This paper adopts neither.
+The maintainer selected the checkpoint/cold-recovery source direction, including
+its unsupported unannounced rollback/live-clone limitation. Exact source contracts
+and independent literals still precede implementation. No external witness or
+future native publisher authority is selected or qualified by that adoption.
 
-The next finite source slice after adoption is a pure bounded checkpoint codec
+The first finite source slice is a pure bounded checkpoint codec
 and transition core with synthetic fixtures, not filesystem mutation or a positive
 provider. Then qualify the actual storage/lifetime adapter and review bridge;
 native publication remains separate. No new feature is manufactured while its

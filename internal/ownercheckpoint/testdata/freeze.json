@@ -1,0 +1,24 @@
+{
+  "schema": "nomvium-owner-checkpoint-pre-go-freeze-v1",
+  "parent_head": "223d482058040d245704729eae826ce13a4babae",
+  "checkpoint_go_absent": true,
+  "root_sha256": {
+    "docs/milestones/M2/checkpoint-source-contract.md": "8ae306a3913b88de72571d7d5c72d55203cbc81bab5247a21514683b25547d6e",
+    "internal/ownercheckpoint/testdata/oracle.py": "8e7d602836c779a85e5fe56addc1faa71665fe0b2697cc618fc5632da5d3b40d",
+    "internal/ownercheckpoint/testdata/independent.json": "eece0297bcf398110a2ebb0f06a3678935feee36287df64b57e037a137f8eb97"
+  },
+  "historical_original_transcription": "nomvium-checkpoint-oracle-supplied-r1.py",
+  "historical_original_sha256": "f05e61d76503db37724695cb090ea74aa07695a09b8bae543066365f777d63cc",
+  "independent_review": {
+    "verdict": "CLEAR_PURE_CODEC_STARTUP_CONTRACT",
+    "mode": "Content-only supplied contract and independent oracle authorship; no reviewer executor/file/hash/check verification",
+    "correction": "Two-zone lab namespace changed to lab.other.arpa. before Go after reviewer confirmation; duplicate/order packets now isolate their intended rule"
+  },
+  "oracle_check_evidence": "nomvium-checkpoint-evidence/oracle-416a2efaad",
+  "oracle_creation_guard_evidence": "nomvium-checkpoint-evidence/oracle-create-6fb8bfab6c",
+  "cases": 80,
+  "valid": 9,
+  "invalid": 71,
+  "json_bytes": 1149339,
+  "scope": "Pure unbound checkpoint data and staged startup candidate; no real store or current-owner/native bridge."
+}

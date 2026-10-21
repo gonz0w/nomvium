@@ -3,12 +3,15 @@
 The maintainer adopted the [serialized intended-state owner semantics](owner-state-semantics.md)
 on 2026-10-21: durable intended state, review-only integration first and pending
 native failure blocking further normal changes until authorized recovery.
-Storage, caller identity, restore handling and positive owner integration remain
-unimplemented/unadopted as detailed there; no native authority follows.
+Physical storage, caller/lifetime proof and positive owner integration remain
+unimplemented/unqualified as detailed there; no native authority follows.
 The [bounded owner/backend proposal](owner-backend-proposal.md) now recommends a
 co-located owner, fixed checkpoint files, joint final review admission and an
-explicit operator-fenced restore/clone profile. It remains unadopted and creates
-no successful owner provider, IPC or native publication operation.
+explicit operator-fenced restore/clone profile. That checkpoint/cold-recovery
+direction was adopted for scoped source work at12:16:56UTC on2026-10-21.
+The [first pure checkpoint contract](checkpoint-source-contract.md) adds no
+successful owner provider, actual IPC or native publication operation. Future
+publisher authority and unannounced rollback/live-clone support remain excluded.
 
 Status: Adopted for scoped source implementation after independent design review
 on 2026-10-20. Refs #63/#64; DNS-03/DNS-06.

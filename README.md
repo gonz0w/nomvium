@@ -40,8 +40,9 @@ native publication remain absent.
 The [intended-state owner semantics](docs/milestones/M2/owner-state-semantics.md)
 are adopted: one serialized durable owner, review-only integration first and
 pending native failure blocking normal changes until recovery. The concrete
-[storage/caller/restore proposal](docs/milestones/M2/owner-backend-proposal.md)
-is prepared for review, with adoption and actual owner bridge still absent.
+[checkpoint/cold-recovery direction](docs/milestones/M2/owner-backend-proposal.md)
+is adopted for scoped source work. Its [first pure checkpoint contract](docs/milestones/M2/checkpoint-source-contract.md)
+adds no real store or current-owner/native bridge; those remain unqualified.
 Serving, publication and native namespace authority remain unavailable.
 
 ## Current status

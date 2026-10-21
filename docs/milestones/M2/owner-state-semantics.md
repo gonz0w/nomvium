@@ -52,7 +52,9 @@ restore/clone lineage and native backend/apply remain unselected or unqualified.
 This logical adoption does not adopt every detail of a broader owner proposal.
 The [bounded backend proposal](owner-backend-proposal.md) recommends concrete
 storage, local caller/review composition and restore/clone alternatives. It
-remains unadopted; its operating-profile choice and proof gates are explicit.
+records the checkpoint/cold-recovery direction adopted for scoped source work
+at12:16:56UTC on2026-10-21. Its [pure checkpoint contract](checkpoint-source-contract.md)
+does not implement the real storage/lifetime/auth or native publication gates.
 Freeze their concrete scoped PRD/EDD/Test Design and independent literal failure/
 transition expectations before implementation; keep source versus actual durable,
 caller, restoration and native evidence distinct. Local counters alone cannot
