@@ -83,7 +83,7 @@ func httpFixture(t testing.TB, fixture map[string]any) (*Manager, *fixtureProvid
 		}
 	}
 	if n := fixture["auth_slots"]; n != nil {
-		s.http.authenticated = int(number(n))
+		s.authenticated = int(number(n))
 	}
 	return m, p, b, h
 }
@@ -134,7 +134,7 @@ func httpSnapshot(m *Manager, p *fixtureProvider) map[string]any {
 	out["authenticated_slots_held"] = 0
 	out["bound_authority"] = ""
 	if s.http != nil {
-		out["authenticated_slots_held"] = s.http.authenticated
+		out["authenticated_slots_held"] = s.authenticated
 		out["bound_authority"] = s.http.authority
 	}
 	rows := []any{}
@@ -600,7 +600,7 @@ func TestHTTPASCIIConnectionAndClockPanicRelease(t *testing.T) {
 				}()
 				m.state.mu.Lock()
 				defer m.state.mu.Unlock()
-				if m.state.slots != 0 || m.state.http.authenticated != 0 {
+				if m.state.slots != 0 || m.state.authenticated != 0 {
 					t.Fatal("panic leaked shared slot")
 				}
 			})

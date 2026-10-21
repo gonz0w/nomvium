@@ -27,13 +27,10 @@ func (s *state) claimLocked(class workClass) (workHandle, error) {
 		}
 		s.slots++
 	case authenticatedWork:
-		if s.http == nil {
-			return workHandle{}, ErrInput
-		}
-		if s.http.authenticated >= 16 {
+		if s.authenticated >= 16 {
 			return workHandle{}, ErrBusy
 		}
-		s.http.authenticated++
+		s.authenticated++
 	default:
 		return workHandle{}, ErrInput
 	}
@@ -53,7 +50,7 @@ func (r workHandle) releaseLocked() {
 	if r.cell.class == loginWork {
 		r.cell.owner.slots--
 	} else {
-		r.cell.owner.http.authenticated--
+		r.cell.owner.authenticated--
 	}
 }
 

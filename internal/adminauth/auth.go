@@ -44,21 +44,22 @@ const (
 type Manager struct{ state *state }
 
 type state struct {
-	mu        sync.Mutex
-	entropyMu sync.Mutex
-	principal string
-	verifier  [32]byte
-	epoch     [32]byte
-	clock     func() (int64, error)
-	entropy   func([]byte) error
-	last      int64
-	reference int64
-	budget    int64
-	serial    uint64
-	slots     int
-	poisoned  bool
-	rows      [64]row
-	http      *httpShared
+	mu            sync.Mutex
+	entropyMu     sync.Mutex
+	principal     string
+	verifier      [32]byte
+	epoch         [32]byte
+	clock         func() (int64, error)
+	entropy       func([]byte) error
+	last          int64
+	reference     int64
+	budget        int64
+	serial        uint64
+	slots         int
+	authenticated int // Shared by HTTP and current-owner review, under mu.
+	poisoned      bool
+	rows          [64]row
+	http          *httpShared
 }
 
 type row struct {

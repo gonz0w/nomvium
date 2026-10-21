@@ -42,8 +42,11 @@ are adopted: one serialized durable owner, review-only integration first and
 pending native failure blocking normal changes until recovery. The concrete
 [checkpoint/cold-recovery direction](docs/milestones/M2/owner-backend-proposal.md)
 is adopted for scoped source work. Its [pure checkpoint codec and staged startup](docs/testing/owner-checkpoint.md)
-preserve unbound intent data without a real store or current-owner/native bridge;
-those remain unqualified.
+preserve unbound intent data. The [connected private owner review source](docs/testing/owner-review.md)
+adds fixed-file policy/checkpoint binding, exclusive lifetime, atomic startup
+generation commitment and same-Manager current-intent/candidate review. Its
+production constructor and service/CLI remain unavailable pending trusted initial
+enrollment and native storage qualification; no native publication bridge exists.
 Serving, publication and native namespace authority remain unavailable.
 
 ## Current status

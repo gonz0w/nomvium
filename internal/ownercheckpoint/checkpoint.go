@@ -74,6 +74,15 @@ type Summary struct {
 	PendingZones            []string
 }
 
+// IntendedCatalog returns detached unbound R-M01 data. A successful parse or
+// this accessor establishes neither current ownership nor namespace authority.
+func (c *Checkpoint) IntendedCatalog() []byte {
+	if c == nil || c.data == nil {
+		return nil
+	}
+	return c.data.intended.Export()
+}
+
 // Parse checks framing before ordered payload validation. No field, checksum or
 // successful parse authenticates a policy, receipt, native effect or owner.
 func Parse(in []byte) (*Checkpoint, error) {

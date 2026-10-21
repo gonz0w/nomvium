@@ -263,7 +263,7 @@ func TestHTTPPublicSharedPrebodyConcurrency(t *testing.T) {
 			m.state.mu.Lock()
 			held := m.state.slots
 			if class == authenticatedWork {
-				held = m.state.http.authenticated
+				held = m.state.authenticated
 			}
 			m.state.mu.Unlock()
 			if held != cap {
@@ -283,7 +283,7 @@ func TestHTTPPublicSharedPrebodyConcurrency(t *testing.T) {
 				t.Fatal("private providers overlapped")
 			}
 			m.state.mu.Lock()
-			if m.state.slots != 0 || m.state.http.authenticated != 0 {
+			if m.state.slots != 0 || m.state.authenticated != 0 {
 				t.Error("shared slots leaked")
 			}
 			m.state.mu.Unlock()

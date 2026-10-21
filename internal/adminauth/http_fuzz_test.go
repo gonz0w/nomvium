@@ -88,7 +88,7 @@ func FuzzHTTP(f *testing.F) {
 				}
 			}
 			m.state.mu.Lock()
-			slots, authenticated, budget := m.state.slots, m.state.http.authenticated, m.state.budget
+			slots, authenticated, budget := m.state.slots, m.state.authenticated, m.state.budget
 			count := 0
 			for i := range m.state.rows {
 				if m.state.rows[i].serial != 0 {

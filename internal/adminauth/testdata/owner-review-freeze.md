@@ -33,3 +33,18 @@ A-HTTP literals; no new owner Go source exists at this freeze.
 A fresh independent review of the full O-REVIEW/1 contract and this table remains
 required before delivery. Additional findings/cases are labeled separately from
 this preimplementation freeze.
+
+## Independent O-REVIEW/1 response received after initial owner Go edit
+
+The fresh review response arrived after the initial owner Go files were written;
+do not represent this addendum as an independently executed/pre-Go literal oracle.
+It cleared the supplied private connected contract, retained the positive factory
+gate and confirmed the S1..R5 refusal/success requirements above. Its additional
+delivery invariant is one shared Manager slot per admitted operation: future HTTP
+dispatch must transfer its reservation rather than nest another owner acquisition.
+The initial direct owner methods acquire exactly one; no HTTP owner route exists.
+Its specific further cases require: permitted A edit returns complete R-M03 bytes
+with zero disk changes; directory sync failure after rename remains uncertain;
+historical ack names may differ; contention refuses before state loading; late
+auth failure overrides a computed policy error. Root must verify actual files
+and execution; the reviewer has no executor and claims neither.

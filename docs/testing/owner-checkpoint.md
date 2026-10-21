@@ -46,7 +46,10 @@ The source byte/cardinality caps do not qualify RSS; the strict process maximum
 remains **134217727 bytes**. Future native publisher caller rights, fencing,
 replay handling and positive bridge remain separately gated and unimplemented.
 
-No actual fencing, recovery, filesystem-store write, native DNS operation,
+The separate [connected owner-review source](owner-review.md) now exercises
+actual startup-store writes on newly retained synthetic Mac fixtures. The pure
+codec remains unbound and performs no I/O. No actual fencing, recovery, production
+filesystem-store write, native DNS operation,
 credential provisioning, security change, deployment or activation occurs.
 Unannounced VM rollback and live cloning remain unsupported. All native,
 resource, integration and full capability acceptance gates stay open; Draft219

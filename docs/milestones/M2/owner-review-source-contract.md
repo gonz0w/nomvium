@@ -87,6 +87,9 @@ then auth only; no I/O/entropy under owner gate. Release both reservations once.
 Transport route/body/response contracts and minimal service/CLI wiring remain in
 this same draft capability, not another model campaign. Existing A-HTTP small
 login-body limits must not be reused for 64-KiB candidates/256-KiB complete reviews.
+Future HTTP dispatch must transfer its exact private held Manager reservation
+into owner work rather than acquire a nested second slot. No such route is wired
+by this source batch; the public Current/Review methods claim one slot directly.
 
 ## Focused acceptance obligations
 

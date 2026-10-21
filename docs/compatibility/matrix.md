@@ -1,5 +1,16 @@
 # Compatibility and evidence
 
+## Connected intended-state review source — 2026-10-21
+
+The [private file-backed owner integration](../testing/owner-review.md) connects
+protected policy/checkpoint binding, permanent flock lifetime, atomic startup
+generation persistence and shared-Manager authenticated current/candidate review.
+Mac retained synthetic-file checks exercise actual file operations with projected
+root-role metadata; OpenBSD compile is separate. No positive public production
+constructor, service/CLI wiring, seed provenance, native durability/RSS proof or
+publisher/backend authority is supplied. Native qualification and complete DNS
+apply/query/recovery/stability acceptance remain open; Draft219 remains draft.
+
 ## Go 1.27.3 source repair — 2026-10-21
 
 The [security repair](../engineering/go-1.27.3-security-review.md) updates the

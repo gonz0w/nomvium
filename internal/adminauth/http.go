@@ -12,11 +12,10 @@ import (
 // publication owner, current record catalog or native capability.
 type HTTPHandler struct{ shared *httpShared }
 type httpShared struct {
-	owner         *state
-	manager       *Manager
-	authority     string
-	authenticated int // Protected by owner.mu, shared across every handler/class.
-	clock         httpClock
+	owner     *state
+	manager   *Manager
+	authority string
+	clock     httpClock
 }
 
 // This is transport-deadline time only. Authentication always uses state.sample.
