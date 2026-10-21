@@ -1,5 +1,16 @@
 # Compatibility and evidence
 
+## Pure owner-checkpoint source — 2026-10-21
+
+The [O-CP/1 codec and staged-startup slice](../testing/owner-checkpoint.md)
+preserves immutable unbound intended/pending/historical data under the adopted
+checkpoint/cold-recovery direction. Its independent80-case contract/literals
+were signed before Go. Portable tests and OpenBSD compile-only checks remain
+distinct from actual storage/lifetime, joint authentication/owner admission,
+restore, native publication and strict134217727-byte qualification. No real
+store/current-owner provider or native effect is introduced. Unannounced VM
+rollback/live cloning remain unsupported; Draft219 stays draft.
+
 ## Adopted COMMAND/v2 transport — implementation in progress
 
 The maintainer explicitly adopted the bounded completion transport for disposable

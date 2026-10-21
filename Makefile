@@ -40,7 +40,7 @@ go-check:
 	GOOS=openbsd GOARCH=amd64 CGO_ENABLED=0 sh tools/go.sh build ./tools/research-patch
 	GOOS=openbsd GOARCH=amd64 CGO_ENABLED=0 sh tools/go.sh test -c -o .tools/build/research-patch-tests-openbsd-amd64 ./tools/research-patch
 
-verify: auth-oracle check lint test secrets go-check
+verify: auth-oracle checkpoint-oracle check lint test secrets go-check
 
 native-lab:
 	.tools/venv/bin/python3 tools/dns-lab.py
@@ -87,3 +87,15 @@ auth-fuzz:
 auth-openbsd-compile:
 	@mkdir -p .tools/build
 	GOOS=openbsd GOARCH=amd64 CGO_ENABLED=0 sh tools/go.sh test -c -o .tools/build/adminauth-tests-openbsd-amd64 ./internal/adminauth
+
+.PHONY: checkpoint-oracle checkpoint-race checkpoint-fuzz checkpoint-openbsd-compile
+checkpoint-oracle:
+	.tools/venv/bin/python3 internal/ownercheckpoint/testdata/oracle.py --check
+	.tools/venv/bin/python3 internal/ownercheckpoint/testdata/boundary-addendum.py --check
+checkpoint-race:
+	sh tools/go.sh test -race -count=1 -timeout=60s ./internal/ownercheckpoint
+checkpoint-fuzz:
+	sh tools/go.sh test ./internal/ownercheckpoint -run '^$$' -fuzz '^FuzzCheckpoint$$' -fuzztime=3s -parallel=1 -timeout=30s
+checkpoint-openbsd-compile:
+	@mkdir -p .tools/build
+	GOOS=openbsd GOARCH=amd64 CGO_ENABLED=0 sh tools/go.sh test -c -o .tools/build/ownercheckpoint-tests-openbsd-amd64 ./internal/ownercheckpoint

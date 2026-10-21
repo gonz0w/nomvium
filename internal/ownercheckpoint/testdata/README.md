@@ -27,3 +27,11 @@ overwriting evidence. Future corrections must preserve this original freeze.
 These are synthetic unbound assertions and staged data only. They establish no
 durable commit, exclusive writer, actual recovery, current owner/auth admission,
 generation issuance, whole-image anti-rollback, native publication or RSS bound.
+
+After implementation, independent review supplied one separate maximum-length
+pending-zone-ID case in `boundary-addendum.py` and `boundary-addendum.json`.
+It uses only the frozen independent encoder, without product output, and is
+explicitly postimplementation coverage. It pins eight32-byte IDs, a32-byte
+incarnation and526 bytes of maximum framing/metadata overhead. The original80
+cases and their freeze remain byte-identical. All81 cases run through the same
+complete-summary, repeated-startup and whole-buffer mutation assertions.

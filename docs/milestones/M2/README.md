@@ -9,7 +9,8 @@ The [bounded owner/backend proposal](owner-backend-proposal.md) now recommends a
 co-located owner, fixed checkpoint files, joint final review admission and an
 explicit operator-fenced restore/clone profile. That checkpoint/cold-recovery
 direction was adopted for scoped source work at12:16:56UTC on2026-10-21.
-The [first pure checkpoint contract](checkpoint-source-contract.md) adds no
+The [first pure checkpoint contract](checkpoint-source-contract.md) and
+[codec/staged startup source](../../testing/owner-checkpoint.md) add no
 successful owner provider, actual IPC or native publication operation. Future
 publisher authority and unannounced rollback/live-clone support remain excluded.
 
