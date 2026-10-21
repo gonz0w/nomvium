@@ -28,18 +28,22 @@ const reviewCandidate = `{"records":[{"id":"host","zone_id":"lan","name":"host.h
 // This does not exercise a protected root chain, actual /etc or OpenBSD runtime.
 type reviewFiles struct {
 	nativeVerifierFiles
-	root  string
-	held  map[int]string
-	calls map[string]int
-	fault string
-	cell  *recordOwnerCell
+	root                 string
+	held                 map[int]string
+	calls                map[string]int
+	fault                string
+	cell                 *recordOwnerCell
+	stableDirectoryLinks bool
 }
 
 func (f *reviewFiles) path(name string) string {
 	return filepath.Join(f.root, strings.TrimPrefix(name, "/"))
 }
 func (f *reviewFiles) role(name string, facts verifierFacts) verifierFacts {
-	for _, node := range []int{0, 1, 2, 3, 4, 5} {
+	if f.stableDirectoryLinks && name == ownerNames()[6] {
+		facts.links = 2
+	} // Explicit synthetic target metadata, never native proof.
+	for _, node := range []int{0, 1, 2, 3, 4, 5, 9} {
 		if name == ownerNames()[node] {
 			facts.uid = 0
 		}
@@ -109,7 +113,22 @@ func (f *reviewFiles) write(fd int, data []byte) (int, error) {
 	if f.fault == "write-error" {
 		return 0, errors.New("synthetic write refusal")
 	}
-	return syscall.Write(fd, data)
+	n, err := syscall.Write(fd, data)
+	if err == nil && f.fault == "state-appears" {
+		file, e := os.OpenFile(f.path(ownerNames()[8]), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+		if e != nil {
+			return n, e
+		}
+		_, e = file.Write([]byte("appeared-state-retained"))
+		closeErr := file.Close()
+		if e != nil {
+			return n, e
+		}
+		if closeErr != nil {
+			return n, closeErr
+		}
+	}
+	return n, err
 }
 func (f *reviewFiles) sync(fd int) error {
 	if f.held[fd] == ownerNames()[6] {
@@ -198,9 +217,9 @@ func newReviewFiles(t *testing.T) (*reviewFiles, *Bootstrap, *Manager, *fixtureP
 			t.Fatal(err)
 		}
 	}
-	for name, value := range map[string][]byte{ownerNames()[3]: []byte(reviewPolicy), ownerNames()[7]: {}, ownerNames()[8]: reviewCheckpoint(reviewPolicy, 7, 1)} {
+	for name, value := range map[string][]byte{ownerNames()[3]: []byte(reviewPolicy), ownerNames()[9]: []byte(reviewCatalog), ownerNames()[7]: {}, ownerNames()[8]: reviewCheckpoint(reviewPolicy, 7, 1)} {
 		mode := os.FileMode(0o600)
-		if name == ownerNames()[3] {
+		if name == ownerNames()[3] || name == ownerNames()[9] {
 			mode = 0o644
 		}
 		if err := os.WriteFile(f.path(name), value, mode); err != nil {

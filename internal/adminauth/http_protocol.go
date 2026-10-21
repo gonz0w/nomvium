@@ -20,6 +20,8 @@ const (
 	loginRequest
 	statusRequest
 	logoutRequest
+	recordCurrent
+	recordReview
 )
 
 type httpEnvelope struct {
@@ -162,6 +164,24 @@ func httpRoute(path, method string) (httpEnvelope, int) {
 		if method == "POST" {
 			e.operation = logoutRequest
 		}
+	case "/records/browser/current", "/records/cli/current":
+		e.channel = CLI
+		if path == "/records/browser/current" {
+			e.channel = Browser
+		}
+		allow = "GET"
+		if method == "GET" {
+			e.operation = recordCurrent
+		}
+	case "/records/browser/review", "/records/cli/review":
+		e.channel = CLI
+		if path == "/records/browser/review" {
+			e.channel = Browser
+		}
+		allow = "POST"
+		if method == "POST" {
+			e.operation = recordReview
+		}
 	default:
 		return e, 404
 	}
@@ -237,11 +257,12 @@ func (h *httpShared) envelope(r *http.Request) (httpEnvelope, int) {
 			expected = "application/x-www-form-urlencoded"
 		}
 		raw := one("content-length")
-		if !length || len(raw) < 1 || len(raw) > 4 || raw[0] < '1' || raw[0] > '9' || !httpDigits(raw) || r.ContentLength < 1 || r.ContentLength > 4096 || one("content-type") != expected || r.Body == nil || r.Body == http.NoBody {
+		limit := httpBodyLimit(e)
+		if !length || len(raw) < 1 || len(raw) > len(strconv.Itoa(limit)) || raw[0] < '1' || raw[0] > '9' || !httpDigits(raw) || r.ContentLength < 1 || r.ContentLength > int64(limit) || one("content-type") != expected || r.Body == nil || r.Body == http.NoBody {
 			return e, 400
 		}
 		count, _ := strconv.ParseInt(raw, 10, 64)
-		if count > 4096 || count != r.ContentLength {
+		if count > int64(limit) || count != r.ContentLength {
 			return e, 400
 		}
 	}
@@ -303,9 +324,23 @@ func httpDigits(value string) bool {
 }
 
 func readHTTPBody(r *http.Request, t *httpTiming) ([]byte, int) {
-	var data [4097]byte
+	return readHTTPBodyLimit(r, t, 4096)
+}
+
+func httpBodyLimit(e httpEnvelope) int {
+	if e.operation == recordReview {
+		if e.channel == Browser {
+			return 200704
+		}
+		return 66560
+	}
+	return 4096
+}
+
+func readHTTPBodyLimit(r *http.Request, t *httpTiming, limit int) ([]byte, int) {
+	data := make([]byte, limit+1)
 	used := 0
-	for range 4097 {
+	for range limit + 1 {
 		if !t.check(r) {
 			return nil, 503
 		}
@@ -317,7 +352,7 @@ func readHTTPBody(r *http.Request, t *httpTiming) ([]byte, int) {
 			return nil, 503
 		}
 		used += n
-		if used > 4096 || int64(used) > r.ContentLength {
+		if used > limit || int64(used) > r.ContentLength {
 			return nil, 400
 		}
 		if err == io.EOF {

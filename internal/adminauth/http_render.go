@@ -19,6 +19,7 @@ type httpResponse struct {
 	status  int
 	headers http.Header
 	body    []byte
+	limit   int // Trusted route-selected cap; zero retains the auth-only 1024 cap.
 }
 
 func httpCookie(name, value string, clearCookie bool) string {
@@ -48,7 +49,7 @@ func responseHTTP(status int, body []byte, html bool, cookies []string, allow st
 	if allow != "" {
 		h.Set("Allow", allow)
 	}
-	return httpResponse{status, h, body}
+	return httpResponse{status: status, headers: h, body: body}
 }
 
 func errorHTTP(status int, cookies []string, allow string) httpResponse {
@@ -64,6 +65,8 @@ func errorHTTP(status int, cookies []string, allow string) httpResponse {
 		code = "not_found"
 	case 405:
 		code = "method_not_allowed"
+	case 409:
+		code = "stale_state"
 	case 429:
 		code = "throttled"
 	default:
@@ -107,7 +110,11 @@ func renderHTTP(page *template.Template, principal, csrf string, cookies []strin
 }
 
 func (r httpResponse) bounded() bool {
-	if len(r.body) > 1024 {
+	limit := r.limit
+	if limit == 0 {
+		limit = 1024
+	}
+	if len(r.body) > limit {
 		return false
 	}
 	size := 0

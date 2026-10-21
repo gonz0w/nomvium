@@ -35,8 +35,10 @@ sessions. The [protected bootstrap](docs/milestones/M2/admin-bootstrap-contract.
 adds fixed-path verifier loading and a one-attempt shared Manager source API.
 The [A-HTTP protocol](docs/milestones/M2/admin-http-contract.md) adds in-memory
 browser/CLI-class login, prelogin, status and logout handlers sharing that Manager.
-Actual provisioning, service-entrypoint/listener wiring, a CLI executable and
-native publication remain absent.
+The [operator review source](docs/testing/operator-review.md) now supplies explicit
+manual-only initial enrollment, protected startup/application composition, a local
+offline CLI and browser/CLI record routes. Actual provisioning, listener/server
+identity and native publication remain unavailable.
 The [intended-state owner semantics](docs/milestones/M2/owner-state-semantics.md)
 are adopted: one serialized durable owner, review-only integration first and
 pending native failure blocking normal changes until recovery. The concrete
@@ -44,9 +46,10 @@ pending native failure blocking normal changes until recovery. The concrete
 is adopted for scoped source work. Its [pure checkpoint codec and staged startup](docs/testing/owner-checkpoint.md)
 preserve unbound intent data. The [connected private owner review source](docs/testing/owner-review.md)
 adds fixed-file policy/checkpoint binding, exclusive lifetime, atomic startup
-generation commitment and same-Manager current-intent/candidate review. Its
-production constructor and service/CLI remain unavailable pending trusted initial
-enrollment and native storage qualification; no native publication bridge exists.
+generation commitment and same-Manager current-intent/candidate review. The
+source constructors and offline CLI now bind an explicit root-held initial
+catalog on every review-only startup. Native storage/activation, network endpoint
+identity and publication remain unqualified; no native publication bridge exists.
 Serving, publication and native namespace authority remain unavailable.
 
 ## Current status

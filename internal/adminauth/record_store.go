@@ -4,6 +4,7 @@ package adminauth
 import (
 	"bytes"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -25,8 +26,8 @@ type ownerFiles interface {
 	renameNext() error
 }
 
-func ownerNames() [9]string {
-	return [9]string{"/", "/etc", "/etc/nomvium", "/etc/nomvium/owner.policy", "/var", "/var/db", "/var/db/nomvium-management", "/var/db/nomvium-management/owner.lock", "/var/db/nomvium-management/owner.state"}
+func ownerNames() [10]string {
+	return [10]string{"/", "/etc", "/etc/nomvium", "/etc/nomvium/owner.policy", "/var", "/var/db", "/var/db/nomvium-management", "/var/db/nomvium-management/owner.lock", "/var/db/nomvium-management/owner.state", "/etc/nomvium/owner.initial"}
 }
 
 const ownerNext = "/var/db/nomvium-management/owner.next"
@@ -95,11 +96,12 @@ func catalogZones(d *records.Draft) []byte {
 type recordStore struct {
 	files     ownerFiles
 	uid       uint32
-	held      [9]int
-	facts     [9]verifierFacts
+	held      [10]int
+	facts     [10]verifierFacts
 	staged    []byte
 	uncertain bool
 	outcome   checkpointOutcome
+	enrolling bool
 	lockMu    sync.Mutex // Serializes the sole close attempt after worker drainage.
 }
 
@@ -117,7 +119,7 @@ func ownerRole(f verifierFacts, node int, uid uint32, emptyState bool) bool {
 	if f.mode&0o7000 != 0 {
 		return false
 	}
-	if node != 3 && node != 7 && node != 8 {
+	if node != 3 && node != 7 && node != 8 && node != 9 {
 		if f.mode&0o170000 != 0o040000 || f.links == 0 {
 			return false
 		}
@@ -129,8 +131,12 @@ func ownerRole(f verifierFacts, node int, uid uint32, emptyState bool) bool {
 	if f.mode&0o170000 != 0o100000 || f.links != 1 {
 		return false
 	}
-	if node == 3 {
-		return f.uid == 0 && f.mode&0o777 == 0o644 && f.size > 0 && f.size <= 8192
+	if node == 3 || node == 9 {
+		limit := int64(8192)
+		if node == 9 {
+			limit = 65536
+		}
+		return f.uid == 0 && f.mode&0o777 == 0o644 && f.size > 0 && f.size <= limit
 	}
 	if f.uid != uid || f.mode&0o777 != 0o600 {
 		return false
@@ -151,7 +157,7 @@ func (s *recordStore) openNode(i int) error {
 	if i == 7 {
 		fd, err = s.files.openLock()
 	} else {
-		fd, err = s.files.open(name, i != 3 && i != 8)
+		fd, err = s.files.open(name, i != 3 && i != 8 && i != 9)
 	}
 	if err != nil || fd < 0 {
 		return ErrConfiguration
@@ -207,32 +213,33 @@ func (s *recordStore) consistent(committed bool) bool {
 	return true
 }
 
-func loadRecordStore(b *Bootstrap, files ownerFiles) (*recordStore, *records.Draft, *records.ManualAuthority, error) {
-	s := &recordStore{files: files, outcome: checkpointUnchanged}
+func openRecordInputs(b *Bootstrap, files ownerFiles, enrolling bool) (*recordStore, *ownerPolicy, *records.Draft, error) {
+	s := &recordStore{files: files, outcome: checkpointUnchanged, enrolling: enrolling}
 	for i := range s.held {
 		s.held[i] = -1
 	}
-	fail := func() (*recordStore, *records.Draft, *records.ManualAuthority, error) {
-		return s, nil, nil, ErrConfiguration
-	}
+	fail := func() (*recordStore, *ownerPolicy, *records.Draft, error) { return s, nil, nil, ErrConfiguration }
 	uid := files.effectiveUID()
 	if uid <= 0 || uid > math.MaxUint32 {
 		return fail()
 	}
 	s.uid = uint32(uid)
 	for i := range s.held {
-		if err := s.openNode(i); err != nil {
+		if enrolling && i == 8 {
+			continue
+		}
+		if s.openNode(i) != nil {
 			return fail()
 		}
 	}
-	if !s.nextAbsent() {
+	if !s.nextAbsent() || enrolling && !s.stateAbsent() {
 		return fail()
 	}
 	policyBytes, err := s.readNode(3, 8192)
 	if err != nil {
 		return fail()
 	}
-	stateBytes, err := s.readNode(8, 196608)
+	initialBytes, err := s.readNode(9, 65536)
 	if err != nil || !s.consistent(false) || !s.nextAbsent() {
 		return fail()
 	}
@@ -240,28 +247,88 @@ func loadRecordStore(b *Bootstrap, files ownerFiles) (*recordStore, *records.Dra
 	if err != nil || policy.principal != b.Authentication().state.principal || policy.reference != b.PolicyReference() {
 		return fail()
 	}
+	initial, err := records.ParseDraft(initialBytes)
+	if err != nil || !bytes.Equal(initialBytes, initial.Export()) || !bytes.Equal(catalogZones(initial), policy.zones) {
+		return fail()
+	}
+	var catalog struct {
+		Records []struct{ Owner struct{ Kind, Source string } }
+	}
+	if json.Unmarshal(initial.Export(), &catalog) != nil {
+		return fail()
+	}
+	for _, r := range catalog.Records {
+		if r.Owner.Kind != "manual" || r.Owner.Source != "" {
+			return fail()
+		}
+	}
+	return s, policy, initial, nil
+}
+
+func loadRecordStore(b *Bootstrap, files ownerFiles) (*recordStore, *records.Draft, *records.ManualAuthority, error) {
+	s, policy, initial, err := openRecordInputs(b, files, false)
+	fail := func() (*recordStore, *records.Draft, *records.ManualAuthority, error) {
+		return s, nil, nil, ErrConfiguration
+	}
+	if err != nil {
+		return fail()
+	}
+	stateBytes, err := s.readNode(8, 196608)
+	if err != nil || !s.consistent(false) || !s.nextAbsent() {
+		return fail()
+	}
 	checkpoint, err := ownercheckpoint.Parse(stateBytes)
 	if err != nil {
 		return fail()
 	}
 	meta := checkpoint.Summary()
-	if meta.Phase != ownercheckpoint.Ready || meta.Incarnation != policy.incarnation || meta.PolicyDigest != policy.digest {
-		return fail()
-	}
-	current, err := records.ParseDraft(checkpoint.IntendedCatalog())
-	if err != nil || !bytes.Equal(catalogZones(current), policy.zones) {
+	if meta.Phase != ownercheckpoint.Ready || meta.Incarnation != policy.incarnation || meta.PolicyDigest != policy.digest || !bytes.Equal(checkpoint.IntendedCatalog(), initial.Export()) {
 		return fail()
 	}
 	candidate, err := ownercheckpoint.StageStartup(checkpoint)
 	if err != nil {
 		return fail()
 	}
-	authority, err := records.NewManualAuthority(current, policy.principal, policy.zoneIDs, meta.Incarnation, candidate.Summary().Generation)
+	authority, err := records.NewManualAuthority(initial, policy.principal, policy.zoneIDs, meta.Incarnation, candidate.Summary().Generation)
 	if err != nil {
 		return fail()
 	}
 	s.staged = candidate.Export()
-	return s, current, authority, nil
+	return s, initial, authority, nil
+}
+
+func loadRecordSeed(b *Bootstrap, files ownerFiles) (*recordStore, error) {
+	s, policy, initial, err := openRecordInputs(b, files, true)
+	if err != nil {
+		return s, err
+	}
+	// This builder is reachable only after independent protected input admission.
+	// Parse verifies the same closed O-CP format before any filesystem write.
+	catalog := initial.Export()
+	out := []byte("nomvium-owner-checkpoint-v1\n")
+	payload := []byte{byte(len(policy.incarnation))}
+	payload = append(payload, policy.incarnation...)
+	payload = binary.BigEndian.AppendUint64(payload, 1)
+	payload = append(payload, policy.digest[:]...)
+	payload = append(payload, byte(ownercheckpoint.Ready))
+	payload = binary.BigEndian.AppendUint32(payload, uint32(len(catalog)))
+	payload = append(payload, catalog...)
+	payload = append(payload, 0, 0) // No acknowledgement or pending/native attempt.
+	out = binary.BigEndian.AppendUint32(out, uint32(len(payload)))
+	out = append(out, payload...)
+	checksum := sha256.Sum256(append([]byte("nomvium-owner-checkpoint-checksum-v1\n"), out...))
+	out = append(out, checksum[:]...)
+	checked, err := ownercheckpoint.Parse(out)
+	if err != nil {
+		return s, ErrConfiguration
+	}
+	s.staged = checked.Export()
+	return s, nil
+}
+
+func (s *recordStore) stateAbsent() bool {
+	_, err := s.files.lstat(ownerNames()[8])
+	return errors.Is(err, fs.ErrNotExist)
 }
 
 // Each numeric descriptor has one close attempt. Unknown cleanup cannot refund
@@ -324,6 +391,9 @@ func (s *recordStore) commit() error {
 		return ErrUnavailable
 	}
 	if !s.closeOne(8) {
+		return ErrUnavailable
+	}
+	if s.enrolling && !s.stateAbsent() {
 		return ErrUnavailable
 	}
 	s.outcome = checkpointCommitUnknown

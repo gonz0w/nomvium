@@ -8,10 +8,52 @@ import (
 )
 
 // RecordOwner supplies authenticated committed-intent review only. Copies alias
-// one private lifetime. No positive public constructor exists until initial
-// enrollment/import provenance and native storage qualification are complete.
+// one private lifetime. Fixed source startup binds explicit protected initial
+// provenance; native activation and filesystem qualification remain incomplete.
 // Neither a Context, checkpoint nor request catalog can construct this handle.
 type RecordOwner struct{ cell *recordOwnerCell }
+
+// beginReserved borrows the outer HTTP request's exact live Manager slot. The
+// request retains ownership through rendering/output; only owner work is added.
+func (o *RecordOwner) beginReserved(ctx *Context, held workHandle) error {
+	if o == nil || o.cell == nil {
+		return ErrUnavailable
+	}
+	c := o.cell
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.active || c.retired {
+		return ErrUnavailable
+	}
+	if c.busy {
+		return ErrBusy
+	}
+	s := c.manager.state
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if held.cell == nil || held.cell.owner != s || held.cell.class != authenticatedWork || !held.cell.held.Load() {
+		return ErrInput
+	}
+	if err := s.sample(); err != nil {
+		return err
+	}
+	if _, err := s.exact(ctx); err != nil {
+		return err
+	}
+	c.busy = true
+	return nil
+}
+
+func (o *RecordOwner) endReserved() {
+	c := o.cell
+	c.mu.Lock()
+	c.busy = false
+	closeNow, store := c.retired, c.store
+	c.mu.Unlock()
+	if closeNow && store != nil {
+		store.closeLock()
+	}
+}
 
 type recordOwnerCell struct {
 	mu                                         sync.Mutex
@@ -22,8 +64,8 @@ type recordOwnerCell struct {
 	authority                                  *records.ManualAuthority
 }
 
-// start is private source integration, never a request/provider API. Production
-// fixed-file operations remain unwired; tests bind only fresh synthetic files.
+// start is private source integration, never a request/provider API. Fixed-file
+// source composition exists; tests bind only fresh synthetic files.
 func (c *recordOwnerCell) start(b *Bootstrap, f ownerFiles, target string) (*RecordOwner, error) {
 	c.mu.Lock()
 	if c.starting {

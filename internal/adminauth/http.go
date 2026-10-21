@@ -10,7 +10,10 @@ import (
 
 // HTTPHandler supplies only the A-HTTP authentication protocol, not a listener,
 // publication owner, current record catalog or native capability.
-type HTTPHandler struct{ shared *httpShared }
+type HTTPHandler struct {
+	shared      *httpShared
+	recordOwner *RecordOwner
+}
 type httpShared struct {
 	owner     *state
 	manager   *Manager
@@ -51,7 +54,27 @@ func NewHTTPHandler(bootstrap *Bootstrap, authority string) (*HTTPHandler, error
 	if s.http.authority != authority {
 		return nil, ErrInput
 	}
-	return &HTTPHandler{s.http}, nil
+	return &HTTPHandler{shared: s.http}, nil
+}
+
+// NewRecordHTTPHandler is trusted composition only; request data never selects
+// an owner or Manager. Handler copies share both existing private lifetimes.
+func NewRecordHTTPHandler(b *Bootstrap, o *RecordOwner, authority string) (*HTTPHandler, error) {
+	if o == nil || o.cell == nil {
+		return nil, ErrInput
+	}
+	c := o.cell
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if !c.active || c.retired || c.manager != b.Authentication() {
+		return nil, ErrUnavailable
+	}
+	h, err := NewHTTPHandler(b, authority)
+	if err != nil {
+		return nil, err
+	}
+	h.recordOwner = &RecordOwner{cell: c}
+	return h, nil
 }
 
 type httpTiming struct {
@@ -101,6 +124,12 @@ func (h *HTTPHandler) serve(w http.ResponseWriter, r *http.Request, clock *httpC
 	m := h.shared.manager
 	var held workHandle
 	defer func() { held.release() }()
+	ownerHeld := false
+	defer func() {
+		if ownerHeld {
+			h.recordOwner.endReserved()
+		}
+	}()
 	var issued *Context
 	issuedDelivered := false
 	// Registered before any issuance: every refusal/panic owns the same one cleanup.
@@ -112,11 +141,21 @@ func (h *HTTPHandler) serve(w http.ResponseWriter, r *http.Request, clock *httpC
 	var clearSession []string
 	envelope := httpEnvelope{}
 	fail := func(status int) httpResponse { return errorHTTP(status, clearSession, envelope.allow) }
-	response := func() httpResponse {
+	response := func() (result httpResponse) {
 		var status int
 		envelope, status = h.shared.envelope(r)
+		if h.recordOwner == nil && (status == 0 || status == 405) {
+			switch r.URL.Path {
+			case "/records/browser/current", "/records/browser/review", "/records/cli/current", "/records/cli/review":
+				return fail(404)
+			}
+		}
 		if status != 0 {
 			return fail(status)
+		}
+		recordRequest := envelope.operation == recordCurrent || envelope.operation == recordReview
+		if recordRequest && h.recordOwner == nil {
+			return fail(404)
 		}
 		if !timing.check(r) {
 			return fail(503)
@@ -149,11 +188,27 @@ func (h *HTTPHandler) serve(w http.ResponseWriter, r *http.Request, clock *httpC
 					return fail(statusHTTP(err))
 				}
 			}
-		} else if envelope.operation == statusRequest || envelope.operation == logoutRequest {
+		} else if envelope.operation == statusRequest || envelope.operation == logoutRequest || recordRequest {
 			return fail(401)
 		}
 		if !timing.check(r) {
 			return fail(503)
+		}
+		if recordRequest {
+			if err := h.recordOwner.beginReserved(current, held); err != nil {
+				return fail(statusHTTP(err))
+			}
+			ownerHeld = true
+			defer func() {
+				if !timing.check(r) {
+					result = fail(503)
+					return
+				}
+				if err := h.recordOwner.admit(current); err != nil {
+					result = fail(statusHTTP(err))
+				}
+			}()
+			return h.recordResponse(r, envelope, current, &timing)
 		}
 		var secret, csrf string
 		if r.Method == "POST" {
@@ -169,7 +224,7 @@ func (h *HTTPHandler) serve(w http.ResponseWriter, r *http.Request, clock *httpC
 				return fail(status)
 			}
 		}
-		var result httpResponse
+		result = httpResponse{}
 		switch envelope.operation {
 		case loginPage:
 			if !timing.check(r) {

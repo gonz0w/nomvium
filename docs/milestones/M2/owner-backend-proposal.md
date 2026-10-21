@@ -1,7 +1,8 @@
 # O-BACKEND/1: bounded intended-state owner and review bridge proposal
 
 Status: **Checkpoint/cold-recovery direction adopted for scoped source work;
-physical storage and current-owner integration unimplemented/unqualified.**
+physical storage/current-owner source implemented in the operator review draft;
+native qualification and operational activation remain absent.**
 2026-10-21. Future publisher architecture remains proposed.
 Continues the [adopted logical semantics](owner-state-semantics.md), selected
 model A and [R-M03](manual-admission-EDD.md). Refs #63/#64/#65/#66.
@@ -12,7 +13,9 @@ source implementation after exact contract/test freeze, not actual fencing,
 native DNS, credential/security changes, activation or deployment. The proposed
 publisher channel/policy/durable-fence architecture is not adopted by that reply.
 The first [checkpoint source contract](checkpoint-source-contract.md) remains
-effect-free. This paper does not supply a successful current-owner provider. No
+effect-free. The later [operator source integration](operator-review-source-contract.md) binds
+explicit initial provenance and the real file-backed review owner; this paper
+itself supplies no runtime/native acceptance. No
 store, account, policy, IPC endpoint, credential, native operation or deployment
 is created. Draft219 and all native/resource/security holds remain unchanged.
 

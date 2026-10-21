@@ -3,10 +3,11 @@
 [O-REVIEW/1](../milestones/M2/owner-review-source-contract.md) connects existing
 policy/checkpoint loading, exclusive lifetime, atomic startup-generation
 commitment and authenticated current-intent/candidate review in `adminauth`.
-There is no exported positive owner constructor or service/CLI wiring yet:
-trusted initial enrollment/import provenance and native storage qualification
-remain required before those can become available. This is source integration,
-not an operator-usable DNS workflow or native owner/publication acceptance.
+The later [operator source increment](operator-review.md) adds explicit root-held
+manual-only initial provenance, fixed startup/application constructors, record
+routes and an offline local CLI. Native filesystem/RSS and operational activation
+remain unqualified. There is no listener/server identity, network CLI, DNS
+publication or end-to-end resolve workflow.
 
 The private adapter opens fixed names, takes nonblocking exclusive flock before
 loading state, independently binds root policy to the same Bootstrap Manager,
@@ -23,8 +24,8 @@ then checks the same active owner and exact Manager session together. Late
 logout, expiry, poison or retirement discards output. Review never writes its
 candidate, advances generation or grants future apply rights. HTTP and owner
 calls share the existing sixteen-slot Manager budget; the owner also permits
-only one worker. Future HTTP dispatch must transfer its held reservation rather
-than acquire another; no current owner route is wired.
+only one worker. HTTP dispatch now borrows its held reservation rather than acquiring another;
+see the operator increment for exact routes and channel/body constraints.
 
 The signed preimplementation contract/root transcription of earlier independent
 conditions is `93968dd`. The fresh complete independent response arrived after

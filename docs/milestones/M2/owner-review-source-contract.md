@@ -5,9 +5,10 @@ The useful source outcome is one connected path from protected existing state,
 through an exclusive durable startup, to current-intent retrieval and R-M03
 candidate review using the **same** A-BOOT Manager. It is never DNS publication.
 No default catalog, observed-state adoption, request-supplied owner or seed is
-accepted. The initial enrollment/import provenance and native filesystem gates
-remain prerequisites for exporting a positive production startup constructor or
-wiring a service. The private source integration is exercised on retained newly
+accepted. The later [O-OPERATOR/1](operator-review-source-contract.md) authorization adds
+explicit manual-only initial enrollment, fixed startup/application constructors,
+record routes and a local offline CLI. Native qualification remains mandatory
+before activation; no listener/server trust architecture is supplied. The private source integration is exercised on retained newly
 created synthetic files; it is an actual filesystem adapter, not a storage model.
 
 ## Protected input and bounds

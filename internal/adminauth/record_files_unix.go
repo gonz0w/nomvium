@@ -5,11 +5,13 @@ package adminauth
 
 import "syscall"
 
-// Unwired production implementation: fixed full names under the independently
+// Fixed source implementation (native activation unqualified): fixed full names under the independently
 // protected ancestry contract, not descriptor-relative or privileged helpers.
 type nativeOwnerFiles struct{ nativeVerifierFiles }
 
-var _ ownerFiles = nativeOwnerFiles{} // Compile the unwired production binding.
+var _ ownerFiles = nativeOwnerFiles{} // Compile the fixed production source binding.
+
+func productionOwnerFiles() ownerFiles { return nativeOwnerFiles{} }
 
 func (nativeOwnerFiles) openLock() (int, error) {
 	return syscall.Open(ownerNames()[7], syscall.O_RDWR|syscall.O_NOFOLLOW|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0)

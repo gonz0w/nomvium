@@ -1,5 +1,18 @@
 # Compatibility and evidence
 
+## Explicit enrollment and operator review source — 2026-10-21
+
+[O-OPERATOR/1](../testing/operator-review.md) adds root-held canonical manual-only
+initial input, explicit enrollment, fixed startup/application source, offline
+management-role CLI and authenticated browser/CLI current/review routes. Requests
+borrow one existing Manager reservation through output and add one owner worker.
+The full developer flow uses real retained Mac file operations with explicitly
+projected root/directory-link metadata. An unprojected APFS initial enrollment
+remains honestly refused as commit-unknown when directory links change. No
+production checker was weakened. Native filesystem/RSS/browser/activation and
+management endpoint identity stay unqualified. No default network CLI, listener,
+TLS/key custody, publisher authority or DNS apply/query effect is added.
+
 ## Connected intended-state review source — 2026-10-21
 
 The [private file-backed owner integration](../testing/owner-review.md) connects
