@@ -64,9 +64,14 @@ Root/zone/M stores are connected to these adapters in retained-file tests.
 Inherited-launch and owned-command source has no native-success factory. An
 installed profile must prove its exact executable exclusion window, actual
 credential/descriptor inheritance, descendant exclusion and aggregate resource
-lifetime. Wait is attempted once; source forbids stop after beginning Wait, so a
-hang retains its lease and finite waiting/escalation remains unqualified. Do not
-claim bounds from a deadline or substitute process exit for that native proof.
+lifetime. The [terminal controller](publisher-settlement-and-wait.md) now uses
+serialized exact-child nonblocking reaping and one bounded stop escalation,
+retaining the lease on final timeout or uncertainty. It does not use concurrent
+blocking Wait/Signal, whose OpenBSD PID-reuse race is documented in the pinned
+Go source. Deadlines remain failure even after known cleanup. Native timing and
+whole lifetime qualification remain absent; process exit alone is insufficient.
 The queued-reload settlement interface also requires known terminal resources;
-its actual predicate/provider remains unimplemented. These are acceptance gates,
+its actual predicate/provider remains unimplemented. Retained NSD4.15.2 source
+exposes no supported exact-request queue/retirement barrier; the proposed local
+backend extension is a separate unadopted decision. These are acceptance gates,
 not permission to exceed memory limits or perform native/security operations.

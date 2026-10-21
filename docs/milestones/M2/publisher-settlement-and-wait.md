@@ -79,7 +79,8 @@ the enclosing lease; no retry, new signal or replacement follows.
 
 Bound terminal observation to two seconds, then allow the existing one exact
 child KILL escalation and two seconds for nonblocking reaping, polling no faster
-than every ten milliseconds. Clamp initial observation to an earlier existing
+than every ten milliseconds between live observations, apart from the first
+post-stop cleanup check. Clamp initial observation to an earlier existing
 transaction deadline. These are provisional source bounds, not accepted native
 latencies or proof that a syscall/whole invocation finishes within that time.
 Any deadline crossing refuses normal completion and NoApply, even if cleanup is
@@ -87,3 +88,10 @@ subsequently proved. A kill request is never reclamation proof. No goroutine
 may outlive the controller; final timeout keeps ownership and blocks replacement.
 Channel close and the independent lease's descendant/FD/resource proof remain
 required after actual reap. The controller does not manufacture that proof.
+
+The five [independently supplied expectations](../../../internal/adminauth/testdata/publisher-wait-independent.json)
+and this contract were frozen at `b757376` before the wait-controller Go. A later
+expanded content review additionally covers timely/nonzero/late exit, killed or
+stuck children, signal errors, lease failure and poll/stop ordering. Its arrival
+after initial code is retained honestly. All syscall/signal/release operations
+in the new tests are synthetic; no native child is created or signaled.

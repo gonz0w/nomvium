@@ -96,7 +96,7 @@ func (o *publisherOSIO) command(c publisherCommand) error {
 		o.uncertain.Store(true)
 		return ErrUnavailable
 	}
-	if err := child.terminal(); err != nil {
+	if err := child.finishBefore(false, o.deadline, publisherTerminalGrace); err != nil {
 		o.uncertain.Store(true)
 		return err
 	}

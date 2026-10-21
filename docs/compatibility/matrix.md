@@ -447,5 +447,10 @@ checks and completion sealing are portable source evidence only. The compiled
 now compile; tests execute only retained synthetic file kernels and fake process/
 socket I/O. Positive installed parent/resource/profile qualification and NSD
 settlement remain unavailable, as do memory, crash, continuity and cleanup
-acceptance. No DNS serving or
+acceptance. The terminal controller now serializes exact-child nonblocking
+reaping with one stop escalation, retaining ownership on timeout/uncertainty;
+its syscall/signal/release tests are synthetic and do not qualify native timing.
+Stock NSD settlement requires a separate backend decision described in the
+[retained-source review](../milestones/M2/publisher-settlement-and-wait.md).
+No DNS serving or
 OpenBSD runtime support follows from source tests/cross-builds.

@@ -81,17 +81,20 @@ type publisherProcessFixture struct {
 	known        bool
 }
 
-func (p *publisherProcessFixture) wait() (publisherProcessStatus, error) {
-	p.waits++
+func (p *publisherProcessFixture) poll() (publisherProcessStatus, bool, error) {
 	err := p.waitErr
 	if p.done != nil {
 		select {
 		case err = <-p.done:
-		case <-time.After(5 * time.Second):
-			err = ErrUnavailable
+		default:
+			return publisherProcessStatus{}, false, nil
 		}
 	}
-	return publisherProcessStatus{known: p.known, success: err == nil, pid: 1, native: "synthetic-goroutine-only"}, err
+	p.waits++ // Terminal-result consumption, not live WNOHANG observations.
+	if !p.known {
+		return publisherProcessStatus{}, true, ErrUnavailable
+	}
+	return publisherProcessStatus{known: true, success: err == nil, pid: 1, native: "synthetic-goroutine-only"}, true, nil
 }
 func (p *publisherProcessFixture) stop() error { p.stops++; return nil }
 

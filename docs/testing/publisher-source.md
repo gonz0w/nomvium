@@ -89,9 +89,19 @@ Still indispensable before a real operator can add and resolve a record:
   process/aggregate admission, endpoint provenance, continuity, recovery and
   terminal cleanup/stability qualification. Preserve the earlier native
   partial-frame EOF/SERVFAIL and ownership findings.
-- Finite owned-job waiting remains unqualified. Source calls Wait once and
-  conservatively refuses stop after Wait begins; a blocking Wait retains the
-  lease rather than supplying a timeout/escalation or reclamation guarantee.
+- Finite terminal-controller source now serializes exact-child WNOHANG reaping
+  with one stop escalation; final timeout/unknown cleanup retains ownership and
+  refuses replacement. It never uses concurrent blocking Wait/Signal. Timely
+  terminal status still requires the independent resource/descendant/FD lease
+  proof. Two-second observation/reap windows are provisional source bounds,
+  not native syscall/scheduler or whole-invocation timing qualification.
+
+The [settlement/wait decision](../milestones/M2/publisher-settlement-and-wait.md)
+records retained primary-source findings and the unadopted local NSD barrier
+extension versus planned-outage alternative. A stock acknowledgement, PID,
+quiet timer or point answer does not supply settlement. Five independent wait
+expectations were frozen at `b757376` before this wait-controller Go; the later
+expanded content review is not backdated as preimplementation evidence.
   No new containment/security profile is silently adopted to solve this.
 
 The architecture is approved; none of these source/native gates is waived.

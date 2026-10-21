@@ -8,6 +8,7 @@ import (
 	"io"
 	"strings"
 	"sync"
+	"time"
 )
 
 // These private capabilities require the still-unqualified installed/native
@@ -27,7 +28,7 @@ type publisherProcessStatus struct {
 	native         any
 }
 type publisherChildProcess interface {
-	wait() (publisherProcessStatus, error)
+	poll() (publisherProcessStatus, bool, error)
 	stop() error
 }
 type publisherProcessSpec struct {
@@ -50,11 +51,12 @@ type publisherOwnedChild struct {
 	status                                                                        publisherProcessStatus
 }
 
-// stop targets only the retained actual process handle, once, before consuming
-// terminal status. It is never itself cleanup or resource-release evidence.
+// stop targets only the retained exact child, once, before a terminal receipt.
+// The backend serializes it with nonblocking reaping; never use concurrent
+// Process.Wait/Signal on OpenBSD. A stop is never resource-release evidence.
 func (c *publisherOwnedChild) stop() error {
 	c.mu.Lock()
-	if c.process == nil || c.waitAttempted || c.stopAttempted {
+	if c.process == nil || c.waitReturned || c.uncertain || c.stopAttempted {
 		c.mu.Unlock()
 		return ErrUnavailable
 	}
@@ -90,20 +92,65 @@ func (c *publisherOwnedChild) closeChannel() bool {
 
 func (c *publisherOwnedChild) terminal() error { return c.finish(false) }
 func (c *publisherOwnedChild) finish(noApply bool) error {
+	return c.finishBefore(noApply, time.Now().Add(publisherTerminalGrace), publisherTerminalGrace)
+}
+
+const publisherTerminalGrace = 2 * time.Second
+const publisherPollInterval = 10 * time.Millisecond
+
+// These finite source bounds are not native timing qualification. No blocking
+// waiter/goroutine escapes a timeout. The exact child and lease stay retained if
+// reaping or any later cleanup proof is unknown. Tests use shorter private bounds.
+func (c *publisherOwnedChild) finishBefore(noApply bool, until time.Time, reapFor time.Duration) error {
+	if until.IsZero() || reapFor <= 0 || reapFor > publisherTerminalGrace {
+		return ErrUnavailable
+	}
+	if cap := time.Now().Add(publisherTerminalGrace); cap.Before(until) {
+		until = cap
+	}
 	c.mu.Lock()
-	if !c.started || c.process == nil || c.lease == nil || c.waitAttempted {
+	if !c.started || c.process == nil || c.lease == nil || c.waitAttempted || c.uncertain {
 		c.mu.Unlock()
 		return ErrUnavailable
 	}
 	c.waitAttempted = true
 	p := c.process
 	c.mu.Unlock()
-	status, err := p.wait() // Exactly one actual Wait; no lock or deadline refund.
+	var status publisherProcessStatus
+	var err error
+	var done, expired, escalated bool
+	end := until
+	for {
+		if !escalated && !time.Now().Before(until) {
+			expired = true
+		}
+		status, done, err = p.poll() // WNOHANG; exact terminal consumption at most once.
+		if !time.Now().Before(until) {
+			expired = true
+		}
+		if done || err != nil {
+			break
+		}
+		if !escalated && expired {
+			_ = c.stop() // Neither success nor failure of this request proves reap.
+			escalated = true
+			end = time.Now().Add(reapFor)
+			continue
+		}
+		remaining := time.Until(end)
+		if remaining <= 0 {
+			break
+		}
+		if remaining > publisherPollInterval {
+			remaining = publisherPollInterval
+		}
+		time.Sleep(remaining)
+	}
 	knownClose := c.closeChannel()
 	c.mu.Lock()
-	c.waitReturned = true
+	c.waitReturned = done
 	c.status = status
-	if !status.known || !knownClose {
+	if err != nil || !done || !status.known || !knownClose {
 		c.uncertain = true
 	}
 	unknown := c.uncertain
@@ -112,14 +159,14 @@ func (c *publisherOwnedChild) finish(noApply bool) error {
 		return ErrUnavailable
 	}
 	// Native lease must additionally prove descendants, descriptors, drains,
-	// resource accounting and exact installed-profile lineage. Wait is insufficient.
+	// resource accounting and exact installed-profile lineage. Reap is insufficient.
 	if c.lease.terminal(status) != nil {
 		c.mu.Lock()
 		c.uncertain = true
 		c.mu.Unlock()
 		return ErrUnavailable
 	}
-	if !noApply && (err != nil || !status.success) {
+	if expired || !noApply && !status.success {
 		return ErrUnavailable
 	}
 	return nil

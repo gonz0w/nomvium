@@ -7,7 +7,7 @@ import (
 	"io"
 	"net"
 	"os"
-	"os/exec"
+	"sync"
 	"syscall"
 )
 
@@ -19,51 +19,101 @@ type publisherOSProcessBackend struct{}
 var _ publisherProcessBackend = publisherOSProcessBackend{}
 
 type publisherOSChild struct {
-	cmd     *exec.Cmd
-	unknown bool
+	mu                       sync.Mutex
+	process                  *os.Process
+	unknown, reaped, stopped bool
+	status                   publisherProcessStatus
+	// Private syscall seams for synthetic tests, never request-supplied providers.
+	wait4   func(int, *syscall.WaitStatus, int, *syscall.Rusage) (int, error)
+	kill    func() error
+	release func() error
 }
 
-func (p *publisherOSChild) wait() (publisherProcessStatus, error) {
-	err := p.cmd.Wait()
-	s := p.cmd.ProcessState
-	status := publisherProcessStatus{known: s != nil, success: err == nil && s != nil && s.Success(), native: s}
-	if p.cmd.Process != nil {
-		status.pid = p.cmd.Process.Pid
-	}
+type publisherWaitReceipt struct {
+	status syscall.WaitStatus
+	usage  syscall.Rusage
+}
+
+func (p *publisherOSChild) poll() (publisherProcessStatus, bool, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
 	if p.unknown {
-		status.known = false
+		return publisherProcessStatus{}, p.reaped, ErrUnavailable
 	}
-	return status, err
+	if p.reaped {
+		return p.status, true, nil
+	}
+	if p.process == nil || p.process.Pid <= 0 {
+		p.unknown = true
+		return publisherProcessStatus{}, false, ErrUnavailable
+	}
+	wait := p.wait4
+	if wait == nil {
+		wait = syscall.Wait4
+	}
+	var s syscall.WaitStatus
+	var r syscall.Rusage
+	pid, err := wait(p.process.Pid, &s, syscall.WNOHANG, &r)
+	if err != nil {
+		p.unknown = true // Including ECHILD/EINTR: no guessed status or retry.
+		return publisherProcessStatus{}, false, ErrUnavailable
+	}
+	if pid == 0 {
+		return publisherProcessStatus{}, false, nil
+	}
+	if pid != p.process.Pid || !s.Exited() && !s.Signaled() {
+		p.unknown = true
+		return publisherProcessStatus{}, false, ErrUnavailable
+	}
+	// Consume before Release. No further wait or signal can target this lifetime,
+	// including if Release's Go-bookkeeping cleanup becomes uncertain.
+	p.reaped = true
+	p.status = publisherProcessStatus{known: true, success: s.Exited() && s.ExitStatus() == 0, pid: pid, native: publisherWaitReceipt{s, r}}
+	release := p.release
+	if release == nil {
+		release = p.process.Release
+	}
+	if release() != nil {
+		p.unknown = true
+		p.status.known = false
+		p.status.success = false
+		return p.status, true, ErrUnavailable
+	}
+	return p.status, true, nil
 }
 func (p *publisherOSChild) stop() error {
-	if p.cmd.Process == nil {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.process == nil || p.process.Pid <= 0 || p.unknown || p.reaped || p.stopped {
 		return ErrUnavailable
 	}
-	return p.cmd.Process.Kill()
+	p.stopped = true
+	kill := p.kill
+	if kill == nil {
+		kill = p.process.Kill
+	}
+	return kill()
 }
 func (publisherOSProcessBackend) start(s publisherProcessSpec) (publisherChildProcess, io.ReadWriteCloser, error) {
 	if s.executable == "" || s.management && (s.uid == 0 || s.gid == 0) {
 		return nil, nil, ErrUnavailable
 	}
-	cmd := exec.Command(s.executable, s.arguments...)
-	cmd.Env = []string{"PATH=/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin:/usr/local/sbin", "LANG=C"}
-	cmd.Dir = "/"
-	child := &publisherOSChild{cmd: cmd}
+	attr := &os.ProcAttr{Dir: "/", Env: []string{"PATH=/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin:/usr/local/sbin", "LANG=C"}, Sys: &syscall.SysProcAttr{Setpgid: true}}
+	child := &publisherOSChild{}
 	// Never install an io.Reader stdin copier: it could retain secret-bearing
 	// bytes/goroutines beyond the native ownership proof. Inherit one actual FD.
-	if s.management {
-		input, ok := s.input.(*os.File)
-		if !ok || input == nil {
-			return child, nil, ErrUnavailable
-		}
-		cmd.Stdin = input
+	input, ok := s.input.(*os.File)
+	if s.management && (!ok || input == nil) {
+		return child, nil, ErrUnavailable
 	}
 	null, err := os.OpenFile("/dev/null", os.O_RDWR, 0)
 	if err != nil {
 		return child, nil, err
 	}
-	cmd.Stdout = null
-	cmd.Stderr = null
+	attr.Files = []*os.File{null, null, null}
+	if s.management {
+		attr.Files[0] = input
+	}
 	var parent net.Conn
 	var inherited *os.File
 	if s.management {
@@ -99,13 +149,11 @@ func (publisherOSProcessBackend) start(s publisherProcessSpec) (publisherChildPr
 			}
 			return child, nil, ErrUnavailable
 		}
-		cmd.ExtraFiles = []*os.File{inherited} // Exactly fd3, no descriptor passing.
-		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true, Credential: &syscall.Credential{Uid: s.uid, Gid: s.gid, Groups: []uint32{s.gid}}}
-	} else {
-		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+		attr.Files = append(attr.Files, inherited) // Exactly fd3, no descriptor passing.
+		attr.Sys.Credential = &syscall.Credential{Uid: s.uid, Gid: s.gid, Groups: []uint32{s.gid}}
 	}
-	err = cmd.Start()
-	// Cmd borrows these *os.File objects; it does not own/close them. Adapter
+	child.process, err = os.StartProcess(s.executable, append([]string{s.executable}, s.arguments...), attr)
+	// StartProcess borrows these *os.File objects; it does not close them. Adapter
 	// makes each parent-side close once, including after an unsuccessful Start.
 	if inherited != nil && inherited.Close() != nil {
 		child.unknown = true
