@@ -1,0 +1,81 @@
+{
+  "source": "independently authored supplied-content review expectations; no executor/file/hash verification",
+  "chronology": "Original publisher-independent.json was frozen before all publisher Go. This additional table was received after initial uncommitted zone-adapter Go but before adapter-specific tests; it is not claimed as a pre-Go oracle. Reviewer had not seen new adapter code.",
+  "cases": [
+    {
+      "id": "native-unqualified",
+      "input": "missing production qualification",
+      "expected": "refuse before I/O/process/effect"
+    },
+    {
+      "id": "reservation-or-drift",
+      "input": "wrong live reservation/epoch/generation/serial/policy/target/baseline",
+      "expected": "no candidate/validator; preserve intent/reservation; no retry"
+    },
+    {
+      "id": "candidate-write",
+      "input": "short/write/sync error",
+      "expected": "original unchanged; evidence retained; no validator/rename/reload"
+    },
+    {
+      "id": "validator",
+      "input": "error or candidate bytes/name/identity mutate",
+      "expected": "no rename/reload; exit alone insufficient"
+    },
+    {
+      "id": "zone-close-unknown",
+      "input": "uncertain zone FD close",
+      "expected": "one close; poison root lifetime; no later stages; no native lock refund; postrename outcome may have changed"
+    },
+    {
+      "id": "installed-success",
+      "input": "valid bytes/validator/closes/rename/dirsync/readback",
+      "expected": "once reload then distinct settlement then scoped flush then sixteen exchanges; only full success permits Observed"
+    },
+    {
+      "id": "reload",
+      "input": "reload error",
+      "expected": "no Observed/completion/rollback; preserve Pending/history; possible installed/native effect"
+    },
+    {
+      "id": "settlement-or-flush",
+      "input": "settlement or flush error",
+      "expected": "no queries substituting settlement; no Observed/Ready/Clean"
+    },
+    {
+      "id": "query",
+      "input": "failed or mismatched required exchange",
+      "expected": "no Observed; retain intent/reservation; no hidden replay"
+    },
+    {
+      "id": "launch-profile",
+      "input": "executable/path/digest/UID/GID/inheritance mismatch",
+      "expected": "no Start; setup closeonce; not operational qualification"
+    },
+    {
+      "id": "launch-success",
+      "input": "successful Start",
+      "expected": "one actual Process; approved stdio+fd3 only; childendcloseonce; no secret argv/env/copier"
+    },
+    {
+      "id": "launch-error",
+      "input": "Start error",
+      "expected": "release only qualified no-child+known cleanup; else unknown retained; no guessed PID/signals/retry"
+    },
+    {
+      "id": "channel-close",
+      "input": "uncertain endpoint/pipe close after Start",
+      "expected": "uncertainty persists after exit; no terminal success/refund"
+    },
+    {
+      "id": "wait",
+      "input": "normal/nonzero/signal/error",
+      "expected": "Wait once; distinguish terminalfailure/unknown; neither success; never signal after terminalstatus"
+    },
+    {
+      "id": "terminal-profile",
+      "input": "Wait success but descendant/descriptor/drain failure",
+      "expected": "no qualified terminal/Clean/replacement"
+    }
+  ]
+}

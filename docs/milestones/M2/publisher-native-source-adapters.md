@@ -46,3 +46,9 @@ settlement/query failure and unknown cleanup. Preserve them; freeze any addition
 independently supplied fixture literals before implementing those new cases.
 Native filesystem/crash, reload settlement, resource, continuity, recovery and
 whole-product acceptance stay mandatory and unrun.
+
+The additional [adapter expectations](../../../internal/adminauth/testdata/publisher-adapter-independent.json)
+were received after the first uncommitted zone-adapter Go, before its focused
+tests; they are independent review expectations, not a pre-Go oracle. The
+original pre-Go15-case table remains unchanged. This chronology is intentional
+evidence, not a backdated contract claim.
