@@ -22,10 +22,32 @@ byte oracle is claimed. Existing frozen codec/R-M03/auth literals remain intact.
 | 12 | Valid bounded synthetic CLI secret/candidate | Foreground login→Current/Review→logout; no token output/storage; bad stdin sends no login; no redirects/proxy/unverified transport; lost logout acknowledgement uncertain, no retry |
 
 The review's initial HTTPS statement conflated the optional appliance-peer ADR
-with existing A-HTTP's HTTP-only local handler. This is not adopted as new server
-TLS/key custody. The CLI client source requires normal verified HTTPS with no
-plaintext fallback; private in-memory tests qualify protocol wiring only. Actual
-listener/server TLS/key custody and native activation remain prerequisites. The
-real local handler profile is unchanged. Earlier persistence/retirement/close
-uncertainty expectations still apply. Source constructor compilation is now
-authorized; live activation/credentials/native qualification remain held.
+with existing A-HTTP's local handler. The reviewer corrected it: cases1–11 remain
+clear; case12 uses a private in-memory developer transport only, missing transport
+refuses, and no real default HTTP/HTTPS/proxy/socket fallback exists. A production
+network CLI remains blocked by a management endpoint-identity contract.
+
+The next routine local source composition is an offline management-role CLI that
+acquires the same protected Bootstrap/owner, requires the same CLI-class secret,
+performs actual Current/Review/Logout and prints only admitted data. Contended
+owner lock refuses without stopping service. No OS-account helper, transport or
+publisher authority is added. This local path does not claim remote usability.
+Earlier persistence/retirement/close uncertainty expectations remain. Native
+activation, credentials, runtime/RSS and listener identity stay held.
+
+Independent local CLI content review before its implementation: CLEAR within
+the approved co-resident owner/model-A scope. Authenticate through protected
+Bootstrap **before owner startup**, so bad credentials cannot advance state.
+
+| Additional input | Required outcome |
+| --- | --- |
+| Invalid secret | Refuse with no owner startup/checkpoint write |
+| Permanent lock held | Refuse; no stopping/signaling/unlinking/retry |
+| Valid synthetic login and generation7 | Startup8, actual Current/A review, no review persistence, logout and known lifetime cleanup |
+| Output failure/deadline expiry | Cleanup attempted, no token disclosure; unknown ownership/I/O never refunded or reported reclaimed |
+
+APFS physical enrollment's changed directory links must remain a separate
+commit-unknown refusal. The connected success fixture explicitly projects root
+UID **and stable target directory-link facts** while using actual Mac file
+operations; it proves neither APFS durability nor OpenBSD link-count semantics.
+Production consistency checks must not be weakened for that fixture.

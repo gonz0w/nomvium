@@ -98,21 +98,30 @@ custody and native admission are specified. Do not start a service/listener here
 Future listener bounds remain mandatory, not an excuse to add unrelated lifecycle
 infrastructure in this source increment.
 
-CLI workflow reads the administrator secret only from bounded stdin (43 transfer
-characters plus LF), never argv/environment/disk. Candidate file/input is bounded
-and validated; session token stays in memory, never stdout/artifact/store. Login,
-current/review and logout use the exact CLI routes. Print current/review data only;
-fixed errors disclose no secret/response body. The compiled CLI network profile requires explicit HTTPS at the canonical
-numeric loopback authority, normal system peer verification, no redirects,
-environment proxy, custom verification bypass or plaintext fallback. This is
-client source only; it does not establish a server certificate/key-custody
-architecture or modify the existing A-HTTP local handler profile. A numeric
-loopback address alone does **not** prove server identity; operational transport trust must be established before secrets
-are sent in a real deployment. No new TLS/SSH/IPC credential architecture is
-silently adopted. Only a private test seam substitutes in-memory transport; no CLI argument or
-production factory can select an unverified transport. In-memory developer
-transport with public synthetic patterns
-can exercise the real handler and CLI workflow without a listener or real secret.
+The production source CLI is **offline and local to the management role**. It
+loads the same protected Bootstrap and acquires the permanent owner lock; if a
+service/owner holds it, refuse without stopping anything. Require the same
+operator-held administrator secret on stdin, never argv/environment/disk. Run
+foreground CLI-class Login → actual Current → optional Review → Logout and print
+only admitted current/review data. This adds no OS-account authentication helper
+or publication rights. It is not a remote client and cannot operate concurrently
+with the daemon. Actual operator execution remains unqualified/held.
+
+Secret framing is one 44-byte frame: exactly43 canonical base64url transfer bytes
+plus LF. Consume no subsequent input, permit no zero-progress read loop; malformed
+frame sends no login. Candidate input ≤65536. Use fixed errors and no token output
+or storage. All source paths must use the same Manager/owner; no request or CLI
+argument can choose an owner/catalog-as-current, UID, fixture or callback.
+
+The HTTP-protocol CLI workflow remains a **private in-memory developer test
+driver only**, using the real handler and retained file-backed owner. Missing
+transport refuses and never falls back to default transports/proxies/sockets.
+Numeric loopback alone authenticates no server. A default operational network
+CLI and listener/server identity/TLS/key custody require a separate concrete
+contract. ADR0003's optional appliance-peer HTTPS policy does not supply it.
+No TLS/SSH/IPC architecture or insecure fallback is adopted. The unexecuted HTTPS
+client prototype is retained outside Git as unadopted evidence. The existing
+A-HTTP local handler profile remains unchanged.
 
 ## Focused acceptance
 
