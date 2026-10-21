@@ -33,6 +33,15 @@ Go loader/runtime starts, lowering only and checking both values afterward.
 This avoids that forbidden setter without adding `proc` or `id`. No numeric
 production limits or aggregate fit are supplied by this source contract.
 
+Pledge violations can deliver a kernel core containing M's transient secret or
+control TLS material. Entry therefore also fixes soft/hard CORE to zero for
+every target role before child pledge/exec, with checked initial/set/reread calls.
+There is no configurable positive allowance. The independent CORE addendum was
+received after the initial pledge C and frozen before CORE implementation; it is
+not backdated into the original pledge expectations. Fixtures redirect these
+syscalls and perform no actual core or limit experiment. This closes that dump
+route, without claiming debugger/swap or other credential-disclosure proof.
+
 Retained OpenBSD `pledge.2`, `kern_pledge.c`, `kern_exec.c` and `kern_fork.c`
 establish execpromises inheritance, fork/vfork PROC, exec EXEC, and thread
 creation under STDIO. Initial loader executable mappings are allowed before
