@@ -225,7 +225,7 @@ func (f *fixturePublisherLaunch) start(binding publisherBinding, _ *publisherSto
 	}()
 	return publisherPipe{br, aw}, nil
 }
-func (f *fixturePublisherLaunch) terminal() error {
+func (f *fixturePublisherLaunch) terminal(_ bool) error {
 	// Exact joined goroutine status is fixture proof only, not a kernel reap.
 	if f.done == nil {
 		return nil
@@ -423,7 +423,7 @@ func TestPublisherNativeFailuresPreservePendingAndBlockRestart(t *testing.T) {
 				_ = pipe.Close()
 			}
 			if failure != "terminal" {
-				if err := l.terminal(); err == nil {
+				if err := l.terminal(false); err == nil {
 					t.Fatal("child unexpectedly succeeded")
 				}
 			}
@@ -538,7 +538,7 @@ func TestPublisherRevocationBeforeHandoffPreservesIntent(t *testing.T) {
 	if runPublisher(rf, mf, l, n) == nil || n.calls != 0 {
 		t.Fatal("revoked handoff dispatched")
 	}
-	_ = l.terminal()
+	_ = l.terminal(false)
 	cp, err := ownercheckpoint.Parse(mustRead(t, mf.path(ownerNames()[8])))
 	if err != nil || cp.Summary().Phase != ownercheckpoint.Pending || cp.Summary().Generation != 9 {
 		t.Fatal("revocation lost pending", err)
@@ -702,7 +702,7 @@ func TestPublisherReservationDurabilityFailureNeverDispatches(t *testing.T) {
 			for _, pipe := range l.pipes {
 				_ = pipe.Close()
 			}
-			_ = l.terminal()
+			_ = l.terminal(false)
 			cp, err := ownercheckpoint.Parse(mustRead(t, mf.path(ownerNames()[8])))
 			if err != nil || cp.Summary().Generation != 9 || cp.Summary().Phase != ownercheckpoint.Pending {
 				t.Fatal("lost actual pending", err)
@@ -723,7 +723,7 @@ func TestPublisherCompletionFailureRetainsObservedAndIntent(t *testing.T) {
 	if runPublisher(rf, mf, l, n) == nil {
 		t.Fatal("incomplete M acknowledgement sealed")
 	}
-	_ = l.terminal()
+	_ = l.terminal(false)
 	cp, err := ownercheckpoint.Parse(mustRead(t, mf.path(ownerNames()[8])))
 	if err != nil || cp.Summary().Generation != 9 || cp.Summary().Phase != ownercheckpoint.Pending {
 		t.Fatal("pending not retained", err)

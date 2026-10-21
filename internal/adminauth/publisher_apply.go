@@ -31,7 +31,7 @@ func parsePublisherCatalog(in []byte) (*records.Draft, error) {
 type publisherLaunch interface {
 	admission() error
 	start(publisherBinding, *publisherStore) (io.ReadWriter, error)
-	terminal() error
+	terminal(noApply bool) error
 }
 type publisherNative interface {
 	admission() error
@@ -280,7 +280,7 @@ func runPublisher(f, managementFiles ownerFiles, launch publisherLaunch, native 
 	}
 	// Stop/EOF is never terminal proof; reservations remain until both owned
 	// adapters prove exact termination. Acquire M exclusively only afterward.
-	if launch.terminal() != nil || native.terminal() != nil {
+	if launch.terminal(false) != nil || native.terminal() != nil {
 		return ErrUnavailable
 	}
 	terminalKnown = true
@@ -323,7 +323,7 @@ func runPublisher(f, managementFiles ownerFiles, launch publisherLaunch, native 
 	return nil
 }
 func publisherNoApply(root *publisherStore, f ownerFiles, l publisherLaunch, n publisherNative) error {
-	if l.terminal() != nil || n.terminal() != nil {
+	if l.terminal(true) != nil || n.terminal() != nil {
 		return ErrUnavailable
 	}
 	ms, cp, err := publisherReadManagement(f, root.policy, true)

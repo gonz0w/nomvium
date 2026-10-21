@@ -230,7 +230,7 @@ func TestPublisherZoneAndNativeStageFailuresPreserveIntent(t *testing.T) {
 			for _, pipe := range l.pipes {
 				_ = pipe.Close()
 			}
-			_ = l.terminal()
+			_ = l.terminal(false)
 			cp, err := ownercheckpoint.Parse(mustRead(t, mf.path(ownerNames()[8])))
 			if err != nil {
 				t.Fatal(err)

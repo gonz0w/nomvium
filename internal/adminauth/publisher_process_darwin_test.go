@@ -410,3 +410,34 @@ func TestPublisherOversizeUDPAndUnknownStartRetainOwnership(t *testing.T) {
 		t.Fatal("truncated/oversize datagram accepted")
 	}
 }
+
+func TestPublisherVerifiedNoApplyAllowsKnownRefusalOnly(t *testing.T) {
+	for _, unknown := range []bool{false, true} {
+		proc := &publisherProcessFixture{known: !unknown, waitErr: ErrCLIUnavailable}
+		backend := &publisherBackendFixture{process: proc}
+		lease := &publisherLeaseFixture{}
+		var child publisherOwnedChild
+		if child.start(backend, publisherProcessSpec{}, lease) != nil {
+			t.Fatal("fixture start")
+		}
+		err := child.finish(true) // Only coordinator's independently verified NoApply selects this.
+		if (err != nil) != unknown || proc.waits != 1 {
+			t.Fatal("NoApply failed known refusal or accepted unknown")
+		}
+		expected := 1
+		if unknown {
+			expected = 0
+		}
+		if lease.calls != expected {
+			t.Fatal("NoApply refunded unknown resource")
+		}
+	}
+	// The same known refusal still fails the ordinary publication terminal path.
+	proc := &publisherProcessFixture{known: true, waitErr: ErrCLIUnavailable}
+	backend := &publisherBackendFixture{process: proc}
+	lease := &publisherLeaseFixture{}
+	var child publisherOwnedChild
+	if child.start(backend, publisherProcessSpec{}, lease) != nil || child.terminal() == nil {
+		t.Fatal("ordinary completion accepted refusal")
+	}
+}

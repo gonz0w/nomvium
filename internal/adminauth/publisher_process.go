@@ -88,7 +88,8 @@ func (c *publisherOwnedChild) closeChannel() bool {
 	return known
 }
 
-func (c *publisherOwnedChild) terminal() error {
+func (c *publisherOwnedChild) terminal() error { return c.finish(false) }
+func (c *publisherOwnedChild) finish(noApply bool) error {
 	c.mu.Lock()
 	if !c.started || c.process == nil || c.lease == nil || c.waitAttempted {
 		c.mu.Unlock()
@@ -118,7 +119,7 @@ func (c *publisherOwnedChild) terminal() error {
 		c.mu.Unlock()
 		return ErrUnavailable
 	}
-	if err != nil || !status.success {
+	if !noApply && (err != nil || !status.success) {
 		return ErrUnavailable
 	}
 	return nil
@@ -190,7 +191,7 @@ func (l *publisherManagementLauncher) start(binding publisherBinding, root *publ
 	}
 	return l.child.channel, nil
 }
-func (l *publisherManagementLauncher) terminal() error { return l.child.terminal() }
+func (l *publisherManagementLauncher) terminal(noApply bool) error { return l.child.finish(noApply) }
 
 // Only fixed executable paths are accepted. Every ancestor is held and checked
 // against its named identity; read/hash is bounded and close is attempted once.

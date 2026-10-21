@@ -42,6 +42,9 @@ M remains completion-only and retires. Root requires owned child/helper terminal
 proof, an exclusive actual M checkpoint reread and known nonlock reader cleanup
 before sealing Clean while holding M's lock. Unknown root-owned M-reader cleanup
 poisons the root lifetime too. A stop request/deadline/EOF cannot refund locks.
+Verified NoApply may accept a known unsuccessful child exit only after the same
+resource proof and exclusive unchanged checkpoint checks; this preserves the
+baseline without acknowledging a publication. Unknown exit/cleanup still refuses.
 Root's own termination and final user delivery belong to the external invocation
 owner; a sealed core return does not claim foreground success.
 
