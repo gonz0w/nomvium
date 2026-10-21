@@ -95,7 +95,11 @@ func (f *publisherNativeOpsFixture) command(c publisherCommand) error {
 	}
 	return nil
 }
-func (f *publisherNativeOpsFixture) settle(p *publisherPolicy, serial uint32, hash string) ([32]byte, error) {
+func (f *publisherNativeOpsFixture) settle(plan publisherNativePlan) ([32]byte, error) {
+	f.steps = append(f.steps, "begin")
+	if f.fault == "reload" {
+		return [32]byte{}, ErrUnavailable
+	}
 	f.steps = append(f.steps, "settlement")
 	if f.fault == "settlement" {
 		return [32]byte{}, ErrUnavailable
@@ -103,7 +107,7 @@ func (f *publisherNativeOpsFixture) settle(p *publisherPolicy, serial uint32, ha
 	if f.fault == "settlement-zero" {
 		return [32]byte{}, nil
 	}
-	if serial != 42 || p.Zone != "home.arpa." || hash != publisherDigest([]byte(installedPublisherZone)) {
+	if !publisherLivePlan(plan) || plan.serial != 42 || plan.policy.Zone != "home.arpa." || publisherDigest(plan.zone) != publisherDigest([]byte(installedPublisherZone)) || plan.commands[1].arguments[2] != "nomvium_begin" {
 		return [32]byte{}, ErrInput
 	}
 	return [32]byte{1}, nil
@@ -192,7 +196,7 @@ func TestPublisherActualZoneInstallationAndQuerySequence(t *testing.T) {
 	if !bytes.Equal(mustRead(t, zone.path(publisherZoneNames()[8])), []byte(installedPublisherZone)) || zone.calls["write"] != 1 || zone.calls["rename"] != 1 || ops.queries != 16 || ops.terminalCalls != 1 {
 		t.Fatal("installation/owned I/O count")
 	}
-	if len(ops.steps) != 20 || ops.steps[0] != "validator" || ops.steps[1] != "reload" || ops.steps[2] != "settlement" || ops.steps[3] != "flush" {
+	if len(ops.steps) != 20 || ops.steps[0] != "validator" || ops.steps[1] != "begin" || ops.steps[2] != "settlement" || ops.steps[3] != "flush" {
 		t.Fatal("unsafe native operation order")
 	}
 	root, err := parsePublisherState(mustRead(t, rf.path(publisherNames()[8])), p, publisherDigest(mustRead(t, rf.path(publisherNames()[3]))))
@@ -252,7 +256,7 @@ func TestPublisherZoneAndNativeStageFailuresPreserveIntent(t *testing.T) {
 			beforeReload := fault == "drift" || fault == "short-write" || fault == "file-sync" || fault == "validator" || fault == "validator-mutation" || fault == "candidate-close" || fault == "rename" || fault == "directory-sync" || fault == "installed-close"
 			if beforeReload {
 				for _, step := range ops.steps {
-					if step == "reload" {
+					if step == "begin" {
 						t.Fatal("unproved installation reloaded")
 					}
 				}

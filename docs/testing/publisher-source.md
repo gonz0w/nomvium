@@ -24,7 +24,7 @@ to the surviving root ledger; it cannot detect whole-image rollback/live cloning
 The core independently checks actual M Pending, the full one-zone namespace,
 exactly one A addition or same-ID/name/zone/TTL/owner address replacement, and
 nonwrapping generation/SOA limits. It durably reserves the attempt and serial,
-then passes a complete bounded zone and fixed validator/reload/flush command plan
+then passes a complete bounded zone and fixed validator/bound-begin/flush command plan
 to a private native-I/O boundary. All A/AAAA baseline records are preserved;
 unsupported baseline types and overwriting the root-controlled NS name refuse.
 
@@ -83,8 +83,11 @@ Still indispensable before a real operator can add and resolve a record:
 - A positive production qualification factory binding the actual installed
   parent/child/descriptor/executable profile, shared resource owner and private
   channel to these source adapters. No policy Boolean or parsed frame can do it.
-- The installed NSD queued-reload settlement provider, including its own known
-  resource cleanup. A helper exit or point SOA/A query cannot supply that proof.
+- Installed NSD completion qualification, including its actual fork/queue/IPC
+  behavior, endpoint/image lineage and known resource cleanup. The
+  [local completion patch and connected Go adapter](../../research/nsd-completion/README.md)
+  now implement the source path; no installed/native provider issues authority.
+  A helper exit or point SOA/A query cannot supply that proof.
 - Native protected enrollment/drift, filesystem/crash, strict134217727-byte
   process/aggregate admission, endpoint provenance, continuity, recovery and
   terminal cleanup/stability qualification. Preserve the earlier native
@@ -97,12 +100,39 @@ Still indispensable before a real operator can add and resolve a record:
   not native syscall/scheduler or whole-invocation timing qualification.
 
 The [settlement/wait decision](../milestones/M2/publisher-settlement-and-wait.md)
-records retained primary-source findings and the unadopted local NSD barrier
-extension versus planned-outage alternative. A stock acknowledgement, PID,
+records the historical retained-source comparison. The local NSD completion
+extension was subsequently approved for scoped source work in the
+[adopted contract](../milestones/M2/nsd-completion-extension.md). A stock acknowledgement, PID,
 quiet timer or point answer does not supply settlement. Five independent wait
 expectations were frozen at `b757376` before this wait-controller Go; the later
 expanded content review is not backdated as preimplementation evidence.
   No new containment/security profile is silently adopted to solve this.
+
+The completion increment patches retained NSD4.15.2, parses the exact hashed
+buffer without includes/cached shortcuts, checks actual writer PIDs, worker
+readiness and terminal old-worker/main receipts, then validates a bounded
+generation-tagged IPC frame against the dispatched generation and empty queues.
+Failure is sticky and may leave mixed/unknown serving state. The Go path captures
+at most512 bytes from an owned actual stdout pipe, requires the complete matching
+queued/pending/done tuple and known helper cleanup, and rechecks actual durable
+reservation/native admission before accepting DONE. It admits no legacy reload
+or queued-only acknowledgement. Tests connect that source to the actual
+transaction/stores/query verifier/seal using synthetic native boundaries.
+
+The original ten NSD cases were frozen at `d07a473` before C implementation.
+Further independent supplied-content findings closed writer-role, wait-failure
+and dispatch-generation correlation gaps. The later Go wire expectations arrived
+after initial Go implementation began; they are not a pre-Go oracle. Reviewer
+execution/file verification remains unavailable. Darwin source compilation and
+module/parser/local-pipe tests execute no NSD/control/validator binary and supply
+no native qualification. Retained failed build/probe receipts are preserved.
+
+The [concrete owner/resource proposal](../milestones/M2/publisher-installed-owner-proposal.md)
+recommends the existing foreground shell as P's wait owner and a new exec-only
+native entry for pre-Go role limits/installation exclusion. That entry remains
+unadopted. Crash-surviving descendants, stable bootstrap/updater participation and
+complete aggregate memory closure remain indispensable; no numeric Go fit under
+134217727 bytes is claimed.
 
 The architecture is approved; none of these source/native gates is waived.
 Model-A verifier custody, independent publication authority and operator-controlled

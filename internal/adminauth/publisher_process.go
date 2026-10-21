@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"io"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -36,6 +37,7 @@ type publisherProcessSpec struct {
 	arguments  []string
 	uid, gid   uint32
 	input      io.Reader
+	output     *os.File
 	management bool
 }
 type publisherProcessBackend interface {

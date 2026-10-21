@@ -327,7 +327,7 @@ func (f *fixturePublisherNative) apply(plan publisherNativePlan) (publisherNativ
 	if f.errorAtApply != nil {
 		return publisherNativeObservation{}, f.errorAtApply
 	}
-	if plan.serial != 42 || plan.changedName != "host.home.arpa." || !bytes.Contains(plan.zone, []byte("host.home.arpa. 60 IN A 192.0.2.7\n")) || plan.commands[1].arguments[2] != "reload" {
+	if plan.serial != 42 || plan.changedName != "host.home.arpa." || !bytes.Contains(plan.zone, []byte("host.home.arpa. 60 IN A 192.0.2.7\n")) || plan.commands[1].arguments[2] != "nomvium_begin" || !digestText(plan.attempt) {
 		return publisherNativeObservation{}, ErrInput
 	}
 	return publisherNativeObservation{file: bytes.Clone(plan.zone), settlement: [32]byte{1}, responses: f.responses}, nil

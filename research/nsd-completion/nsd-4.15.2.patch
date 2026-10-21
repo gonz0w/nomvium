@@ -1,0 +1,685 @@
+--- a/Makefile.in
++++ b/Makefile.in
+@@ -95,7 +95,7 @@
+ TARGETS=nsd nsd-checkconf nsd-checkzone nsd-control nsd.conf.sample nsd-control-setup.sh contrib/nsd.openrc contrib/nsd-tmpfiles.conf $(XDP_TARGETS)
+ MANUALS=nsd.8 nsd-checkconf.8 nsd-checkzone.8 nsd-control.8 nsd.conf.5
+ 
+-COMMON_OBJ=answer.o axfr.o ixfr.o ixfrcreate.o buffer.o configlexer.o configparser.o dname.o dns.o edns.o iterated_hash.o lookup3.o namedb.o nsec3.o options.o packet.o query.o rbtree.o radtree.o rdata.o region-allocator.o rrl.o siphash.o tsig.o tsig-openssl.o udb.o util.o bitset.o popen3.o proxy_protocol.o
++COMMON_OBJ=nomvium-completion.o answer.o axfr.o ixfr.o ixfrcreate.o buffer.o configlexer.o configparser.o dname.o dns.o edns.o iterated_hash.o lookup3.o namedb.o nsec3.o options.o packet.o query.o rbtree.o radtree.o rdata.o region-allocator.o rrl.o siphash.o tsig.o tsig-openssl.o udb.o util.o bitset.o popen3.o proxy_protocol.o
+ XFRD_OBJ=xfrd-catalog-zones.o xfrd-disk.o xfrd-notify.o xfrd-tcp.o xfrd.o remote.o metrics.o $(DNSTAP_OBJ)
+ XDP_OBJ=xdp-server.o xdp-util.o
+ NSD_OBJ=$(COMMON_OBJ) $(XFRD_OBJ) $(XDP_OBJ) difffile.o ipc.o mini_event.o netio.o nsd.o server.o dbaccess.o dbcreate.o zonec.o verify.o
+@@ -424,6 +424,7 @@
+ configparser.o: configparser.c config.h configparser.h
+ options.o: $(srcdir)/options.c config.h configparser.h
+ dns.o: $(srcdir)/dns.c config.h
++nomvium-completion.o: $(srcdir)/nomvium-completion.c $(srcdir)/nomvium-completion.h config.h
+ zonec.o: $(srcdir)/zonec.c config.h
+ metrics.o: $(srcdir)/metrics.c config.h
+ 
+--- a/nsd.h
++++ b/nsd.h
+@@ -137,6 +137,9 @@
+ };
+ #endif /* BIND8_STATS */
+ 
++#include "nomvium-completion.h"
++#define NV_READY_COMMAND 0x4e560101
++
+ #define NSD_SOCKET_IS_OPTIONAL (1<<0)
+ #define NSD_BIND_DEVICE (1<<1)
+ 
+@@ -229,6 +232,10 @@
+ 	 * Global region that is not deallocated until NSD shuts down.
+ 	 */
+ 	region_type    *region;
++
++	/* Local completion record; serving workers detach it before DNS dispatch. */
++	struct nv_completion *nv;
++	int nv_worker_ready;
+ 
+ 	/* Run-time variables */
+ 	pid_t		pid;
+--- a/nsd.c
++++ b/nsd.c
+@@ -879,6 +879,7 @@
+ 
+ 	/* Initialize the server handler... */
+ 	memset(&nsd, 0, sizeof(struct nsd));
++	nsd.nv = nv_create(); /* No positive extension if allocation is unavailable. */
+ 	nsd.region      = region_create(xalloc, free);
+ 	nsd.pidfile	= 0;
+ 	nsd.server_kind = NSD_SERVER_MAIN;
+--- a/zonec.c
++++ b/zonec.c
+@@ -417,13 +417,22 @@
+  * Reads the specified zone into the memory
+  * nsd_options can be NULL if no config file is passed.
+  */
+-unsigned int
+-zonec_read(
++static int32_t
++zonec_no_include(zone_parser_t *parser, const char *file, const char *path, void *user_data)
++{
++ struct zonec_state *state = user_data;
++ (void)parser; (void)file; (void)path;
++ state->errors++;
++ return ZONE_SYNTAX_ERROR;
++}
++
++static unsigned int
++zonec_read_internal(
+ 	struct namedb *database,
+ 	struct domain_table *domains,
+ 	const char *name,
+ 	const char *zonefile,
+-	struct zone *zone)
++	struct zone *zone, const char *bound_data, size_t bound_bytes)
+ {
+ 	const struct dname *origin;
+ 	zone_parser_t parser;
+@@ -456,10 +465,13 @@
+ 	options.pretty_ttls = true; /* non-standard, for backwards compatibility */
+ 	options.log.callback = &zonec_log;
+ 	options.accept.callback = &zonec_accept;
+-	options.include.callback = &zonec_include;
++	options.no_includes = bound_data != NULL;
++	options.include.callback = bound_data ? &zonec_no_include : &zonec_include;
+ 
+ 	/* Parse and process all RRs.  */
+-	if (zone_parse(&parser, &options, &buffers, zonefile, &state) != 0) {
++	if ((bound_data ? zone_parse_string(&parser, &options, &buffers, bound_data, bound_bytes, &state) :
++	    zone_parse(&parser, &options, &buffers, zonefile, &state)) != 0) {
++		if (state.errors == 0) state.errors++;
+ 		/* With all socked up RRs,
+ 		 * lower the usage counter for domains in the rdata.
+ 		 */
+@@ -493,6 +505,13 @@
+ 	return state.errors;
+ }
+ 
++unsigned int zonec_read(struct namedb *db, struct domain_table *domains,
++ const char *name, const char *file, struct zone *zone)
++{ return zonec_read_internal(db,domains,name,file,zone,NULL,0); }
++unsigned int zonec_read_bound(struct namedb *db, struct domain_table *domains,
++ const char *name, struct zone *zone, const char *data, size_t bytes)
++{ return zonec_read_internal(db,domains,name,"<nomvium-bound>",zone,data,bytes); }
++
+ void
+ apex_rrset_checks(namedb_type* db, rrset_type* rrset, domain_type* domain)
+ {
+--- a/zonec.h
++++ b/zonec.h
+@@ -59,6 +59,9 @@
+ 	const char *zonefile,
+ 	struct zone *zone);
+ 
++unsigned int zonec_read_bound(struct namedb *, struct domain_table *,
++ const char *, struct zone *, const char *, size_t);
++
+ /** check SSHFP type for failures and emit warnings */
+ void check_sshfp(void);
+ void apex_rrset_checks(struct namedb* db, rrset_type* rrset,
+--- a/dbaccess.c
++++ b/dbaccess.c
+@@ -230,7 +230,12 @@
+ 	udb_ptr* last_task)
+ {
+ 	struct timespec mtime;
++	char bound_data[NV_ZONE_BYTES+NV_PARSE_PADDING];
++	size_t bound_bytes=0; uint64_t bound_gen=0; uint32_t bound_serial=0;
++	struct nv_snapshot nvs;
++	int bound=nsd->nv && nv_snapshot(nsd->nv,&nvs) && nvs.phase==NV_QUEUED;
+ 	int nonexist = 0;
++	if(nv_active(nsd->nv) && !bound) { nv_fail(nsd->nv); return; }
+ 	unsigned int errors;
+ 	const char* fname;
+ 	struct ixfr_create* ixfrcr = NULL;
+@@ -242,6 +247,7 @@
+ 	fname = config_make_zonefile(zone->opts, nsd);
+ 	assert(fname);
+ 	if(!file_get_mtime(fname, &mtime, &nonexist)) {
++		if(bound) nv_fail(nsd->nv);
+ 		if(nonexist) {
+ 			if(zone_is_slave(zone->opts)) {
+ 				/* for slave zones not as bad, no zonefile
+@@ -266,14 +272,14 @@
+ 		 * see if the file is newer than the zone transfer
+ 		 * (regardless if this is a different file), because the
+ 		 * zone transfer is a different content source too */
+-		if(!zone_fname && timespec_compare(&zone_mtime, &mtime) >= 0) {
++		if(!bound && !zone_fname && timespec_compare(&zone_mtime, &mtime) >= 0) {
+ 			VERBOSITY(3, (LOG_INFO, "zonefile %s is older than "
+ 				"zone transfer in memory", fname));
+ 			return;
+ 
+ 		/* if zone_fname, then the file was acquired from reading it,
+ 		 * and see if filename changed or mtime newer to read it */
+-		} else if(zone_fname && strcmp(zone_fname, fname) == 0 &&
++		} else if(!bound && zone_fname && strcmp(zone_fname, fname) == 0 &&
+ 			timespec_compare(&zone_mtime, &mtime) == 0) {
+ 			int changed = 0;
+ 			struct timespec include_mtime;
+@@ -316,8 +322,19 @@
+ 	delete_zone_rrs(nsd->db, zone);
+ 	VERBOSITY(5, (LOG_INFO, "zone %s zonec_read(%s)",
+ 		zone->opts->name, fname));
+-	errors = zonec_read(nsd->db, nsd->db->domains, zone->opts->name, fname, zone);
++	if(bound) {
++  uint32_t actual_serial=0;
++  if(!nv_take_parse(nsd->nv,zone->opts->name,bound_data,sizeof(bound_data),
++      &bound_bytes,&bound_gen,&bound_serial)) errors=1;
++  else {
++   errors=zonec_read_bound(nsd->db,nsd->db->domains,zone->opts->name,zone,bound_data,bound_bytes);
++   if(!zone->soa_rrset || zone->soa_rrset->rr_count!=1 ||
++       !retrieve_soa_rdata_serial(zone->soa_rrset->rrs[0],&actual_serial) ||
++       !nv_parsed(nsd->nv,bound_gen,actual_serial,errors)) errors++;
++  }
++ } else errors = zonec_read(nsd->db, nsd->db->domains, zone->opts->name, fname, zone);
+ 	if(errors > 0) {
++		if(bound) nv_fail(nsd->nv);
+ 		log_msg(LOG_ERR, "zone %s file %s read with %u errors",
+ 			zone->opts->name, fname, errors);
+ 		/* wipe (partial) zone from memory */
+--- a/remote.c
++++ b/remote.c
+@@ -2758,13 +2758,69 @@
+ 	return strncmp(p,cmd,len)==0 && (p[len]==0||p[len]==' '||p[len]=='\t');
+ }
+ 
++
++static void do_nomvium_begin(RES* ssl, xfrd_state_type* xfrd, char* arg)
++{
++ char zone[256], decimal[11], hash[65], attempt[65], extra;
++ struct zone_options *zo;
++ char *end;
++ unsigned long serial;
++ if(sscanf(arg,"%255s %10s %64s %64s %c",zone,decimal,hash,attempt,&extra)!=4 ||
++     strspn(decimal,"0123456789")!=strlen(decimal) ||
++     (decimal[0]=='0' && decimal[1]!=0)) { (void)ssl_printf(ssl,"error request\n");return; }
++ errno=0;serial=strtoul(decimal,&end,10);
++ if(errno || *end || serial>UINT32_MAX || !get_zone_arg(ssl,xfrd,zone,&zo) || !zo) return;
++ if(!xfrd->nsd->nv || xfrd->nsd->child_count!=1 ||
++     xfrd->nsd->children[0].kind!=(NSD_SERVER_UDP|NSD_SERVER_TCP) || strcmp(zone,zo->name)!=0 ||
++     xfrd->nsd->options->zone_options->count!=1 || zone_is_slave(zo) ||
++     zo->pattern->request_xfr || zo->pattern->notify || zo->pattern->allow_notify ||
++     zo->pattern->create_ixfr || zo->pattern->catalog_role ||
++     xfrd->nsd->options->verify_enable || xfrd->nsd->options->dnstap_enable ||
++     xfrd->nsd->options->zonefiles_write ||
++     !xfrd->can_send_reload || xfrd->need_to_send_reload || xfrd->reload_added || xfrd->nv_dispatched_generation ||
++     xfrd->need_to_send_quit || xfrd->ipc_send_blocked ||
++     xfrd->need_to_send_shutdown || xfrd->need_to_send_stats ||
++     udb_base_get_userdata(xfrd->nsd->task[0])->data ||
++     udb_base_get_userdata(xfrd->nsd->task[1])->data) {
++  (void)ssl_printf(ssl,"error profile-or-busy\n");return;
++ }
++ if(!nv_begin(xfrd->nsd->nv,zone,(uint32_t)serial,hash,attempt,config_make_zonefile(zo,xfrd->nsd))) {
++  (void)ssl_printf(ssl,"error admission\n");return;
++ }
++ task_new_check_zonefiles(xfrd->nsd->task[xfrd->nsd->mytask],xfrd->last_task,(const dname_type*)zo->node.key);
++ xfrd_set_reload_now(xfrd);
++ (void)ssl_printf(ssl,"nomvium1 queued %s %u %s %s\n",zone,(unsigned)serial,hash,attempt);
++}
++static void do_nomvium_status(RES* ssl,xfrd_state_type* xfrd,char* arg)
++{
++ struct nv_snapshot s;
++ if(!xfrd->nsd->nv || !nv_snapshot(xfrd->nsd->nv,&s)) {
++  (void)ssl_printf(ssl,"failed\n");return;
++ }
++ if(strcmp(arg,s.attempt)!=0 || !s.generation) { (void)ssl_printf(ssl,"error binding\n");return; }
++ (void)ssl_printf(ssl,"nomvium1 %s %s %u %s %s\n",
++     s.phase==NV_DONE?"done":"pending",s.zone,(unsigned)s.serial,s.digest,s.attempt);
++}
++
+ /** execute a remote control command */
+ static void
+ execute_cmd(struct daemon_remote* rc, RES* ssl, char* cmd)
+ {
+ 	char* p = skipwhite(cmd);
+-	/* compare command */
+-	if(cmdcmp(p, "stop", 4)) {
++	/* A bound instance admits only the completion path and read-only status.
++     * No generic mutation may enqueue work behind a positive barrier. */
++ if(cmdcmp(p,"nomvium_begin",13)) { do_nomvium_begin(ssl,rc->xfrd,skipwhite(p+13));return; }
++ if(cmdcmp(p,"nomvium_status",14)) { do_nomvium_status(ssl,rc->xfrd,skipwhite(p+14));return; }
++ if(rc->xfrd->nsd->nv) {
++  struct nv_snapshot s;
++  if(!nv_snapshot(rc->xfrd->nsd->nv,&s) || s.generation) {
++   if(!(cmdcmp(p,"status",6)||cmdcmp(p,"zonestatus",10)||cmdcmp(p,"serverpid",9)||cmdcmp(p,"stats_noreset",13))) {
++    nv_fail(rc->xfrd->nsd->nv);(void)ssl_printf(ssl,"error owned-mode\n");return;
++   }
++  }
++ }
++ /* compare command */
++ if(cmdcmp(p, "stop", 4)) {
+ 		do_stop(ssl, rc->xfrd);
+ 	} else if(cmdcmp(p, "reload", 6)) {
+ 		do_reload(ssl, rc->xfrd, skipwhite(p+6));
+--- a/xfrd.c
++++ b/xfrd.c
+@@ -178,6 +178,7 @@
+ 	xfrd->reload_cmd_last_sent = xfrd->xfrd_start_time;
+ 	xfrd->reload_cmd_first_sent = 0;
+ 	xfrd->reload_failed = 0;
++	xfrd->nv_dispatched_generation=0;
+ 	xfrd->can_send_reload = !reload_active;
+ 	xfrd->reload_pid = nsd_pid;
+ 	xfrd->child_timer_added = 0;
+@@ -316,6 +317,7 @@
+ 	/* collect children that exited. */
+ 	xfrd->nsd->signal_hint_child = 0;
+ 	while((child_pid = waitpid(-1, &status, WNOHANG)) != -1 && child_pid != 0) {
++		if(nv_active(xfrd->nsd->nv)) nv_fail(xfrd->nsd->nv);
+ 		if(status != 0) {
+ 			log_msg(LOG_ERR, "process %d exited with status %d",
+ 				(int)child_pid, status);
+@@ -3109,6 +3111,7 @@
+ 
+ void xfrd_set_reload_now(xfrd_state_type* xfrd)
+ {
++	if(xfrd->nsd->nv && !nv_allow_reload(xfrd->nsd->nv)) return;
+ 	/* systemd kills after a timer, but a large zone can take time.
+ 	 * so there is no, 
+ 	 * #ifdef HAVE_SYSTEMD
+--- a/ipc.c
++++ b/ipc.c
+@@ -21,6 +21,14 @@
+ #include "xfrd-notify.h"
+ #include "difffile.h"
+ #include "rrl.h"
++
++/* Retain descriptors/reservations on uncertainty; stop consuming ambiguous IPC. */
++static void nv_quarantine_ipc(xfrd_state_type *xfrd)
++{
++ nv_fail(xfrd->nsd->nv);
++ (void)event_del(&xfrd->ipc_handler);
++ xfrd->ipc_handler_flags=0;
++}
+ 
+ /* attempt to send NSD_STATS command to child fd */
+ static void send_stat_to_child(struct main_ipc_handler_data* data, int fd);
+@@ -411,7 +419,12 @@
+ 	udb_ptr_unlink(xfrd->last_task, xfrd->nsd->task[xfrd->nsd->mytask]);
+ 	task_process_sync(xfrd->nsd->task[xfrd->nsd->mytask]);
+ 	/* ask server_main for a reload */
+-	if(write(xfrd->ipc_handler.ev_fd, &req, sizeof(req)) == -1) {
++ if(nv_active(xfrd->nsd->nv)) {
++  if(!nv_dispatch(xfrd->nsd->nv,&xfrd->nv_dispatched_generation)) {
++   nv_quarantine_ipc(xfrd);return;
++  }
++  if(!nv_send_frame(xfrd->ipc_handler.ev_fd,&req,sizeof(req))) { nv_quarantine_ipc(xfrd);return; }
++ } else if(write(xfrd->ipc_handler.ev_fd, &req, sizeof(req)) == -1) {
+ 		udb_ptr_init(xfrd->last_task, xfrd->nsd->task[xfrd->nsd->mytask]);
+ 		udb_ptr_set(xfrd->last_task, xfrd->nsd->task[xfrd->nsd->mytask], p);
+ 		if(errno == EAGAIN || errno == EINTR)
+@@ -493,11 +506,19 @@
+ xfrd_handle_ipc(int ATTR_UNUSED(fd), short event, void* arg)
+ {
+ 	xfrd_state_type* xfrd = (xfrd_state_type*)arg;
++ if(nv_active(xfrd->nsd->nv)) {
++  struct nv_snapshot s;
++  if(!nv_snapshot(xfrd->nsd->nv,&s)) { nv_quarantine_ipc(xfrd);return; }
++ }
+ 	if ((event & EV_READ))
+ 	{
+ 		/* first attempt to read as a signal from main
+ 		 * could block further send operations */
+ 		xfrd_handle_ipc_read(&xfrd->ipc_handler, xfrd);
++ if(nv_active(xfrd->nsd->nv)) {
++  struct nv_snapshot s;
++  if(!nv_snapshot(xfrd->nsd->nv,&s)) { nv_quarantine_ipc(xfrd);return; }
++ }
+ 	}
+ 	if ((event & EV_WRITE))
+ 	{
+@@ -530,13 +551,17 @@
+ {
+ 	sig_atomic_t cmd;
+ 	int len;
++	uint64_t nv_done_generation=0;
+ 
+ 	if((len = read(handler->ev_fd, &cmd, sizeof(cmd))) == -1) {
+-		if(errno != EINTR && errno != EAGAIN)
++		if(errno != EINTR && errno != EAGAIN) {
++			if(nv_active(xfrd->nsd->nv)) { nv_quarantine_ipc(xfrd);return; }
+ 			log_msg(LOG_ERR, "xfrd_handle_ipc: read: %s",
+ 				strerror(errno));
+-		return;
+-	}
++		}
++		return;
++	}
++	if(nv_active(xfrd->nsd->nv) && len!=sizeof(cmd)) { nv_quarantine_ipc(xfrd);return; }
+ 	if(len == 0)
+ 	{
+ 		/* parent closed the connection. Quit */
+@@ -558,8 +583,21 @@
+ 		/* reload has finished */
+ 		DEBUG(DEBUG_IPC,1, (LOG_INFO, "xfrd: ipc recv %s",
+ 			xfrd->reload_failed ? "RELOAD FAILED" : "RELOAD DONE"));
+-		if(block_read(NULL, handler->ev_fd, &xfrd->reload_pid,
+-			sizeof(pid_t), -1) != sizeof(pid_t)) {
++		if(nv_active(xfrd->nsd->nv)) {
++   struct nv_snapshot s;
++   unsigned char frame[sizeof(pid_t)+sizeof(uint64_t)];
++   if(xfrd->reload_failed || !nv_read_frame(handler->ev_fd,frame,sizeof(frame))) {
++    nv_quarantine_ipc(xfrd);return;
++   }
++   memcpy(&xfrd->reload_pid,frame,sizeof(pid_t));
++   memcpy(&nv_done_generation,frame+sizeof(pid_t),sizeof(uint64_t));
++   if(!nv_done_generation || nv_done_generation!=xfrd->nv_dispatched_generation ||
++       !nv_snapshot(xfrd->nsd->nv,&s) || s.generation!=nv_done_generation ||
++       s.owner!=xfrd->reload_pid || s.phase!=NV_RETIRED) {
++    nv_quarantine_ipc(xfrd);return;
++   }
++  } else if(block_read(NULL, handler->ev_fd, &xfrd->reload_pid,
++   sizeof(pid_t), -1) != sizeof(pid_t)) {
+ 			log_msg(LOG_ERR, "xfrd cannot get reload_pid");
+ 		}
+ 		/* read the not-mytask for the results and soainfo */
+@@ -588,7 +626,21 @@
+ 		}
+ 		xfrd->num_xfrs_in_reload = 0;
+ 		xfrd_prepare_zones_for_reload();
+-		xfrd->reload_failed = 0;
++  if(xfrd->nsd->nv) {
++   struct nv_snapshot s;
++   if(nv_active(xfrd->nsd->nv)) {
++    int quiet=!xfrd->reload_failed && xfrd->can_send_reload && !xfrd->need_to_send_reload &&
++        !xfrd->reload_added && !xfrd->need_to_send_quit && !xfrd->ipc_send_blocked &&
++        !udb_base_get_userdata(xfrd->nsd->task[0])->data &&
++        !udb_base_get_userdata(xfrd->nsd->task[1])->data;
++    if(!nv_snapshot(xfrd->nsd->nv,&s) || s.generation!=nv_done_generation ||
++        !nv_complete(xfrd->nsd->nv,nv_done_generation,quiet)) {
++     nv_quarantine_ipc(xfrd);return;
++    }
++    xfrd->nv_dispatched_generation=0;
++   }
++  }
++  xfrd->reload_failed = 0;
+ 		break;
+ 	case NSD_RELOAD_REQ:
+ 		DEBUG(DEBUG_IPC,1, (LOG_INFO, "xfrd: ipc recv RELOAD_REQ"));
+--- a/server.c
++++ b/server.c
+@@ -8,6 +8,8 @@
+  */
+ 
+ #include "config.h"
++#include <poll.h>
++#include <time.h>
+ 
+ #include <sys/types.h>
+ #include <sys/param.h>
+@@ -462,6 +464,10 @@
+ {
+ 	size_t i;
+ 	int sv[2];
++	if(nv_active(nsd->nv)) {
++		struct nv_snapshot s;
++		if(!nv_snapshot(nsd->nv,&s) || s.owner!=getpid()) { nv_fail(nsd->nv);return -1; }
++	}
+ 
+ 	/* Fork the child processes... */
+ 	for (i = 0; i < nsd->child_count; ++i) {
+@@ -2522,13 +2528,69 @@
+ 	event_base_loopexit(cb_data->base, NULL);
+ }
+ 
++
++static int nv_wait_retirement(struct nsd *nsd,int cmdsocket,uint64_t gen)
++{
++ struct timespec start,now;
++ struct pollfd fds[2];
++ unsigned char ackbuf[sizeof(sig_atomic_t)],readybuf[sizeof(sig_atomic_t)];
++ size_t ackbytes=0,readybytes=0;
++ sig_atomic_t command;
++ struct nv_snapshot s;
++ int ack=0,ready=0,status,flags;
++ pid_t pid;
++ if(!nv_snapshot(nsd->nv,&s) || !nv_start_worker(nsd->nv,gen,nsd->children[0].pid) ||
++     clock_gettime(CLOCK_MONOTONIC,&start)!=0) goto fail;
++ flags=fcntl(cmdsocket,F_GETFL,0);
++ if(flags<0 || fcntl(cmdsocket,F_SETFL,flags|O_NONBLOCK)!=0) goto fail;
++ for(;;) {
++  if(clock_gettime(CLOCK_MONOTONIC,&now)!=0 || now.tv_sec<start.tv_sec ||
++      now.tv_sec-start.tv_sec>10 ||
++      (now.tv_sec-start.tv_sec==10 && now.tv_nsec>=start.tv_nsec) ||
++      nsd->signal_hint_quit || nsd->signal_hint_shutdown ||
++      nsd->signal_hint_reload || nsd->signal_hint_reload_hup) goto fail;
++  if(!nv_snapshot(nsd->nv,&s) || s.generation!=gen) goto fail;
++  while((pid=waitpid(-1,&status,WNOHANG))>0) {
++   if(!nv_reaped(nsd->nv,gen,pid,status)) goto fail;
++  }
++  if(pid<0 && errno==EINTR) continue;
++  if(pid<0 && errno!=ECHILD) goto fail;
++  if(ack && ready && nv_retired(nsd->nv,gen)) {
++   if(fcntl(cmdsocket,F_SETFL,flags)!=0) goto fail;
++   return 1;
++  }
++  fds[0].fd=ack?-1:cmdsocket;fds[0].events=POLLIN;fds[0].revents=0;
++  fds[1].fd=nsd->children[0].child_fd;fds[1].events=POLLIN;fds[1].revents=0;
++  if(poll(fds,2,10)<0) { if(errno==EINTR) continue;goto fail; }
++  for(int i=0;i<2;i++) if(fds[i].revents) {
++   unsigned char *buf=i?readybuf:ackbuf;
++   size_t *used=i?&readybytes:&ackbytes;
++   ssize_t n;
++   if((i?ready:ack)) goto fail;
++   if(!(fds[i].revents&POLLIN) || (fds[i].revents&(POLLERR|POLLNVAL))) goto fail;
++   n=read(fds[i].fd,buf+*used,sizeof(sig_atomic_t)-*used);
++   if(n<=0) goto fail;
++   *used+=(size_t)n;
++   if(*used==sizeof(sig_atomic_t)) {
++    memcpy(&command,buf,sizeof(command));
++    if(i) {
++     if(command!=NV_READY_COMMAND || !nv_ready(nsd->nv,gen,nsd->children[0].pid)) goto fail;
++     ready=1;
++    } else { if(command!=NSD_RELOAD) goto fail;ack=1; }
++   }
++  }
++ }
++fail:
++ nv_fail(nsd->nv);return 0;
++}
++
+ /*
+  * Reload the database, stop parent, re-fork children and continue.
+  * as server_main.
+  */
+ static void
+ server_reload(struct nsd *nsd, region_type* server_region, netio_type* netio,
+-	int cmdsocket, udb_ptr* xfrs2process, udb_ptr* last_task)
++	int cmdsocket, udb_ptr* xfrs2process, udb_ptr* last_task, pid_t nv_oldmain)
+ {
+ 	pid_t mypid;
+ 	sig_atomic_t cmd;
+@@ -2540,6 +2602,11 @@
+ 	struct event signal_event, cmd_event;
+ 	struct timeval reload_sync_timeout;
+ 	size_t xfrs_processed = 0;
++	struct nv_snapshot nvs;
++	int nv_completion_failed=0;
++	int owned=nsd->nv && nv_snapshot(nsd->nv,&nvs) && nvs.phase==NV_PARSED;
++	pid_t nv_oldworker=owned?nsd->children[0].pid:0;
++	if(owned && !nv_bind_old(nsd->nv,nvs.generation,getpid(),nv_oldworker,nv_oldmain)) nv_fail(nsd->nv);
+ 	/* For swapping filedescriptors from the serve childs to the xfrd
+ 	 * and/or the dnstap collector */
+ 	int *swap_fd_send;
+@@ -2547,7 +2614,9 @@
+ 	/* ignore SIGCHLD from the previous server_main that used this pid */
+ 	memset(&ign_sigchld, 0, sizeof(ign_sigchld));
+ 	ign_sigchld.sa_handler = SIG_IGN;
+-	sigaction(SIGCHLD, &ign_sigchld, &old_sigchld);
++	if(nv_active(nsd->nv)) {
++		if(sigaction(SIGCHLD,NULL,&old_sigchld)!=0 || old_sigchld.sa_handler==SIG_IGN) { nv_fail(nsd->nv);exit(NSD_RELOAD_FAILED); }
++	} else sigaction(SIGCHLD, &ign_sigchld, &old_sigchld);
+ 
+ #ifdef HAVE_CPUSET_T
+ 	if(nsd->use_cpu_affinity) {
+@@ -2645,6 +2714,7 @@
+ 	swap_fd_send = nsd->serve2xfrd_fd_send;
+ 	nsd->serve2xfrd_fd_send = nsd->serve2xfrd_fd_swap;
+ 	nsd->serve2xfrd_fd_swap = swap_fd_send;
++	if(nv_active(nsd->nv) && !owned) { nv_fail(nsd->nv); exit(NSD_RELOAD_FAILED); }
+ 	/* Start new child processes */
+ 	if (server_start_children(nsd, server_region, netio, &nsd->
+ 		xfrd_listener->fd) != 0) {
+@@ -2675,6 +2745,10 @@
+ 			strerror(errno));
+ 	}
+ 
++	if(owned) {
++		if(!nv_wait_retirement(nsd,cmdsocket,nvs.generation)) { nv_fail(nsd->nv); nv_completion_failed=1; }
++		cmd=NSD_RELOAD;
++	} else {
+ 	reload_sync_timeout.tv_sec = RELOAD_SYNC_TIMEOUT;
+ 	reload_sync_timeout.tv_usec = 0;
+ 
+@@ -2706,6 +2780,7 @@
+ 	sigaction(SIGCHLD, &old_sigchld, NULL);
+ 	event_base_free(cb_data.base);
+ 	cmd = cb_data.to_read.cmd;
++	}
+ 
+ 	if(cmd == NSD_QUIT) {
+ 		/* small race condition possible here, parent got quit cmd. */
+@@ -2721,8 +2796,16 @@
+ 
+ 	/* send soainfo to the xfrd process, signal it that reload is done,
+ 	 * it picks up the taskudb */
+-	cmd = NSD_RELOAD_DONE;
+-	if(!write_socket(nsd->xfrd_listener->fd, &cmd,  sizeof(cmd))) {
++	cmd = nv_completion_failed ? NSD_RELOAD_FAILED : NSD_RELOAD_DONE;
++ if(owned) {
++  unsigned char frame[sizeof(cmd)+sizeof(pid_t)+sizeof(uint64_t)];
++  mypid=getpid();
++  memcpy(frame,&cmd,sizeof(cmd));
++  memcpy(frame+sizeof(cmd),&mypid,sizeof(mypid));
++  memcpy(frame+sizeof(cmd)+sizeof(mypid),&nvs.generation,sizeof(nvs.generation));
++  if(!nv_send_frame(nsd->xfrd_listener->fd,frame,sizeof(frame))) nv_fail(nsd->nv);
++ } else {
++ if(!write_socket(nsd->xfrd_listener->fd, &cmd,  sizeof(cmd))) {
+ 		log_msg(LOG_ERR, "problems sending reload_done xfrd: %s",
+ 			strerror(errno));
+ 	}
+@@ -2732,6 +2815,7 @@
+ 			strerror(errno));
+ 	}
+ 
++	}
+ 	/* try to reopen file */
+ 	if (nsd->file_rotation_ok)
+ 		log_reopen(nsd->log_filename, 1);
+@@ -2836,6 +2920,11 @@
+ 		case NSD_RUN:
+ 			/* see if any child processes terminated */
+ 			while((child_pid = waitpid(-1, &status, WNOHANG)) != -1 && child_pid != 0) {
++				struct nv_snapshot s;
++				if(nv_active(nsd->nv)) {
++					if(!nv_snapshot(nsd->nv,&s) || s.owner!=getpid()) nv_fail(nsd->nv);
++					else (void)nv_reaped(nsd->nv,s.generation,child_pid,status);
++				}
+ 				int is_child = delete_child_pid(nsd, child_pid);
+ 				if (is_child != -1 && nsd->children[is_child].need_to_exit) {
+ 					if(nsd->children[is_child].child_fd == -1)
+@@ -2851,7 +2940,8 @@
+ 					sig_atomic_t cmd = NSD_RELOAD_FAILED;
+ 					pid_t mypid;
+ 					log_msg(LOG_WARNING,
+-					       "Reload process %d failed with status %d, continuing with old database",
++					       nv_active(nsd->nv) ? "Owned reload process %d failed with status %d; serving generation unknown" :
++				       "Reload process %d failed with status %d, continuing with old database",
+ 					       (int) child_pid, status);
+ #ifdef HAVE_SETPROCTITLE
+ 					setproctitle("main");
+@@ -2955,6 +3045,7 @@
+ 				pid_t mypid;
+ 				nsd->reload_failed = 0;
+ 				log_msg(LOG_WARNING,
++				       nv_active(nsd->nv) ? "Owned reload process %d failed; serving generation unknown" :
+ 				       "Reload process %d failed, continuing with old database",
+ 				       (int) reload_pid);
+ #ifdef HAVE_SETPROCTITLE
+@@ -3052,7 +3143,7 @@
+ 				server_reload(nsd, server_region, netio
+ 				                 , reload_sockets[1]
+ 				                 , &xfrs2process
+-						 , &last_task);
++						 , &last_task, reload_pid);
+ 				DEBUG(DEBUG_IPC,2, (LOG_INFO, "Reload exited to become new main"));
+ 				close(reload_sockets[1]);
+ 				DEBUG(DEBUG_IPC,2, (LOG_INFO, "Reload closed"));
+@@ -3345,9 +3436,9 @@
+ 	memset(handler, 0, sizeof(*handler));
+ 	event_set(handler, sock->s, EV_PERSIST|EV_READ, handle_udp, data);
+ 	if(event_base_set(nsd->event_base, handler) != 0)
+-		log_msg(LOG_ERR, "nsd udp: event_base_set failed");
++		{ log_msg(LOG_ERR, "nsd udp: event_base_set failed"); if(nsd->nv_worker_ready) exit(1); }
+ 	if(event_add(handler, NULL) != 0)
+-		log_msg(LOG_ERR, "nsd udp: event_add failed");
++		{ log_msg(LOG_ERR, "nsd udp: event_add failed"); if(nsd->nv_worker_ready) exit(1); }
+ }
+ 
+ void
+@@ -3399,9 +3490,9 @@
+ 	memset(handler, 0, sizeof(*handler));
+ 	event_set(handler, sock->s, EV_PERSIST|EV_READ,	handle_tcp_accept, data);
+ 	if(event_base_set(nsd->event_base, handler) != 0)
+-		log_msg(LOG_ERR, "nsd tcp: event_base_set failed");
++		{ log_msg(LOG_ERR, "nsd tcp: event_base_set failed"); if(nsd->nv_worker_ready) exit(1); }
+ 	if(event_add(handler, NULL) != 0)
+-		log_msg(LOG_ERR, "nsd tcp: event_add failed");
++		{ log_msg(LOG_ERR, "nsd tcp: event_add failed"); if(nsd->nv_worker_ready) exit(1); }
+ 	data->event_added = 1;
+ }
+ 
+@@ -3601,6 +3692,12 @@
+ 	log_set_process_role(child_name);
+ #endif
+ 	DEBUG(DEBUG_IPC, 2, (LOG_INFO, "child process started"));
++	if(nsd->nv) {
++		struct nv_snapshot s;
++		nsd->nv_worker_ready=nv_snapshot(nsd->nv,&s) && s.phase==NV_PARSED;
++		if(!nv_detach(nsd->nv)) exit(1);
++		nsd->nv=NULL;
++	}
+ 
+ #ifdef HAVE_CPUSET_T
+ 	if(nsd->use_cpu_affinity) {
+@@ -3635,9 +3732,9 @@
+ 		event_set(handler, nsd->this_child->parent_fd, EV_PERSIST|
+ 			EV_READ, child_handle_parent_command, user_data);
+ 		if(event_base_set(event_base, handler) != 0)
+-			log_msg(LOG_ERR, "nsd ipcchild: event_base_set failed");
++			{ log_msg(LOG_ERR, "nsd ipcchild: event_base_set failed"); if(nsd->nv_worker_ready) exit(1); }
+ 		if(event_add(handler, NULL) != 0)
+-			log_msg(LOG_ERR, "nsd ipcchild: event_add failed");
++			{ log_msg(LOG_ERR, "nsd ipcchild: event_add failed"); if(nsd->nv_worker_ready) exit(1); }
+ 	}
+ 
+ 	if(nsd->reuseport) {
+@@ -3763,8 +3860,12 @@
+ 	}
+ #endif
+ 
+-	/* The main loop... */
+-	while ((mode = nsd->mode) != NSD_QUIT) {
++	if(nsd->nv_worker_ready) {
++  sig_atomic_t ready=NV_READY_COMMAND;
++  if(nsd->this_child->parent_fd<0 || write(nsd->this_child->parent_fd,&ready,sizeof(ready))!=sizeof(ready)) exit(1);
++ }
++ /* The main loop... */
++ while ((mode = nsd->mode) != NSD_QUIT) {
+ 		if(mode == NSD_RUN) nsd->mode = mode = server_signal_mode(nsd);
+ 
+ 		/* Do we need to do the statistics... */
+--- a/xfrd.h
++++ b/xfrd.h
+@@ -84,6 +84,7 @@
+ 	time_t reload_cmd_first_sent;
+ 	uint8_t reload_failed;
+ 	uint8_t can_send_reload;
++	uint64_t nv_dispatched_generation;
+ 	pid_t reload_pid;
+ 	int num_reload_failed_repeat;
+ 	int num_xfrs_in_reload;

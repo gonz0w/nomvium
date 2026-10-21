@@ -262,9 +262,9 @@ func TestPublisherConcreteLauncherConnectedChildStream(t *testing.T) {
 type publisherSettlementFixture struct{ calls int }
 
 func (p *publisherSettlementFixture) terminal() error { return nil }
-func (p *publisherSettlementFixture) settled(*publisherPolicy, uint32, string) ([32]byte, error) {
+func (p *publisherSettlementFixture) admission(*publisherPolicy) error {
 	p.calls++
-	return [32]byte{1}, nil
+	return nil
 }
 
 type publisherConnFixture struct {
@@ -379,7 +379,7 @@ func TestPublisherConcreteOwnedCommandAndNoConcurrentRefund(t *testing.T) {
 	proc := &publisherProcessFixture{known: true}
 	backend := &publisherBackendFixture{process: proc}
 	o := &publisherOSIO{policy: p, profile: profile, backend: backend, files: rf, settlement: &publisherSettlementFixture{}, deadline: time.Now().Add(time.Minute)}
-	command := publisherCommand{"/usr/local/sbin/nsd-control", []string{"-c", p.NSDConfig, "reload", p.Zone}}
+	command := publisherCommand{"/usr/local/sbin/unbound-control", []string{"-c", p.ResolverConfig, "flush_zone", p.Zone}}
 	if err := o.command(command); err != nil {
 		t.Fatal("fixed owned command source", err)
 	}

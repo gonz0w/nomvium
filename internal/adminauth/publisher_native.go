@@ -16,7 +16,7 @@ import (
 type publisherOwnedNative interface {
 	admission() error
 	command(publisherCommand) error
-	settle(*publisherPolicy, uint32, string) ([32]byte, error)
+	settle(publisherNativePlan) ([32]byte, error)
 	exchange(publisherDNSQuestion) ([]byte, error)
 	terminal() error
 }
@@ -95,6 +95,9 @@ func publisherLivePlan(plan publisherNativePlan) bool {
 		return false
 	}
 	expected := publisherPlan(r, zone, plan.serial, changed.Name)
+	if plan.attempt != expected.attempt {
+		return false
+	}
 	for i, c := range expected.commands {
 		if c.executable != plan.commands[i].executable || len(c.arguments) != len(plan.commands[i].arguments) {
 			return false
@@ -162,12 +165,9 @@ func (n *publisherNativeIO) apply(plan publisherNativePlan) (out publisherNative
 		plan.reservation.disk.uncertain = true
 		return out, ErrUnavailable
 	}
-	// File replacement/readback is complete before reload. Native command exits
-	// require owned terminal proof; settlement is a distinct qualified operation.
-	if n.owned.command(plan.commands[1]) != nil {
-		return out, ErrUnavailable
-	}
-	settled, err := n.owned.settle(plan.policy, plan.serial, publisherDigest(plan.zone))
+	// Bound begin/status includes the actual held durable reservation. A generic
+	// reload or point DNS answer cannot replace the qualified completion barrier.
+	settled, err := n.owned.settle(plan)
 	if err != nil || settled == ([32]byte{}) {
 		return out, ErrUnavailable
 	}

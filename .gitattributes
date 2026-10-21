@@ -15,3 +15,5 @@ tools/research-patch/fixtures/udp-socket.patch whitespace=-trailing-space,-space
 tools/research-patch/fixtures/udp-send.patch whitespace=-trailing-space,-space-before-tab
 tools/research-patch/fixtures/udp-reply.patch whitespace=-trailing-space,-space-before-tab
 tools/research-patch/fixtures/udp-callback.patch whitespace=-trailing-space,-space-before-tab
+# Retain exact upstream NSD context; check.py separately checks added lines.
+research/nsd-completion/nsd-4.15.2.patch whitespace=-trailing-space,-space-before-tab

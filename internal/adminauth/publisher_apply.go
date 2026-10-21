@@ -5,8 +5,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/hex"
+	"encoding/json"
 	"io"
 	"math"
+	"strconv"
 
 	"github.com/gonz0w/nomvium/internal/ownercheckpoint"
 	"github.com/gonz0w/nomvium/internal/records"
@@ -48,6 +50,7 @@ type publisherNativePlan struct {
 	zone        []byte
 	serial      uint32
 	changedName string
+	attempt     string
 	commands    [3]publisherCommand
 }
 type publisherNativeObservation struct {
@@ -61,9 +64,21 @@ type publisherNativeObservation struct {
 
 func publisherPlan(root *publisherStore, zone []byte, serial uint32, name string) publisherNativePlan {
 	p := root.policy
-	return publisherNativePlan{root, p, bytes.Clone(zone), serial, name, [3]publisherCommand{
+	// Nonsecret binding to this actual durable reservation; never an independent
+	// replay/caller capability or an unannounced VM rollback detector.
+	s := root.state
+	tuple, _ := json.Marshal(struct {
+		Incarnation string `json:"incarnation"`
+		Policy      string `json:"policy"`
+		Epoch       uint64 `json:"epoch"`
+		Generation  uint64 `json:"generation"`
+		Serial      uint32 `json:"serial"`
+		Hash        string `json:"hash"`
+	}{s.Incarnation, s.Policy, s.Epoch, s.PendingGeneration, s.PendingSerial, s.PendingZoneHash})
+	attempt := publisherDigest(append([]byte("nomvium-nsd-attempt-v1\n"), tuple...))
+	return publisherNativePlan{reservation: root, policy: p, zone: bytes.Clone(zone), serial: serial, changedName: name, attempt: attempt, commands: [3]publisherCommand{
 		{"/usr/local/sbin/nsd-checkzone", []string{p.Zone, p.ZoneFile + ".next"}},
-		{"/usr/local/sbin/nsd-control", []string{"-c", p.NSDConfig, "reload", p.Zone}},
+		{"/usr/local/sbin/nsd-control", []string{"-c", p.NSDConfig, "nomvium_begin", p.Zone, strconv.FormatUint(uint64(serial), 10), publisherDigest(zone), attempt}},
 		{"/usr/local/sbin/unbound-control", []string{"-c", p.ResolverConfig, "flush_zone", p.Zone}},
 	}}
 }

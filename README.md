@@ -57,8 +57,11 @@ The [connected publisher transaction source](docs/testing/publisher-source.md)
 now connects authenticated durable intent, root replay reservation, zone rendering,
 raw query checks and completion sealing. The fixed adapter source adds zone-file
 installation, inherited management launch and owned command/query sequencing.
-Installed P/M entrypoints refuse before effects; positive profile/resource/channel
-qualification and NSD reload settlement remain unavailable. Serving, publication and native namespace
+The [appliance-local NSD completion source](research/nsd-completion/README.md)
+adds exact captured-buffer parsing, generation-bound retirement/readiness and a
+connected bounded publisher begin/status path. Installed P/M entrypoints refuse
+before effects; positive profile/resource/channel and native NSD completion
+qualification remain unavailable. Serving, publication and native namespace
 authority remain unavailable.
 
 ## Current status

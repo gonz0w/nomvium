@@ -95,7 +95,7 @@ func (p *publisherOSChild) stop() error {
 	return kill()
 }
 func (publisherOSProcessBackend) start(s publisherProcessSpec) (publisherChildProcess, io.ReadWriteCloser, error) {
-	if s.executable == "" || s.management && (s.uid == 0 || s.gid == 0) {
+	if s.executable == "" || s.management && (s.uid == 0 || s.gid == 0 || s.output != nil) {
 		return nil, nil, ErrUnavailable
 	}
 	attr := &os.ProcAttr{Dir: "/", Env: []string{"PATH=/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin:/usr/local/sbin", "LANG=C"}, Sys: &syscall.SysProcAttr{Setpgid: true}}
@@ -111,6 +111,9 @@ func (publisherOSProcessBackend) start(s publisherProcessSpec) (publisherChildPr
 		return child, nil, err
 	}
 	attr.Files = []*os.File{null, null, null}
+	if s.output != nil {
+		attr.Files[1] = s.output // Borrow an actual FD; no output copier/goroutine.
+	}
 	if s.management {
 		attr.Files[0] = input
 	}
