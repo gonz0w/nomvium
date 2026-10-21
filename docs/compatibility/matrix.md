@@ -466,3 +466,10 @@ Stock NSD settlement requires a separate backend decision described in the
 [retained-source review](../milestones/M2/publisher-settlement-and-wait.md).
 No DNS serving or
 OpenBSD runtime support follows from source tests/cross-builds.
+
+The [publisher-only linkage build](../milestones/M2/publisher-linkage.md) excludes
+management HTTP/authentication initialization from P, preserving the same private
+transaction/store source and default M behavior. OpenBSD analysis-only artifacts
+retain operational bodies but always abort before product operations; none ran.
+Retained mapped-image accounting still exceeds the unchanged aggregate cap. No
+native memory/resource, publication, cleanup or runtime acceptance is established.

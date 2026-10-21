@@ -40,7 +40,20 @@ go-check:
 	GOOS=openbsd GOARCH=amd64 CGO_ENABLED=0 sh tools/go.sh build ./tools/research-patch
 	GOOS=openbsd GOARCH=amd64 CGO_ENABLED=0 sh tools/go.sh test -c -o .tools/build/research-patch-tests-openbsd-amd64 ./tools/research-patch
 
-verify: auth-oracle checkpoint-oracle check lint test secrets go-check
+# P role selection is local to this command; never apply it to M or ./....
+.PHONY: publisher-openbsd-compile publisher-linkage-compile
+publisher-openbsd-compile:
+	@mkdir -p .tools/build
+	GOOS=openbsd GOARCH=amd64 CGO_ENABLED=0 sh tools/go.sh build -trimpath -tags=nomvium_publisher -o .tools/build/nomvium-publisher-role-openbsd-amd64 ./cmd/nomvium-publisher
+
+# Compile-only analysis images. Tagged init aborts before product operations;
+# loader/runtime initialization is not suppressed. Never execute or install.
+publisher-linkage-compile:
+	@mkdir -p .tools/build
+	GOOS=openbsd GOARCH=amd64 CGO_ENABLED=0 sh tools/go.sh build -trimpath -tags=nomvium_publisher,nomvium_linksize -o .tools/build/analysis-only-publisher-openbsd-amd64 ./cmd/nomvium-publisher
+	GOOS=openbsd GOARCH=amd64 CGO_ENABLED=0 sh tools/go.sh build -trimpath -tags=nomvium_linksize -o .tools/build/analysis-only-management-openbsd-amd64 ./cmd/nomvium-management
+
+verify: auth-oracle checkpoint-oracle check lint test secrets go-check publisher-openbsd-compile
 
 native-lab:
 	.tools/venv/bin/python3 tools/dns-lab.py

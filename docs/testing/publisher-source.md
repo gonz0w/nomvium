@@ -192,3 +192,12 @@ entrypoints refuse, and no new full-check grant has been consumed for this slice
 The architecture is approved; none of these source/native gates is waived.
 Model-A verifier custody, independent publication authority and operator-controlled
 cold recovery remain unchanged. Draft219 stays Draft until full acceptance.
+
+The [publisher linkage isolation](../milestones/M2/publisher-linkage.md) now adds
+an explicit P-only compile role while preserving default management behavior.
+Analysis-only images retain actual operational bodies and abort before product
+operations; they are never executed/installed. Removing management initialization
+saves about1.68MiB per P image, but required SHA-256 dependencies retain the32MiB
+DRBG scratch extent. The complete retained image surrogate remains over the cap;
+no positive installed resource profile or native fit follows. The old2a990b54
+full-check proposal is unrun historical scope and cannot qualify this slice.

@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
+//go:build !nomvium_publisher
+
 package adminauth
 
 import (
@@ -12,8 +14,7 @@ import (
 )
 
 var (
-	ErrConfiguration = errors.New("administrator configuration unavailable")
-	ErrInitialized   = errors.New("administrator bootstrap already initialized")
+	ErrInitialized = errors.New("administrator bootstrap already initialized")
 )
 
 const configurationLimit = 4096
@@ -150,25 +151,6 @@ func parseVerifier(data []byte) (bootstrapConfig, error) {
 		return zero, ErrConfiguration
 	}
 	return bootstrapConfig{principal: strings.Clone(string(principal)), verifier: digest, policy: strings.Clone(string(policy))}, nil
-}
-
-// verifierFacts intentionally omits access time. Every included field must stay
-// equal; these observations are consistency checks, not a same-UID/root snapshot.
-type verifierFacts struct {
-	device, size                     int64
-	inode, links                     uint64
-	uid, gid, mode                   uint32
-	mtimeS, mtimeNS, ctimeS, ctimeNS int64
-	flags, generation                uint32
-}
-
-type verifierFiles interface {
-	effectiveUID() int64
-	lstat(string) (verifierFacts, error)
-	open(string, bool) (int, error)
-	fstat(int) (verifierFacts, error)
-	pread(int, []byte, int64) (int, error)
-	close(int) error
 }
 
 func verifierNames() [5]string {

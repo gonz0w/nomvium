@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
+//go:build !nomvium_publisher
+
 // Package adminauth authenticates one configured management principal and loads
 // its protected startup configuration. It grants no HTTP, native caller, zone,
 // current-owner or publication authority.
@@ -10,19 +12,10 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
-	"errors"
 	"math"
 	"strings"
 	"sync"
 	"time"
-)
-
-var (
-	ErrInput           = errors.New("invalid authentication input")
-	ErrUnauthenticated = errors.New("unauthenticated")
-	ErrThrottled       = errors.New("authentication throttled")
-	ErrBusy            = errors.New("authentication capacity unavailable")
-	ErrUnavailable     = errors.New("authentication unavailable")
 )
 
 type Channel uint8
@@ -137,20 +130,6 @@ func newManager(principal string, verifier [32]byte, clock func() (int64, error)
 		return nil, ErrUnavailable
 	}
 	return &Manager{s}, nil
-}
-
-func identifier(value string) bool {
-	if len(value) < 1 || len(value) > 32 {
-		return false
-	}
-	for i := range len(value) {
-		c := value[i]
-		if c >= 'a' && c <= 'z' || i > 0 && (c >= '0' && c <= '9' || c == '-') {
-			continue
-		}
-		return false
-	}
-	return true
 }
 
 func decode(value string) ([32]byte, error) {
