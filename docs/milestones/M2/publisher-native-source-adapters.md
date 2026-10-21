@@ -52,3 +52,21 @@ were received after the first uncommitted zone-adapter Go, before its focused
 tests; they are independent review expectations, not a pre-Go oracle. The
 original pre-Go15-case table remains unchanged. This chronology is intentional
 evidence, not a backdated contract claim.
+
+## Implemented source and remaining qualification
+
+The zone candidate uses O_RDWR, and successful validator status must include the
+owned helper/FD/resource terminal check before post-validation byte checks and
+rename. Numeric exchange source uses a4097-byte UDP buffer for a4096-byte limit,
+or exact bounded TCP framing, and propagates close errors instead of success.
+Root/zone/M stores are connected to these adapters in retained-file tests.
+
+Inherited-launch and owned-command source has no native-success factory. An
+installed profile must prove its exact executable exclusion window, actual
+credential/descriptor inheritance, descendant exclusion and aggregate resource
+lifetime. Wait is attempted once; source forbids stop after beginning Wait, so a
+hang retains its lease and finite waiting/escalation remains unqualified. Do not
+claim bounds from a deadline or substitute process exit for that native proof.
+The queued-reload settlement interface also requires known terminal resources;
+its actual predicate/provider remains unimplemented. These are acceptance gates,
+not permission to exceed memory limits or perform native/security operations.

@@ -443,7 +443,9 @@ The [P-SOURCE/1 transaction core](../testing/publisher-source.md) uses real reta
 synthetic Mac files and explicitly projected root UID/target link metadata.
 Authentication, intent/journal replacement, private protocol, renderer, raw query
 checks and completion sealing are portable source evidence only. The compiled
-`nomvium-publisher` entrypoint refuses before effects. Positive native launch,
-zone installation, owned command/query adapters, NSD settlement, memory, crash,
-continuity and cleanup qualification remain unavailable. No DNS serving or
+`nomvium-publisher` entrypoint refuses before effects. Fixed inherited launch, zone installation and owned command/query adapter source
+now compile; tests execute only retained synthetic file kernels and fake process/
+socket I/O. Positive installed parent/resource/profile qualification and NSD
+settlement remain unavailable, as do memory, crash, continuity and cleanup
+acceptance. No DNS serving or
 OpenBSD runtime support follows from source tests/cross-builds.

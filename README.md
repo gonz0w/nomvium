@@ -55,9 +55,10 @@ records one-shot privileged publication against the existing NSD/Unbound candida
 path, approved for source implementation in [P-SOURCE/1](docs/milestones/M2/publisher-source-contract.md).
 The [connected publisher transaction source](docs/testing/publisher-source.md)
 now connects authenticated durable intent, root replay reservation, zone rendering,
-raw query checks and completion sealing through private native-I/O boundaries.
-The installed entrypoint refuses before effects; owned native adapters and
-qualification remain incomplete. Serving, publication and native namespace
+raw query checks and completion sealing. The fixed adapter source adds zone-file
+installation, inherited management launch and owned command/query sequencing.
+Installed P/M entrypoints refuse before effects; positive profile/resource/channel
+qualification and NSD reload settlement remain unavailable. Serving, publication and native namespace
 authority remain unavailable.
 
 ## Current status

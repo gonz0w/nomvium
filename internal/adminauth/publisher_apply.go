@@ -30,7 +30,7 @@ func parsePublisherCatalog(in []byte) (*records.Draft, error) {
 // stop requests and lock availability never implement terminal proof.
 type publisherLaunch interface {
 	admission() error
-	start(publisherBinding) (io.ReadWriter, error)
+	start(publisherBinding, *publisherStore) (io.ReadWriter, error)
 	terminal() error
 }
 type publisherNative interface {
@@ -43,6 +43,7 @@ type publisherCommand struct {
 	arguments  []string
 }
 type publisherNativePlan struct {
+	reservation *publisherStore
 	policy      *publisherPolicy
 	zone        []byte
 	serial      uint32
@@ -58,8 +59,9 @@ type publisherNativeObservation struct {
 	responses [][]byte
 }
 
-func publisherPlan(p *publisherPolicy, zone []byte, serial uint32, name string) publisherNativePlan {
-	return publisherNativePlan{p, bytes.Clone(zone), serial, name, [3]publisherCommand{
+func publisherPlan(root *publisherStore, zone []byte, serial uint32, name string) publisherNativePlan {
+	p := root.policy
+	return publisherNativePlan{root, p, bytes.Clone(zone), serial, name, [3]publisherCommand{
 		{"/usr/local/sbin/nsd-checkzone", []string{p.Zone, p.ZoneFile + ".next"}},
 		{"/usr/local/sbin/nsd-control", []string{"-c", p.NSDConfig, "reload", p.Zone}},
 		{"/usr/local/sbin/unbound-control", []string{"-c", p.ResolverConfig, "flush_zone", p.Zone}},
@@ -197,7 +199,7 @@ func runPublisher(f, managementFiles ownerFiles, launch publisherLaunch, native 
 	}
 	binding := publisherBinding{s.Epoch, s.Policy, s.Incarnation, revisionOf(s.Catalog)}
 	started = true // Even a failed launch call can have an uncertain child.
-	pair, err := launch.start(binding)
+	pair, err := launch.start(binding, root)
 	if err != nil {
 		return ErrUnavailable
 	}
@@ -254,7 +256,7 @@ func runPublisher(f, managementFiles ownerFiles, launch publisherLaunch, native 
 	if root.put(s) != nil {
 		return ErrUnavailable
 	} // Durable reservation before ANY native effect.
-	plan := publisherPlan(root.policy, zone, s.PendingSerial, changed.Name)
+	plan := publisherPlan(root, zone, s.PendingSerial, changed.Name)
 	observation, err := native.apply(plan)
 	if err != nil {
 		return ErrUnavailable
@@ -439,8 +441,44 @@ func (o *RecordOwner) applyPaired(ctx *Context, expected records.AuthorityStamp,
 // runPairedRecordCLI is the connected child path. The launch owner supplies its
 // exact private binding/channel and inherited credential input; no credential
 // bytes are sent to P. Bad authentication sends only NoApply before owner start.
-func runPairedRecordCLI(b *Bootstrap, cell *recordOwnerCell, files ownerFiles, input io.Reader, candidate []byte, pair io.ReadWriter, binding publisherBinding) (result error) {
-	if b.Authentication() == nil || cell == nil || files == nil || pair == nil {
+func runPairedRecordCLI(b *Bootstrap, cell *recordOwnerCell, files ownerFiles, input io.Reader, candidate []byte, pair io.ReadWriter, binding publisherBinding) error {
+	return runPairedRecordInput(b, cell, files, input, func() ([]byte, error) { return candidate, nil }, pair, binding)
+}
+
+func runPairedRecordStream(b *Bootstrap, cell *recordOwnerCell, files ownerFiles, input io.Reader, pair io.ReadWriter, binding publisherBinding) error {
+	return runPairedRecordInput(b, cell, files, input, func() ([]byte, error) {
+		data := make([]byte, 0, 4096)
+		var chunk [1024]byte
+		for len(data) <= 65536 {
+			size := 65537 - len(data)
+			if size > len(chunk) {
+				size = len(chunk)
+			}
+			n, err := input.Read(chunk[:size])
+			if n < 0 || n > size || n == 0 && err == nil {
+				return nil, ErrInput
+			}
+			data = append(data, chunk[:n]...)
+			if err == io.EOF {
+				if len(data) == 0 || len(data) > 65536 {
+					return nil, ErrInput
+				}
+				return data, nil
+			}
+			if err != nil {
+				return nil, ErrInput
+			}
+		}
+		return nil, ErrInput
+	}, pair, binding)
+}
+
+// Installed child admission still requires native parent/descriptor/profile
+// qualification. Refuse before bootstrap/secret reads until that factory exists.
+func RunPublisherManagement(context.Context, io.Reader) error { return ErrNativeQualification }
+
+func runPairedRecordInput(b *Bootstrap, cell *recordOwnerCell, files ownerFiles, input io.Reader, candidate func() ([]byte, error), pair io.ReadWriter, binding publisherBinding) (result error) {
+	if b.Authentication() == nil || cell == nil || files == nil || pair == nil || candidate == nil {
 		return ErrUnavailable
 	}
 	hello, err := publisherRead(pair)
@@ -475,7 +513,11 @@ func runPairedRecordCLI(b *Bootstrap, cell *recordOwnerCell, files ownerFiles, i
 			result = ErrCLILogoutUnknown
 		}
 	}()
-	draft, err := records.ParseDraft(candidate)
+	data, err := candidate()
+	var draft *records.Draft
+	if err == nil {
+		draft, err = records.ParseDraft(data)
+	}
 	if err != nil {
 		if noApply() != nil {
 			return ErrUnavailable

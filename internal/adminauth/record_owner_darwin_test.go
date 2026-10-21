@@ -40,6 +40,24 @@ func (f *reviewFiles) path(name string) string {
 	return filepath.Join(f.root, strings.TrimPrefix(name, "/"))
 }
 func (f *reviewFiles) role(name string, facts verifierFacts) verifierFacts {
+	for _, node := range []string{"/usr", "/usr/local", "/usr/local/libexec", "/usr/local/libexec/nomvium-management", "/usr/local/sbin", "/usr/local/sbin/nsd-checkzone", "/usr/local/sbin/nsd-control", "/usr/local/sbin/unbound-control"} {
+		if name == node {
+			facts.uid = 0
+		}
+	}
+
+	for _, i := range []int{5, 6, 8} {
+		if name == publisherZoneNames()[i] {
+			facts.uid = 0
+			if i == 6 && f.stableDirectoryLinks {
+				facts.links = 2
+			}
+		}
+	}
+	if name == publisherZoneNext {
+		facts.uid = 0
+	}
+
 	for i, node := range publisherNames() {
 		if name == node && (i == 3 || i >= 6) {
 			facts.uid = 0

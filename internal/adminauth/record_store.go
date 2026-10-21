@@ -94,16 +94,17 @@ func catalogZones(d *records.Draft) []byte {
 }
 
 type recordStore struct {
-	files     ownerFiles
-	uid       uint32
-	held      [10]int
-	facts     [10]verifierFacts
-	staged    []byte
-	uncertain bool
-	outcome   checkpointOutcome
-	enrolling bool
-	layout    *recordLayout
-	lockMu    sync.Mutex // Serializes the sole close attempt after worker drainage.
+	files             ownerFiles
+	uid               uint32
+	held              [10]int
+	facts             [10]verifierFacts
+	staged            []byte
+	uncertain         bool
+	outcome           checkpointOutcome
+	enrolling         bool
+	layout            *recordLayout
+	validateCandidate func(*recordStore) error
+	lockMu            sync.Mutex // Serializes the sole close attempt after worker drainage.
 }
 
 // This describes only this owned startup attempt, never recovery or native DNS.
@@ -398,6 +399,16 @@ func (s *recordStore) commit() error {
 	if err != nil || e != nil || facts != named || !s.role(facts, 8, false) || facts.size != int64(len(s.staged)) {
 		return ErrUnavailable
 	}
+	if s.validateCandidate != nil {
+		if !s.exactCandidate() || s.validateCandidate(s) != nil || !s.exactCandidate() {
+			return ErrUnavailable
+		}
+		after, e := s.files.fstat(fd)
+		named, e2 := s.files.lstat(s.nextName())
+		if e != nil || e2 != nil || after != facts || named != facts {
+			return ErrUnavailable
+		}
+	}
 	if !s.closeOne(8) {
 		return ErrUnavailable
 	}
@@ -487,4 +498,20 @@ func (s *recordStore) replaceHeld(expected, next []byte) error {
 		err = ErrUnavailable
 	}
 	return err
+}
+
+// The fixed zone adapter uses this around its native validator. No request can
+// install this callback, and checking a command's exit does not replace bytes.
+func (s *recordStore) exactCandidate() bool {
+	if len(s.staged) == 0 || len(s.staged) > 196608 || s.held[8] < 0 {
+		return false
+	}
+	for range 2 {
+		data := make([]byte, len(s.staged)+1)
+		n, err := s.files.pread(s.held[8], data, 0)
+		if err != nil || n != len(s.staged) || !bytes.Equal(data[:n], s.staged) {
+			return false
+		}
+	}
+	return true
 }

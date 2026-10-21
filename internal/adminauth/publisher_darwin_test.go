@@ -180,7 +180,7 @@ type fixturePublisherLaunch struct {
 }
 
 func (f *fixturePublisherLaunch) admission() error { return f.admissionErr }
-func (f *fixturePublisherLaunch) start(binding publisherBinding) (io.ReadWriter, error) {
+func (f *fixturePublisherLaunch) start(binding publisherBinding, _ *publisherStore) (io.ReadWriter, error) {
 	ar, aw := io.Pipe()
 	br, bw := io.Pipe()
 	f.pipes = []io.Closer{ar, aw, br, bw}

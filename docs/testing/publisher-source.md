@@ -1,6 +1,6 @@
 # Connected single-A publisher source
 
-P-SOURCE/1 implements the connected transaction core under the source-only
+P-SOURCE/1 implements the connected transaction and fixed native adapter source under the source-only
 publisher approval. It is **not an executable DNS product**. The installed
 `nomvium-publisher` source entrypoint always refuses with
 `ErrNativeQualification` before filesystem access, launch, DNS I/O or mutation.
@@ -31,8 +31,9 @@ unsupported baseline types and overwriting the root-controlled NS name refuse.
 Raw SOA and complete changed-name A RRsets are checked independently across the
 16 direct/resolver, IPv4/IPv6, UDP/TCP response slots. Framing, flags, question,
 compression, class, owner, TTL, serial, RDATA and trailing bytes are checked.
-The current source profile fixes transaction IDs; query-ID allocation, endpoint
-ownership and actual owned query I/O must be settled in the native adapter.
+The source profile fixes transaction IDs. Numeric-family socket code now performs
+one exchange with bounded frame reads and a known close; actual endpoint ownership
+and query-ID allocation still require installed-profile qualification.
 An exact file readback and separate nonzero settlement evidence are also needed.
 Neither query bytes nor a control-command exit establish reload settlement.
 
@@ -52,25 +53,44 @@ root-surviving generation-floor and unknown-reader-close corrections; the
 reviewer has no usable executor and verifies no files/hashes/check execution.
 
 Developer tests connect the actual Manager, M and root file stores, private
-protocol, renderer, query verifier and completion seal. Only privileged launch,
-native commands/settlement and DNS I/O are synthetic. Newly created files are
+protocol, renderer, query verifier and completion seal. Actual zone candidate write/sync/validation-boundary/rename/readback now runs
+through the same protected-file kernel in these fixtures. Privileged process,
+settlement and DNS I/O are synthetic. Newly created files are
 retained; UID-0 and target directory-link facts are explicit projections. The
 unprojected APFS refusal remains. No real credential, native command, DNS query,
 service, recovery/fencing, security setting or deployment is used.
 
+The [fixed source adapter increment](../milestones/M2/publisher-native-source-adapters.md)
+adds the actual zone installer, fixed validator/reload/flush sequencing, numeric
+UDP/TCP exchange code, protected executable hashing and an inherited-channel
+management launcher. Standard-library process source uses fixed argv/environment,
+explicit UID/GID/groups, inherited stdin and fd3, with no shell or secret-bearing
+copy goroutine. Tests replace its process backend and connections; no process,
+credential, syscall credential drop or actual DNS exchange is executed. The child
+stdin path authenticates the fixed44-byte secret frame before reading a bounded
+candidate and starting the owner. Both installed P/M entrypoints refuse before I/O.
+
+The additional independent adapter expectations were received after initial
+uncommitted zone-adapter Go and before focused adapter tests; they are content
+review expectations, not a pre-Go oracle. The original15-case table predates all
+publisher Go and remains unchanged. No reviewer file/hash/execution verification.
+
 Still indispensable before a real operator can add and resolve a record:
 
-- Implement and qualify the exact inherited-channel launch/credential-drop and
-  fixed owned command/query adapters. The current batch supplies transaction
-  orchestration and command specifications, not those positive adapters or a
-  native zone-file installer. No stub can activate publication.
-- Establish the installed NSD queued-reload settlement predicate; verify exact
-  profile/executable/configuration provenance, protected native enrollment and
-  drift/candidate file write/validation/replacement/readback before activation.
-- Pass native filesystem/crash, caller/descriptor/terminal cleanup, continuity,
-  recovery, strict134217727-byte process/aggregate memory and stability gates.
-  Preserve earlier NSD partial-frame EOF/SERVFAIL and ownership findings.
+- A positive production qualification factory binding the actual installed
+  parent/child/descriptor/executable profile, shared resource owner and private
+  channel to these source adapters. No policy Boolean or parsed frame can do it.
+- The installed NSD queued-reload settlement provider, including its own known
+  resource cleanup. A helper exit or point SOA/A query cannot supply that proof.
+- Native protected enrollment/drift, filesystem/crash, strict134217727-byte
+  process/aggregate admission, endpoint provenance, continuity, recovery and
+  terminal cleanup/stability qualification. Preserve the earlier native
+  partial-frame EOF/SERVFAIL and ownership findings.
+- Finite owned-job waiting remains unqualified. Source calls Wait once and
+  conservatively refuses stop after Wait begins; a blocking Wait retains the
+  lease rather than supplying a timeout/escalation or reclamation guarantee.
+  No new containment/security profile is silently adopted to solve this.
 
-The architecture is approved; none of these source or native gates is waived.
+The architecture is approved; none of these source/native gates is waived.
 Model-A verifier custody, independent publication authority and operator-controlled
 cold recovery remain unchanged. Draft219 stays Draft until full acceptance.
