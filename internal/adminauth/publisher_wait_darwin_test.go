@@ -84,31 +84,62 @@ func boolInt(b bool) int {
 }
 
 func TestPublisherWaitAndSignalShareKernelExclusion(t *testing.T) {
-	p := syntheticPublisherChild()
-	entered, allow := make(chan struct{}), make(chan struct{})
-	pollDone, stopDone := make(chan struct{}), make(chan error, 1)
-	var waitFinished atomic.Bool
-	var kills atomic.Int32
-	p.wait4 = func(int, *syscall.WaitStatus, int, *syscall.Rusage) (int, error) {
-		close(entered)
-		<-allow
-		waitFinished.Store(true)
-		return 0, nil
+	for _, terminal := range []bool{false, true} {
+		t.Run(map[bool]string{false: "live-first", true: "terminal-first"}[terminal], func(t *testing.T) {
+			p := syntheticPublisherChild()
+			entered, allow := make(chan struct{}), make(chan struct{})
+			pollDone, stopDone := make(chan struct{}), make(chan error, 1)
+			var waitFinished atomic.Bool
+			var kills atomic.Int32
+			p.wait4 = func(pid int, _ *syscall.WaitStatus, _ int, _ *syscall.Rusage) (int, error) {
+				close(entered)
+				<-allow
+				waitFinished.Store(true)
+				if terminal {
+					return pid, nil
+				}
+				return 0, nil
+			}
+			p.release = func() error { return nil }
+			p.kill = func() error {
+				if !waitFinished.Load() {
+					t.Error("signal overlapped reaping")
+				}
+				kills.Add(1)
+				return nil
+			}
+			go func() { _, _, _ = p.poll(); close(pollDone) }()
+			<-entered
+			go func() { stopDone <- p.stop() }()
+			close(allow)
+			<-pollDone
+			err := <-stopDone
+			wantKills := int32(boolInt(!terminal))
+			if (err == nil) == terminal || kills.Load() != wantKills || p.stop() == nil || kills.Load() != wantKills {
+				t.Fatal("stop not serialized and one-shot")
+			}
+		})
 	}
-	p.kill = func() error {
-		if !waitFinished.Load() {
-			t.Error("signal overlapped reaping")
+}
+
+func TestPublisherTerminalPollCrossesDeadline(t *testing.T) {
+	for _, noApply := range []bool{false, true} {
+		p := syntheticPublisherChild()
+		until := time.Now().Add(time.Second)
+		p.wait4 = func(pid int, _ *syscall.WaitStatus, _ int, _ *syscall.Rusage) (int, error) {
+			if !time.Now().Before(until) {
+				t.Fatal("fixture failed to enter before deadline")
+			}
+			time.Sleep(time.Until(until) + time.Millisecond)
+			return pid, nil
 		}
-		kills.Add(1)
-		return nil
-	}
-	go func() { _, _, _ = p.poll(); close(pollDone) }()
-	<-entered
-	go func() { stopDone <- p.stop() }()
-	close(allow)
-	<-pollDone
-	if <-stopDone != nil || kills.Load() != 1 || p.stop() == nil || kills.Load() != 1 {
-		t.Fatal("stop not serialized and one-shot")
+		releases := 0
+		p.release = func() error { releases++; return nil }
+		lease := &publisherLeaseFixture{}
+		c := publisherOwnedChild{started: true, process: p, lease: lease}
+		if c.finishBefore(noApply, until, time.Millisecond) == nil || !p.reaped || releases != 1 || lease.calls != 1 || c.stop() == nil {
+			t.Fatal("late terminal poll became completion or lost known cleanup")
+		}
 	}
 }
 
