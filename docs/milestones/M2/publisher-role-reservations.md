@@ -37,3 +37,9 @@ Focused tests intercept process/socket/Wait4/Release boundaries; they never run
 native pledge/limits, privileged children or DNS. Installed entrypoints remain
 disabled. Native complete-memory, leaf, loader, crash/cleanup and publication
 acceptance still govern activation.
+
+Subsequent independent source review, after the first implementation/checks,
+identified Go's BSD StartProcess fork-before-entry overlap. Each claimed child
+must charge at least the entire qualified P peak, as well as its own entry/target
+peak. Count inherited/shared mappings fully per process. This correction is
+recorded before changing that calculation; it does not issue a native profile.
