@@ -50,7 +50,10 @@ generation commitment and same-Manager current-intent/candidate review. The
 source constructors and offline CLI now bind an explicit root-held initial
 catalog on every review-only startup. Native storage/activation, network endpoint
 identity and publication remain unqualified; no native publication bridge exists.
-Serving, publication and native namespace authority remain unavailable.
+The [first apply/query recommendation](docs/milestones/M2/publisher-apply-query-proposal.md)
+proposes one-shot privileged publication against the existing NSD/Unbound candidate
+path; its caller/ledger/native authority remains unadopted. Serving, publication
+and native namespace authority remain unavailable.
 
 ## Current status
 
