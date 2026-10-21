@@ -61,3 +61,9 @@
     capability PR rather than opening a separate process-only PR. If PR delivery
     is genuinely blocked, preserve the work and report the exact blocking action
     and limitation; do not silently replace the requested PR with a branch link.
+
+## Task context
+
+Use the [local task context](docs/engineering/agent-tasks.md) for the compact shared
+packet and repository command/path index. Existing instructions, required reviews
+and source/native execution and acceptance gates remain authoritative.
