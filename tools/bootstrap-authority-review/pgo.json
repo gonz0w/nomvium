@@ -1,14 +1,14 @@
 {
-  "go_version": "1.27.2",
+  "go_version": "1.27.3",
   "main_package": "./tools/bootstrap-authority-review",
-  "source_commit": "13d290e9fa7d06265fc40e4eae6b5a9bd7ab33af",
-  "source_context": "Signed source base plus staged Go1.27.2 toolchain-pin/docs delta; all captured bootstrapauthority/filemeta Go source bytes unchanged. Exact capture inputs retained by manifest hash.",
-  "capture_inputs_sha256": "458211b952dc418e6448d12daa35361921b313e5e2c51bccaa85c5009852e913",
-  "profile_sha256": "13b2f7c371d93d5e4245f6588cd7a86bffda84d73fd4b3d29e94719531a802b6",
-  "graph_sha256": "f03c6c8bef16bf8e035b7cd8a0f2dd132c5820e61d275b879d943d2a131cd594",
+  "source_commit": "207d5183c52f421887e07c662f4104e176e9e8e0",
+  "source_context": "Signed source base plus staged Go1.27.3 toolchain-pin/docs delta; all captured bootstrapauthority/filemeta Go source bytes unchanged. Exact capture inputs retained by manifest hash.",
+  "capture_inputs_sha256": "39b818286e0b16be935a6865922241850d9d95bf0913bb263dc070799c353db6",
+  "profile_sha256": "5d47a1d3a2d15938bb8d1e2e78526b0aab6dc30ac36821ee558d3eaa70143dc7",
+  "graph_sha256": "8780952762d1099b434238bcdd9b9c64e72a1ec465f478c3135af433bb3cf292",
   "input_pins_sha256": "70e57e52d60013d40e4a89f48c492195fa9dc3a53f7498eba1404bd50e7f3d89",
-  "original_profile_sha256": "ea8f314173614cd547397f23d49cc0fa37df5c153241c4efa60e4c878c2cddf7",
-  "format": "Go CPU pprof; gzip protobuf; only absolute path strings sanitized; raw and sanitized Go1.27.2 compiler graphs identical",
+  "original_profile_sha256": "7df3748c86e141810f8e8714010eb5d6987c9719df7cf2c7af88de54cc76f20e",
+  "format": "Go CPU pprof; gzip protobuf; only absolute path strings sanitized; raw and sanitized Go1.27.3 compiler graphs identical",
   "development_only": true,
   "native_admission": false,
   "automatic": false,
@@ -20,11 +20,11 @@
   "source_files": [
     {
       "path": "go.mod",
-      "sha256": "3a9dda337656c357be133a7dca5ab256ef4ef86a03b4f3863a20c40b73fa3de2"
+      "sha256": "66577e97c1218ccc841f0331baa9ce5c1058617bc6e85f1037e5dcc6bcc8b2c7"
     },
     {
       "path": ".go-version",
-      "sha256": "6c075150045fda9bac31bb93cf5a0a0bc91622a75c1f10fb2971e6f994c6d4d6"
+      "sha256": "55a45ba2851dc159876cb8854f80bf67b9eae781e67ce179708ea2e4f990fcd8"
     },
     {
       "path": "tools/internal/bootstrapauthority/audit_media.go",
@@ -147,16 +147,16 @@
       "sha256": "9e1c57377b3eba7b30d4aaba189f46cd5d484a0ca8693942842f7d53ea539db9"
     }
   ],
-  "go_binary_sha256": "516c1fbb53b5f8f4852f0c3c379d45bcff53a1032e5cd1a9ca1738f03ba07cb1",
-  "sanitized_path_strings": 84,
-  "capture_log_sha256": "b7fe0a6f75245c8c1651f5fc4d736d5d1f53ad0c0e6b4e8a2959f52439efb7b0",
+  "go_binary_sha256": "aa355b078a81158d418079a3f8c776719eb99cc6f527e39ffa3250c66566aafb",
+  "sanitized_path_strings": 63,
+  "capture_log_sha256": "d600e564b6e32fc39ca8338e2cb2aa472fb352c4c7bdbd12a9e3685dbef85e61",
   "previous_profile": {
-    "retained_at_commit": "13d290e9fa7d06265fc40e4eae6b5a9bd7ab33af",
-    "metadata_sha256": "76e1657365eceb7ed98a43463d1e14bb13328afba56b7f9ee5cc39d761ae9c06",
-    "go_version": "1.27.1",
-    "source_commit": "bf3932c9ca54e107b03e8a6f748d9a81500616bc",
-    "profile_sha256": "4e6484e24b73186e2ff3f9c57acd1b5e97c6994b6be8287da597e65abeca9817",
-    "graph_sha256": "28aa0aaeb6c16357eb721016e47d3ae906ff6131133ef35ba7c67ac84467d2bc",
-    "original_profile_sha256": "4a160ea89060fe40cc8442b6ec692976a363ee3dbcff8788c4d2872976237453"
+    "retained_at_commit": "207d5183c52f421887e07c662f4104e176e9e8e0",
+    "metadata_sha256": "8ed05fde85f549fa757c4359b6f8db1ab4d31d6b024ec672436588456c21f2fb",
+    "go_version": "1.27.2",
+    "source_commit": "13d290e9fa7d06265fc40e4eae6b5a9bd7ab33af",
+    "profile_sha256": "13b2f7c371d93d5e4245f6588cd7a86bffda84d73fd4b3d29e94719531a802b6",
+    "graph_sha256": "f03c6c8bef16bf8e035b7cd8a0f2dd132c5820e61d275b879d943d2a131cd594",
+    "original_profile_sha256": "ea8f314173614cd547397f23d49cc0fa37df5c153241c4efa60e4c878c2cddf7"
   }
 }

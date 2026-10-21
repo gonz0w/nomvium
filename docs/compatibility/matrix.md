@@ -1,5 +1,13 @@
 # Compatibility and evidence
 
+## Go 1.27.3 source repair — 2026-10-21
+
+The [security repair](../engineering/go-1.27.3-security-review.md) updates the
+development compiler pins and current source profile for GO-2026-6809. Nomvium
+authenticates its own official archive/signatures and source-check results in an
+isolated worktree SDK; shared tools and historical evidence stay unchanged.
+Current-source qualification and all native/product acceptance remain separate.
+
 ## Pure owner-checkpoint source — 2026-10-21
 
 The [O-CP/1 codec and staged-startup slice](../testing/owner-checkpoint.md)
