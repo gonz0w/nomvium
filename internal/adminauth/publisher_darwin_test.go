@@ -13,6 +13,7 @@ import (
 	"math"
 	"net/netip"
 	"os"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -29,6 +30,7 @@ type publicationFiles struct {
 	rootWriter                        bool
 	onPending                         func()
 	reservationFault, completionFault string
+	corruptRead                       bool
 }
 
 func (f *publicationFiles) effectiveUID() int64 {
@@ -58,6 +60,13 @@ func (f *publicationFiles) createNext() (int, error) {
 		f.held[fd] = publisherNext
 	}
 	return fd, err
+}
+func (f *publicationFiles) pread(fd int, data []byte, offset int64) (int, error) {
+	n, err := f.reviewFiles.pread(fd, data, offset)
+	if f.corruptRead && f.held[fd] == ownerNames()[8] && n > 0 {
+		data[0] ^= 1
+	}
+	return n, err
 }
 func (f *publicationFiles) write(fd int, data []byte) (int, error) {
 	if f.rootWriter && f.reservationFault != "" && bytes.HasPrefix(data, []byte(publisherMagic)) {
@@ -167,6 +176,7 @@ type fixturePublisherLaunch struct {
 	childResult  error
 	noApply      bool
 	onTerminal   func()
+	startupOnly  bool
 }
 
 func (f *fixturePublisherLaunch) admission() error { return f.admissionErr }
@@ -179,8 +189,26 @@ func (f *fixturePublisherLaunch) start(binding publisherBinding) (io.ReadWriter,
 		defer ar.Close()
 		defer bw.Close()
 		pair := publisherPipe{ar, bw}
-		if f.noApply {
+		if f.noApply || f.startupOnly {
 			_, err := publisherRead(pair)
+			if err == nil && f.startupOnly {
+				raw := publicPattern("ascending")
+				session, e := f.manager.Login(CLI, base64.RawURLEncoding.EncodeToString(raw[:]), nil)
+				err = e
+				if err == nil {
+					owner, e := f.cell.startBound(f.b, f.files, "openbsd", &binding)
+					err = e
+					if e == nil {
+						owner.Retire()
+						if !f.cell.cleanupKnown() {
+							err = ErrUnavailable
+						}
+					}
+					if e = f.manager.Logout(session.Context()); e != nil {
+						err = e
+					}
+				}
+			}
 			if err == nil {
 				err = publisherWrite(pair, publisherMessage{Version: 1, Kind: "NoApply", Epoch: binding.epoch, Incarnation: binding.incarnation, Policy: binding.policy})
 			}
@@ -607,22 +635,26 @@ func TestPublisherReplacementAndCounterLimits(t *testing.T) {
 }
 
 func TestPublisherUnknownFinalReaderCloseRetainsBothLocks(t *testing.T) {
-	mf, rf, b, m, ctx, p := newPublicationFixture(t)
-	l := &fixturePublisherLaunch{files: mf, b: b, manager: m, identity: ctx, onTerminal: func() { mf.fault = "nonlock-close" }}
-	defer l.finish(t)
-	n := &fixturePublisherNative{responses: independentPublisherResponses(t, false)}
-	if runPublisher(rf, mf, l, n) == nil {
-		t.Fatal("unknown final reader close succeeded")
-	}
-	root, err := parsePublisherState(mustRead(t, rf.path(publisherNames()[8])), p, publisherDigest(mustRead(t, rf.path(publisherNames()[3]))))
-	if err != nil || root.Phase != "Observed" || len(rf.held) != 1 || len(mf.held) != 1 {
-		t.Fatal("unknown close lost lifetime or sealed Clean", err)
-	}
-	// Injection really closed its owned state FD, but source may not infer that.
-	if mf.calls["close:"+ownerNames()[8]] < 1 {
-		t.Fatal("fault not exercised")
+	for _, mismatch := range []bool{false, true} {
+		t.Run(strconv.FormatBool(mismatch), func(t *testing.T) {
+			mf, rf, b, m, ctx, p := newPublicationFixture(t)
+			l := &fixturePublisherLaunch{files: mf, b: b, manager: m, identity: ctx, onTerminal: func() { mf.fault = "nonlock-close"; mf.corruptRead = mismatch }}
+			defer l.finish(t)
+			n := &fixturePublisherNative{responses: independentPublisherResponses(t, false)}
+			if runPublisher(rf, mf, l, n) == nil {
+				t.Fatal("unknown final reader close succeeded")
+			}
+			root, err := parsePublisherState(mustRead(t, rf.path(publisherNames()[8])), p, publisherDigest(mustRead(t, rf.path(publisherNames()[3]))))
+			if err != nil || root.Phase != "Observed" || len(rf.held) != 1 || len(mf.held) != 1 || rf.calls["close:"+publisherNames()[7]] != 0 {
+				t.Fatal("unknown close lost lifetime or sealed Clean", err)
+			}
+			if mf.calls["close:"+ownerNames()[8]] < 1 {
+				t.Fatal("fault not exercised")
+			}
+		})
 	}
 }
+
 func TestPublisherSurvivingRootFloorRejectsOldReadyFrame(t *testing.T) {
 	mf, rf, _, _, _, p := newPublicationFixture(t)
 	old, err := ownercheckpoint.Parse(mustRead(t, mf.path(ownerNames()[8])))
@@ -699,5 +731,43 @@ func TestPublisherCompletionFailureRetainsObservedAndIntent(t *testing.T) {
 	root, err := parsePublisherState(mustRead(t, rf.path(publisherNames()[8])), p, publisherDigest(mustRead(t, rf.path(publisherNames()[3]))))
 	if err != nil || root.Phase != "Observed" || len(rf.held) != 1 {
 		t.Fatal("completion failure sealed/refunded", err)
+	}
+}
+
+func TestPublisherPairUsesActualGenerationAndNoApplyStartupAdvance(t *testing.T) {
+	for _, startupOnly := range []bool{false, true} {
+		t.Run(strconv.FormatBool(startupOnly), func(t *testing.T) {
+			mf, rf, b, m, ctx, p := newPublicationFixture(t)
+			// These are freshly created synthetic inputs, never historical/user state.
+			if err := os.WriteFile(mf.path(ownerNames()[8]), reviewCheckpoint(reviewPolicy, 11, 1), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			l := &fixturePublisherLaunch{files: mf, b: b, manager: m, identity: ctx, startupOnly: startupOnly}
+			defer l.finish(t)
+			n := &fixturePublisherNative{responses: independentPublisherResponses(t, false)}
+			if err := runPublisher(rf, mf, l, n); err != nil {
+				t.Fatal("nondefault baseline failed", err)
+			}
+			root, err := parsePublisherState(mustRead(t, rf.path(publisherNames()[8])), p, publisherDigest(mustRead(t, rf.path(publisherNames()[3]))))
+			generation, ack, calls := uint64(14), uint64(13), 1
+			if startupOnly {
+				generation, ack, calls = 12, 0, 0
+			}
+			if err != nil || root.Phase != "Clean" || root.ManagementGeneration != generation || root.AckGeneration != ack || n.calls != calls {
+				t.Fatal("pair generation or NoApply advance", err)
+			}
+		})
+	}
+}
+func TestPublisherExhaustionRefusesBeforeBusy(t *testing.T) {
+	mf, rf, b, m, ctx, _ := newPublicationFixture(t)
+	if err := os.WriteFile(mf.path(ownerNames()[8]), reviewCheckpoint(reviewPolicy, math.MaxUint64-2, 1), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	before := bytes.Clone(mustRead(t, rf.path(publisherNames()[8])))
+	l := &fixturePublisherLaunch{files: mf, b: b, manager: m, identity: ctx}
+	n := &fixturePublisherNative{}
+	if runPublisher(rf, mf, l, n) == nil || l.done != nil || n.calls != 0 || !bytes.Equal(before, mustRead(t, rf.path(publisherNames()[8]))) || len(rf.held) != 0 || len(mf.held) != 0 {
+		t.Fatal("exhaustion changed Busy/launched/refunded unknown lifetime")
 	}
 }
