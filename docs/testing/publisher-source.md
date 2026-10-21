@@ -51,7 +51,7 @@ owner; a sealed core return does not claim foreground success.
 ## Evidence and remaining usable-product work
 
 The independently supplied15-case expectations and raw DNS literals were frozen
-in `c73535e` before publisher Go. Review is supplied-content only, including the
+in `c73535e` before publisher Go. Initial review was supplied-content only, including the
 root-surviving generation-floor and unknown-reader-close corrections; the
 reviewer has no usable executor and verifies no files/hashes/check execution.
 
@@ -127,12 +127,33 @@ execution/file verification remains unavailable. Darwin source compilation and
 module/parser/local-pipe tests execute no NSD/control/validator binary and supply
 no native qualification. Retained failed build/probe receipts are preserved.
 
-The [concrete owner/resource proposal](../milestones/M2/publisher-installed-owner-proposal.md)
-recommends the existing foreground shell as P's wait owner and a new exec-only
-native entry for pre-Go role limits/installation exclusion. That entry remains
-unadopted. Crash-surviving descendants, stable bootstrap/updater participation and
-complete aggregate memory closure remain indispensable; no numeric Go fit under
-134217727 bytes is claimed.
+The [installed owner/resource direction](../milestones/M2/publisher-installed-owner-proposal.md)
+and exec-only entry/bootstrap/updater contract are now approved for source work.
+Independent entry/updater failure expectations were frozen in `f3f2598` before
+implementation. [Native entry source](../../native/entry/README.md) validates fixed
+roles/vectors, takes P's permanent SH lease before target inspection, applies and
+rereads DATA/STACK hard limits, and execs in the same PID. The Go backend routes
+fixed children through that entry, validates P's inherited fd3 and marks it
+CLOEXEC while retaining it through kernel exit. The cooperating updater barrier
+requires EX plus generation/invocation/inode-bound one-use nested cleanup
+authority before mutation. A free lock, Clean journal or P exit cannot issue it.
+There is no production profile or cleanup issuer; C main and its independent
+system qualification gate also refuse. No installer/release format is adopted.
+
+Exact-file independent review of clean `b343a39` found no blocking source issue
+in this increment and hashed all14 reviewed files; it ran no tests. That review
+does not retroactively verify earlier supplied-content reviews. Focused C
+engine/redirected-limit, Go publisher regression/race, vet/static, repository and
+OpenBSD Go cross-compile checks pass. The production C entry was linked on Darwin
+but never executed; target C/native behavior remains unqualified.
+
+The one approved elevated retry of historical `make verify` passed on unchanged
+`d179be4` (136.775 seconds; all425 recorded fixture targets absent). The earlier
+failed run remains retained. That check does not cover this newer candidate;
+no second elevated full campaign was run. Fresh full-candidate verification
+remains required. Crash-surviving descendants, qualified foreground wait,
+stable bootstrap/updater participation and complete aggregate memory closure
+remain indispensable; no numeric Go fit under134217727 bytes is claimed.
 
 The architecture is approved; none of these source/native gates is waived.
 Model-A verifier custody, independent publication authority and operator-controlled
