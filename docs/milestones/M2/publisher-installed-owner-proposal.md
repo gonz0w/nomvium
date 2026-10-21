@@ -1,6 +1,7 @@
 # Concrete installed-owner and memory proposal
 
-Source/design proposal within the approved one-shot publisher architecture.
+Source direction adopted on 2026-10-21 within the approved one-shot publisher architecture.
+The entry/bootstrap/updater source contract is [frozen separately](entry-updater-source-contract.md).
 No native invocation, limits/security change, credential operation or deployment
 is performed. The installed entrypoints remain refusing.
 
@@ -20,14 +21,14 @@ privileged image or service. The exact base shell/source and direct-child wait
 path still need target qualification. Only that actual foreground invocation can
 report P's terminal result; P cannot manufacture it with a policy or receipt.
 
-## Proposed exec-only native entry, not adopted
+## Adopted exec-only native entry; installed qualification pending
 
 Recommend one small non-setuid native entry which sets the fixed role's hard
 limits, takes/validates the installation lease and then execs the pinned target
 in the **same PID**. The shell still owns/waits for P; this is not another
 concurrent supervisor or standing privileged layer. It introduces a root-trusted
-image and fixed inherited-FD/role interface, so that addition needs explicit
-adoption before implementation. It creates no root privilege for an unprivileged
+image and fixed inherited-FD/role interface. The maintainer approved that
+addition for source implementation only. It creates no root privilege for an unprivileged
 caller, accepts no arbitrary executable/command and must use no shell internally.
 
 This is concrete rather than assuming Go can set per-child resource limits:
@@ -102,8 +103,8 @@ processes cannot fit. It also does not establish that they do fit: allocator
 metadata, native thread stacks/caches, text/libraries, helpers and serving overlap
 remain in the sum. No sampled peak or logical/export byte table substitutes.
 
-Recommend this fixed owner/lease/per-role-envelope path, subject to adoption of
-the exec-only native entry and qualification of the exact installed closure
+Use this approved fixed owner/lease/per-role-envelope source direction, subject
+to qualification of the exact installed closure
 before issuing a positive factory. Tight hard limits may
 terminate an invocation; durable intent then stays blocked for recovery. If no
 useful profile fits the unchanged ceiling, recommend replacing the root Go P
@@ -123,10 +124,9 @@ profile. No new upstream retrieval was attempted for this proposal. The earlier
 rejected NSD fetch was not retried; only retained inputs were used.
 
 Already within the approved architecture: foreground base-shell wait, P's nested
-M/helper ownership and the unchanged ceiling/cleanup requirements. The genuinely
-new choice is the exec-only native image/FD handoff, with its small maintenance
-and qualification burden. No new privilege, cap increase or live action is part
-of that proposed adoption. A native root-P rewrite is the larger fallback if the
+M/helper ownership and the unchanged ceiling/cleanup requirements. The exec-only native image/FD handoff and cooperating updater obligations are
+now approved for source implementation, with their maintenance and qualification
+burden. No new privilege, cap increase or live action is authorized. A native root-P rewrite is the larger fallback if the
 closed Go profile cannot fit; source does not yet prove that rewrite necessary.
 
 Indispensable next inputs are the exact supported shell invocation, installed
