@@ -169,7 +169,13 @@ func runPublisher(f, managementFiles ownerFiles, launch publisherLaunch, native 
 		return ErrNativeQualification
 	}
 	root, err := openPublisherStore(f, true)
-	if root == nil {
+	return runPublisherHeld(root, err, managementFiles, launch, native)
+}
+
+// The installed factory passes its ONE already-open actual writer here. Never
+// reopen native.lock after binding policy/profile/adapters to a retained store.
+func runPublisherHeld(root *publisherStore, startupErr error, managementFiles ownerFiles, launch publisherLaunch, native publisherNative) (result error) {
+	if root == nil || root.disk == nil {
 		return ErrUnavailable
 	}
 	started, terminalKnown := false, false
@@ -186,7 +192,7 @@ func runPublisher(f, managementFiles ownerFiles, launch publisherLaunch, native 
 		// An uncertain started child retains the known native lock: no timeout
 		// or early error may refund that reservation.
 	}()
-	if err != nil || !root.closeInputs() {
+	if startupErr != nil || launch == nil || native == nil || launch.admission() != nil || native.admission() != nil || !root.closeInputs() {
 		return ErrUnavailable
 	}
 	s := *root.state

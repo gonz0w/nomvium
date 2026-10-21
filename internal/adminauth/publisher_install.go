@@ -94,7 +94,16 @@ func (w *publisherInstallation) check() error {
 		}
 		held, err := w.files.fstat(w.held[i])
 		named, e := w.files.lstat(name)
-		if err != nil || e != nil || held != w.facts[i] || named != held || !installFacts(held, i) {
+		before := w.facts[i]
+		if i < 4 {
+			// Directory contents legitimately change when the held writer commits
+			// native.next/state. Mutable directory size/times are not identity.
+			// Keep inode/device, owner/mode/links/flags/generation exact, and still
+			// require named and held observations to match each other completely.
+			before.size, before.mtimeS, before.mtimeNS = held.size, held.mtimeS, held.mtimeNS
+			before.ctimeS, before.ctimeNS = held.ctimeS, held.ctimeNS
+		}
+		if err != nil || e != nil || held != before || named != held || !installFacts(held, i) {
 			w.uncertain = true
 			return ErrUnavailable
 		}

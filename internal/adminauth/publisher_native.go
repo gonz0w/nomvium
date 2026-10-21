@@ -26,6 +26,7 @@ type publisherDNSQuestion struct {
 	packet   []byte
 }
 type publisherNativeIO struct {
+	root  *publisherStore
 	files ownerFiles
 	owned publisherOwnedNative
 	used  atomic.Bool
@@ -143,7 +144,7 @@ func (n *publisherNativeIO) apply(plan publisherNativePlan) (out publisherNative
 	if n.admission() != nil {
 		return out, ErrNativeQualification
 	}
-	if !n.used.CompareAndSwap(false, true) || !publisherLivePlan(plan) {
+	if !n.used.CompareAndSwap(false, true) || n.root != nil && plan.reservation != n.root || !publisherLivePlan(plan) {
 		return out, ErrUnavailable
 	}
 	s, err := openPublisherZone(plan, n.files)

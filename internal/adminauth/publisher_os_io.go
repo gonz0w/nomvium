@@ -17,6 +17,7 @@ import (
 // Native I/O source, not a qualification provider. No production factory binds
 // profile or settlement today. The installed entrypoint stays fail-closed.
 type publisherOSIO struct {
+	root           *publisherStore
 	policy         *publisherPolicy
 	profile        publisherInstalledProfile
 	backend        publisherProcessBackend
@@ -180,7 +181,7 @@ func (o *publisherOSIO) settle(plan publisherNativePlan) ([32]byte, error) {
 	}
 	defer o.busy.Store(false)
 	p := plan.policy
-	if o.admission() != nil || p == nil || *p != *o.policy || !publisherLivePlan(plan) || !time.Now().Before(o.deadline) {
+	if o.admission() != nil || p == nil || o.root != nil && plan.reservation != o.root || *p != *o.policy || !publisherLivePlan(plan) || !time.Now().Before(o.deadline) {
 		return [32]byte{}, ErrNativeQualification
 	}
 	if !o.completionUsed.CompareAndSwap(false, true) {

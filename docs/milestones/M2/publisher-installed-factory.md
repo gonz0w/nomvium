@@ -22,3 +22,64 @@ direct-child wait cannot prove complete descendant cleanup. An exec-surviving
 restriction for fixed child roles is being evaluated as a concrete way to close
 that premise, not adopted by this paper. No positive memory/cleanup profile is
 issued, and the ceiling remains **134217727 bytes**.
+
+The constructor now accepts P's inherited installation window, opens the actual
+root writer once, obtains the journal group from that parsed policy, and wires
+fixed native files/entry backend/launcher/zone/OS I/O. The core consumes that same
+store without opening it again. A ledger-bound profile rechecks the actual writer
+inode, immutable policy pointer/value, enrollment profile/incarnation and initial
+or next Busy/Observed epoch on every admission, claim and executable lookup.
+Own journal commits may change directory size/timestamps; held/named directory
+observations must still match, with exact device/inode/owner/mode/links/flags/
+generation. The permanent lock's complete metadata remains exact.
+
+## Concrete remaining design decision
+
+Recommend entry-applied, exec-surviving OpenBSD pledge restrictions for M and the
+fixed validator/control helper roles. Exclude `proc`, `exec` and `id` after target
+exec, derive the remaining promises separately for each role, and refuse a role
+whose required behavior is incompatible. This adds no privilege or supervisor.
+It does add a containment contract and a fail-stop compatibility cost: a forbidden
+system call can kill a role and leave durable intent requiring recovery.
+
+The practical alternative is a complete pinned-code/library proof of a fixed
+process-creation graph under an explicit trusted-code assumption. It adds no
+pledge compatibility burden, but provides no corresponding kernel prohibition
+and no such complete proof currently exists. Neither alternative makes P's crash
+release or external shell wait prove unknown-child cleanup for an updater.
+
+Retained target `src.tar.gz` `lib/libc/sys/pledge.2` v1.83 and `sys.tar.gz`
+`kern/kern_pledge.c` v1.356, `kern/kern_exec.c`, `kern/kern_fork.c` support this
+mechanism: fork/vfork need PROC, execve needs EXEC, and execpromises persist while
+narrowing at exec. Thread creation uses STDIO and remains a separately bounded
+memory component. These retained sources do not qualify the installed kernel.
+No upstream fetch or native experiment was used.
+
+An approval would adopt the fixed child-role restriction for source design and
+implementation, including deriving promises and cleanup/reservation connections.
+It would not approve executing pledge, limits, privileged processes, DNS changes,
+credentials/security settings, deployment or a positive installed profile.
+That decision remains pending; this increment does not implement it.
+
+## Memory supportability and first live qualification
+
+The unchanged bound is **not yet demonstrated supportable** for the complete
+workflow. There is also no defensible source proof that it is impossible. Go's
+PROT_NONE arena reservation is not an RSS minimum. No invented DATA/STACK values
+or sampled working set can fill the gap.
+
+After the child-closure choice, derive a closed profile for actual target images,
+loaders/libraries, finite process/role overlap, all thread stacks/caches, DATA,
+non-DATA mappings, foreground owner/pre-limit entry and overlapping serving
+generations/Unbound. Per-role hard limits plus separate closed bounds must sum
+below 134217727 bytes at every stage. Unknown terms refuse. If no useful Go
+profile fits, a smaller native root-P implementation is the concrete fallback
+for a separate decision; raising the cap is not authorized.
+
+Only then prepare an exact disposable-OpenBSD effects packet identifying image,
+kernel/syspatches, patched NSD/control builds, fixture identities/namespace,
+hard-limit profile, actual owner/cleanup method and endpoints. Qualify entry/
+loader/FD/limit/leaf behavior and crash/update closure before the one-record
+apply/independent-query campaign. Queued-reload settlement, continuity, resource
+and cleanup acceptance remain mandatory; a DNS answer alone cannot pass them.
+The installed entrypoints stay refusing through these source-only increments.

@@ -196,6 +196,7 @@ func (c *publisherOwnedChild) start(b publisherProcessBackend, s publisherProces
 }
 
 type publisherManagementLauncher struct {
+	root    *publisherStore
 	profile publisherInstalledProfile
 	backend publisherProcessBackend
 	files   verifierFiles
@@ -214,7 +215,7 @@ func (l *publisherManagementLauncher) start(binding publisherBinding, root *publ
 	if l.admission() != nil {
 		return nil, ErrNativeQualification
 	}
-	if root == nil || root.disk == nil || root.disk.uncertain || root.disk.held[7] < 0 || root.policy == nil || *root.policy != *l.policy || !binding.matches(root.state) {
+	if root == nil || l.root != nil && root != l.root || root.disk == nil || root.disk.uncertain || root.disk.held[7] < 0 || root.policy == nil || *root.policy != *l.policy || !binding.matches(root.state) {
 		return nil, ErrUnavailable
 	}
 	// Profile admission must hold its installed-file exclusion window through
