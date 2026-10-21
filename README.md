@@ -39,8 +39,9 @@ Actual provisioning, service-entrypoint/listener wiring, a CLI executable and
 native publication remain absent.
 The [intended-state owner semantics](docs/milestones/M2/owner-state-semantics.md)
 are adopted: one serialized durable owner, review-only integration first and
-pending native failure blocking normal changes until recovery. Its concrete
-storage/caller/restore design and actual owner bridge remain absent.
+pending native failure blocking normal changes until recovery. The concrete
+[storage/caller/restore proposal](docs/milestones/M2/owner-backend-proposal.md)
+is prepared for review, with adoption and actual owner bridge still absent.
 Serving, publication and native namespace authority remain unavailable.
 
 ## Current status

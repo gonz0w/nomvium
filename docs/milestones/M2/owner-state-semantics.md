@@ -50,6 +50,9 @@ Physical storage, atomic catalog/intent/generation commitment, caller/process
 identity and IPC, exclusive lifetime, nonreused generations, recovery authority,
 restore/clone lineage and native backend/apply remain unselected or unqualified.
 This logical adoption does not adopt every detail of a broader owner proposal.
+The [bounded backend proposal](owner-backend-proposal.md) recommends concrete
+storage, local caller/review composition and restore/clone alternatives. It
+remains unadopted; its operating-profile choice and proof gates are explicit.
 Freeze their concrete scoped PRD/EDD/Test Design and independent literal failure/
 transition expectations before implementation; keep source versus actual durable,
 caller, restoration and native evidence distinct. Local counters alone cannot

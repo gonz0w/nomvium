@@ -5,6 +5,10 @@ on 2026-10-21: durable intended state, review-only integration first and pending
 native failure blocking further normal changes until authorized recovery.
 Storage, caller identity, restore handling and positive owner integration remain
 unimplemented/unadopted as detailed there; no native authority follows.
+The [bounded owner/backend proposal](owner-backend-proposal.md) now recommends a
+co-located owner, fixed checkpoint files, joint final review admission and an
+explicit operator-fenced restore/clone profile. It remains unadopted and creates
+no successful owner provider, IPC or native publication operation.
 
 Status: Adopted for scoped source implementation after independent design review
 on 2026-10-20. Refs #63/#64; DNS-03/DNS-06.
