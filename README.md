@@ -51,8 +51,9 @@ source constructors and offline CLI now bind an explicit root-held initial
 catalog on every review-only startup. Native storage/activation, network endpoint
 identity and publication remain unqualified; no native publication bridge exists.
 The [first apply/query recommendation](docs/milestones/M2/publisher-apply-query-proposal.md)
-proposes one-shot privileged publication against the existing NSD/Unbound candidate
-path; its caller/ledger/native authority remains unadopted. Serving, publication
+records one-shot privileged publication against the existing NSD/Unbound candidate
+path, approved for source implementation in [P-SOURCE/1](docs/milestones/M2/publisher-source-contract.md).
+Native execution/acceptance remains unqualified. Serving, publication
 and native namespace authority remain unavailable.
 
 ## Current status

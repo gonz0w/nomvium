@@ -1,9 +1,13 @@
 # P-AQ/1: first real A-record apply and independent query
 
-Status: **Recommendation, not adopted or implemented.** Continues the approved
+Status: **Architecture adopted for scoped source implementation only**, by
+Sentinel_213fe79153bc8191bb1764740d114f66 at2026-10-21 16:04:36 UTC. See
+[P-SOURCE/1](publisher-source-contract.md). Native acceptance remains unqualified. Continues the approved
 [serialized owner](owner-state-semantics.md), checkpoint/cold-recovery profile
 and [operator source](operator-review-source-contract.md). Refs #63/#64/#65/#66.
-No IPC, privileged caller, native backend or publication right is adopted here.
+The approved direction is a one-shot privileged publisher, inherited private
+channel and root policy/replay ledger. No native execution, credential/security
+change, service activation or deployment is authorized.
 
 ## Decision requested
 
