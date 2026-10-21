@@ -7,7 +7,7 @@
 #define NV_ENTRY_LEASE "/var/db/nomvium-publication/install.lock"
 #define NV_ENTRY_PATH "/usr/local/libexec/nomvium-entry"
 enum nv_role { NV_P, NV_M, NV_CHECK, NV_NSD, NV_UNBOUND, NV_ROLES };
-struct nv_limit { uint64_t data, stack; };
+struct nv_limit { uint64_t data, stack, nofile; };
 /* Private installed qualification input, never decoded from argv/environment.
  * No production issuer exists. Limits alone do not qualify resident closure. */
 struct nv_profile {
@@ -25,9 +25,11 @@ struct nv_ops {
 	int (*shared_lease)(void *);
 	int (*image)(void *, const char *, const char *);
 	int (*limits)(void *, const struct nv_limit *);
+	int (*leaf)(void *, enum nv_role, const char *, const char *);
 	int (*execute)(void *, const char *, char *const *, char *const *);
 };
 extern const char *const nv_targets[NV_ROLES];
+const char *nv_final_promises(enum nv_role);
 int nv_entry(int, char **, const struct nv_profile *, const struct nv_ops *);
 extern const struct nv_ops nv_system_ops;
 #endif

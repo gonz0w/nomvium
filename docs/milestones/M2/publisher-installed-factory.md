@@ -18,9 +18,9 @@ free installation lock, PID absence or a stop request cannot supply that proof.
 
 The adopted entry applies per-process DATA/STACK limits. These inherit across
 fork; they do not prohibit another process or prove a finite process graph. A
-direct-child wait cannot prove complete descendant cleanup. An exec-surviving
-restriction for fixed child roles is being evaluated as a concrete way to close
-that premise, not adopted by this paper. No positive memory/cleanup profile is
+direct-child wait cannot prove complete descendant cleanup. The maintainer subsequently approved the fixed child-role restriction in the
+[pledge source contract](publisher-child-pledge.md). That source direction closes
+the intended leaf premise only after exact native entry/kernel qualification. No positive memory/cleanup profile is
 issued, and the ceiling remains **134217727 bytes**.
 
 The constructor now accepts P's inherited installation window, opens the actual
@@ -33,7 +33,7 @@ Own journal commits may change directory size/timestamps; held/named directory
 observations must still match, with exact device/inode/owner/mode/links/flags/
 generation. The permanent lock's complete metadata remains exact.
 
-## Concrete remaining design decision
+## Adopted child-closure direction; qualification pending
 
 Recommend entry-applied, exec-surviving OpenBSD pledge restrictions for M and the
 fixed validator/control helper roles. Exclude `proc`, `exec` and `id` after target
@@ -55,11 +55,13 @@ narrowing at exec. Thread creation uses STDIO and remains a separately bounded
 memory component. These retained sources do not qualify the installed kernel.
 No upstream fetch or native experiment was used.
 
-An approval would adopt the fixed child-role restriction for source design and
-implementation, including deriving promises and cleanup/reservation connections.
-It would not approve executing pledge, limits, privileged processes, DNS changes,
-credentials/security settings, deployment or a positive installed profile.
-That decision remains pending; this increment does not implement it.
+The maintainer approved the fixed child-role restriction for source design and
+implementation. The entry now implements the frozen role table, non-increasing
+NOFILE normalization and fixed CORE=0 before exec-surviving pledge. Management
+uses raw fd3 without post-exec socket introspection. This approval permits no
+actual pledge/limit/privileged process/DNS/credential/security/deployment effect
+or positive installed profile. Concrete resource reservations and native proof
+remain required.
 
 ## Memory supportability and first live qualification
 
@@ -68,7 +70,7 @@ workflow. There is also no defensible source proof that it is impossible. Go's
 PROT_NONE arena reservation is not an RSS minimum. No invented DATA/STACK values
 or sampled working set can fill the gap.
 
-After the child-closure choice, derive a closed profile for actual target images,
+With the child-closure source direction adopted, derive a closed profile for actual target images,
 loaders/libraries, finite process/role overlap, all thread stacks/caches, DATA,
 non-DATA mappings, foreground owner/pre-limit entry and overlapping serving
 generations/Unbound. Per-role hard limits plus separate closed bounds must sum

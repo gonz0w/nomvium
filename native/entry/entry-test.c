@@ -7,7 +7,8 @@
 #include <string.h>
 
 static const char hash[] = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
-struct fixture { int stage, fail, execs; enum nv_role role; };
+static int system_limits_mode;
+struct fixture { int stage, fail, execs, pledges; enum nv_role role; };
 static int qualification(void *v, enum nv_role r, const struct nv_profile *p)
 {
 	struct fixture *f = v;
@@ -43,12 +44,29 @@ static int image(void *v, const char *name, const char *digest)
 }
 static int limits(void *v, const struct nv_limit *l)
 {
-	assert(l->data == 4096 && l->stack == 4096); /* Synthetic, not usable limits. */
-	return step(v);
+	int err;
+	assert(l->data == 4096 && l->stack == 4096 && l->nofile == 64); /* Synthetic. */
+	err = step(v);
+	return err || !system_limits_mode ? err : nv_system_ops.limits(NULL, l);
+}
+static const char *const expected_promises[NV_ROLES] = {
+	NULL, "stdio rpath wpath cpath flock", "stdio rpath",
+	"stdio rpath inet unix", "stdio rpath inet unix"
+};
+static int leaf(void *v, enum nv_role r, const char *current, const char *final)
+{
+	struct fixture *f = v;
+	assert(r != NV_P && r == f->role && f->stage == 4);
+	assert(!strcmp(current, "stdio exec") && !strcmp(final, expected_promises[r]));
+	assert(!strstr(final, "proc") && !strstr(final, "exec") &&
+	    !strstr(final, "id") && !strstr(final, "error"));
+	++f->pledges;
+	return step(f);
 }
 static int execute(void *v, const char *name, char *const *argv, char *const *env)
 {
 	struct fixture *f = v;
+	assert(f->stage == 5 && f->pledges == (f->role != NV_P));
 	assert(!strcmp(name, nv_targets[f->role]) && !strcmp(argv[0], name));
 	assert(!strcmp(env[0], "PATH=/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin:/usr/local/sbin"));
 	assert(!strcmp(env[1], "LANG=C") && env[2] == NULL);
@@ -65,56 +83,74 @@ static struct nv_profile profile(void)
 	for (i = 0; i < NV_ROLES; ++i) {
 		p.digest[i] = hash;
 		p.limits[i].data = p.limits[i].stack = 4096;
+		p.limits[i].nofile = 64;
 	}
 	return p;
 }
 /* Compile system.c with only its get/set-limit syscalls redirected. No real
  * limit, exec, credential, closefrom, protected file or process effect is run. */
 static int limit_call, limit_fail, limit_mismatch, raising;
-static struct rlimit fake_limits[2];
+static struct rlimit fake_limits[4];
 int nv_fixture_getrlimit(int resource, struct rlimit *r)
 {
-	int i = resource == RLIMIT_DATA ? 0 : 1;
-	assert(resource == RLIMIT_DATA || resource == RLIMIT_STACK);
+	int i = resource == RLIMIT_DATA ? 0 : resource == RLIMIT_STACK ? 1 : resource == RLIMIT_NOFILE ? 2 : 3;
+	assert(resource == RLIMIT_DATA || resource == RLIMIT_STACK || resource == RLIMIT_NOFILE || resource == RLIMIT_CORE);
 	if (++limit_call == limit_fail) return -1;
 	*r = fake_limits[i];
-	if (limit_call == 3 && limit_mismatch) ++r->rlim_max;
+	if (limit_call == limit_mismatch) ++r->rlim_max;
 	return 0;
 }
 int nv_fixture_setrlimit(int resource, const struct rlimit *r)
 {
-	int i = resource == RLIMIT_DATA ? 0 : 1;
-	assert(resource == RLIMIT_DATA || resource == RLIMIT_STACK);
-	assert(r->rlim_cur == 4096 && r->rlim_max == 4096 && !raising);
+	int i = resource == RLIMIT_DATA ? 0 : resource == RLIMIT_STACK ? 1 : resource == RLIMIT_NOFILE ? 2 : 3;
+	rlim_t want = resource == RLIMIT_CORE ? 0 : resource == RLIMIT_NOFILE ? 64 : 4096;
+	assert(resource == RLIMIT_DATA || resource == RLIMIT_STACK || resource == RLIMIT_NOFILE || resource == RLIMIT_CORE);
+	assert(r->rlim_cur == want && r->rlim_max == want && !raising);
 	if (++limit_call == limit_fail) return -1;
 	fake_limits[i] = *r;
 	return 0;
 }
 static void check_limits(void)
 {
-	struct nv_limit l = {4096, 4096};
-	int fail;
-	for (fail = 0; fail <= 6; ++fail) {
+	struct nv_limit l = {4096, 4096, 64};
+	int fail, mismatch;
+	for (fail = 0; fail <= 12; ++fail) {
 		limit_call = limit_mismatch = raising = 0;
 		limit_fail = fail;
 		fake_limits[0].rlim_cur = fake_limits[0].rlim_max = 8192;
 		fake_limits[1] = fake_limits[0];
+		fake_limits[2] = fake_limits[0];
+		fake_limits[3] = fake_limits[0];
 		assert((nv_system_ops.limits(NULL, &l) == 0) == (fail == 0));
-		assert(limit_call == (fail ? fail : 6));
+		assert(limit_call == (fail ? fail : 12));
+		if (!fail) {
+			assert(fake_limits[2].rlim_cur == fake_limits[2].rlim_max);
+			assert(!(fake_limits[2].rlim_max > 0 &&
+			    fake_limits[2].rlim_cur < fake_limits[2].rlim_max - 1));
+			assert(fake_limits[3].rlim_cur == 0 && fake_limits[3].rlim_max == 0);
+		}
 	}
-	limit_call = limit_fail = 0;
-	limit_mismatch = 1;
-	fake_limits[0].rlim_cur = fake_limits[0].rlim_max = 8192;
-	assert(nv_system_ops.limits(NULL, &l) != 0 && limit_call == 3);
+	for (mismatch = 3; mismatch <= 12; mismatch += 3) {
+		limit_call = limit_fail = 0;
+		limit_mismatch = mismatch;
+		fake_limits[0].rlim_cur = fake_limits[0].rlim_max = 8192;
+		fake_limits[1] = fake_limits[2] = fake_limits[3] = fake_limits[0];
+		assert(nv_system_ops.limits(NULL, &l) != 0 && limit_call == mismatch);
+	}
 	limit_call = limit_mismatch = 0;
 	raising = 1;
 	fake_limits[0].rlim_cur = fake_limits[0].rlim_max = 2048;
 	assert(nv_system_ops.limits(NULL, &l) != 0 && limit_call == 1);
+	limit_call = raising = 0;
+	fake_limits[0].rlim_cur = fake_limits[0].rlim_max = 8192;
+	fake_limits[1] = fake_limits[0];
+	fake_limits[2].rlim_cur = fake_limits[2].rlim_max = 32;
+	assert(nv_system_ops.limits(NULL, &l) != 0 && limit_call == 7);
 }
 int main(void)
 {
 	struct fixture f = {0};
-	struct nv_ops o = {&f, qualification, identity, descriptors, shared, image, limits, execute};
+	struct nv_ops o = {&f, qualification, identity, descriptors, shared, image, limits, leaf, execute};
 	struct nv_profile p = profile(), bad;
 	char *vectors[][10] = {
 		{NV_ENTRY_PATH, "publisher", NULL},
@@ -127,14 +163,14 @@ int main(void)
 	int i, n, fail;
 	for (i = 0; i < 6; ++i) {
 		for (n = 0; vectors[i][n]; ++n) {}
-		for (fail = 0; fail <= (i ? 5 : 6); ++fail) {
+		for (fail = 0; fail <= 6; ++fail) {
 			memset(&f, 0, sizeof(f));
 			f.fail = fail;
 			assert(nv_entry(n, vectors[i], &p, &o) == 78);
-			assert(f.execs == (fail == 0 || fail == (i ? 5 : 6)));
+			assert(f.execs == (fail == 0 || fail == 6));
 		}
 	}
-	for (i = 0; i < 8; ++i) {
+	for (i = 0; i < 10; ++i) {
 		memset(&f, 0, sizeof(f));
 		bad = p;
 		switch (i) {
@@ -146,6 +182,8 @@ int main(void)
 		case 5: bad.limits[0].stack = UINT64_MAX; break;
 		case 6: bad.digest[0] = "bad"; break;
 		case 7: bad.limits[0].data = 8192; break;
+		case 8: bad.limits[0].nofile = 0; break;
+		case 9: bad.limits[0].nofile = INT64_MAX; break;
 		}
 		assert(nv_entry(2, vectors[0], &bad, &o) == 78 && f.stage == 0);
 	}
@@ -154,11 +192,30 @@ int main(void)
 	f.fail = 99;
 	assert(nv_entry(2, vectors[0], &p, &o) == 78 && f.stage == 0);
 	assert(nv_entry(2, vectors[0], &p, &nv_system_ops) == 78);
+	o.leaf = NULL;
+	assert(nv_entry(2, vectors[0], &p, &o) == 78 && f.stage == 0);
+	o.leaf = leaf;
+	assert(nv_final_promises(NV_P) == NULL && nv_final_promises((enum nv_role)999) == NULL);
+	for (i = 1; i < NV_ROLES; ++i)
+		assert(!strcmp(nv_final_promises((enum nv_role)i), expected_promises[i]));
 	vectors[0][1] = "arbitrary-executable";
 	assert(nv_entry(2, vectors[0], &p, &o) == 78 && f.stage == 0);
 	vectors[5][6] = "4294967296";
 	assert(nv_entry(9, vectors[5], &p, &o) == 78 && f.stage == 0);
 	check_limits();
-	puts("entry engine and redirected limit syscalls passed; no native effects");
+	/* Connect the actual redirected system limit function to the entry engine.
+	 * Every syscall error, including CORE, stops before pledge and target exec. */
+	system_limits_mode = 1;
+	for (fail = 1; fail <= 13; ++fail) {
+		memset(&f, 0, sizeof(f));
+		limit_call = raising = 0;
+		limit_fail = fail <= 12 ? fail : 0;
+		limit_mismatch = fail == 13 ? 12 : 0;
+		fake_limits[0].rlim_cur = fake_limits[0].rlim_max = 8192;
+		fake_limits[1] = fake_limits[2] = fake_limits[3] = fake_limits[0];
+		assert(nv_entry(2, vectors[1], &p, &o) == 78);
+		assert(f.execs == 0 && f.pledges == 0 && f.stage == 4);
+	}
+	puts("entry/pledge engine and redirected limit syscalls passed; no native effects");
 	return 0;
 }

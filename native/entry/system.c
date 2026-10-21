@@ -200,13 +200,13 @@ static int image(void *s, const char *name, const char *want)
 static int limits(void *s, const struct nv_limit *l)
 {
 	int i;
-	const int resources[] = {RLIMIT_DATA, RLIMIT_STACK};
-	const uint64_t values[] = {l->data, l->stack};
+	const int resources[] = {RLIMIT_DATA, RLIMIT_STACK, RLIMIT_NOFILE, RLIMIT_CORE};
+	const uint64_t values[] = {l->data, l->stack, l->nofile, 0};
 	struct rlimit old, next, actual;
 	(void)s;
-	for (i = 0; i < 2; ++i) {
+	for (i = 0; i < 4; ++i) {
 		next.rlim_cur = next.rlim_max = (rlim_t)values[i];
-		if (!values[i] || (uint64_t)next.rlim_max != values[i] ||
+		if ((resources[i] != RLIMIT_CORE && !values[i]) || (uint64_t)next.rlim_max != values[i] ||
 		    next.rlim_max == RLIM_INFINITY || getrlimit(resources[i], &old) ||
 		    next.rlim_max > old.rlim_cur || next.rlim_max > old.rlim_max ||
 		    setrlimit(resources[i], &next) || getrlimit(resources[i], &actual) ||
@@ -215,9 +215,22 @@ static int limits(void *s, const struct nv_limit *l)
 	}
 	return 0;
 }
+static int leaf(void *s, enum nv_role role, const char *current, const char *final)
+{
+	const char *want = nv_final_promises(role);
+	(void)s;
+	if (!want || !current || !final || strcmp(current, "stdio exec") ||
+	    strcmp(final, want)) return -1;
+#if defined(__OpenBSD__)
+	return pledge(current, final);
+#else
+	/* Never emulate or execute a host restriction in a portable source test. */
+	return -1;
+#endif
+}
 static int execute(void *s, const char *name, char *const *argv, char *const *env)
 {
 	(void)s;
 	return execve(name, argv, env);
 }
-const struct nv_ops nv_system_ops = {NULL, qualification, identity, descriptors, shared, image, limits, execute};
+const struct nv_ops nv_system_ops = {NULL, qualification, identity, descriptors, shared, image, limits, leaf, execute};

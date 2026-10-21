@@ -12,6 +12,14 @@ const char *const nv_targets[NV_ROLES] = {
 static const char *const roles[NV_ROLES] = {
 	"publisher", "management", "checkzone", "nsd-control", "unbound-control"
 };
+const char *nv_final_promises(enum nv_role r)
+{
+	static const char *const promises[NV_ROLES] = {
+		NULL, "stdio rpath wpath cpath flock", "stdio rpath",
+		"stdio rpath inet unix", "stdio rpath inet unix"
+	};
+	return r > NV_P && r < NV_ROLES ? promises[r] : NULL;
+}
 static int hex(const char *s)
 {
 	size_t i;
@@ -57,7 +65,7 @@ int nv_entry(int argc, char **argv, const struct nv_profile *p, const struct nv_
 	char *const env[] = {"PATH=/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin:/usr/local/sbin",
 	    "LANG=C", NULL};
 	if (!p || !o || !o->qualification || !o->identity || !o->descriptors || !o->shared_lease ||
-	    !o->image || !o->limits || !o->execute || !argv || argc < 2 || argc > 9 ||
+	    !o->image || !o->limits || !o->leaf || !o->execute || !argv || argc < 2 || argc > 9 ||
 	    !argv[0] || strcmp(argv[0], NV_ENTRY_PATH) || argv[argc] ||
 	    !p->uid || !p->gid || !p->closed_peak || p->closed_peak > NV_ENTRY_MAX)
 		return 78;
@@ -69,7 +77,8 @@ int nv_entry(int argc, char **argv, const struct nv_profile *p, const struct nv_
 	for (i = 0; i < NV_ROLES; ++i) {
 		uint64_t d = p->limits[i].data, s = p->limits[i].stack;
 		if (!hex(p->digest[i]) || !d || !s || d > p->closed_peak ||
-		    s > p->closed_peak - d) return 78;
+		    s > p->closed_peak - d || p->limits[i].nofile < 4 ||
+		    p->limits[i].nofile >= INT64_MAX) return 78;
 	}
 	if (o->qualification(o->state, r, p) || o->identity(o->state, r, p) ||
 	    o->descriptors(o->state, r)) return 78;
@@ -81,6 +90,11 @@ int nv_entry(int argc, char **argv, const struct nv_profile *p, const struct nv_
 	target_argv[0] = (char *)nv_targets[r];
 	for (i = 2; i < argc; ++i) target_argv[i-1] = argv[i];
 	target_argv[argc-1] = NULL;
+	/* All limits and target validation precede the restriction. P keeps its
+	 * fixed child-owner duties. Each leaf gets final promises at target exec,
+	 * with no unconfined target startup or post-exec self-pledge window. */
+	if (r != NV_P && o->leaf(o->state, r, "stdio exec", nv_final_promises(r)))
+		return 78;
 	/* Successful exec cannot return. A fixture returns failure after recording
 	 * the call; there is no fork, fallback executable or success return. */
 	(void)o->execute(o->state, nv_targets[r], target_argv, env);

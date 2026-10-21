@@ -8,7 +8,9 @@ or execute it as evidence of native qualification.
 
 `entry.c` validates fixed role arguments, calls the private qualification gate,
 checks identities, narrows inherited descriptors, takes P's permanent SH lease,
-checks the protected target image, applies limits, and execs in the same PID.
+checks the protected target image, applies DATA/STACK/finite NOFILE and fixed
+CORE=0 limits, applies the fixed child execpromises, and execs in the same PID.
+P retains its owner duties without a leaf pledge.
 `system.c` supplies actual OpenBSD file/lease, digest, identity, DATA/STACK and
 exec operations. The qualified closure must additionally bind all loader/library
 dependencies, actual parent/child reservation lineage and installed generation;
@@ -30,9 +32,13 @@ For the portable source test, run the repository Python interpreter with
 `native/entry/check.py FRESH_RETAINED_OUTPUT_DIRECTORY`. It links the production
 entry **without running it**, then runs `entry-test.c` against the actual engine
 with synthetic operations. The actual system limit function is tested with its
-get/set syscalls redirected to fixtures. No real limit, protected file, credential,
-process launch or DNS operation runs. Failure cases cover both resource calls,
-reread mismatches, attempted increases, fixed roles/vectors and stage ordering.
+get/set syscalls redirected to fixtures. Pledge calls are intercepted in the
+engine; no host pledge call or real resource change occurs. No real limit, protected file, credential,
+process launch or DNS operation runs. Failure cases cover every resource read/set/reread, including NOFILE and CORE,
+reread mismatches, attempted increases, fixed roles/vectors/promises and ordering.
+Raw management fd3 avoids post-exec SO_TYPE/FileConn inspection. Finite NOFILE
+soft=hard avoids the Go init setter. CORE=0 prevents the credential-bearing core
+route from pledge failure; native behavior is still unqualified.
 Go tests cover fd3 acceptance/CLOEXEC, fixed child routing, update exclusion,
 stale/replayed proof, changed inode, uncertain mutation and close failure.
 

@@ -26,8 +26,10 @@ lease. M keeps its separate private protocol fd3; helpers have no fd3 interface.
 The qualified P lifetime covers their installed-file exclusion; they do not open
 or pretend to own the root-only lease. P crash leaves unknown children unresolved.
 
-Entry applies and rereads both soft/hard DATA and STACK limits before target
-exec, lowering only. Missing/nonfinite/out-of-envelope limits refuse. No numeric
+Entry applies and rereads soft/hard DATA, STACK and finite NOFILE before target
+exec, lowering only; CORE is fixed to zero. The adopted
+[child pledge contract](publisher-child-pledge.md) freezes exec-surviving role
+promises and raw M fd3 behavior. Missing/nonfinite/out-of-envelope limits refuse. No numeric
 production profile is issued here: separately bounded loader, mappings, thread
 stacks, serving overlap and complete owner/P/M/helper peaks remain mandatory.
 The stable entry's own pre-lock loader is outside the ordinary update closure.

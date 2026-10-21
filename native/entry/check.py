@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-3-Clause
-"""Compile source; run only synthetic entry/redirected-limit tests, never entry."""
+"""Compile source; run intercepted entry/pledge/limit tests, never native entry."""
 import os
 from pathlib import Path
 import subprocess

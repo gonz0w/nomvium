@@ -147,13 +147,28 @@ engine/redirected-limit, Go publisher regression/race, vet/static, repository an
 OpenBSD Go cross-compile checks pass. The production C entry was linked on Darwin
 but never executed; target C/native behavior remains unqualified.
 
-The one approved elevated retry of historical `make verify` passed on unchanged
-`d179be4` (136.775 seconds; all425 recorded fixture targets absent). The earlier
-failed run remains retained. That check does not cover this newer candidate;
-no second elevated full campaign was run. Fresh full-candidate verification
-remains required. Crash-surviving descendants, qualified foreground wait,
+The first approved elevated retry of historical `make verify` passed on unchanged
+`d179be4` (136.775 seconds; all425 recorded fixture targets absent). The separately
+approved full check on `ec7e935` then passed in127.593 seconds with all424 recorded
+fixture targets absent, no timeout/ledger error, and unchanged source/tool hashes.
+That one exact attempt is consumed. Both results and the original sandbox failure
+remain retained. Neither pass covers subsequent pledge C edits; their focused
+intercepted source checks are separate from the full check and native acceptance.
+Crash-surviving descendants, qualified foreground wait,
 stable bootstrap/updater participation and complete aggregate memory closure
 remain indispensable; no numeric Go fit under134217727 bytes is claimed.
+
+The [child pledge direction](../milestones/M2/publisher-child-pledge.md) is now
+approved and implemented in entry source: fixed exec-surviving M/helper promises
+exclude process creation, execution and identity/limit changes. M uses raw fd3;
+control roles retain existing numeric/UNIX transport scope. P is not leaf-pledged.
+Entry establishes finite non-increasing NOFILE soft=hard before Go startup and
+fixed CORE=0 before pledge/exec. Actual limit functions are tested with redirected
+syscalls connected to the entry engine; every read/set/reread or pledge failure
+prevents exec. The CORE addendum arrived after initial pledge C and is not
+backdated. No production entry or native pledge/limit operation ran. Complete
+per-role reservations, installed leaf/loader/kernel behavior, thread/mapping
+closure and the positive resource/cleanup issuer remain unqualified.
 
 The architecture is approved; none of these source/native gates is waived.
 Model-A verifier custody, independent publication authority and operator-controlled
