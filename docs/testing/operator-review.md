@@ -79,10 +79,12 @@ needed for the current developer checks. A future verified-listener fixture must
 first pin server identity, credential ownership and bounded connection cleanup;
 it cannot imply production trust from an in-memory exchange.
 
-Remaining before a record can resolve: native storage/RSS qualification; adopted
-management endpoint/listener identity; independent publisher launch/caller,
-namespace/replay/fencing contract and authoritative backend; native apply/query,
-recovery and stability acceptance. The owner/cold-recovery approvals did not adopt
-the proposed inherited publisher socketpair or its native authority. Unannounced
+The one-shot inherited-channel publisher architecture is now approved for
+source implementation. The [connected transaction core](publisher-source.md)
+uses these real management stores and shared authentication; the positive native
+launch/command/query adapters and qualification remain incomplete. Remaining
+before a record can resolve: native storage/RSS, installed caller/profile,
+reload settlement, apply/query, recovery and stability acceptance. Browser
+listener/server identity remains separately unavailable. Unannounced
 VM rollback/live cloning remain unsupported. No actual recovery/fencing, live
 credential/security operation, native DNS or deployment occurs.

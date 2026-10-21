@@ -47,14 +47,18 @@ is adopted for scoped source work. Its [pure checkpoint codec and staged startup
 preserve unbound intent data. The [connected private owner review source](docs/testing/owner-review.md)
 adds fixed-file policy/checkpoint binding, exclusive lifetime, atomic startup
 generation commitment and same-Manager current-intent/candidate review. The
-source constructors and offline CLI now bind an explicit root-held initial
-catalog on every review-only startup. Native storage/activation, network endpoint
-identity and publication remain unqualified; no native publication bridge exists.
+source constructors and offline CLI bind an explicit root-held initial catalog;
+qualified published provenance can subsequently bind the current catalog. Native storage/activation, network endpoint
+identity and publication remain unqualified; no positive native bridge exists.
 The [first apply/query recommendation](docs/milestones/M2/publisher-apply-query-proposal.md)
 records one-shot privileged publication against the existing NSD/Unbound candidate
 path, approved for source implementation in [P-SOURCE/1](docs/milestones/M2/publisher-source-contract.md).
-Native execution/acceptance remains unqualified. Serving, publication
-and native namespace authority remain unavailable.
+The [connected publisher transaction source](docs/testing/publisher-source.md)
+now connects authenticated durable intent, root replay reservation, zone rendering,
+raw query checks and completion sealing through private native-I/O boundaries.
+The installed entrypoint refuses before effects; owned native adapters and
+qualification remain incomplete. Serving, publication and native namespace
+authority remain unavailable.
 
 ## Current status
 

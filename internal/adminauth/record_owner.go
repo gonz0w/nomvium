@@ -4,6 +4,7 @@ package adminauth
 import (
 	"sync"
 
+	"github.com/gonz0w/nomvium/internal/ownercheckpoint"
 	"github.com/gonz0w/nomvium/internal/records"
 )
 
@@ -60,6 +61,7 @@ type recordOwnerCell struct {
 	attempted, starting, active, retired, busy bool
 	manager                                    *Manager
 	store                                      *recordStore
+	checkpoint                                 *ownercheckpoint.Checkpoint
 	current                                    *records.Draft
 	authority                                  *records.ManualAuthority
 }
@@ -67,6 +69,10 @@ type recordOwnerCell struct {
 // start is private source integration, never a request/provider API. Fixed-file
 // source composition exists; tests bind only fresh synthetic files.
 func (c *recordOwnerCell) start(b *Bootstrap, f ownerFiles, target string) (*RecordOwner, error) {
+	return c.startBound(b, f, target, nil)
+}
+
+func (c *recordOwnerCell) startBound(b *Bootstrap, f ownerFiles, target string, binding *publisherBinding) (*RecordOwner, error) {
 	c.mu.Lock()
 	if c.starting {
 		c.mu.Unlock()
@@ -85,7 +91,7 @@ func (c *recordOwnerCell) start(b *Bootstrap, f ownerFiles, target string) (*Rec
 	if target != "openbsd" || b.Authentication() == nil || b.Authentication().state == nil || f == nil {
 		err = ErrUnavailable
 	} else {
-		store, current, authority, err = loadRecordStore(b, f)
+		store, current, authority, err = loadRecordStoreBound(b, f, binding)
 	}
 	if err == nil {
 		c.mu.Lock()
@@ -104,6 +110,12 @@ func (c *recordOwnerCell) start(b *Bootstrap, f ownerFiles, target string) (*Rec
 	c.starting = false
 	c.store = store // Retain unknown cleanup/known lock; no same-process retry.
 	if err == nil && !c.retired {
+		c.checkpoint, err = ownercheckpoint.Parse(store.staged)
+		if err != nil {
+			c.mu.Unlock()
+			store.closeLock()
+			return nil, ErrUnavailable
+		}
 		c.manager, c.current, c.authority = b.Authentication(), current, authority
 		c.active = true
 		c.mu.Unlock()

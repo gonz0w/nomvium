@@ -80,6 +80,13 @@ or same-ID/name/zone RDATA replacement, preserving TTL/owner and all other recor
 No deletion, rename, zone creation/rebinding, external data, PTR or multi-zone
 effect. Native static names cannot be overwritten.
 
+P exclusively reads the real Ready management frame before Busy, retains its
+generation/hash as the pair baseline, and holds M's lock through the durable
+Busy write. Paired startup must match that exact frame. NoApply may retain it or
+advance only the authenticated startup generation without lowering the known
+floor. Ordinary startup refuses a lower generation or changed equal-generation
+frame. This does not detect whole-image rollback.
+
 P marks Busy durably before launch. M authenticates through the same Manager
 before owner startup. A private paired startup may bind that Busy epoch;
 ordinary startup cannot. Before dispatch M commits candidate intended state plus
@@ -89,7 +96,9 @@ send. That is a distinct post-commit handoff authorization point. I/O occurs
 outside locks; revocation before that point leaves Pending/recovery without a
 send. Later expiry cannot retract admitted effects or refund live resources.
 
-P durably consumes G and its next separate uint32 SOA serial before native
+G must equal pair-baseline generation+2 and leave room for completion G+1;
+exhaustion refuses before Pending/native effects. P durably consumes G and its
+next separate uint32 SOA serial before native
 effects. Never truncate owner generation, wrap serials or reuse attempts after
 refusal/lost reply. Native baseline drift refuses. Render the complete bounded
 zone (≤73728) from validated A/AAAA catalog plus root-controlled SOA/NS/glue.
@@ -152,3 +161,6 @@ Run appropriate portable verification/race/static/bounded parser fuzz and
 OpenBSD compile-only checks, plus independent content review. Native launch,
 filesystem/crash, settlement, memory, continuity and whole-product qualification
 remain separate mandatory gates; no tests here lift them.
+
+Current transaction-core implementation and exact remaining native adapter gaps
+are recorded in [publisher source status](../../testing/publisher-source.md).

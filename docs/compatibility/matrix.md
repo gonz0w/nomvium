@@ -436,3 +436,14 @@ service startup or remote delivery. No current-owner provider, policy resolution
 record/publication bridge, durable generation architecture or native authority is
 introduced. Strict134217727bytes and native M1 ownership/lifetime/RSS/positive
 admission and real provisioning/publication gates remain unqualified.
+
+## Connected publisher transaction source
+
+The [P-SOURCE/1 transaction core](../testing/publisher-source.md) uses real retained
+synthetic Mac files and explicitly projected root UID/target link metadata.
+Authentication, intent/journal replacement, private protocol, renderer, raw query
+checks and completion sealing are portable source evidence only. The compiled
+`nomvium-publisher` entrypoint refuses before effects. Positive native launch,
+zone installation, owned command/query adapters, NSD settlement, memory, crash,
+continuity and cleanup qualification remain unavailable. No DNS serving or
+OpenBSD runtime support follows from source tests/cross-builds.

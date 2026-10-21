@@ -40,6 +40,22 @@ func (f *reviewFiles) path(name string) string {
 	return filepath.Join(f.root, strings.TrimPrefix(name, "/"))
 }
 func (f *reviewFiles) role(name string, facts verifierFacts) verifierFacts {
+	for i, node := range publisherNames() {
+		if name == node && (i == 3 || i >= 6) {
+			facts.uid = 0
+			if i == 6 || i == 8 || i == 9 {
+				facts.gid = uint32(os.Getegid())
+			}
+			if i == 6 && f.stableDirectoryLinks {
+				facts.links = 2
+			}
+		}
+	}
+	if name == publisherNext {
+		facts.uid = 0
+		facts.gid = uint32(os.Getegid())
+	}
+
 	if f.stableDirectoryLinks && name == ownerNames()[6] {
 		facts.links = 2
 	} // Explicit synthetic target metadata, never native proof.

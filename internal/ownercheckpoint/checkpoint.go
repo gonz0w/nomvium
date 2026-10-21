@@ -268,6 +268,55 @@ func StageStartup(c *Checkpoint) (*Checkpoint, error) {
 	return &Checkpoint{&next}, nil
 }
 
+// StageIntent is an uncommitted assertion. The live owner must independently
+// authenticate, serialize, authorize the delta and commit it before handoff.
+func StageIntent(c *Checkpoint, candidate *records.Draft, zone string) (*Checkpoint, error) {
+	if c == nil || c.data == nil || candidate == nil || c.data.phase != Ready || len(zone) == 0 || len(zone) > 32 {
+		return nil, ErrInput
+	}
+	if c.data.generation >= math.MaxUint64-1 {
+		return nil, ErrExhausted
+	}
+	if len(candidate.Revision()) != 71 {
+		return nil, ErrInput
+	}
+	next := *c.data
+	next.generation++
+	next.phase, next.intended, next.hasPending = Pending, candidate, true
+	next.pendingGeneration = next.generation
+	raw, err := hex.DecodeString(candidate.Revision()[7:])
+	if err != nil || len(raw) != 32 {
+		return nil, ErrInput
+	}
+	copy(next.pendingIntended[:], raw)
+	next.pendingBase = [32]byte{}
+	if next.acknowledged != nil {
+		raw, _ = hex.DecodeString(next.acknowledged.Revision()[7:])
+		copy(next.pendingBase[:], raw)
+	}
+	next.pendingZones = []string{zone}
+	// Reuse the closed codec's complete cross-field checks; no authority is added.
+	return Parse((&Checkpoint{&next}).Export())
+}
+
+// StageCompletion requires a separately verified publication receipt. This pure
+// operation does not verify it or authorize a success response/owner restart.
+func StageCompletion(c *Checkpoint, receipt [32]byte) (*Checkpoint, error) {
+	if c == nil || c.data == nil || c.data.phase != Pending || receipt == ([32]byte{}) {
+		return nil, ErrInput
+	}
+	if c.data.generation == math.MaxUint64 {
+		return nil, ErrExhausted
+	}
+	next := *c.data
+	next.generation++
+	next.phase, next.acknowledged = Ready, next.intended
+	next.ackGeneration, next.ackReceipt = next.pendingGeneration, receipt
+	next.hasPending = false
+	next.pendingGeneration, next.pendingIntended, next.pendingBase, next.pendingZones = 0, [32]byte{}, [32]byte{}, nil
+	return Parse((&Checkpoint{&next}).Export())
+}
+
 // reader's first error is sticky, preserving ordered scalar refusal precedence.
 type reader struct {
 	data []byte

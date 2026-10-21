@@ -102,6 +102,7 @@ type recordStore struct {
 	uncertain bool
 	outcome   checkpointOutcome
 	enrolling bool
+	layout    *recordLayout
 	lockMu    sync.Mutex // Serializes the sole close attempt after worker drainage.
 }
 
@@ -148,9 +149,9 @@ func ownerRole(f verifierFacts, node int, uid uint32, emptyState bool) bool {
 }
 
 func (s *recordStore) openNode(i int) error {
-	name := ownerNames()[i]
+	name := s.names()[i]
 	before, err := s.files.lstat(name)
-	if err != nil || !ownerRole(before, i, s.uid, false) {
+	if err != nil || !s.role(before, i, false) {
 		return ErrConfiguration
 	}
 	var fd int
@@ -164,7 +165,7 @@ func (s *recordStore) openNode(i int) error {
 	}
 	s.held[i] = fd
 	after, err := s.files.fstat(fd)
-	if err != nil || after != before || !ownerRole(after, i, s.uid, false) {
+	if err != nil || after != before || !s.role(after, i, false) {
 		return ErrConfiguration
 	}
 	s.facts[i] = before
@@ -188,18 +189,18 @@ func (s *recordStore) readNode(i, limit int) ([]byte, error) {
 }
 
 func (s *recordStore) nextAbsent() bool {
-	_, err := s.files.lstat(ownerNext)
+	_, err := s.files.lstat(s.nextName())
 	return errors.Is(err, fs.ErrNotExist)
 }
 
 func (s *recordStore) consistent(committed bool) bool {
-	for i, name := range ownerNames() {
+	for i, name := range s.names() {
 		if s.held[i] < 0 {
 			continue
 		}
 		held, err := s.files.fstat(s.held[i])
 		named, e := s.files.lstat(name)
-		if err != nil || e != nil || held != named || !ownerRole(held, i, s.uid, false) {
+		if err != nil || e != nil || held != named || !s.role(held, i, false) {
 			return false
 		}
 		old := s.facts[i]
@@ -265,7 +266,7 @@ func openRecordInputs(b *Bootstrap, files ownerFiles, enrolling bool) (*recordSt
 	return s, policy, initial, nil
 }
 
-func loadRecordStore(b *Bootstrap, files ownerFiles) (*recordStore, *records.Draft, *records.ManualAuthority, error) {
+func loadRecordStoreBound(b *Bootstrap, files ownerFiles, binding *publisherBinding) (*recordStore, *records.Draft, *records.ManualAuthority, error) {
 	s, policy, initial, err := openRecordInputs(b, files, false)
 	fail := func() (*recordStore, *records.Draft, *records.ManualAuthority, error) {
 		return s, nil, nil, ErrConfiguration
@@ -282,19 +283,23 @@ func loadRecordStore(b *Bootstrap, files ownerFiles) (*recordStore, *records.Dra
 		return fail()
 	}
 	meta := checkpoint.Summary()
-	if meta.Phase != ownercheckpoint.Ready || meta.Incarnation != policy.incarnation || meta.PolicyDigest != policy.digest || !bytes.Equal(checkpoint.IntendedCatalog(), initial.Export()) {
+	if meta.Phase != ownercheckpoint.Ready || meta.Incarnation != policy.incarnation || meta.PolicyDigest != policy.digest || ownerPublisherProvenance(s, policy, initial, checkpoint, binding) != nil {
 		return fail()
 	}
 	candidate, err := ownercheckpoint.StageStartup(checkpoint)
 	if err != nil {
 		return fail()
 	}
-	authority, err := records.NewManualAuthority(initial, policy.principal, policy.zoneIDs, meta.Incarnation, candidate.Summary().Generation)
+	current, err := records.ParseDraft(checkpoint.IntendedCatalog())
+	if err != nil {
+		return fail()
+	}
+	authority, err := records.NewManualAuthority(current, policy.principal, policy.zoneIDs, meta.Incarnation, candidate.Summary().Generation)
 	if err != nil {
 		return fail()
 	}
 	s.staged = candidate.Export()
-	return s, initial, authority, nil
+	return s, current, authority, nil
 }
 
 func loadRecordSeed(b *Bootstrap, files ownerFiles) (*recordStore, error) {
@@ -327,7 +332,7 @@ func loadRecordSeed(b *Bootstrap, files ownerFiles) (*recordStore, error) {
 }
 
 func (s *recordStore) stateAbsent() bool {
-	_, err := s.files.lstat(ownerNames()[8])
+	_, err := s.files.lstat(s.names()[8])
 	return errors.Is(err, fs.ErrNotExist)
 }
 
@@ -368,16 +373,19 @@ func (s *recordStore) commit() error {
 		return ErrUnavailable
 	}
 	fd, err := s.files.createNext()
+	if fd >= 0 {
+		s.held[8] = fd
+	} // A failed post-open setup still owns one close.
 	if err != nil || fd < 0 {
 		return ErrUnavailable
 	}
 	// Reuse state ownership slot for next, then for the committed readback.
 	s.held[8] = fd
 	facts, err := s.files.fstat(fd)
-	if err != nil || !ownerRole(facts, 8, s.uid, true) {
+	if err != nil || !s.role(facts, 8, true) {
 		return ErrUnavailable
 	}
-	named, err := s.files.lstat(ownerNext)
+	named, err := s.files.lstat(s.nextName())
 	if err != nil || named != facts {
 		return ErrUnavailable
 	}
@@ -386,8 +394,8 @@ func (s *recordStore) commit() error {
 		return ErrUnavailable
 	}
 	facts, err = s.files.fstat(fd)
-	named, e := s.files.lstat(ownerNext)
-	if err != nil || e != nil || facts != named || !ownerRole(facts, 8, s.uid, false) || facts.size != int64(len(s.staged)) {
+	named, e := s.files.lstat(s.nextName())
+	if err != nil || e != nil || facts != named || !s.role(facts, 8, false) || facts.size != int64(len(s.staged)) {
 		return ErrUnavailable
 	}
 	if !s.closeOne(8) {
@@ -415,4 +423,68 @@ func (s *recordStore) commit() error {
 	}
 	s.outcome = checkpointConfirmed
 	return nil
+}
+
+// The two fixed layouts share the audited replacement/cleanup sequence; neither
+// file names nor ownership predicates come from a publication request.
+type recordLayout struct {
+	names [10]string
+	next  string
+	role  func(verifierFacts, int, bool) bool
+}
+
+func (s *recordStore) names() [10]string {
+	if s.layout != nil {
+		return s.layout.names
+	}
+	return ownerNames()
+}
+func (s *recordStore) nextName() string {
+	if s.layout != nil {
+		return s.layout.next
+	}
+	return ownerNext
+}
+func (s *recordStore) role(f verifierFacts, i int, empty bool) bool {
+	if s.layout != nil {
+		return s.layout.role(f, i, empty)
+	}
+	return ownerRole(f, i, s.uid, empty)
+}
+
+// reopenHeld transfers sole lock ownership, never duplicates/unlocks/recreates
+// it. The caller owns the serialized worker through all I/O and cleanup.
+func (s *recordStore) reopenHeld(expected []byte) error {
+	s.lockMu.Lock()
+	defer s.lockMu.Unlock()
+	if s.uncertain || s.held[7] < 0 {
+		return ErrUnavailable
+	}
+	for i, fd := range s.held {
+		if i != 7 && fd >= 0 {
+			return ErrUnavailable
+		}
+	}
+	for i := range s.held {
+		if i != 7 && s.openNode(i) != nil {
+			return ErrUnavailable
+		}
+	}
+	data, err := s.readNode(8, 196608)
+	if err != nil || !bytes.Equal(data, expected) || !s.consistent(false) || !s.nextAbsent() {
+		return ErrUnavailable
+	}
+	s.outcome = checkpointUnchanged
+	return nil
+}
+func (s *recordStore) replaceHeld(expected, next []byte) error {
+	err := s.reopenHeld(expected)
+	if err == nil {
+		s.staged = bytes.Clone(next)
+		err = s.commit()
+	}
+	if !s.closeStartup() {
+		err = ErrUnavailable
+	}
+	return err
 }
