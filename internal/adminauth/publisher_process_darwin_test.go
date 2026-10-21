@@ -33,6 +33,7 @@ type publisherProfileFixture struct {
 	claims                    int
 	admitErr, errorAtTerminal error
 	leases                    []*publisherLeaseFixture
+	envelope                  *publisherResourceEnvelope
 }
 
 func (p *publisherProfileFixture) admission(policy *publisherPolicy) error {
@@ -44,11 +45,19 @@ func (p *publisherProfileFixture) admission(policy *publisherPolicy) error {
 	}
 	return nil
 }
-func (p *publisherProfileFixture) claimProcess() (publisherProcessLease, error) {
+func (p *publisherProfileFixture) claimProcess(publisherProcessSpec) (publisherProcessLease, error) {
 	p.claims++
 	l := &publisherLeaseFixture{err: p.errorAtTerminal}
 	p.leases = append(p.leases, l)
 	return l, nil
+}
+func (p *publisherProfileFixture) resourceEnvelope() (publisherResourceEnvelope, error) {
+	if p.envelope != nil {
+		return *p.envelope, nil
+	}
+	// Synthetic arithmetic literals only; never a positive native profile.
+	b := publisherRoleBound{data: 100, stack: 100, nofile: 8, other: 100, entry: 100}
+	return publisherResourceEnvelope{p: b, fixedOther: 100, management: b, checkzone: b, nsd: b, unbound: b}, nil
 }
 func (p *publisherProfileFixture) executableDigest(path string) (string, error) {
 	s, ok := p.digests[path]
@@ -179,7 +188,7 @@ func TestPublisherOwnedProcessLifetimeRefusals(t *testing.T) {
 func installSyntheticPublisherExecutables(t *testing.T, mf, rf *publicationFiles, p *publisherPolicy) *publisherProfileFixture {
 	t.Helper()
 	profile := &publisherProfileFixture{policy: p, digests: map[string]string{}}
-	for _, name := range []string{p.ManagementExecutable, "/usr/local/sbin/nsd-checkzone", "/usr/local/sbin/nsd-control", "/usr/local/sbin/unbound-control"} {
+	for _, name := range []string{publisherEntryPath, p.ManagementExecutable, "/usr/local/sbin/nsd-checkzone", "/usr/local/sbin/nsd-control", "/usr/local/sbin/unbound-control"} {
 		parent := name[:strings.LastIndex(name, "/")]
 		if err := os.MkdirAll(mf.path(parent), 0o755); err != nil {
 			t.Fatal(err)

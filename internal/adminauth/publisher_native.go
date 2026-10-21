@@ -46,6 +46,13 @@ func (n *publisherNativeIO) terminal() error {
 	}
 	return n.owned.terminal()
 }
+func (n *publisherNativeIO) cleanupFailed() {
+	if n != nil {
+		if cleanup, ok := n.owned.(interface{ cleanupFailed() }); ok {
+			cleanup.cleanupFailed()
+		}
+	}
+}
 
 func publisherZoneNames() [10]string {
 	return [10]string{"/", "/etc", "/etc/nomvium", "/etc/nomvium/publisher.policy", "/var", "/var/nsd", "/var/nsd/zones", "/var/db/nomvium-publication/native.lock", "/var/nsd/zones/nomvium.zone", "/etc/nomvium/publisher.enrollment"}

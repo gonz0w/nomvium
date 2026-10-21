@@ -14,13 +14,16 @@ import (
 // resource and settlement capabilities must already be genuine. There is no
 // production issuer until process closure and a finite native peak are proved.
 type publisherLedgerProfile struct {
-	base         publisherInstalledProfile
+	base         publisherInstalledQualification
+	envelope     publisherResourceEnvelope
+	roles        *publisherRoleBook
 	installation *publisherInstallation
 	root         *publisherStore
 	pointer      *publisherPolicy
 	policy       publisherPolicy
 	policyHash   string
 	epoch        uint64
+	deadline     time.Time
 }
 
 func (p *publisherLedgerProfile) admission(policy *publisherPolicy) error {
@@ -38,15 +41,17 @@ func (p *publisherLedgerProfile) admission(policy *publisherPolicy) error {
 		p.root.disk.uncertain = true
 		return ErrNativeQualification
 	}
+	envelope, e := p.base.resourceEnvelope()
+	if e != nil || envelope != p.envelope {
+		return ErrNativeQualification
+	}
 	return p.base.admission(policy)
 }
-func (p *publisherLedgerProfile) claimProcess() (publisherProcessLease, error) {
-	if p.admission(p.rootPolicy()) != nil || p.root.state.Phase == "Clean" {
+func (p *publisherLedgerProfile) claimProcess(s publisherProcessSpec) (publisherProcessLease, error) {
+	if p.admission(p.rootPolicy()) != nil || p.root.state.Phase == "Clean" || p.roles == nil || p.deadline.IsZero() || !time.Now().Before(p.deadline) {
 		return nil, ErrNativeQualification
 	}
-	// No new terminal oracle is introduced. The qualified base must reserve a
-	// concrete role/complete subtree BEFORE Start; source paths/wait alone cannot.
-	return p.base.claimProcess()
+	return p.roles.claim(s)
 }
 func (p *publisherLedgerProfile) executableDigest(name string) (string, error) {
 	if p.admission(p.rootPolicy()) != nil {
@@ -74,7 +79,7 @@ type publisherInstalledInvocation struct {
 
 // wirePublisherInvocation uses the held store and existing adapters. On failure
 // before any possible child the factory owns exactly one root cleanup attempt.
-func wirePublisherInvocation(root *publisherStore, installation *publisherInstallation, profile publisherInstalledProfile, settlement publisherReloadSettlement, input io.Reader, until time.Time) (*publisherInstalledInvocation, error) {
+func wirePublisherInvocation(root *publisherStore, installation *publisherInstallation, profile publisherInstalledQualification, settlement publisherReloadSettlement, input io.Reader, until time.Time) (*publisherInstalledInvocation, error) {
 	i := &publisherInstalledInvocation{root: root, installation: installation}
 	fail := func() (*publisherInstalledInvocation, error) {
 		i.used.Store(true)
@@ -89,14 +94,22 @@ func wirePublisherInvocation(root *publisherStore, installation *publisherInstal
 	if root == nil || root.disk == nil || root.policy == nil || root.state == nil || root.state.Phase != "Clean" || root.state.Epoch == math.MaxUint64 || !root.policy.validate() || installation == nil || profile == nil || settlement == nil || input == nil || until.IsZero() || !time.Now().Before(until) {
 		return fail()
 	}
-	i.profile = &publisherLedgerProfile{base: profile, installation: installation, root: root, pointer: root.policy, policy: *root.policy, policyHash: root.state.Policy, epoch: root.state.Epoch}
+	envelope, err := profile.resourceEnvelope()
+	if err != nil {
+		return fail()
+	}
+	i.profile = &publisherLedgerProfile{base: profile, envelope: envelope, installation: installation, root: root, pointer: root.policy, policy: *root.policy, policyHash: root.state.Policy, epoch: root.state.Epoch, deadline: until}
+	i.profile.roles, err = newPublisherRoleBook(i.profile, root.policy, envelope)
+	if err != nil {
+		return fail()
+	}
 	if i.profile.admission(root.policy) != nil || settlement.admission(root.policy) != nil {
 		return fail()
 	}
 	// Native bindings are fixed here. No caller selects executable, UID, writer,
 	// query endpoint, command backend or a synthetic syscall seam.
 	i.management = nativeOwnerFiles{}
-	backend := publisherOSProcessBackend{entry: &publisherEntryBinding{installation: installation, profile: i.profile, policy: root.policy}}
+	backend := publisherOSProcessBackend{entry: &publisherEntryBinding{installation: installation, profile: i.profile, policy: root.policy}, deadline: until}
 	i.launcher = &publisherManagementLauncher{root: root, profile: i.profile, backend: backend, files: nativeVerifierFiles{}, policy: root.policy, input: input}
 	i.control = &publisherOSIO{root: root, policy: root.policy, profile: i.profile, backend: backend, files: nativeVerifierFiles{}, settlement: settlement, deadline: until}
 	i.native = &publisherNativeIO{root: root, files: nativePublisherZoneFiles{}, owned: i.control}

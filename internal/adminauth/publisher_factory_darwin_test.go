@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -45,6 +46,12 @@ func (f *factoryInstallFixture) installLock(int, bool) error {
 }
 func newFactoryInstallation(t *testing.T, f *publicationFiles) *publisherInstallation {
 	t.Helper()
+	// Prepare the fixture-only scratch namespace before freezing installation
+	// ancestry. APFS link counts include content changes; do not weaken the
+	// target identity rule merely to create later intercepted stdin/null handles.
+	if err := os.MkdirAll(f.path("/runtime-fixtures"), 0o700); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(f.path(publisherInstallLock), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -60,6 +67,11 @@ func newFactoryInstallation(t *testing.T, f *publicationFiles) *publisherInstall
 }
 
 func TestPublisherInstalledFactoryUsesOneHeldLedger(t *testing.T) {
+	for _, fault := range []string{"success", "protocol-read", "ambiguous-start"} {
+		t.Run(fault, func(t *testing.T) { publisherFactoryTransaction(t, fault) })
+	}
+}
+func publisherFactoryTransaction(t *testing.T, fault string) {
 	mf, rf, b, _, _, p := newPublicationFixture(t)
 	base := installSyntheticPublisherExecutables(t, mf, rf, p)
 	native, ops, zone := newPublisherNativeFixture(t, mf)
@@ -72,7 +84,7 @@ func TestPublisherInstalledFactoryUsesOneHeldLedger(t *testing.T) {
 	locks := rf.calls["lock"]
 	base.policy = root.policy
 	raw := publicPattern("ascending")
-	input := strings.NewReader(base64.RawURLEncoding.EncodeToString(raw[:]) + "\n" + reviewCandidate)
+	input := publisherRetainedInput(t, mf, base64.RawURLEncoding.EncodeToString(raw[:])+"\n"+reviewCandidate)
 	i, err := wirePublisherInvocation(root, w, base, &publisherSettlementFixture{}, input, time.Now().Add(time.Minute))
 	if err != nil {
 		t.Fatal("factory", err)
@@ -89,26 +101,82 @@ func TestPublisherInstalledFactoryUsesOneHeldLedger(t *testing.T) {
 	i.native.files = zone
 	i.native.owned = ops
 	var cell recordOwnerCell
-	backend := &publisherBackendFixture{}
-	backend.onStart = func(spec publisherProcessSpec) (*publisherProcessFixture, *publisherPipeFixture) {
-		binding := publisherBinding{root.state.Epoch, root.state.Policy, root.state.Incarnation, revisionOf(root.state.Catalog)}
-		ar, aw := io.Pipe()
-		br, bw := io.Pipe()
-		process := &publisherProcessFixture{done: make(chan error, 1), known: true}
-		pair := &publisherPipeFixture{publisherPipe: publisherPipe{br, aw}}
-		go func() {
-			err := runPairedRecordStream(b, &cell, mf, spec.input, publisherPipe{ar, bw}, binding)
-			_ = ar.Close()
-			_ = bw.Close()
-			process.done <- err
-		}()
-		return process, pair
+	backend := i.launcher.backend.(publisherOSProcessBackend)
+	var stream publisherPipe
+	var endpoint *publisherDeadlineFixture
+	done := make(chan error, 1)
+	releases := 0
+	backend.calls = &publisherOSCalls{
+		openNull: func() (*os.File, error) { return publisherRetainedInput(t, mf, ""), nil },
+		pair: func() (publisherDeadlineChannel, *os.File, error) {
+			ar, aw := io.Pipe()
+			br, bw := io.Pipe()
+			stream = publisherPipe{ar, bw}
+			endpoint = &publisherDeadlineFixture{publisherPipeFixture: publisherPipeFixture{publisherPipe: publisherPipe{br, aw}}}
+			if fault == "protocol-read" {
+				endpoint.readErr = ErrUnavailable
+			}
+			return endpoint, publisherRetainedInput(t, mf, "unexecuted fd3 token"), nil
+		},
+		start: func(path string, argv []string, attr *os.ProcAttr) (*os.Process, error) {
+			if path != publisherEntryPath || len(argv) != 2 || argv[1] != "management" || len(attr.Files) != 4 || attr.Files[0] != input || attr.Sys.Credential.Uid != p.UID || attr.Sys.Credential.Gid != p.GID || !endpoint.until.Equal(backend.deadline) {
+				t.Fatal("fixed inherited launch/deadline")
+			}
+			binding := publisherBinding{root.state.Epoch, root.state.Policy, root.state.Incarnation, revisionOf(root.state.Catalog)}
+			go func() {
+				err := runPairedRecordStream(b, &cell, mf, attr.Files[0], stream, binding)
+				_ = stream.r.Close()
+				_ = stream.w.Close()
+				done <- err
+			}()
+			if fault == "ambiguous-start" {
+				return &os.Process{Pid: 12345}, ErrUnavailable
+			}
+			return &os.Process{Pid: 12345}, nil
+		},
+		wait4: func(pid int, s *syscall.WaitStatus, flags int, _ *syscall.Rusage) (int, error) {
+			if pid != 12345 || flags != syscall.WNOHANG {
+				t.Fatal("exact kernel boundary")
+			}
+			select {
+			case err := <-done:
+				if err != nil {
+					*s = 1 << 8
+				}
+				return pid, nil
+			default:
+				return 0, nil
+			}
+		},
+		kill: func(*os.Process) error {
+			if fault == "success" {
+				t.Error("successful workflow requested stop")
+			}
+			return nil // Intercepted request; closing the paired pipes joins M.
+		},
+		release: func(p *os.Process) error { releases++; p.Pid = -1; return nil },
 	}
 	i.launcher.backend = backend
-	if err := i.run(); err != nil {
+	err = i.run()
+	if fault != "success" {
+		if err == nil || root.state.Phase != "Busy" || root.disk.held[7] < 0 || releases != 1 || endpoint.closes != 1 || ops.queries != 0 || base.claims != 0 || fault == "protocol-read" && !cell.cleanupKnown() || fault == "ambiguous-start" && cell.attempted {
+			t.Fatal("failed protocol lost recovery or owned cleanup", err)
+		}
+		if i.profile.roles.slots[0].released != (fault == "protocol-read") || i.profile.roles.poisoned != (fault == "ambiguous-start") {
+			t.Fatal("uncertain start refunded or known failed cleanup lost")
+		}
+		if _, err := input.Stat(); err != nil {
+			t.Fatal("borrowed input was closed")
+		}
+		if i.run() == nil {
+			t.Fatal("failed invocation reused")
+		}
+		return
+	}
+	if err != nil {
 		t.Fatal("held factory transaction", err)
 	}
-	if root.state.Phase != "Clean" || root.state.Serial != 42 || root.state.AckGeneration != 9 || ops.queries != 16 || rf.calls["lock"] != locks || base.claims != 1 || !cell.cleanupKnown() {
+	if root.state.Phase != "Clean" || root.state.Serial != 42 || root.state.AckGeneration != 9 || ops.queries != 16 || rf.calls["lock"] != locks || base.claims != 0 || i.profile.roles.used != 1 || !i.profile.roles.slots[0].released || releases != 1 || endpoint.closes != 1 || !cell.cleanupKnown() {
 		t.Fatal("factory failed actual completion or duplicated root writer")
 	}
 	if i.run() == nil {
@@ -141,7 +209,7 @@ func TestPublisherInstalledFactoryRefusesChangedAuthority(t *testing.T) {
 				t.Fatal(err)
 			}
 			base := &publisherProfileFixture{policy: root.policy}
-			var profile publisherInstalledProfile = base
+			var profile publisherInstalledQualification = base
 			var settlement publisherReloadSettlement = &publisherSettlementFixture{}
 			if fault == "missing-profile" {
 				profile = nil
@@ -188,7 +256,7 @@ func TestPublisherInstalledFactoryRefusesChangedAuthority(t *testing.T) {
 			if i.profile.admission(root.policy) == nil {
 				t.Fatal("changed authority admitted")
 			}
-			if _, err := i.profile.claimProcess(); err == nil || base.claims != 0 {
+			if _, err := i.profile.claimProcess(publisherProcessSpec{}); err == nil || base.claims != 0 {
 				t.Fatal("changed authority claimed a process")
 			}
 			if _, err := i.profile.executableDigest(publisherEntryPath); err == nil {

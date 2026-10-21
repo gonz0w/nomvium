@@ -106,21 +106,49 @@ func (o *publisherOSIO) runCommand(c publisherCommand, capture bool, until time.
 		return nil, ErrUnavailable
 	}
 	var read, write *os.File
+	var lease publisherProcessLease
+	var child *publisherOwnedChild
+	closeFile := func(f *os.File) error {
+		var err error
+		if r, ok := lease.(*publisherRoleReservation); ok {
+			err = r.closeCapture(f)
+		} else {
+			err = f.Close()
+		}
+		if err != nil && child != nil {
+			child.mu.Lock()
+			child.uncertain = true
+			child.mu.Unlock()
+		}
+		return err
+	}
+	defer func() {
+		if read != nil {
+			f := read
+			read = nil
+			if closeFile(f) != nil {
+				o.uncertain.Store(true)
+				result = ErrUnavailable
+			}
+		}
+		if write != nil {
+			f := write
+			write = nil
+			if closeFile(f) != nil {
+				o.uncertain.Store(true)
+				result = ErrUnavailable
+			}
+		}
+		if result != nil && child != nil {
+			child.cleanupFailed()
+			o.uncertain.Store(true)
+		}
+	}()
 	if capture {
 		read, write, err = os.Pipe()
 		if err != nil {
 			return nil, ErrUnavailable
 		}
-		defer func() {
-			if read != nil && read.Close() != nil {
-				o.uncertain.Store(true)
-				result = ErrUnavailable
-			}
-			if write != nil && write.Close() != nil {
-				o.uncertain.Store(true)
-				result = ErrUnavailable
-			}
-		}()
 		end := time.Now().Add(publisherTerminalGrace)
 		if until.Before(end) {
 			end = until
@@ -130,18 +158,25 @@ func (o *publisherOSIO) runCommand(c publisherCommand, capture bool, until time.
 			return nil, ErrUnavailable
 		}
 	}
-	lease, err := o.profile.claimProcess()
+	spec := publisherProcessSpec{executable: c.executable, arguments: append([]string(nil), c.arguments...), output: write}
+	lease, err = o.profile.claimProcess(spec)
 	if err != nil || lease == nil {
 		return nil, ErrNativeQualification
 	}
-	child := &publisherOwnedChild{}
+	if r, ok := lease.(*publisherRoleReservation); ok && capture {
+		if r.bindCapture(read, write) != nil {
+			return nil, ErrUnavailable
+		}
+	}
+	child = &publisherOwnedChild{}
 	o.mu.Lock()
 	o.child = child
 	o.mu.Unlock()
-	startErr := child.start(o.backend, publisherProcessSpec{executable: c.executable, arguments: append([]string(nil), c.arguments...), output: write}, lease)
+	startErr := child.start(o.backend, spec, lease)
 	if write != nil {
-		closeErr := write.Close() // Start borrows this FD; parent closes it once.
+		f := write
 		write = nil
+		closeErr := closeFile(f) // Start borrows this FD; parent closes it once.
 		if closeErr != nil {
 			o.uncertain.Store(true)
 			return nil, ErrUnavailable
@@ -156,8 +191,9 @@ func (o *publisherOSIO) runCommand(c publisherCommand, capture bool, until time.
 		if err != nil || len(out) == 0 || len(out) > 512 {
 			result = ErrUnavailable
 		}
-		closeErr := read.Close()
+		f := read
 		read = nil
+		closeErr := closeFile(f)
 		if closeErr != nil {
 			o.uncertain.Store(true)
 			return nil, ErrUnavailable // Retain child/lease; never retry this close.
@@ -171,6 +207,18 @@ func (o *publisherOSIO) runCommand(c publisherCommand, capture bool, until time.
 	o.child = nil
 	o.mu.Unlock()
 	return out, result
+}
+func (o *publisherOSIO) cleanupFailed() {
+	if o == nil {
+		return
+	}
+	o.mu.Lock()
+	child := o.child
+	o.mu.Unlock()
+	if child != nil {
+		child.cleanupFailed()
+		o.uncertain.Store(true)
+	}
 }
 func (o *publisherOSIO) settle(plan publisherNativePlan) ([32]byte, error) {
 	if o == nil {

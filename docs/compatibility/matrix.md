@@ -1,5 +1,17 @@
 # Compatibility and evidence
 
+## Publisher concrete role ownership source — 2026-10-21
+
+The [fixed reservation and cleanup contract](../milestones/M2/publisher-role-reservations.md)
+is connected to the installed factory, actual entry process backend, exact
+Wait4/Release receipt and once-only parent channel/capture cleanup. Synthetic
+OS-boundary tests preserve real stores/authentication/protocol. Checked aggregate
+arithmetic charges inherited P fork memory fully per child. This implements
+runtime accounting without issuing numeric native bounds or qualification.
+Native leaf/loader/kernel/complete-memory, crash/update cleanup and NSD/DNS
+acceptance remain open. Disabled installed entrypoints and134217727-byte cap
+remain unchanged; previous full checks cover their historical heads only.
+
 ## Explicit enrollment and operator review source — 2026-10-21
 
 [O-OPERATOR/1](../testing/operator-review.md) adds root-held canonical manual-only

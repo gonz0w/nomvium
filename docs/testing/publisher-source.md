@@ -167,8 +167,27 @@ fixed CORE=0 before pledge/exec. Actual limit functions are tested with redirect
 syscalls connected to the entry engine; every read/set/reread or pledge failure
 prevents exec. The CORE addendum arrived after initial pledge C and is not
 backdated. No production entry or native pledge/limit operation ran. Complete
-per-role reservations, installed leaf/loader/kernel behavior, thread/mapping
-closure and the positive resource/cleanup issuer remain unqualified.
+installed leaf/loader/kernel behavior, thread/mapping closure and the positive
+resource/cleanup issuer remain unqualified.
+
+The [concrete role reservation increment](../milestones/M2/publisher-role-reservations.md)
+connects the installed factory to actual production claim, entry-launch,
+nonblocking kernel-wait and parent descriptor cleanup paths. Qualification no
+longer issues terminal callbacks. One fixed book holds M1/check1/begin1/status64/
+flush1; no more than one helper overlaps M. Every reservation charges the larger
+of inherited P fork memory and the leaf entry/target peak. The original frozen
+obligations precede implementation; the fork-overlap correction is a later
+independent finding, separately recorded before its calculation changed.
+
+Focused developer scenarios use actual stores/Manager/protocol and the actual
+OS backend with StartProcess/socketpair/Wait4/Release intercepted. They cover
+successful completion, protocol-error cleanup, ambiguous Start, capture close
+and wait/Release uncertainty, profile change, false/replayed receipts, finite
+role counts and deadline refusal. Temporary fixture files are created in a
+scratch directory prepared before installation ancestry is frozen; production
+inode/link checks remain exact. No native process, DNS, pledge or limits execute.
+The installed factory still has no positive native qualification input, both
+entrypoints refuse, and no new full-check grant has been consumed for this slice.
 
 The architecture is approved; none of these source/native gates is waived.
 Model-A verifier custody, independent publication authority and operator-controlled

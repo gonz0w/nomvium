@@ -180,6 +180,14 @@ func runPublisherHeld(root *publisherStore, startupErr error, managementFiles ow
 	}
 	started, terminalKnown := false, false
 	defer func() {
+		if started && result != nil && !terminalKnown {
+			if cleanup, ok := native.(interface{ cleanupFailed() }); ok {
+				cleanup.cleanupFailed()
+			}
+			if cleanup, ok := launch.(interface{ cleanupFailed() }); ok {
+				cleanup.cleanupFailed()
+			}
+		}
 		if !root.closeInputs() {
 			result = ErrUnavailable
 		}

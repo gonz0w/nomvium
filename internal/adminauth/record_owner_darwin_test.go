@@ -40,7 +40,7 @@ func (f *reviewFiles) path(name string) string {
 	return filepath.Join(f.root, strings.TrimPrefix(name, "/"))
 }
 func (f *reviewFiles) role(name string, facts verifierFacts) verifierFacts {
-	for _, node := range []string{"/usr", "/usr/local", "/usr/local/libexec", "/usr/local/libexec/nomvium-management", "/usr/local/sbin", "/usr/local/sbin/nsd-checkzone", "/usr/local/sbin/nsd-control", "/usr/local/sbin/unbound-control"} {
+	for _, node := range []string{"/usr", "/usr/local", "/usr/local/libexec", publisherEntryPath, "/usr/local/libexec/nomvium-management", "/usr/local/sbin", "/usr/local/sbin/nsd-checkzone", "/usr/local/sbin/nsd-control", "/usr/local/sbin/unbound-control"} {
 		if name == node {
 			facts.uid = 0
 		}

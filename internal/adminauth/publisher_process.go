@@ -17,7 +17,7 @@ import (
 // A lease cannot be refunded from an error, deadline, PID or stop request.
 type publisherInstalledProfile interface {
 	admission(*publisherPolicy) error
-	claimProcess() (publisherProcessLease, error)
+	claimProcess(publisherProcessSpec) (publisherProcessLease, error)
 	executableDigest(string) (string, error)
 }
 type publisherProcessLease interface {
@@ -33,12 +33,13 @@ type publisherChildProcess interface {
 	stop() error
 }
 type publisherProcessSpec struct {
-	executable string
-	arguments  []string
-	uid, gid   uint32
-	input      io.Reader
-	output     *os.File
-	management bool
+	executable  string
+	arguments   []string
+	uid, gid    uint32
+	input       io.Reader
+	output      *os.File
+	management  bool
+	reservation *publisherRoleReservation
 }
 type publisherProcessBackend interface {
 	start(publisherProcessSpec) (publisherChildProcess, io.ReadWriteCloser, error)
@@ -79,7 +80,11 @@ func (c *publisherOwnedChild) closeChannel() bool {
 	c.mu.Unlock()
 	err := error(nil)
 	if ch != nil {
-		err = ch.Close()
+		if r, ok := c.lease.(*publisherRoleReservation); ok {
+			err = r.closeChannel(ch)
+		} else {
+			err = ch.Close()
+		}
 	}
 	c.mu.Lock()
 	if err != nil {
@@ -158,6 +163,9 @@ func (c *publisherOwnedChild) finishBefore(noApply bool, until time.Time, reapFo
 	unknown := c.uncertain
 	c.mu.Unlock()
 	if unknown {
+		if r, ok := c.lease.(*publisherRoleReservation); ok {
+			r.poison()
+		}
 		return ErrUnavailable
 	}
 	// Native lease must additionally prove descendants, descriptors, drains,
@@ -182,6 +190,9 @@ func (c *publisherOwnedChild) start(b publisherProcessBackend, s publisherProces
 	c.started = true
 	c.lease = l
 	c.mu.Unlock()
+	if r, ok := l.(*publisherRoleReservation); ok {
+		s.reservation = r
+	}
 	p, ch, err := b.start(s) // No state mutex held across native setup/Start.
 	c.mu.Lock()
 	c.process = p
@@ -231,17 +242,75 @@ func (l *publisherManagementLauncher) start(binding publisherBinding, root *publ
 	if err != nil {
 		return nil, ErrUnavailable
 	}
-	lease, err := l.profile.claimProcess()
+	spec := publisherProcessSpec{executable: l.policy.ManagementExecutable, uid: l.policy.UID, gid: l.policy.GID, input: l.input, management: true}
+	lease, err := l.profile.claimProcess(spec)
 	if err != nil || lease == nil {
 		return nil, ErrNativeQualification
 	}
-	spec := publisherProcessSpec{executable: l.policy.ManagementExecutable, uid: l.policy.UID, gid: l.policy.GID, input: l.input, management: true}
 	if l.child.start(l.backend, spec, lease) != nil {
 		return nil, ErrUnavailable
 	}
 	return l.child.channel, nil
 }
 func (l *publisherManagementLauncher) terminal(noApply bool) error { return l.child.finish(noApply) }
+func (l *publisherManagementLauncher) cleanupFailed()              { l.child.cleanupFailed() }
+
+// On a failed transaction close the exact owned protocol endpoint and make one
+// bounded terminal attempt. A failed/ambiguous Start may still retain a real
+// child. Reaping it is useful cleanup, never permission to clear uncertainty or
+// recover the durable transaction. No second wait/signal/descriptor close.
+func (c *publisherOwnedChild) cleanupFailed() {
+	c.mu.Lock()
+	if !c.started || c.waitAttempted {
+		c.mu.Unlock()
+		return
+	}
+	c.waitAttempted = true
+	p := c.process
+	c.mu.Unlock()
+	knownClose := c.closeChannel()
+	var status publisherProcessStatus
+	var done bool
+	var err error
+	if p != nil {
+		status, done, err = p.poll()
+		if !done && err == nil {
+			c.mu.Lock()
+			request := !c.stopAttempted
+			c.stopAttempted = true
+			c.mu.Unlock()
+			if request {
+				_ = p.stop()
+			}
+			until := time.Now().Add(publisherTerminalGrace)
+			for time.Now().Before(until) {
+				status, done, err = p.poll()
+				if done || err != nil {
+					break
+				}
+				time.Sleep(publisherPollInterval)
+			}
+		}
+	}
+	c.mu.Lock()
+	c.waitReturned = done
+	c.status = status
+	if err != nil || !done || !status.known || !knownClose {
+		c.uncertain = true
+	}
+	known := !c.uncertain
+	c.mu.Unlock()
+	if !known {
+		if r, ok := c.lease.(*publisherRoleReservation); ok {
+			r.poison()
+		}
+	}
+	if known && c.lease.terminal(status) != nil {
+		c.mu.Lock()
+		c.uncertain = true
+		c.mu.Unlock()
+	}
+}
 
 // Only fixed executable paths are accepted. Every ancestor is held and checked
 // against its named identity; read/hash is bounded and close is attempted once.

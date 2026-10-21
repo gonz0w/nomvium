@@ -11,7 +11,7 @@ import (
 // No public entrypoint calls this before exact native qualification exists.
 // Missing entry/resource/settlement authority refuses before any native open.
 // These private capabilities cannot be decoded from policy/CLI/status bytes.
-func prepareInstalledPublisher(entry publisherEntryQualification, profile publisherInstalledProfile, settlement publisherReloadSettlement, input *os.File, until time.Time) (*publisherInstalledInvocation, error) {
+func prepareInstalledPublisher(entry publisherEntryQualification, profile publisherInstalledQualification, settlement publisherReloadSettlement, input *os.File, until time.Time) (*publisherInstalledInvocation, error) {
 	if entry == nil || profile == nil || settlement == nil || input == nil || until.IsZero() || !time.Now().Before(until) || entry.admission() != nil {
 		return nil, ErrNativeQualification
 	}

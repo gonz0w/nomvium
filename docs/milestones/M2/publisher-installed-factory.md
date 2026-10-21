@@ -1,8 +1,8 @@
 # Installed factory connection and remaining authority
 
 The routine source connection uses one actual exclusive root store, accepted
-inherited installation window and the existing private qualified resource and
-NSD-settlement capabilities. It constructs fixed native files, entry process
+inherited installation window and the still-unavailable private native resource
+qualification and NSD-settlement capabilities. It constructs fixed native files, entry process
 backend, management launcher, zone installer and OS I/O. The same held ledger is
 passed into the transaction core; it is never reopened to acquire a second lock.
 Policy/profile/incarnation, epoch and actual held writer identity are rechecked
@@ -60,8 +60,19 @@ implementation. The entry now implements the frozen role table, non-increasing
 NOFILE normalization and fixed CORE=0 before exec-surviving pledge. Management
 uses raw fd3 without post-exec socket introspection. This approval permits no
 actual pledge/limit/privileged process/DNS/credential/security/deployment effect
-or positive installed profile. Concrete resource reservations and native proof
-remain required.
+or positive installed profile. [Concrete role reservations](publisher-role-reservations.md)
+are now connected in source; their installed/native premises remain unproved.
+
+The factory itself constructs the fixed claim book. Native qualification supplies
+only a copied finite envelope, image hashes and admission, never a terminal
+callback. M has one lifetime; only one helper can be live, with 68 unique claims
+total. Release requires the actual retained child, immutable start PID/ordinal,
+child-owned exact Wait4/Release receipt and known once-only owned descriptor
+cleanup. Ambiguous setup/start/wait/Release/close poisons the book and retains
+the reservation. P applies the original absolute deadline to its real management
+connection before launch and rechecks time immediately before Start. Failed
+protocol paths attempt bounded owned cleanup while retaining durable recovery
+state and the root writer. Borrowed input remains externally owned.
 
 ## Memory supportability and first live qualification
 
@@ -74,7 +85,12 @@ With the child-closure source direction adopted, derive a closed profile for act
 loaders/libraries, finite process/role overlap, all thread stacks/caches, DATA,
 non-DATA mappings, foreground owner/pre-limit entry and overlapping serving
 generations/Unbound. Per-role hard limits plus separate closed bounds must sum
-below 134217727 bytes at every stage. Unknown terms refuse. If no useful Go
+below 134217727 bytes at every stage. Retained Go1.27.3
+`src/syscall/exec_bsd.go` uses SYS_FORK before entry exec: each child conservatively
+charges at least P's full peak, including shared/inherited mappings. The checked
+inequality is fixedOther + P + max(P,M) + max(P,largest-helper) <=134217727;
+even the necessary 3*P + fixedOther condition has no qualified numeric inputs.
+Unknown terms refuse. If no useful Go
 profile fits, a smaller native root-P implementation is the concrete fallback
 for a separate decision; raising the cap is not authorized.
 

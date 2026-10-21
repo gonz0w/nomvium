@@ -137,8 +137,29 @@ func (e *publisherEntryBinding) prepare(s publisherProcessSpec) ([]string, error
 	if e == nil || e.installation == nil || !e.installation.ready || e.installation.check() != nil || e.profile == nil || e.policy == nil || !e.policy.validate() || e.profile.admission(e.policy) != nil {
 		return nil, ErrNativeQualification
 	}
+	role := publisherEntryRole(e.policy, s)
+	if role == "" {
+		return nil, ErrInput
+	}
+	hash, err := e.profile.executableDigest(publisherEntryPath)
+	if err != nil {
+		return nil, ErrNativeQualification
+	}
+	unknown, err := publisherExecutable(e.installation.files, publisherEntryPath, hash)
+	if unknown {
+		e.installation.uncertain = true
+	}
+	if err != nil || e.installation.check() != nil {
+		return nil, ErrNativeQualification
+	}
+	return append([]string{role}, s.arguments...), nil
+}
+
+func publisherEntryRole(p *publisherPolicy, s publisherProcessSpec) string {
+	if p == nil {
+		return ""
+	}
 	role := ""
-	p := e.policy
 	if s.management {
 		if s.executable == p.ManagementExecutable && s.uid == p.UID && s.gid == p.GID && len(s.arguments) == 0 && s.input != nil && s.output == nil {
 			role = "management"
@@ -155,21 +176,7 @@ func (e *publisherEntryBinding) prepare(s publisherProcessSpec) ([]string, error
 			role = "nsd-control"
 		}
 	}
-	if role == "" {
-		return nil, ErrInput
-	}
-	hash, err := e.profile.executableDigest(publisherEntryPath)
-	if err != nil {
-		return nil, ErrNativeQualification
-	}
-	unknown, err := publisherExecutable(e.installation.files, publisherEntryPath, hash)
-	if unknown {
-		e.installation.uncertain = true
-	}
-	if err != nil || e.installation.check() != nil {
-		return nil, ErrNativeQualification
-	}
-	return append([]string{role}, s.arguments...), nil
+	return role
 }
 
 func publisherEntryNSD(p *publisherPolicy, a []string) bool {
