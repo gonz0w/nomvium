@@ -1,0 +1,24 @@
+{
+  "frozen_before_pledge_implementation": true,
+  "reviewer": "entry_updater_review",
+  "roles": {
+    "management": "stdio rpath wpath cpath flock",
+    "checkzone": "stdio rpath",
+    "nsd-control": "stdio rpath inet unix",
+    "unbound-control": "stdio rpath inet unix"
+  },
+  "entry_current_promises": "stdio exec",
+  "excluded_final_promises": ["proc", "exec", "id", "error", "sendfd", "recvfd", "prot_exec"],
+  "management_channel": "raw validated inherited fd3; no target net.FileConn, SO_TYPE or peer-credential socket inspection",
+  "expectations": [
+    "P never invokes leaf pledge",
+    "role/argv/profile/identity/fd/image qualification precedes limits and pledge",
+    "DATA STACK and finite NOFILE are lowered only, with exact soft/hard rereads before pledge",
+    "finite qualified NOFILE soft equals hard, so Go init does not call forbidden setrlimit",
+    "checked pledge receives fixed initial promises and exact role execpromises immediately before fixed same-PID exec",
+    "missing pledge callback, unknown role, pledge failure or limit failure prevents exec with no fallback",
+    "no configuration/environment promise override or error-mode softening",
+    "portable tests intercept pledge and all limit syscalls; production entry and native binaries never run"
+  ],
+  "remaining": "Installed kernel/loader/runtime and native helper promise compatibility, parent/child lineage, role reservations, threads, memory and complete cleanup remain qualification obligations."
+}
