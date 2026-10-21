@@ -1,0 +1,131 @@
+# O-OPERATOR/1: explicit enrollment and submitted-record review
+
+Scoped PRD/EDD/Test Design continuing the approved model-A, serialized checkpoint
+owner and cold-recovery design. The finite developer workflow is: explicit
+trusted initial catalog → exclusive durable enrollment → normal startup → CLI
+login → current records → submitted private A-record candidate → complete review
+→ logout. It remains review-only: no candidate persistence or DNS publication.
+Use the existing file-backed owner and Manager, not a detached model/provider.
+
+## Trusted initial input
+
+Add fixed `/etc/nomvium/owner.initial`: root-owned 0644 regular single-link,
+1..65536 bytes, no special bits, under the existing protected policy ancestors.
+Read twice and compare full held/named facts exactly as policy/checkpoint input.
+It contains an **explicit exact canonical R-M01 catalog**, including all assigned
+private zones. No absent-file/default-empty/observation/request-catalog fallback.
+An explicitly provided empty-record catalog is permitted. Initially accept only
+manual records (`owner.kind=manual`, empty source); external provenance import is
+unavailable until a real producer/import contract exists. Namespace bindings must
+exactly equal independently loaded owner.policy. The file is a local operator's
+protected declaration of initial intended records, not an observation or native
+acknowledgement. It grants no publication rights.
+
+This review-only profile has no intended-record mutation operation. Therefore
+**every startup requires persisted intended bytes equal owner.initial**, in
+addition to existing policy/Bootstrap/incarnation/digest bindings. Repeated
+generation-only starts preserve this equality. Future publication must separately
+specify legitimate durable intent advancement and its provenance; it cannot
+silently remove this restriction. Policy/input replacement requires stopped
+management and the existing cold-recovery operating contract. No local counter
+detects unannounced VM rollback/live cloning.
+
+Explicit enrollment is separate from ordinary serve. Require existing protected
+private directory, permanent empty lock, verifier and root policy/input; acquire
+the same nonblocking exclusive lifetime first. State and next must be absent.
+Write one O-CP generation-1 Ready checkpoint with the exact catalog, policy digest
+and incarnation, no historical acknowledgement or pending attempt. Reuse bounded
+exclusive next write, fsync/one close, rename, directory sync, exact readback and
+lock-last cleanup. Recheck state absence before rename under the permanent lock;
+all honest writers must obey that lock. Root/malicious same-UID/ABA/mount changes
+remain outside the protected-ancestry assumptions. Never overwrite an existing
+state/next, auto-enroll during serve, retry, recover or delete evidence. Ordinary
+startup then durably advances generation before exposing an owner.
+
+The source entrypoints may now be compiled and composed under the new source
+wiring authorization. This supersedes O-REVIEW/1's source-level withholding of a
+constructor; **activation/native qualification stays mandatory**. No fixture
+calls valid production credential/file constructors or creates actual /etc/var
+configuration, accounts, services, credentials or native DNS state.
+
+## Authenticated management routes and reservation transfer
+
+Retain all existing A-HTTP route/envelope/browser/CLI/deadline/session rules.
+Auth-only handlers continue returning 404 for owner routes. Trusted composition
+alone can bind a live owner to its exact existing Bootstrap Manager and authority.
+
+| Exact route | Method | Channel | Result |
+| --- | --- | --- | --- |
+| /records/browser/current | GET | browser | No-JS current-catalog/edit form and exact hidden stamp/CSRF |
+| /records/browser/review | POST | browser | Complete escaped candidate review, no apply control |
+| /records/cli/current | GET | CLI | JSON incarnation/generation/revision/catalog |
+| /records/cli/review | POST | CLI | Complete R-M03 review JSON |
+
+Reserve exactly one existing authenticated Manager slot before body reads. After
+session lookup, **transfer that private held reservation into owner work**; prove
+its state/class/live guard under owner→auth locks, claim only the one owner worker
+and reauthenticate. No nested second Manager claim. Keep the Manager reservation
+and owner worker through bounded body input, parsing, rendering and output, with
+one owning release on success/error/cancellation/panic. A copied handler cannot
+multiply capacity. Direct Current/Review still claim one slot themselves.
+
+CLI review body is fixed-order JSON:
+`{"incarnation":"<id>","generation":<uint64>,"revision":"sha256:<lowerhex>","candidate":<R-M01>}`.
+Only optional final LF; no extra/duplicate fields, escaped identity or nonliteral
+generation. Candidate ≤65536 bytes; whole body ≤66560. Browser review has exactly
+one each csrf/incarnation/generation/revision/candidate form member, total
+≤200704 bytes, decoded candidate ≤65536; validate same-session CSRF before R-M01
+parsing. Existing login/logout body limits remain 4096. Routes, never request
+flags, choose limits/channel/representation. Declared lengths must be exact;
+preserve no-transfer/trailer/forwarded/raw-framing caveats from A-HTTP.
+
+Current JSON ≤66560; complete review JSON ≤262144; escaped full browser page
+≤2097152. Fixed errors remain bounded, with stale stamp 409 and prohibited record
+change 403. Before any protected result/error leaves the private response, after
+rendering and transport-time check, jointly check active owner and exact Manager
+Admit(context,false). Late auth loss overrides computed policy errors. No idle
+renewal or apply capability. Never hold owner/auth locks across I/O/rendering.
+
+## Service and CLI source composition
+
+Service composition uses one actual protected Bootstrap and record owner, then
+the owner-aware HTTP handler. Enrollment and serve are distinct one-shot process
+paths; there is no fixture-provider option, HTTP provisioning route or native
+publisher callback. Numeric loopback authority is explicit and validated by the
+existing contract. The startup application supplies the bound HTTP handler and retirement API;
+an actual listener/TLS frontend remains withheld until verified endpoint/key
+custody and native admission are specified. Do not start a service/listener here.
+Future listener bounds remain mandatory, not an excuse to add unrelated lifecycle
+infrastructure in this source increment.
+
+CLI workflow reads the administrator secret only from bounded stdin (43 transfer
+characters plus LF), never argv/environment/disk. Candidate file/input is bounded
+and validated; session token stays in memory, never stdout/artifact/store. Login,
+current/review and logout use the exact CLI routes. Print current/review data only;
+fixed errors disclose no secret/response body. The compiled CLI network profile requires explicit HTTPS at the canonical
+numeric loopback authority, normal system peer verification, no redirects,
+environment proxy, custom verification bypass or plaintext fallback. This is
+client source only; it does not establish a server certificate/key-custody
+architecture or modify the existing A-HTTP local handler profile. A numeric
+loopback address alone does **not** prove server identity; operational transport trust must be established before secrets
+are sent in a real deployment. No new TLS/SSH/IPC credential architecture is
+silently adopted. Only a private test seam substitutes in-memory transport; no CLI argument or
+production factory can select an unverified transport. In-memory developer
+transport with public synthetic patterns
+can exercise the real handler and CLI workflow without a listener or real secret.
+
+## Focused acceptance
+
+Freeze independent success/refusal expectations before product Go. Cover explicit
+canonical/manual-only root input, role/identity/namespace/provenance mismatch,
+absent/existing state/next, exclusive enrollment, exact generation1→2 startup,
+all prior uncertainty/retirement rules, one transferred slot/owner worker through
+output, wrong Manager/released/class reservation, final logout/expiry/retirement,
+browser CSRF/Origin versus CLI bearer rules, exact route/body/response bounds,
+submitted A-record full review without persistence, CLI secret/token nondisclosure
+and logout. Run focused end-to-end developer tests over retained real Mac files
+plus synthetic root metadata and in-memory HTTP/client I/O. Required portable
+verification, race/static/fuzz, compile-only OpenBSD and independent content review
+remain separate from native filesystem/RSS/transport/browser/runtime acceptance.
+Strict process maximum remains **134217727 bytes**. No actual credential
+provisioning, recovery/fencing, native DNS, service activation or deployment.
