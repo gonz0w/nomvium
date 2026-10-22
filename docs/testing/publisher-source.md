@@ -217,3 +217,12 @@ source/tool hashes and no timeout/ledger error. Its grant is consumed. It does
 not cover this subsequent resource-policy source increment. Any unresolved
 shared-host historical lifetimes remain separate; this runner records its own
 fixtures and is not an all-descendant or host-quiescence proof.
+
+The [private installed M composition](../milestones/M2/publisher-management-composition.md)
+now connects fixed Bootstrap, raw inherited fd3 and the independently read
+protected Busy pairing to the existing authenticated record stream. The parent
+factory fixture uses that production composition with only native effects
+intercepted. M01–M12 were independently supplied before this increment's Go.
+No positive child-entry/channel/resource issuer exists; public P/M entrypoints
+remain refusing. Parent physical timeout/reap ownership and all native/full
+verification holds remain unchanged.

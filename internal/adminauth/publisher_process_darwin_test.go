@@ -228,6 +228,8 @@ func TestPublisherConcreteLauncherConnectedChildStream(t *testing.T) {
 	input := strings.NewReader(base64.RawURLEncoding.EncodeToString(raw[:]) + "\n" + reviewCandidate)
 	var cell recordOwnerCell
 	var childEnds []io.Closer
+	childJoined := make(chan struct{})
+	childStarted := false
 	backend := &publisherBackendFixture{}
 	backend.onStart = func(spec publisherProcessSpec) (*publisherProcessFixture, *publisherPipeFixture) {
 		if spec.executable != p.ManagementExecutable || !spec.management || spec.uid != p.UID || spec.gid != p.GID || len(spec.arguments) != 0 || spec.input != input {
@@ -243,7 +245,9 @@ func TestPublisherConcreteLauncherConnectedChildStream(t *testing.T) {
 		childEnds = []io.Closer{ar, bw}
 		process := &publisherProcessFixture{done: make(chan error, 1), known: true}
 		pair := &publisherPipeFixture{publisherPipe: publisherPipe{br, aw}}
+		childStarted = true
 		go func() {
+			defer close(childJoined)
 			err := runPairedRecordStream(b, &cell, mf, spec.input, publisherPipe{ar, bw}, binding)
 			_ = ar.Close()
 			_ = bw.Close()
@@ -258,6 +262,13 @@ func TestPublisherConcreteLauncherConnectedChildStream(t *testing.T) {
 		}
 		if backend.pair != nil && backend.pair.closes == 0 {
 			_ = backend.pair.Close()
+		}
+		if childStarted {
+			select {
+			case <-childJoined:
+			case <-time.After(2 * time.Second):
+				t.Error("owned child stream fixture did not join")
+			}
 		}
 	}()
 	if err := runPublisher(rf, mf, launcher, native); err != nil {

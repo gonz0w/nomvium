@@ -3,8 +3,8 @@
 
 package adminauth
 
-// Analysis-only closure of real bootstrap/authenticated paired management. Abort
+// Analysis-only closure of real installed startup/authenticated management. Abort
 // before main; no secret read, owner open or private function invocation occurs.
 func init() {
-	panic([2]any{StartBootstrap, runPairedRecordStream})
+	panic([2]any{prepareInstalledPublisherManagement, (*publisherManagementInvocation).run})
 }

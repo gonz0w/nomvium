@@ -2,6 +2,7 @@
 package adminauth
 
 import (
+	"context"
 	"encoding/base64"
 	"io"
 	"os"
@@ -67,7 +68,7 @@ func newFactoryInstallation(t *testing.T, f *publicationFiles) *publisherInstall
 }
 
 func TestPublisherInstalledFactoryUsesOneHeldLedger(t *testing.T) {
-	for _, fault := range []string{"success", "protocol-read", "ambiguous-start"} {
+	for _, fault := range []string{"success", "protocol-read", "ambiguous-start", "child-close"} {
 		t.Run(fault, func(t *testing.T) { publisherFactoryTransaction(t, fault) })
 	}
 }
@@ -100,11 +101,34 @@ func publisherFactoryTransaction(t *testing.T, fault string) {
 	i.launcher.files = rf
 	i.native.files = zone
 	i.native.owned = ops
-	var cell recordOwnerCell
+	var childInvocation *publisherManagementInvocation
+	var childStartup publisherManagementStartup
 	backend := i.launcher.backend.(publisherOSProcessBackend)
 	var stream publisherPipe
 	var endpoint *publisherDeadlineFixture
 	done := make(chan error, 1)
+	joined := make(chan struct{})
+	childStarted := false
+	t.Cleanup(func() {
+		// Release every fixture protocol edge before joining, including a fatal
+		// assertion in the parent. These are in-memory pipes, never host fd3.
+		if stream.r != nil {
+			_ = stream.r.Close()
+		}
+		if stream.w != nil {
+			_ = stream.w.Close()
+		}
+		if endpoint != nil && endpoint.closes == 0 {
+			_ = endpoint.Close()
+		}
+		if childStarted {
+			select {
+			case <-joined:
+			case <-time.After(2 * time.Second):
+				t.Error("owned management fixture did not join")
+			}
+		}
+	})
 	releases := 0
 	backend.calls = &publisherOSCalls{
 		openNull: func() (*os.File, error) { return publisherRetainedInput(t, mf, ""), nil },
@@ -123,10 +147,49 @@ func publisherFactoryTransaction(t *testing.T, fault string) {
 				t.Fatal("fixed inherited launch/deadline")
 			}
 			binding := publisherBinding{root.state.Epoch, root.state.Policy, root.state.Incarnation, revisionOf(root.state.Catalog)}
+			qualification := &managementQualificationFixture{input: attr.Files[0], policy: *root.policy, binding: binding}
+			source := publisherManagementSource{target: "openbsd", files: mf, bootstrap: func() (*Bootstrap, error) { return b, nil }, raw: &publisherManagementRawCalls{
+				cloexec: func(fd int) error {
+					if fd != 3 {
+						t.Error("child fd changed")
+					}
+					return nil
+				},
+				read: func(fd int, p []byte) (int, error) {
+					if fd != 3 {
+						t.Error("child fd changed")
+					}
+					return stream.Read(p)
+				},
+				write: func(fd int, p []byte) (int, error) {
+					if fd != 3 {
+						t.Error("child fd changed")
+					}
+					return stream.Write(p)
+				},
+				close: func(fd int) error {
+					if fd != 3 {
+						t.Error("child fd changed")
+					}
+					a := stream.r.Close()
+					z := stream.w.Close()
+					if a != nil || z != nil {
+						return ErrUnavailable
+					}
+					if fault == "child-close" {
+						return ErrUnavailable
+					}
+					return nil
+				},
+			}}
+			childStarted = true
 			go func() {
-				err := runPairedRecordStream(b, &cell, mf, attr.Files[0], stream, binding)
-				_ = stream.r.Close()
-				_ = stream.w.Close()
+				defer close(joined)
+				var err error
+				childInvocation, err = childStartup.prepare(context.Background(), qualification, attr.Files[0], source)
+				if err == nil {
+					err = childInvocation.run(context.Background())
+				}
 				done <- err
 			}()
 			if fault == "ambiguous-start" {
@@ -158,6 +221,27 @@ func publisherFactoryTransaction(t *testing.T, fault string) {
 	}
 	i.launcher.backend = backend
 	err = i.run()
+	select {
+	case <-joined:
+	case <-time.After(2 * time.Second):
+		t.Fatal("management source did not finish")
+	}
+	if childInvocation == nil {
+		t.Fatal("missing retained management invocation")
+	}
+	cell := &childInvocation.owner
+	if fault == "child-close" {
+		if err == nil || root.state.Phase != "Observed" || ops.queries != 16 || !childInvocation.uncertain || childInvocation.firstFault != "Cleanup" || !cell.cleanupKnown() {
+			t.Fatal("uncertain M channel close manufactured root success", err)
+		}
+		if _, err := input.Stat(); err != nil {
+			t.Fatal("borrowed input closed")
+		}
+		if i.run() == nil {
+			t.Fatal("failed invocation reused")
+		}
+		return
+	}
 	if fault != "success" {
 		if err == nil || root.state.Phase != "Busy" || root.disk.held[7] < 0 || releases != 1 || endpoint.closes != 1 || ops.queries != 0 || base.claims != 0 || fault == "protocol-read" && !cell.cleanupKnown() || fault == "ambiguous-start" && cell.attempted {
 			t.Fatal("failed protocol lost recovery or owned cleanup", err)

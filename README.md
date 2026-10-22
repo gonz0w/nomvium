@@ -63,6 +63,9 @@ connected bounded publisher begin/status path. Installed P/M entrypoints refuse
 before effects; positive profile/resource/channel and native NSD completion
 qualification remain unavailable. Serving, publication and native namespace
 authority remain unavailable.
+The [private installed child composition](docs/milestones/M2/publisher-management-composition.md)
+connects singleton Bootstrap and raw inherited fd3 to the existing Busy-bound
+authenticated stream. It does not enable either installed entrypoint.
 
 ## Current status
 
