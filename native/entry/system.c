@@ -6,6 +6,7 @@
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <fcntl.h>
+#include <errno.h>
 #include <stddef.h>
 #include <string.h>
 #include <unistd.h>
@@ -53,10 +54,14 @@ static int descriptors(void *s, enum nv_role r)
 	    getsockopt(3, SOL_SOCKET, SO_TYPE, &type, &n) ||
 	    n != sizeof(type) || type != SOCK_STREAM)) return -1;
 	/* P cannot accept a caller's lease; M alone retains its protocol fd3.
-	 * This code is not executed by portable fixtures. */
-#if defined(__OpenBSD__)
-	closefrom(r == NV_M ? 4 : 3);
-	return 0;
+	 * Native descriptor operations are intercepted in portable fixtures. */
+#if defined(__OpenBSD__) || defined(NV_ENTRY_DESCRIPTOR_TEST)
+	int result;
+	/* Fixed nonnegative thresholds make EBADF the documented already-empty
+	 * range. Interruption and every other uncertain outcome refuse, once. */
+	errno = 0;
+	result = closefrom(r == NV_M ? 4 : 3);
+	return result == 0 || (result == -1 && errno == EBADF) ? 0 : -1;
 #else
 	/* Darwin can compile/hash/fixture this source; it cannot admit the target
 	 * descriptor contract. Do not emulate OpenBSD closefrom with a racy scan. */

@@ -50,3 +50,14 @@ the [adopted runtime group budgets](../../docs/milestones/M2/publisher-runtime-r
 and all DNS completion/continuity gates remain mandatory. The individual C
 entry guard remains134217727 bytes, compatible with the smaller96MiB Go/helper
 role ceilings; no live limit or native entry operation is executed.
+
+The target descriptor adapter checks the one `closefrom` result before any lease,
+image, limit, pledge or exec stage. At its fixed valid threshold, return0 or the
+documented already-empty `-1/EBADF` succeeds; interruption and every other result
+refuse without retry or a descriptor scan. Management validates its socket fd3
+first and prunes from4; every other role prunes from3. The
+[independent target-API oracle](closefrom-independent.json) predates this
+correction. The same entry-engine fixture now redirects descriptor metadata,
+socket-option and pruning calls as well as limits. It exercises the actual
+system adapter and proves failure stops downstream stages. No host fd3 or real
+descriptor pruning is touched. Target execution remains unqualified.

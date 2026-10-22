@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-3-Clause
-"""Compile source; run intercepted entry/pledge/limit tests, never native entry."""
+"""Compile source; run intercepted entry/descriptor/pledge/limit tests."""
 import os
 from pathlib import Path
 import subprocess
@@ -15,7 +15,8 @@ cc = ["/usr/bin/cc", "-std=c11", "-Wall", "-Wextra", "-Werror",
 commands = [
     cc + [str(source / n) for n in ("entry.c", "system.c", "main.c")]
     + ["-o", str(out / "nomvium-entry-unqualified")],
-    cc + ["-Dgetrlimit=nv_fixture_getrlimit", "-Dsetrlimit=nv_fixture_setrlimit",
+    cc + ["-include", str(source / "system-fixture.h"),
+          "-Dgetrlimit=nv_fixture_getrlimit", "-Dsetrlimit=nv_fixture_setrlimit",
           "-c", str(source / "system.c"), "-o", str(out / "system-fixture.o")],
     cc + [str(source / "entry.c"), str(source / "entry-test.c"),
           str(out / "system-fixture.o"), "-o", str(out / "entry-synthetic-test")],

@@ -1,13 +1,17 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
 #include "entry.h"
 #include <sys/resource.h>
+#include <sys/stat.h>
+#include <sys/socket.h>
 #include <assert.h>
+#include <errno.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <string.h>
 
 static const char hash[] = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 static int system_limits_mode;
+static int system_descriptors_mode;
 struct fixture { int stage, fail, execs, pledges; enum nv_role role; };
 static int qualification(void *v, enum nv_role r, const struct nv_profile *p)
 {
@@ -26,8 +30,10 @@ static int identity(void *v, enum nv_role r, const struct nv_profile *p)
 static int descriptors(void *v, enum nv_role r)
 {
 	struct fixture *f = v;
+	int err;
 	assert(r == f->role && f->stage == 1);
-	return step(f);
+	err = step(f);
+	return err || !system_descriptors_mode ? err : nv_system_ops.descriptors(NULL, r);
 }
 static int shared(void *v)
 {
@@ -87,8 +93,73 @@ static struct nv_profile profile(void)
 	}
 	return p;
 }
-/* Compile system.c with only its get/set-limit syscalls redirected. No real
+/* Compile system.c with descriptor and get/set-limit syscalls redirected. No real
  * limit, exec, credential, closefrom, protected file or process effect is run. */
+static int descriptor_calls, descriptor_low, descriptor_result, descriptor_errno;
+static int descriptor_bad_fd3, descriptor_stat_calls, descriptor_option_calls;
+int nv_fixture_fstat(int fd, struct stat *s)
+{
+	assert(fd == 3);
+	++descriptor_stat_calls;
+	if (descriptor_bad_fd3 == 1) return -1;
+	memset(s, 0, sizeof(*s));
+	s->st_mode = descriptor_bad_fd3 == 2 ? S_IFREG : S_IFSOCK;
+	return 0;
+}
+int nv_fixture_getsockopt(int fd, int level, int option, void *value, socklen_t *n)
+{
+	assert(fd == 3 && level == SOL_SOCKET && option == SO_TYPE && *n == sizeof(int));
+	++descriptor_option_calls;
+	if (descriptor_bad_fd3 == 3) return -1;
+	*(int *)value = descriptor_bad_fd3 == 4 ? SOCK_DGRAM : SOCK_STREAM;
+	if (descriptor_bad_fd3 == 5) *n = 0;
+	return 0;
+}
+int nv_fixture_closefrom(int low)
+{
+	assert(low == descriptor_low);
+	++descriptor_calls;
+	errno = descriptor_errno;
+	return descriptor_result;
+}
+static void check_descriptors(struct nv_profile *p, struct nv_ops *o, char *vectors[][10])
+{
+	static const struct { int result, error, accept; } cases[] = {
+		{0, 0, 1}, {0, EINTR, 1}, {-1, EBADF, 1},
+		{-1, EINTR, 0}, {-1, EIO, 0}, {-1, 0, 0}, {1, EBADF, 0}
+	};
+	struct fixture *f = o->state;
+	size_t c;
+	int role, n, bad;
+	system_descriptors_mode = 1;
+	for (role = 0; role < NV_ROLES; ++role) {
+		for (n = 0; vectors[role][n]; ++n) {}
+		for (c = 0; c < sizeof(cases) / sizeof(cases[0]); ++c) {
+			memset(f, 0, sizeof(*f));
+			descriptor_calls = descriptor_stat_calls = descriptor_option_calls = 0;
+			descriptor_bad_fd3 = 0;
+			descriptor_low = role == NV_M ? 4 : 3;
+			descriptor_result = cases[c].result; descriptor_errno = cases[c].error;
+			assert(nv_entry(n, vectors[role], p, o) == 78);
+			assert(descriptor_calls == 1);
+			assert(descriptor_stat_calls == (role == NV_M));
+			assert(descriptor_option_calls == (role == NV_M));
+			assert(f->execs == cases[c].accept);
+			if (!cases[c].accept) assert(f->stage == 2 && f->pledges == 0);
+		}
+	}
+	for (bad = 1; bad <= 5; ++bad) {
+		memset(f, 0, sizeof(*f));
+		descriptor_calls = descriptor_stat_calls = descriptor_option_calls = 0;
+		descriptor_bad_fd3 = bad;
+		assert(nv_entry(2, vectors[NV_M], p, o) == 78);
+		assert(descriptor_calls == 0 && descriptor_stat_calls == 1);
+		assert(descriptor_option_calls == (bad >= 3));
+		assert(f->stage == 2 && f->execs == 0 && f->pledges == 0);
+	}
+	system_descriptors_mode = 0;
+	memset(f, 0, sizeof(*f));
+}
 static int limit_call, limit_fail, limit_mismatch, raising;
 static struct rlimit fake_limits[4];
 int nv_fixture_getrlimit(int resource, struct rlimit *r)
@@ -198,6 +269,7 @@ int main(void)
 	assert(nv_final_promises(NV_P) == NULL && nv_final_promises((enum nv_role)999) == NULL);
 	for (i = 1; i < NV_ROLES; ++i)
 		assert(!strcmp(nv_final_promises((enum nv_role)i), expected_promises[i]));
+	check_descriptors(&p, &o, vectors);
 	vectors[0][1] = "arbitrary-executable";
 	assert(nv_entry(2, vectors[0], &p, &o) == 78 && f.stage == 0);
 	vectors[5][6] = "4294967296";
@@ -216,6 +288,6 @@ int main(void)
 		assert(nv_entry(2, vectors[1], &p, &o) == 78);
 		assert(f.execs == 0 && f.pledges == 0 && f.stage == 4);
 	}
-	puts("entry/pledge engine and redirected limit syscalls passed; no native effects");
+	puts("entry/descriptor/pledge engine and redirected limit syscalls passed; no native effects");
 	return 0;
 }
