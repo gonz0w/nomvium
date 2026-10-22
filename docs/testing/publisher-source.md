@@ -48,6 +48,13 @@ baseline without acknowledging a publication. Unknown exit/cleanup still refuses
 Root's own termination and final user delivery belong to the external invocation
 owner; a sealed core return does not claim foreground success.
 
+The [completion-output composition](../milestones/M2/publisher-outcome-source.md)
+now carries distinct actual Applied/NoApply branch outcomes through deferred
+cleanup to one bounded final write. Its data-only parser issues no branch or
+foreground authority. The installed invocation uses this typed path; public
+entrypoints still refuse. The full pass at151dd29 remains historical for later
+source, and its closed finite batch cannot be reused.
+
 ## Evidence and remaining usable-product work
 
 The independently supplied15-case expectations and raw DNS literals were frozen

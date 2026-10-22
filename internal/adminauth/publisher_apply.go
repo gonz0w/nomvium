@@ -168,14 +168,15 @@ func runPublisher(f, managementFiles ownerFiles, launch publisherLaunch, native 
 		return ErrNativeQualification
 	}
 	root, err := openPublisherStore(f, true)
-	return runPublisherHeld(root, err, managementFiles, launch, native)
+	_, err = runPublisherHeld(root, err, managementFiles, launch, native)
+	return err
 }
 
 // The installed factory passes its ONE already-open actual writer here. Never
 // reopen native.lock after binding policy/profile/adapters to a retained store.
-func runPublisherHeld(root *publisherStore, startupErr error, managementFiles ownerFiles, launch publisherLaunch, native publisherNative) (result error) {
+func runPublisherHeld(root *publisherStore, startupErr error, managementFiles ownerFiles, launch publisherLaunch, native publisherNative) (outcome *publisherOutcome, result error) {
 	if root == nil || root.disk == nil {
-		return ErrUnavailable
+		return nil, ErrUnavailable
 	}
 	started, terminalKnown := false, false
 	defer func() {
@@ -198,13 +199,32 @@ func runPublisherHeld(root *publisherStore, startupErr error, managementFiles ow
 		}
 		// An uncertain started child retains the known native lock: no timeout
 		// or early error may refund that reservation.
+		if result != nil {
+			outcome = nil
+			return
+		}
+		// A branch candidate is not an outcome until every deferred reader/lock
+		// cleanup has succeeded. Bind the exact frame already committed/read back,
+		// rather than inferring an apply from Clean or historical ACK fields.
+		if outcome == nil || root.state == nil || root.state.Phase != "Clean" ||
+			!bytes.Equal(root.disk.staged, publisherStateBytes(root.state)) {
+			outcome, result = nil, ErrUnavailable
+			return
+		}
+		outcome.record.epoch = root.state.Epoch
+		outcome.record.policy = root.state.Policy
+		outcome.record.incarnation = root.state.Incarnation
+		outcome.record.checkpoint = publisherDigest(root.disk.staged)
+		if _, err := outcome.record.bytes(); err != nil {
+			outcome, result = nil, ErrUnavailable
+		}
 	}()
 	if startupErr != nil || launch == nil || native == nil || launch.admission() != nil || native.admission() != nil || !root.closeInputs() {
-		return ErrUnavailable
+		return nil, ErrUnavailable
 	}
 	s := *root.state
 	if s.Phase != "Clean" || s.Epoch == math.MaxUint64 {
-		return ErrUnavailable
+		return nil, ErrUnavailable
 	}
 	// Freeze the actual exclusive M frame before exposing Busy. This root-held
 	// floor/hash survives the pair; NoApply cannot lower it or manufacture a new
@@ -212,7 +232,7 @@ func runPublisherHeld(root *publisherStore, startupErr error, managementFiles ow
 	ms, cp, err := publisherReadManagement(managementFiles, root.policy, true)
 	if err != nil || !publisherBaselineCheckpoint(cp, &s) || cp.Summary().Generation > math.MaxUint64-3 {
 		publisherCloseManagementForRoot(root, ms)
-		return ErrUnavailable
+		return nil, ErrUnavailable
 	}
 	s.Phase = "Busy"
 	s.Epoch++
@@ -223,53 +243,56 @@ func runPublisherHeld(root *publisherStore, startupErr error, managementFiles ow
 		err = ErrUnavailable
 	}
 	if err != nil {
-		return ErrUnavailable
+		return nil, ErrUnavailable
 	}
 	binding := publisherBinding{s.Epoch, s.Policy, s.Incarnation, revisionOf(s.Catalog)}
 	started = true // Even a failed launch call can have an uncertain child.
 	pair, err := launch.start(binding, root)
 	if err != nil {
-		return ErrUnavailable
+		return nil, ErrUnavailable
 	}
 	hello := publisherMessage{Version: 1, Kind: "Hello", Epoch: s.Epoch, Incarnation: s.Incarnation, Policy: s.Policy, Base: binding.base}
 	if publisherWrite(pair, hello) != nil {
-		return ErrUnavailable
+		return nil, ErrUnavailable
 	}
 	m, err := publisherRead(pair)
 	if err != nil || !publisherPairMatches(m, &s) {
-		return ErrUnavailable
+		return nil, ErrUnavailable
 	}
 	if m.Kind == "NoApply" {
 		err = publisherNoApply(root, managementFiles, launch, native)
 		terminalKnown = err == nil
-		return err
+		if err != nil {
+			return nil, err
+		}
+		return &publisherOutcome{record: publisherOutcomeRecord{kind: "NoApply"}, stamp: &publisherNoApplyStamp}, nil
 	}
 	if m.Kind != "Apply" || !publisherCanReserve(&s, m.Generation) || m.Generation != s.ManagementGeneration+2 || m.Base != binding.base {
-		return ErrUnavailable
+		return nil, ErrUnavailable
 	}
 	expectedAck := ""
 	if s.AckGeneration > 0 {
 		expectedAck = revisionOf(s.Catalog)
 	}
 	if m.Ack != expectedAck {
-		return ErrUnavailable
+		return nil, ErrUnavailable
 	}
 	before, err := parsePublisherCatalog(s.Catalog)
 	if err != nil {
-		return ErrUnavailable
+		return nil, ErrUnavailable
 	}
 	candidate, err := parsePublisherCatalog(m.Candidate)
 	if err != nil {
-		return ErrUnavailable
+		return nil, ErrUnavailable
 	}
 	changed, err := publisherDelta(root.policy, before, candidate)
 	if err != nil {
-		return ErrUnavailable
+		return nil, ErrUnavailable
 	}
 	ms, cp, err = publisherReadManagement(managementFiles, root.policy, false)
 	matches := err == nil && cp.Summary().Phase == ownercheckpoint.Pending && cp.Summary().Generation == m.Generation && cp.Summary().PendingGeneration == m.Generation && cp.Summary().PendingIntendedRevision == m.Target && cp.Summary().PendingBaseRevision == expectedAck && len(cp.Summary().PendingZones) == 1 && cp.Summary().PendingZones[0] == root.policy.ZoneID && bytes.Equal(cp.IntendedCatalog(), m.Candidate)
 	if !publisherCloseManagementForRoot(root, ms) || !matches {
-		return ErrUnavailable
+		return nil, ErrUnavailable
 	}
 	s.MaxGeneration = m.Generation
 	s.ReservedSerial++
@@ -278,52 +301,52 @@ func runPublisherHeld(root *publisherStore, startupErr error, managementFiles ow
 	s.PendingSerial = s.ReservedSerial
 	zone, err := publisherZone(root.policy, candidate, s.PendingSerial)
 	if err != nil {
-		return ErrUnavailable
+		return nil, ErrUnavailable
 	}
 	s.PendingZoneHash = publisherDigest(zone)
 	if root.put(s) != nil {
-		return ErrUnavailable
+		return nil, ErrUnavailable
 	} // Durable reservation before ANY native effect.
 	plan := publisherPlan(root, zone, s.PendingSerial, changed.Name)
 	observation, err := native.apply(plan)
 	if err != nil {
-		return ErrUnavailable
+		return nil, ErrUnavailable
 	}
 	receipt, err := publisherObserve(root.policy, plan, observation, m.Candidate)
 	if err != nil {
-		return ErrUnavailable
+		return nil, ErrUnavailable
 	}
 	s.Phase = "Observed"
 	s.PendingReceipt = receipt
 	if root.put(s) != nil {
-		return ErrUnavailable
+		return nil, ErrUnavailable
 	}
 	reply := publisherMessage{Version: 1, Kind: "Observed", Epoch: s.Epoch, Incarnation: s.Incarnation, Policy: s.Policy, Generation: m.Generation, Target: m.Target, Serial: s.PendingSerial, Receipt: receipt}
 	if publisherWrite(pair, reply) != nil {
-		return ErrUnavailable
+		return nil, ErrUnavailable
 	}
 	complete, err := publisherRead(pair)
 	if err != nil || !publisherPairMatches(complete, &s) || complete.Kind != "Complete" || complete.Generation != m.Generation+1 || m.Generation == math.MaxUint64 {
-		return ErrUnavailable
+		return nil, ErrUnavailable
 	}
 	// Stop/EOF is never terminal proof; reservations remain until both owned
 	// adapters prove exact termination. Acquire M exclusively only afterward.
 	if launch.terminal(false) != nil || native.terminal() != nil {
-		return ErrUnavailable
+		return nil, ErrUnavailable
 	}
 	terminalKnown = true
 	ms, cp, err = publisherReadManagement(managementFiles, root.policy, true)
 	matches = err == nil && cp.Summary().Phase == ownercheckpoint.Ready && cp.Summary().Generation == complete.Generation && publisherDigest(ms.staged) == complete.Checkpoint && cp.Summary().HasAck && cp.Summary().AckGeneration == m.Generation && cp.Summary().AckRevision == m.Target && hexReceipt(cp.Summary().AckReceiptDigest) == receipt && bytes.Equal(cp.IntendedCatalog(), m.Candidate)
 	if !matches {
 		publisherCloseManagementForRoot(root, ms)
-		return ErrUnavailable
+		return nil, ErrUnavailable
 	}
 	// Close all M reader descriptors before Clean; only the deliberate exclusive
 	// lifetime lock remains through the seal. A nonlock close error retains both
 	// known lifetimes and never publishes a Clean journal.
 	if !ms.closeStartup() {
 		root.disk.uncertain = true
-		return ErrUnavailable
+		return nil, ErrUnavailable
 	}
 	// Hold M's actual lock THROUGH the durable root seal.
 	s.Phase = "Clean"
@@ -344,11 +367,11 @@ func runPublisherHeld(root *publisherStore, startupErr error, managementFiles ow
 		err = ErrUnavailable
 	}
 	if err != nil {
-		return err
+		return nil, err
 	}
 	// This is a sealed transaction, NOT foreground success: only the qualified
 	// external invocation owner can prove P's own termination and deliver success.
-	return nil
+	return &publisherOutcome{record: publisherOutcomeRecord{kind: "Applied"}, stamp: &publisherAppliedStamp}, nil
 }
 func publisherNoApply(root *publisherStore, f ownerFiles, l publisherLaunch, n publisherNative) error {
 	if l.terminal(true) != nil || n.terminal() != nil {

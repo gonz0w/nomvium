@@ -66,6 +66,9 @@ authority remain unavailable.
 The [private installed child composition](docs/milestones/M2/publisher-management-composition.md)
 connects singleton Bootstrap and raw inherited fd3 to the existing Busy-bound
 authenticated stream. It does not enable either installed entrypoint.
+The [typed publisher completion](docs/milestones/M2/publisher-outcome-source.md)
+distinguishes sealed Applied from verified NoApply and binds final output to the
+exact durable frame after cleanup. It does not prove P exit or enable publishing.
 
 ## Current status
 

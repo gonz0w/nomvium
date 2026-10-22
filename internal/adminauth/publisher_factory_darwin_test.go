@@ -2,6 +2,7 @@
 package adminauth
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"io"
@@ -68,11 +69,15 @@ func newFactoryInstallation(t *testing.T, f *publicationFiles) *publisherInstall
 }
 
 func TestPublisherInstalledFactoryUsesOneHeldLedger(t *testing.T) {
-	for _, fault := range []string{"success", "protocol-read", "ambiguous-start", "child-close"} {
+	for _, fault := range []string{"success", "protocol-read", "ambiguous-start", "child-close", "output-short", "output-full-error", "output-panic", "output-nil"} {
 		t.Run(fault, func(t *testing.T) { publisherFactoryTransaction(t, fault) })
 	}
 }
 func publisherFactoryTransaction(t *testing.T, fault string) {
+	outputFault := ""
+	if strings.HasPrefix(fault, "output-") {
+		outputFault, fault = fault, "success"
+	}
 	mf, rf, b, _, _, p := newPublicationFixture(t)
 	base := installSyntheticPublisherExecutables(t, mf, rf, p)
 	native, ops, zone := newPublisherNativeFixture(t, mf)
@@ -220,7 +225,35 @@ func publisherFactoryTransaction(t *testing.T, fault string) {
 		release: func(p *os.Process) error { releases++; p.Pid = -1; return nil },
 	}
 	i.launcher.backend = backend
-	err = i.run()
+	var output bytes.Buffer
+	writes := 0
+	var writer io.Writer = publisherOutcomeWriterFunc(func(p []byte) (int, error) {
+		writes++
+		if outputFault == "output-panic" {
+			panic("fixture-only output detail")
+		}
+		if outputFault == "output-short" {
+			return output.Write(p[:len(p)-1])
+		}
+		n, e := output.Write(p)
+		if outputFault == "output-full-error" {
+			return n, ErrUnavailable
+		}
+		return n, e
+	})
+	if outputFault == "output-nil" {
+		writer = nil
+	}
+	err = i.run(writer)
+	if outputFault == "output-nil" {
+		if err == nil || writes != 0 || childInvocation != nil || root.state.Epoch != 3 || root.state.Phase != "Clean" || root.disk.held[7] >= 0 || i.profile.roles.used != 0 {
+			t.Fatal("nil output started effects or lost known pre-child cleanup", err)
+		}
+		if i.run(&output) == nil || output.Len() != 0 {
+			t.Fatal("nil-output invocation reused")
+		}
+		return
+	}
 	select {
 	case <-joined:
 	case <-time.After(2 * time.Second):
@@ -231,19 +264,19 @@ func publisherFactoryTransaction(t *testing.T, fault string) {
 	}
 	cell := &childInvocation.owner
 	if fault == "child-close" {
-		if err == nil || root.state.Phase != "Observed" || ops.queries != 16 || !childInvocation.uncertain || childInvocation.firstFault != "Cleanup" || !cell.cleanupKnown() {
+		if err == nil || writes != 0 || root.state.Phase != "Observed" || ops.queries != 16 || !childInvocation.uncertain || childInvocation.firstFault != "Cleanup" || !cell.cleanupKnown() {
 			t.Fatal("uncertain M channel close manufactured root success", err)
 		}
 		if _, err := input.Stat(); err != nil {
 			t.Fatal("borrowed input closed")
 		}
-		if i.run() == nil {
+		if i.run(io.Discard) == nil {
 			t.Fatal("failed invocation reused")
 		}
 		return
 	}
 	if fault != "success" {
-		if err == nil || root.state.Phase != "Busy" || root.disk.held[7] < 0 || releases != 1 || endpoint.closes != 1 || ops.queries != 0 || base.claims != 0 || fault == "protocol-read" && !cell.cleanupKnown() || fault == "ambiguous-start" && cell.attempted {
+		if err == nil || writes != 0 || root.state.Phase != "Busy" || root.disk.held[7] < 0 || releases != 1 || endpoint.closes != 1 || ops.queries != 0 || base.claims != 0 || fault == "protocol-read" && !cell.cleanupKnown() || fault == "ambiguous-start" && cell.attempted {
 			t.Fatal("failed protocol lost recovery or owned cleanup", err)
 		}
 		if i.profile.roles.slots[0].released != (fault == "protocol-read") || i.profile.roles.poisoned != (fault == "ambiguous-start") {
@@ -252,18 +285,25 @@ func publisherFactoryTransaction(t *testing.T, fault string) {
 		if _, err := input.Stat(); err != nil {
 			t.Fatal("borrowed input was closed")
 		}
-		if i.run() == nil {
+		if i.run(io.Discard) == nil {
 			t.Fatal("failed invocation reused")
 		}
 		return
 	}
-	if err != nil {
+	if (err == nil) != (outputFault == "") || writes != 1 {
 		t.Fatal("held factory transaction", err)
 	}
 	if root.state.Phase != "Clean" || root.state.Serial != 42 || root.state.AckGeneration != 9 || ops.queries != 16 || rf.calls["lock"] != locks || base.claims != 0 || i.profile.roles.used != 1 || !i.profile.roles.slots[0].released || releases != 1 || endpoint.closes != 1 || !cell.cleanupKnown() {
 		t.Fatal("factory failed actual completion or duplicated root writer")
 	}
-	if i.run() == nil {
+	if outputFault == "" {
+		record, e := parsePublisherOutcomeRecord(output.Bytes())
+		if e != nil || record.kind != "Applied" || record.epoch != 4 || record.policy != root.state.Policy || record.incarnation != root.state.Incarnation || record.checkpoint != publisherDigest(mustRead(t, rf.path(publisherNames()[8]))) {
+			t.Fatal("actual invocation output did not bind the completed seal", e)
+		}
+	}
+	beforeOutput := bytes.Clone(output.Bytes())
+	if i.run(&output) == nil || !bytes.Equal(output.Bytes(), beforeOutput) {
 		t.Fatal("invocation reused")
 	}
 	// Actual next/state creation and rename changed this directory's times.
@@ -310,7 +350,7 @@ func TestPublisherInstalledFactoryRefusesChangedAuthority(t *testing.T) {
 			}
 			i, err := wirePublisherInvocation(root, w, profile, settlement, strings.NewReader("synthetic"), time.Now().Add(time.Minute))
 			if fault == "missing-profile" || fault == "missing-settlement" || fault == "entry-window" || fault == "close" {
-				if err == nil || i.run() == nil {
+				if err == nil || i.run(io.Discard) == nil {
 					t.Fatal("missing authority admitted")
 				}
 				if fault == "close" && (!root.disk.uncertain || root.disk.held[7] < 0) {

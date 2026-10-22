@@ -1,0 +1,28 @@
+{
+  "source": "Independent reviewer expectations supplied before outcome implementation, 2026-10-22",
+  "base": "151dd29ac65d3b207428accf789b797e533855e9",
+  "golden_applied": "nomvium-publisher-outcome-v1 Applied 4 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa owner-a bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n",
+  "golden_no_apply_after_applied_history": "nomvium-publisher-outcome-v1 NoApply 5 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa owner-a cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\n",
+  "maximum_valid_length": 221,
+  "input_limit": 512,
+  "obligations": {
+    "O01": "Applied originates only from the actual successful apply/seal branch and binds epoch, policy, incarnation and exact committed native.state frame digest.",
+    "O02": "Verified NoApply remains NoApply after historical applied ACK/receipt/catalog state.",
+    "O03": "Clean state, copied fields, old seal and parsed data cannot issue a positive branch outcome; nil outcome emits nothing.",
+    "O04": "Exact domain and case-sensitive Applied/NoApply kinds only.",
+    "O05": "Canonical positive uint64 epoch; reject zero, overflow, signs, leading zeros and nondecimal text.",
+    "O06": "Existing identifier: 1-32 ASCII bytes; lowercase initial letter then lowercase letters/digits/hyphens.",
+    "O07": "Both digests exactly64 lowercase hexadecimal and nonzero.",
+    "O08": "Exactlysix tokens, single spaces, oneLF; no tabs, repeated spaces, CRLF, extra fields/records or trailing whitespace.",
+    "O09": "Maximum canonical valid length221; hard input rejection ceiling512 is not a reachable valid length.",
+    "O10": "Coordinator failures before dispatch, native work or completion suppress outcome and output.",
+    "O11": "Every seal/write/sync/rename/readback failure suppresses output even if durable bytes changed; no rollback/retry.",
+    "O12": "Management/root reader or root-lock cleanup failure clears candidate and suppresses output; uncertain descriptors retained; installation lease stays until P exit.",
+    "O13": "Successful final composition makes exactlyone complete write; nil writer refuses before dispatch.",
+    "O14": "Zero/partial/invalid-count/partial-plus-error/full-plus-error writes fail with no retry; committed state and consumed invocation preserved.",
+    "O15": "Writer panic cannot succeed; stall has no abort worker/refund/retry; fixture blockers release and join.",
+    "O16": "Repeated invocation after every outcome/failure emits nothing and cannot replay a cached result.",
+    "O17": "Actual installed invocation uses typed coordinator; error-only compatibility is not the production path.",
+    "O18": "Public P/M entries remain unconditional refusal; output never proves P termination or foreground applied success."
+  }
+}

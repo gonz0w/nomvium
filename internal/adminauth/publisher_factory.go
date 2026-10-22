@@ -116,9 +116,24 @@ func wirePublisherInvocation(root *publisherStore, installation *publisherInstal
 	return i, nil
 }
 
-func (i *publisherInstalledInvocation) run() error {
+func (i *publisherInstalledInvocation) run(output io.Writer) error {
 	if i == nil || !i.used.CompareAndSwap(false, true) {
 		return ErrNativeQualification
 	}
-	return runPublisherHeld(i.root, nil, i.management, i.launcher, i.native)
+	if output == nil {
+		// No child has started. Close known root readers/lock once; keep the
+		// installation lease intentionally held until actual P exit.
+		if i.root != nil && i.root.disk != nil {
+			if !i.root.closeInputs() {
+				i.root.disk.uncertain = true
+			}
+			i.root.disk.closeLock()
+		}
+		return ErrUnavailable
+	}
+	outcome, err := runPublisherHeld(i.root, nil, i.management, i.launcher, i.native)
+	if err != nil {
+		return err
+	}
+	return outcome.write(output)
 }
