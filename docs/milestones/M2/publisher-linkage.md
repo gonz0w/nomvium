@@ -5,6 +5,12 @@ publication or native qualification. The source task separates P's link closure
 from M's HTTP/authentication initialization; it does not remove cryptography,
 change FIPS behavior, increase the134217727-byte cap or enable an entrypoint.
 
+The numeric128MiB runtime limit and over-cap sizing comparison below describe
+this historical linkage slice. The later adopted
+[runtime rebaseline](publisher-runtime-rebaseline.md) supersedes that runtime
+ceiling. Artifact sizes, historical refusal evidence and export limits are not
+rewritten. The new target is still not a positive admitted profile.
+
 ## Frozen source acceptance
 
 - Compile the same P transaction, fixed native adapters and protected file/store

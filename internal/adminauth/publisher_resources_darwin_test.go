@@ -110,44 +110,98 @@ func publisherCheckSpec(i *publisherInstalledInvocation) publisherProcessSpec {
 }
 
 func TestPublisherConservativeResourceEnvelope(t *testing.T) {
+	var frozen struct {
+		Version int    `json:"version"`
+		Runtime uint64 `json:"runtime_maximum_bytes"`
+		Role    uint64 `json:"each_role_maximum_bytes"`
+		Groups  struct {
+			Resolver  uint64 `json:"resolver"`
+			Authority uint64 `json:"authority_generations"`
+			Owner     uint64 `json:"owner_setup_kernel"`
+		} `json:"fixed_group_maximum_bytes"`
+		Charges struct {
+			Fixed      uint64 `json:"fixed_with_P"`
+			Management uint64 `json:"management"`
+			Helper     uint64 `json:"helper"`
+			Total      uint64 `json:"allocated_total"`
+		} `json:"maximum_charges"`
+		Unallocated uint64 `json:"unallocated_bytes"`
+	}
+	if json.Unmarshal(mustRead(t, "testdata/publisher-runtime-v2-independent.json"), &frozen) != nil || frozen.Version != 2 || frozen.Runtime != publisherMaximumBytes {
+		t.Fatal("independent runtime literal unavailable")
+	}
 	e, _ := (&publisherProfileFixture{}).resourceEnvelope()
 	fork := e
 	fork.p.other = 1000
 	if fixed, management, helper, ok := fork.charge(); !ok || fixed != 1300 || management != 1200 || helper != 1200 {
 		t.Fatal("fork-before-entry inherited P peak omitted")
 	}
-	e.fixedOther = 134217727 - 900
-	if _, _, _, ok := e.charge(); !ok {
-		t.Fatal("exact frozen maximum rejected")
+	// Deliberately non-native100-byte DATA/STACK literals. No positive profile
+	// or proposed kernel limits can be copied from this arithmetic boundary.
+	b := e.p
+	b.other = frozen.Role - 200
+	e.p, e.management, e.checkzone, e.nsd, e.unbound = b, b, b, b, b
+	e.fixed = publisherFixedResources{frozen.Groups.Resolver, frozen.Groups.Authority, frozen.Groups.Owner}
+	fixed, management, helper, ok := e.charge()
+	if !ok || fixed != frozen.Charges.Fixed || management != frozen.Charges.Management || helper != frozen.Charges.Helper || fixed+management+helper != frozen.Charges.Total || frozen.Runtime-frozen.Charges.Total != frozen.Unallocated {
+		t.Fatal("independent maximum allocation or unassigned reserve changed")
 	}
-	for _, fault := range []string{"one-over", "overflow", "unknown", "data-inheritance", "stack-inheritance", "nofile-inheritance", "entry-overlap"} {
+	for _, fault := range []string{"resolver-over", "authority-over", "owner-over", "resolver-zero", "authority-zero", "owner-zero", "all-zero", "overflow", "unknown", "parent-target-over", "parent-entry-over", "management-target-over", "helper-target-over", "management-entry-over", "helper-entry-over", "data-inheritance", "stack-inheritance", "nofile-inheritance"} {
 		bad := e
 		switch fault {
-		case "one-over":
-			bad.fixedOther++
+		case "resolver-over":
+			bad.fixed.resolver++
+		case "authority-over":
+			bad.fixed.authority++
+		case "owner-over":
+			bad.fixed.owner++
+		case "resolver-zero":
+			bad.fixed.resolver = 0
+		case "authority-zero":
+			bad.fixed.authority = 0
+		case "owner-zero":
+			bad.fixed.owner = 0
+		case "all-zero":
+			bad = publisherResourceEnvelope{}
 		case "overflow":
-			bad.fixedOther = math.MaxUint64
+			bad.fixed.owner = math.MaxUint64
 		case "unknown":
 			bad.management.other = 0
+		case "parent-target-over":
+			bad.p.other++
+		case "parent-entry-over":
+			bad.p.entry = frozen.Role + 1
+		case "management-target-over":
+			bad.management.other++
+		case "helper-target-over":
+			bad.checkzone.other++
+		case "management-entry-over":
+			bad.management.entry = frozen.Role + 1
+		case "helper-entry-over":
+			bad.nsd.entry = frozen.Role + 1
 		case "data-inheritance":
 			bad.management.data++
+			bad.management.other--
 		case "stack-inheritance":
 			bad.checkzone.stack++
+			bad.checkzone.other--
 		case "nofile-inheritance":
 			bad.unbound.nofile++
-		case "entry-overlap":
-			bad.nsd.entry = 134217727
 		}
 		if _, _, _, ok := bad.charge(); ok {
 			t.Fatal("unsafe envelope admitted", fault)
 		}
 	}
-	var frozen struct {
+	if _, ok := publisherSum(math.MaxUint64, 1); ok {
+		t.Fatal("addition overflow admitted")
+	}
+	// Preserve the old source-policy table as historical evidence, not the new cap.
+	var historical struct {
 		Maximum uint64         `json:"maximum_bytes"`
 		Claims  map[string]int `json:"claims"`
 	}
-	if json.Unmarshal(mustRead(t, "testdata/publisher-roles-independent.json"), &frozen) != nil || frozen.Maximum != 134217727 || frozen.Claims["total"] != 68 || frozen.Claims["status"] != 64 {
-		t.Fatal("independent literal changed")
+	if json.Unmarshal(mustRead(t, "testdata/publisher-roles-independent.json"), &historical) != nil || historical.Maximum != 134217727 || historical.Claims["total"] != 68 || historical.Claims["status"] != 64 {
+		t.Fatal("historical independent literal changed")
 	}
 }
 
@@ -240,7 +294,7 @@ func TestPublisherReservationRejectsFalseTerminal(t *testing.T) {
 				base.admitErr = ErrNativeQualification
 			case "envelope":
 				envelope := i.profile.envelope
-				envelope.fixedOther++
+				envelope.fixed.owner++
 				base.envelope = &envelope
 			case "replay":
 				if r.terminal(status) != nil {

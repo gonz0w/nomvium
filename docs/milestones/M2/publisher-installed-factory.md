@@ -21,7 +21,8 @@ fork; they do not prohibit another process or prove a finite process graph. A
 direct-child wait cannot prove complete descendant cleanup. The maintainer subsequently approved the fixed child-role restriction in the
 [pledge source contract](publisher-child-pledge.md). That source direction closes
 the intended leaf premise only after exact native entry/kernel qualification. No positive memory/cleanup profile is
-issued, and the ceiling remains **134217727 bytes**.
+issued, and the aggregate planning ceiling is now **805306367 bytes** under the adopted
+[runtime rebaseline](publisher-runtime-rebaseline.md); no numeric profile exists.
 
 The constructor now accepts P's inherited installation window, opens the actual
 root writer once, obtains the journal group from that parsed policy, and wires
@@ -76,7 +77,7 @@ state and the root writer. Borrowed input remains externally owned.
 
 ## Memory supportability and first live qualification
 
-The unchanged bound is **not yet demonstrated supportable** for the complete
+The adopted planning bound is **not yet demonstrated supportable** for the complete
 workflow. There is also no defensible source proof that it is impossible. Go's
 PROT_NONE arena reservation is not an RSS minimum. No invented DATA/STACK values
 or sampled working set can fill the gap.
@@ -85,14 +86,14 @@ With the child-closure source direction adopted, derive a closed profile for act
 loaders/libraries, finite process/role overlap, all thread stacks/caches, DATA,
 non-DATA mappings, foreground owner/pre-limit entry and overlapping serving
 generations/Unbound. Per-role hard limits plus separate closed bounds must sum
-below 134217727 bytes at every stage. Retained Go1.27.3
+below805306368 bytes at every stage, with each adopted group bound enforced. Retained Go1.27.3
 `src/syscall/exec_bsd.go` uses SYS_FORK before entry exec: each child conservatively
 charges at least P's full peak, including shared/inherited mappings. The checked
-inequality is fixedOther + P + max(P,M) + max(P,largest-helper) <=134217727;
-even the necessary 3*P + fixedOther condition has no qualified numeric inputs.
+inequality is fixedGroups + P + max(P,M) + max(P,largest-helper) <=805306367;
+even the necessary 3*P + fixedGroups condition has no qualified numeric inputs.
 Unknown terms refuse. If no useful Go
 profile fits, a smaller native root-P implementation is the concrete fallback
-for a separate decision; raising the cap is not authorized.
+for a separate decision; further cap increases are not authorized.
 
 Only then prepare an exact disposable-OpenBSD effects packet identifying image,
 kernel/syspatches, patched NSD/control builds, fixture identities/namespace,

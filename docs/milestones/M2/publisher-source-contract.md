@@ -20,8 +20,9 @@ qualified installed launch/resource/NSD reload-settlement admission is absent.
 There is no exported test provider, request flag, root-policy Boolean or parsed
 message that can create native qualification. Compile real fixed kernel/adapters
 without executing them. Synthetic settlement/launch results are never native
-proof. The existing strict134217727-byte process and aggregate limits remain;
-byte caps below are not RSS evidence.
+proof. The [runtime rebaseline](publisher-runtime-rebaseline.md) now caps the complete
+aggregate planning envelope below768MiB with separate role/serving/setup groups.
+Evidence/export limits stay unchanged; byte caps below are not RSS evidence.
 
 ## Fixed identities, policy and journal
 

@@ -1,0 +1,39 @@
+{
+  "version": 2,
+  "basis": "Independently frozen read-only expectations before implementation; user adoption2026-10-22 00:20:49 UTC",
+  "historical_v1_sha256": "a0798338380b9a939bac9b53a55ea267786e92b12b3b9e2be4d7076048ad7dc9",
+  "runtime_maximum_bytes": 805306367,
+  "each_role_maximum_bytes": 100663296,
+  "fixed_group_maximum_bytes": {
+    "resolver": 268435456,
+    "authority_generations": 134217728,
+    "owner_setup_kernel": 33554432
+  },
+  "maximum_charges": {
+    "fixed_with_P": 536870912,
+    "management": 100663296,
+    "helper": 100663296,
+    "allocated_total": 738197504
+  },
+  "unallocated_bytes": 67108863,
+  "reject": [
+    "all-zero",
+    "missing-profile",
+    "zero-required-group",
+    "each-group-cap-plus-one-with-spare-total",
+    "role-target-cap-plus-one",
+    "entry-peak-cap-plus-one",
+    "uint64-overflow",
+    "child-data-stack-nofile-above-parent",
+    "headroom-borrowing"
+  ],
+  "preserve": [
+    "max-parent-child-fork-charge",
+    "one-management-lifetime",
+    "one-simultaneous-helper",
+    "68-nonreusable-claims",
+    "unknown-setup-start-close-wait-release-retains",
+    "exact-child-kernel-receipt-and-owned-descriptor-cleanup"
+  ],
+  "positive_native_profile_issued": false
+}

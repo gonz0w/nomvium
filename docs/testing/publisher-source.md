@@ -201,3 +201,19 @@ saves about1.68MiB per P image, but required SHA-256 dependencies retain the32Mi
 DRBG scratch extent. The complete retained image surrogate remains over the cap;
 no positive installed resource profile or native fit follows. The old2a990b54
 full-check proposal is unrun historical scope and cannot qualify this slice.
+
+The [runtime resource rebaseline](../milestones/M2/publisher-runtime-rebaseline.md)
+is now adopted for source/profile work. The production envelope validates a
+96MiB peak for each P/M/helper role,256MiB resolver group,128MiB all-authority-
+generations group and32MiB owner/setup/kernel group, within805306367 bytes.
+These are policy maxima for separately qualified inputs, not default numeric
+profiles. All fixed groups must be nonzero; an over-budget group cannot borrow
+unallocated headroom. Historical v1 literals/export bounds remain unchanged.
+Installed entrypoints refuse and no native positive profile or effects exist.
+
+The one separately approved full check on clean fde2feac passed in138.118 seconds
+with425 recorded targets absent, owned launcher reaped/absent, unchanged
+source/tool hashes and no timeout/ledger error. Its grant is consumed. It does
+not cover this subsequent resource-policy source increment. Any unresolved
+shared-host historical lifetimes remain separate; this runner records its own
+fixtures and is not an all-descendant or host-quiescence proof.

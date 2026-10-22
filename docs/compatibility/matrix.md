@@ -1,5 +1,15 @@
 # Compatibility and evidence
 
+## Runtime resource policy rebaseline —2026-10-22
+
+The [adopted runtime contract](../milestones/M2/publisher-runtime-rebaseline.md)
+sets the complete planning ceiling below768MiB with distinct P/M/helper, resolver,
+authority-generation and owner/setup caps. The maximum allocated groups sum to
+704MiB; remaining bytes are unallocated. This supersedes earlier128MiB runtime
+statements, while historical evidence and logical/export ceilings remain intact.
+No positive numeric native profile, native memory/continuity/cleanup acceptance
+or activation is established. Installed entrypoints keep refusing.
+
 ## Publisher concrete role ownership source — 2026-10-21
 
 The [fixed reservation and cleanup contract](../milestones/M2/publisher-role-reservations.md)

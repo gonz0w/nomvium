@@ -6,8 +6,11 @@ not a qualification issuer or permission to execute it.
 
 An immutable finite envelope conservatively charges P, foreground/entry/loader,
 all parent setup buffers/descriptors, serving overlap, M and the largest helper.
-Arithmetic must not overflow and the aggregate must be at most **134217727**
-bytes. Child hard DATA/STACK/NOFILE cannot exceed P's inherited hard limits.
+The adopted [runtime rebaseline](publisher-runtime-rebaseline.md) replaces the
+earlier runtime ceiling: checked aggregate at most **805306367** bytes, each
+P/M/helper peak at most100663296, resolver group268435456, all authority
+generations134217728 and owner/setup/kernel33554432. All groups are required;
+spare group/headroom bytes cannot be borrowed. No positive profile follows. Child hard DATA/STACK/NOFILE cannot exceed P's inherited hard limits.
 Each process charges the larger of entry peak and DATA+STACK+other resident
 memory; unknown thread/mapping/kernel terms refuse. No numeric positive native
 profile is issued. RSS samples, GOMEMLIMIT and rlimit RSS are not this proof.

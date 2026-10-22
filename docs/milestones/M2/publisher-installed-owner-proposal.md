@@ -91,7 +91,9 @@ therefore bind every executable/loader/library mapping, thread stack/cache bound
 fixed process maximum and all non-DATA mappings, counting shared pages fully for
 each process as a conservative sum. Bound each stage by
 `sum(DATA hard limits + separately bounded stacks + non-DATA resident mappings)`;
-the maximum across overlapping stages must be at most **134217727 bytes**.
+the maximum across overlapping stages must be at most **805306367 bytes**,
+subject to the separate group ceilings in the adopted
+[runtime rebaseline](publisher-runtime-rebaseline.md).
 Every omitted/unknown component refuses admission. Go's `GOMEMLIMIT` may tune GC
 within that envelope but is a soft runtime metric, not the enforcement proof.
 
@@ -109,8 +111,10 @@ before issuing a positive factory. Tight hard limits may
 terminate an invocation; durable intent then stays blocked for recovery. If no
 useful profile fits the unchanged ceiling, recommend replacing the root Go P
 with a small native implementation while retaining Go M. That is a separate
-implementation/trust choice, not adopted here. Raising the cap, claiming RSS
-enforcement from RLIMIT_RSS, or adding a new containment service is not proposed.
+implementation/trust choice, not adopted here. No further cap increase, RSS
+enforcement claim from RLIMIT_RSS or new containment service is proposed. The
+2026-10-22 runtime rebaseline supersedes this proposal's earlier128MiB runtime
+figure; logical retained/export ceilings remain unchanged.
 
 ## Retained source support and remaining proof
 

@@ -51,6 +51,7 @@ existing numeric/UNIX transport scope; no DNS/getpw lookup promise is added.
 No include/IXFR/start/SHM helper branch is admitted by the fixed command vectors.
 
 Threads remain possible and need resource bounds. Source pledge does not prove
-installed syscall behavior, a complete numeric peak <=134217727 bytes, daemon
+installed syscall behavior, a complete native envelope within the
+[adopted runtime group budgets](publisher-runtime-rebaseline.md), daemon
 settlement, P's own termination or crash-surviving children. P crash and unknown
 cleanup continue to block updater authority. Native acceptance remains mandatory.

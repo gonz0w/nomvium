@@ -3,7 +3,11 @@
 The maintainer approved this source direction on 2026-10-21. It does not qualify
 an installed profile or authorize execution, security changes or deployment.
 Both installed Go entrypoints and the native entry refuse without qualification.
-The complete peak ceiling remains **134217727 bytes**.
+The [runtime rebaseline](publisher-runtime-rebaseline.md) now sets complete
+aggregate planning ceiling **805306367 bytes**, with separate smaller role and
+serving/setup group budgets. Evidence/export ceilings stay unchanged. Entry's
+existing134217727-byte individual guard remains stricter than the aggregate and
+compatible with the96MiB P/M/helper role budgets; it is not raised.
 
 ## Fixed entry
 

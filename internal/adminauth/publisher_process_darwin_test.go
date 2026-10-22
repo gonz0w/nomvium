@@ -57,7 +57,7 @@ func (p *publisherProfileFixture) resourceEnvelope() (publisherResourceEnvelope,
 	}
 	// Synthetic arithmetic literals only; never a positive native profile.
 	b := publisherRoleBound{data: 100, stack: 100, nofile: 8, other: 100, entry: 100}
-	return publisherResourceEnvelope{p: b, fixedOther: 100, management: b, checkzone: b, nsd: b, unbound: b}, nil
+	return publisherResourceEnvelope{p: b, fixed: publisherFixedResources{resolver: 30, authority: 30, owner: 40}, management: b, checkzone: b, nsd: b, unbound: b}, nil
 }
 func (p *publisherProfileFixture) executableDigest(path string) (string, error) {
 	s, ok := p.digests[path]

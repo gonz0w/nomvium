@@ -139,7 +139,9 @@ attempt watermark, last accepted native catalog/hash/receipt, served SOA serial
 and at most one pending target. Cap it at196608 bytes; retain the proposed73728
 request/4096 receipt caps, one operation and no queue/reconnect/retry. These byte
 caps do not prove RSS. All existing process/aggregate limits, including the
-134217727-byte maximum, apply with parent/children/dual-generation costs included.
+current aggregate/runtime group ceilings in the
+[adopted rebaseline](publisher-runtime-rebaseline.md), apply with
+parent/children/dual-generation costs included. Evidence/export caps stay unchanged.
 
 P writes `PairBusy` **before** releasing its child into the apply protocol. An
 Apply must match the active descriptor-bound pairing epoch, enrolled incarnation,

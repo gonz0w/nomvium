@@ -45,5 +45,8 @@ stale/replayed proof, changed inode, uncertain mutation and close failure.
 The [source contract](../../docs/milestones/M2/entry-updater-source-contract.md)
 and independently frozen test literals predate implementation. No positive limit
 numbers are issued. Shell wait, target C build/runtime, bootstrap/loader lineage,
-descriptor semantics, descendant/crash/update cleanup, complete peak below
-134217727 bytes and all DNS completion/continuity gates remain mandatory.
+descriptor semantics, descendant/crash/update cleanup, complete peak within
+the [adopted runtime group budgets](../../docs/milestones/M2/publisher-runtime-rebaseline.md)
+and all DNS completion/continuity gates remain mandatory. The individual C
+entry guard remains134217727 bytes, compatible with the smaller96MiB Go/helper
+role ceilings; no live limit or native entry operation is executed.

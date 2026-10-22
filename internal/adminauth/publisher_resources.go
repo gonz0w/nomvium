@@ -19,15 +19,40 @@ type publisherInstalledQualification interface {
 type publisherRoleBound struct {
 	data, stack, nofile, other, entry uint64
 }
+
+// Fixed groups keep the adopted planning allocations distinct. Every value
+// still needs closed native proof; no numeric value constructs qualification.
+type publisherFixedResources struct {
+	resolver, authority, owner uint64
+}
 type publisherResourceEnvelope struct {
 	p publisherRoleBound
-	// Includes foreground owner, bootstrap/pre-limit overlap, serving generations,
-	// and ALL parent setup buffers/descriptors, including pre-claim capture pipes.
-	fixedOther                          uint64
+	// Authority covers ALL overlapping NSD generations. Owner covers foreground,
+	// stable bootstrap/pre-limit and all parent setup/kernel/descriptor costs.
+	fixed                               publisherFixedResources
 	management, checkzone, nsd, unbound publisherRoleBound
 }
 
-const publisherMaximumBytes uint64 = 134217727
+const (
+	publisherMaximumBytes          uint64 = 805306367
+	publisherRoleMaximumBytes      uint64 = 100663296
+	publisherResolverMaximumBytes  uint64 = 268435456
+	publisherAuthorityMaximumBytes uint64 = 134217728
+	publisherOwnerMaximumBytes     uint64 = 33554432
+)
+
+func (f publisherFixedResources) charge() (uint64, bool) {
+	if f.resolver == 0 || f.resolver > publisherResolverMaximumBytes ||
+		f.authority == 0 || f.authority > publisherAuthorityMaximumBytes ||
+		f.owner == 0 || f.owner > publisherOwnerMaximumBytes {
+		return 0, false
+	}
+	n, ok := publisherSum(f.resolver, f.authority)
+	if !ok {
+		return 0, false
+	}
+	return publisherSum(n, f.owner)
+}
 
 func publisherSum(a, b uint64) (uint64, bool) {
 	if b > math.MaxUint64-a {
@@ -47,14 +72,16 @@ func (b publisherRoleBound) peak() (uint64, bool) {
 	if !ok {
 		return 0, false
 	}
-	return max(n, b.entry), true
+	peak := max(n, b.entry)
+	return peak, peak <= publisherRoleMaximumBytes
 }
 func (e publisherResourceEnvelope) charge() (fixed, management, helper uint64, ok bool) {
 	p, good := e.p.peak()
-	if !good || e.fixedOther == 0 {
+	groups, valid := e.fixed.charge()
+	if !good || !valid {
 		return
 	}
-	fixed, good = publisherSum(p, e.fixedOther)
+	fixed, good = publisherSum(p, groups)
 	if !good {
 		return
 	}
