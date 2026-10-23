@@ -79,6 +79,17 @@ exact durable frame after cleanup. It does not prove P exit or enable publishing
 
 The [Bootweave appliance requirements](docs/milestones/M2/bootweave-appliance-requirements.md) now target prospective OpenBSD 8.0, minimal setup and required logging/monitoring. Installer integration, complete product features and native qualification remain separate work; 7.9 evidence is retained at its original scope.
 
+The adopted [feed-scale filtering source](docs/milestones/M3/README.md) connects
+strict hosts/domain ingestion, provenance-bearing bounded sorted runs and P's
+independent private-name/manual-exception enforcement to deterministic RPZ
+generation. Its separate resolver owner commits update generations before F
+launch and Pending intent before native effects, preserving last-good state on
+known pre-effect rejection. HTTPS fetch source is isolated from P's linkage.
+Portable tests exercise the actual compiler at500k synthetic names and intercept
+network/native boundaries. The installed filter publisher refuses; production F
+launch/FD limits, actual resolver installation/cache settlement, scheduled service
+and native full-feed resource/continuity qualification remain incomplete.
+
 ## Current status
 
 Repository foundation and an isolated native qualification spike. There is no DNS

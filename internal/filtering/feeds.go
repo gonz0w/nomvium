@@ -1,0 +1,284 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Package filtering supplies the bounded F-to-P feed compiler. Its results are
+// data, never caller, publication, process-retirement or native qualification.
+package filtering
+
+import (
+	"bufio"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"hash"
+	"io"
+	"net/netip"
+	"slices"
+	"strings"
+)
+
+const (
+	MaxSources       = 8
+	MaxSourceBytes   = 16 << 20
+	MaxInputBytes    = 64 << 20
+	MaxArtifactBytes = 64 << 20
+	MaxRunBytes      = 8 << 20
+	MaxRecords       = 1000000
+	MaxLine          = 1024
+	chunkRecords     = 250000
+)
+
+var (
+	ErrInput = errors.New("invalid or unsupported filter input")
+	ErrLimit = errors.New("filter source limit exceeded")
+)
+
+type Source struct{ ID, Format string }
+type Input struct {
+	Source Source
+	Reader io.Reader
+}
+type Receipt struct {
+	Source Source
+	Bytes  int64
+	SHA256 string
+	Names  uint64
+}
+type RunReceipt struct {
+	Bytes  int64
+	SHA256 string
+	Rows   uint64
+}
+type Manifest struct {
+	Sources []Receipt
+	Runs    []RunReceipt
+}
+
+func validSource(s Source) bool {
+	if len(s.ID) < 1 || len(s.ID) > 32 || s.Format != "hosts" && s.Format != "domains" {
+		return false
+	}
+	for _, c := range s.ID {
+		if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-') {
+			return false
+		}
+	}
+	return true
+}
+
+// Name implements the initial exact-name grammar, not IDNA/Adblock/RPZ parsing.
+func Name(s string) (string, error) {
+	return dnsName(s, 2)
+}
+func dnsName(s string, minimumLabels int) (string, error) {
+	if len(s) < 1 || len(s) > 254 {
+		return "", ErrInput
+	}
+	// Unicode simple case folding can map non-ASCII characters to ASCII
+	// (for example Kelvin sign to k). This profile accepts ASCII input only.
+	for i := range len(s) {
+		if s[i] > 127 {
+			return "", ErrInput
+		}
+	}
+	s = strings.ToLower(s)
+	s = strings.TrimSuffix(s, ".")
+	if _, err := netip.ParseAddr(s); err == nil {
+		return "", ErrInput
+	}
+	labels := strings.Split(s, ".")
+	if len(labels) < minimumLabels {
+		return "", ErrInput
+	}
+	for _, label := range labels {
+		if len(label) < 1 || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
+			return "", ErrInput
+		}
+		for _, c := range label {
+			if !(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-') {
+				return "", ErrInput
+			}
+		}
+	}
+	if len(s) > 253 {
+		return "", ErrInput
+	}
+	return s + ".", nil
+}
+
+type lines struct {
+	r                   *bufio.Reader
+	sum                 hash.Hash
+	bytes, limit        int64
+	done, canonicalLine bool
+}
+
+func newLines(r io.Reader, limit int64) *lines {
+	return &lines{r: bufio.NewReaderSize(r, MaxLine+2), sum: sha256.New(), limit: limit}
+}
+func (l *lines) next() (string, bool, error) {
+	if l.done {
+		return "", false, nil
+	}
+	b, err := l.r.ReadSlice('\n')
+	if len(b) > MaxLine || errors.Is(err, bufio.ErrBufferFull) {
+		return "", false, ErrLimit
+	}
+	if err != nil && !errors.Is(err, io.EOF) {
+		return "", false, err
+	}
+	if l.bytes+int64(len(b)) > l.limit {
+		return "", false, ErrLimit
+	}
+	l.bytes += int64(len(b))
+	_, _ = l.sum.Write(b)
+	l.canonicalLine = len(b) > 0 && b[len(b)-1] == '\n' && (len(b) < 2 || b[len(b)-2] != '\r')
+	if errors.Is(err, io.EOF) {
+		l.done = true
+	}
+	if len(b) == 0 {
+		return "", false, nil
+	}
+	return strings.TrimSuffix(strings.TrimSuffix(string(b), "\n"), "\r"), true, nil
+}
+func (l *lines) digest() string { return hex.EncodeToString(l.sum.Sum(nil)) }
+
+func reservedHost(s string) bool {
+	switch strings.TrimSuffix(strings.ToLower(s), ".") {
+	case "localhost", "localhost.localdomain", "local", "broadcasthost", "ip6-localhost", "ip6-loopback", "ip6-localnet", "ip6-mcastprefix", "ip6-allnodes", "ip6-allrouters", "ip6-allhosts":
+		return true
+	}
+	return false
+}
+
+func feedNames(line, format string) ([]string, error) {
+	line, _, _ = strings.Cut(line, "#")
+	fields := strings.Fields(line)
+	if len(fields) == 0 {
+		return nil, nil
+	}
+	if format == "hosts" {
+		if len(fields) < 2 {
+			return nil, ErrInput
+		}
+		switch fields[0] {
+		case "0.0.0.0", "127.0.0.1", "::", "::1":
+		default:
+			return nil, ErrInput
+		}
+		fields = fields[1:]
+	} else if len(fields) != 1 {
+		return nil, ErrInput
+	}
+	out := make([]string, 0, len(fields))
+	for _, s := range fields {
+		if format == "hosts" && reservedHost(s) {
+			continue
+		}
+		n, err := Name(s)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, n)
+	}
+	return out, nil
+}
+
+// Prepare runs in F over enrolled input readers and P-precreated endpoints.
+// It opens no file or connection. On any failure all outputs are partial staging;
+// no Manifest is returned. The caller retains ownership, cleanup and last-good.
+func Prepare(inputs []Input, endpoints [MaxSources]io.Writer) (Manifest, error) {
+	var empty Manifest
+	if len(inputs) < 1 || len(inputs) > MaxSources {
+		return empty, ErrInput
+	}
+	for i, in := range inputs {
+		if !validSource(in.Source) || in.Reader == nil {
+			return empty, ErrInput
+		}
+		for _, prior := range inputs[:i] {
+			if prior.Source.ID == in.Source.ID {
+				return empty, ErrInput
+			}
+		}
+	}
+	result := Manifest{}
+	rows := make([]string, 0, 4096)
+	encoded := int64(0)
+	total := int64(0)
+	recordCount := uint64(0)
+	flush := func() error {
+		if len(rows) == 0 {
+			return nil
+		}
+		i := len(result.Runs)
+		if i == MaxSources || endpoints[i] == nil {
+			return ErrLimit
+		}
+		slices.Sort(rows)
+		rows = slices.Compact(rows)
+		sum := sha256.New()
+		var size int64
+		for _, row := range rows {
+			b := []byte(row)
+			n, err := endpoints[i].Write(b)
+			if err != nil {
+				return err
+			}
+			if n != len(b) {
+				return io.ErrShortWrite
+			}
+			_, _ = sum.Write(b)
+			size += int64(n)
+		}
+		result.Runs = append(result.Runs, RunReceipt{size, hex.EncodeToString(sum.Sum(nil)), uint64(len(rows))})
+		clear(rows)
+		rows = rows[:0]
+		encoded = 0
+		return nil
+	}
+	for i, in := range inputs {
+		l := newLines(in.Reader, MaxSourceBytes)
+		names := uint64(0)
+		for {
+			line, ok, err := l.next()
+			if err != nil {
+				return empty, err
+			}
+			if !ok {
+				break
+			}
+			if total+l.bytes > MaxInputBytes {
+				return empty, ErrLimit
+			}
+			parsed, err := feedNames(line, in.Source.Format)
+			if err != nil {
+				return empty, err
+			}
+			for _, name := range parsed {
+				row := name + "\t" + string(byte('0'+i)) + "\n"
+				if encoded+int64(len(row)) > MaxRunBytes || len(rows) == chunkRecords {
+					if err := flush(); err != nil {
+						return empty, err
+					}
+				}
+				rows = append(rows, row)
+				encoded += int64(len(row))
+				names++
+				recordCount++
+				// Duplicate raw rows are not effective RPZ triggers. Byte/run limits
+				// bound them; the million-trigger limit is enforced after P's merge.
+				if recordCount > MaxInputBytes {
+					return empty, ErrLimit
+				}
+			}
+		}
+		if names == 0 {
+			return empty, ErrInput
+		}
+		total += l.bytes
+		result.Sources = append(result.Sources, Receipt{in.Source, l.bytes, l.digest(), names})
+	}
+	if err := flush(); err != nil {
+		return empty, err
+	}
+	return result, nil
+}

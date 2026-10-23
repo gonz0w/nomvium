@@ -1,0 +1,51 @@
+# M3 filtering engineering contract
+
+One root-invoked P holds the exclusive resolver-filter owner. It runs either
+authenticated manual management or the separately enrolled unprivileged feed
+updater F, never both in the same job. No setuid program, standing privileged
+listener, arbitrary shell, external database or suite runtime dependency.
+The existing NSD owner, zone serial and grant do not authorize this path.
+
+F consumes at most8 enrolled sources,16MiB each/64MiB total decoded and raw input,
+1024 bytes per physical line. Initial uncompressed text only: reject encoded
+compression and unsupported source syntax. Hosts accepts only sink addresses
+0.0.0.0/127.0.0.1/::/::1 and explicit reserved localhost preamble names; domain
+lists have exactly one ASCII LDH name per noncomment line. Canonicalize case and
+an optional terminal dot; reject IP literals, wildcards and empty/root labels.
+Comments start with#; names never receive IDNA or permissive Adblock conversion.
+
+F writes at most8 P-precreated inherited run endpoints, each<=8MiB, total<=64MiB.
+Run records are canonical `name. TAB source-index LF`, sorted and unique per
+run. Bounded sort chunks contain at most250000 rows and8MiB encoded bytes; no
+whole-feed map. F creates no files after exec. P owns child/endpoints, waits for
+actual terminal/known cleanup, validates each run/order/source/bound itself,
+then streaming-merges with its current trusted sorted manual rules. Source
+receipts and hashes are data, never a process/caller/publication capability.
+
+Trusted manual rules use sorted unique `name. TAB block|except LF` records. Both
+input bytes and resulting catalog/RPZ are bounded64MiB and1M records. Protected
+suffixes and exact infrastructure names come from root policy; protection wins
+even over a manual block. Exact exceptions win over every matching exact block.
+The canonical catalog records source bitsets and a separate manual-block flag.
+P renders an RPZ using relative QNAME owners with CNAME root (NXDOMAIN), never
+PASSTHRU, provider-selected redirects or executable configuration. The filter
+SOA generation is separate from NSD and cannot wrap/reuse. The resolver profile
+requires respip/validator/iterator, no stale answers and no provider logging.
+Canonical QNAME plus the fixed RPZ suffix must fit the254-byte presentation
+owner limit. An unrepresentable candidate refuses as a whole, never drops that
+rule. F's HTTPS implementation is a separate Go package so P does not link its
+HTTP/TLS initialization or gain feed-fetch operations.
+
+The resolver owner uses separate protected policy/enrollment/state/lock paths.
+Commit Pending after trusted candidate compilation and before any native effect;
+readback, exact policy identity, current revision, exclusive lifetime and native
+settlement/cleanup must all hold before acknowledgement. A point query or
+flush_zone success is insufficient: retained flush_zone only expires selected
+entries and is not proved complete cache/in-flight/all-worker settlement.
+No positive installed native capability is supplied by these source changes.
+
+Workspace closure is old catalog+old RPZ+F runs+new catalog+new RPZ+bounded
+metadata/temporary overhead: five64MiB groups=320MiB before overhead.512MiB is a
+planning candidate only. New F inherited descriptors/syscalls, file size and
+closed resource envelope require native proof; the old4-FD M profile does not
+cover F. Keep P/M-or-F/helper overlap within the existing adopted group ceilings.

@@ -1,0 +1,338 @@
+// SPDX-License-Identifier: BSD-3-Clause
+package adminauth
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"io/fs"
+	"math"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/gonz0w/nomvium/internal/filtering"
+)
+
+// In-memory OS boundaries only. The real protected store/atomic commit and
+// transaction are exercised without credentials, files, sockets or children.
+type filterNode struct {
+	facts verifierFacts
+	data  []byte
+}
+type filterFilesFixture struct {
+	nodes             map[string]*filterNode
+	fd                map[int]*filterNode
+	next              int
+	lockHeld          bool
+	faultPhase, fault string
+	trace             []string
+}
+
+func (f *filterFilesFixture) effectiveUID() int64 { return 0 }
+func (f *filterFilesFixture) lstat(n string) (verifierFacts, error) {
+	if v, ok := f.nodes[n]; ok {
+		return v.facts, nil
+	}
+	return verifierFacts{}, fs.ErrNotExist
+}
+func (f *filterFilesFixture) fstat(fd int) (verifierFacts, error) {
+	if v, ok := f.fd[fd]; ok {
+		return v.facts, nil
+	}
+	return verifierFacts{}, ErrUnavailable
+}
+func (f *filterFilesFixture) open(n string, _ bool) (int, error) {
+	v, ok := f.nodes[n]
+	if !ok {
+		return -1, fs.ErrNotExist
+	}
+	f.next++
+	f.fd[f.next] = v
+	return f.next, nil
+}
+func (f *filterFilesFixture) pread(fd int, b []byte, off int64) (int, error) {
+	v, ok := f.fd[fd]
+	if !ok {
+		return 0, ErrUnavailable
+	}
+	if off >= int64(len(v.data)) {
+		return 0, nil
+	}
+	return copy(b, v.data[off:]), nil
+}
+func (f *filterFilesFixture) close(fd int) error {
+	if _, ok := f.fd[fd]; !ok {
+		return ErrUnavailable
+	}
+	if f.fd[fd] == f.nodes[filterNames()[7]] {
+		f.lockHeld = false
+	}
+	delete(f.fd, fd)
+	return nil
+}
+func (f *filterFilesFixture) openLock() (int, error) { return f.open(filterNames()[7], false) }
+func (f *filterFilesFixture) lock(int) error {
+	if f.lockHeld {
+		return ErrBusy
+	}
+	f.lockHeld = true
+	return nil
+}
+func (f *filterFilesFixture) createNext() (int, error) {
+	if _, ok := f.nodes[filterNext]; ok {
+		return -1, ErrUnavailable
+	}
+	f.next++
+	n := &filterNode{facts: verifierFacts{device: 1, inode: uint64(1000 + f.next), mode: 0o100600, links: 1}}
+	f.nodes[filterNext] = n
+	f.fd[f.next] = n
+	return f.next, nil
+}
+func (f *filterFilesFixture) write(fd int, b []byte) (int, error) {
+	v := f.fd[fd]
+	if v == nil {
+		return 0, ErrUnavailable
+	}
+	v.data = bytes.Clone(b)
+	v.facts.size = int64(len(b))
+	var s filterState
+	if json.Unmarshal(b, &s) == nil {
+		f.trace = append(f.trace, s.Phase)
+		if s.Phase == f.faultPhase && f.fault == "write" {
+			return 0, ErrUnavailable
+		}
+	}
+	return len(b), nil
+}
+func (f *filterFilesFixture) sync(int) error {
+	if len(f.trace) > 0 && f.trace[len(f.trace)-1] == f.faultPhase && f.fault == "sync" {
+		return ErrUnavailable
+	}
+	return nil
+}
+func (f *filterFilesFixture) renameNext() error {
+	if len(f.trace) > 0 && f.trace[len(f.trace)-1] == f.faultPhase && f.fault == "rename" {
+		return ErrUnavailable
+	}
+	f.nodes[filterNames()[8]] = f.nodes[filterNext]
+	delete(f.nodes, filterNext)
+	return nil
+}
+
+func newFilterStoreFixture(t *testing.T) (*filterStore, *filterFilesFixture) {
+	t.Helper()
+	p := filterPolicy{Version: 1, Reference: "filter-admin", Incarnation: "filter-cold-a", Profile: strings.Repeat("a", 64), ClientScope: strings.Repeat("b", 64), ResolverConfig: strings.Repeat("c", 64), UpdaterUID: 123, UpdaterGID: 123, UpdaterSHA256: strings.Repeat("d", 64), Sources: []filtering.EnrolledSource{{Source: filtering.Source{ID: "one", Format: "domains"}, URL: "https://feeds.example/list"}}, Private: []string{"home.arpa.", "lan."}, Infrastructure: []string{"ns.example."}}
+	pb, _ := json.Marshal(p)
+	s := filterState{Version: 1, Policy: publisherDigest(pb), Incarnation: p.Incarnation, Phase: "Clean", MaxGeneration: 7, AckGeneration: 7, Catalog: filtering.Artifact{Bytes: 10, SHA256: strings.Repeat("e", 64)}, RPZ: filtering.Artifact{Bytes: 20, SHA256: strings.Repeat("f", 64)}}
+	s.Sources = []filtering.Receipt{{Source: p.Sources[0].Source, Bytes: 10, SHA256: strings.Repeat("1", 64), Names: 1}}
+	s.Settlement = strings.Repeat("9", 64)
+	s.AckManual = strings.Repeat("2", 64)
+	sb, _ := json.Marshal(s)
+	eb, _ := json.Marshal(struct {
+		Version     uint8  `json:"v"`
+		Policy      string `json:"policy"`
+		Incarnation string `json:"incarnation"`
+		Profile     string `json:"profile"`
+	}{1, s.Policy, p.Incarnation, p.Profile})
+	f := &filterFilesFixture{nodes: map[string]*filterNode{}, fd: map[int]*filterNode{}, next: 20}
+	for i, n := range filterNames() {
+		fact := verifierFacts{device: 1, inode: uint64(i + 1), mode: 0o040755, links: 2}
+		var b []byte
+		if i == 6 {
+			fact.mode = 0o040700
+		}
+		if i == 3 || i == 7 || i == 8 || i == 9 {
+			fact.mode = 0o100600
+			fact.links = 1
+		}
+		switch i {
+		case 3:
+			b = pb
+		case 8:
+			b = sb
+		case 9:
+			b = eb
+		}
+		fact.size = int64(len(b))
+		f.nodes[n] = &filterNode{fact, bytes.Clone(b)}
+	}
+	store, e := openFilterStore(f)
+	if e != nil {
+		t.Fatal(e)
+	}
+	return store, f
+}
+
+type filterJobFixture struct {
+	store        *filterStore
+	fault        string
+	buffers      [filtering.MaxSources]bytes.Buffer
+	manifest     filtering.Manifest
+	catalog, rpz bytes.Buffer
+	trace        []string
+	closed       int
+}
+
+func (j *filterJobFixture) admission(*filterStore) error { return nil }
+func (j *filterJobFixture) produce(context.Context) (filtering.Manifest, error) {
+	j.trace = append(j.trace, "produce")
+	if j.store.state.Phase != "Updating" {
+		return filtering.Manifest{}, ErrUnavailable
+	}
+	if j.fault == "source" {
+		return filtering.Manifest{}, filtering.ErrInput
+	}
+	var endpoints [filtering.MaxSources]io.Writer
+	for i := range endpoints {
+		endpoints[i] = &j.buffers[i]
+	}
+	s := j.store.policy.Sources[0].Source
+	m, e := filtering.Prepare([]filtering.Input{{Source: s, Reader: strings.NewReader("alias.ads.example\ntarget.ads.example\nx.home.arpa\nfeeds.example\n")}}, endpoints)
+	j.manifest = m
+	return m, e
+}
+func (j *filterJobFixture) retire() error {
+	j.trace = append(j.trace, "retire")
+	if j.fault == "retire" {
+		return ErrUnavailable
+	}
+	return nil
+}
+func (j *filterJobFixture) runs() []io.Reader {
+	r := make([]io.Reader, len(j.manifest.Runs))
+	for i := range r {
+		r[i] = bytes.NewReader(j.buffers[i].Bytes())
+	}
+	return r
+}
+func (j *filterJobFixture) manual() (io.Reader, error) {
+	j.trace = append(j.trace, "manual")
+	return strings.NewReader("alias.ads.example.\texcept\n"), nil
+}
+func (j *filterJobFixture) outputs() (io.Writer, io.Writer, error) { return &j.catalog, &j.rpz, nil }
+func (j *filterJobFixture) seal(filtering.Candidate) error {
+	j.trace = append(j.trace, "seal")
+	if j.fault == "seal" {
+		return ErrUnavailable
+	}
+	return nil
+}
+func (j *filterJobFixture) close() error {
+	j.closed++
+	j.trace = append(j.trace, "close")
+	if j.closed > 1 {
+		panic("repeated close")
+	}
+	if j.fault == "close" {
+		return ErrUnavailable
+	}
+	return nil
+}
+
+type filterNativeFixture struct {
+	calls int
+	fault bool
+}
+
+func (*filterNativeFixture) admission(*filterStore) error { return nil }
+func (n *filterNativeFixture) apply(_ context.Context, p filterPlan) ([32]byte, error) {
+	n.calls++
+	if p.owner.state.Phase != "Pending" || p.owner.state.Pending == nil || *p.owner.state.Pending != p.candidate {
+		return [32]byte{}, ErrUnavailable
+	}
+	if n.fault {
+		return [32]byte{}, ErrUnavailable
+	}
+	return [32]byte{1}, nil
+}
+
+func TestFilterConnectedRefreshAndFailures(t *testing.T) {
+	for _, fault := range []string{"none", "source", "retire", "seal", "close", "native", "pending-write", "pending-sync", "completion-sync"} {
+		t.Run(fault, func(t *testing.T) {
+			s, f := newFilterStoreFixture(t)
+			j := &filterJobFixture{store: s, fault: fault}
+			n := &filterNativeFixture{fault: fault == "native"}
+			switch fault {
+			case "pending-write":
+				f.faultPhase = "Pending"
+				f.fault = "write"
+			case "pending-sync":
+				f.faultPhase = "Pending"
+				f.fault = "sync"
+			case "completion-sync":
+				f.faultPhase = "Clean"
+				f.fault = "sync"
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+			defer cancel()
+			e := runFilterRefresh(ctx, s, j, n, 100000)
+			if fault == "none" {
+				if e != nil || s.state.Phase != "Clean" || s.state.AckGeneration != 8 || s.state.LastSuccess != 100000 || f.lockHeld || j.closed != 1 {
+					t.Fatalf("connected refresh failed:%v", e)
+				}
+				if j.catalog.String() != "target.ads.example.\t01\tfeed\n" {
+					t.Fatal("actual P protections/exception not enforced")
+				}
+				if len(s.state.Sources) != 1 || s.state.Sources[0] != j.manifest.Sources[0] || s.state.AckManual != publisherDigest([]byte("alias.ads.example.\texcept\n")) {
+					t.Fatal("accepted source/manual provenance not retained")
+				}
+				if strings.Join(f.trace, ",") != "Updating,Pending,Clean" || strings.Join(j.trace, ",") != "produce,retire,manual,seal,close" {
+					t.Fatal("wrong durable/effect order")
+				}
+			} else {
+				if e == nil {
+					t.Fatal("failure acknowledged")
+				}
+				if s.state.AckGeneration != 7 {
+					t.Fatal("failed refresh replaced last-good")
+				}
+				if len(s.state.Sources) != 1 || s.state.Sources[0].SHA256 != strings.Repeat("1", 64) || s.state.Settlement != strings.Repeat("9", 64) || s.state.AckManual != strings.Repeat("2", 64) {
+					t.Fatal("failure replaced last-good provenance")
+				}
+				if fault == "source" || fault == "seal" {
+					if s.state.Phase != "Clean" || s.state.Failure != "source-rejected" || f.lockHeld || n.calls != 0 {
+						t.Fatal("known pre-effect failure mishandled")
+					}
+				}
+				if fault == "retire" || fault == "close" {
+					if !f.lockHeld {
+						t.Fatal("unknown retirement released writer")
+					}
+				}
+				if fault == "retire" || fault == "pending-write" || fault == "pending-sync" {
+					if n.calls != 0 {
+						t.Fatal("effect before known Pending")
+					}
+				}
+				if s.state.Phase != "Clean" && s.ready() {
+					t.Fatal("pending update became reusable")
+				}
+			}
+		})
+	}
+}
+func TestFilterPolicyReplacementAndRefusal(t *testing.T) {
+	s, f := newFilterStoreFixture(t)
+	f.nodes[filterNames()[3]].data[0] = '['
+	j := &filterJobFixture{store: s}
+	n := &filterNativeFixture{}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	if runFilterRefresh(ctx, s, j, n, 100000) == nil || len(j.trace) != 0 || n.calls != 0 {
+		t.Fatal("replaced root policy admitted")
+	}
+	if !errors.Is(RunFilterPublisher(ctx, io.Discard), ErrNativeQualification) {
+		t.Fatal("installed entry activated")
+	}
+	s, _ = newFilterStoreFixture(t)
+	s.state.MaxGeneration = math.MaxUint32
+	if s.ready() {
+		t.Fatal("generation wrap admitted")
+	}
+	if publisherNames()[7] == filterNames()[7] || publisherNext == filterNext {
+		t.Fatal("NSD and resolver authority collapsed")
+	}
+}

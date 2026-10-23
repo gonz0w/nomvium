@@ -1,0 +1,229 @@
+// SPDX-License-Identifier: BSD-3-Clause
+package adminauth
+
+import (
+	"bytes"
+	"encoding/json"
+	"math"
+
+	"github.com/gonz0w/nomvium/internal/filtering"
+)
+
+const filterStateLimit = 32768
+const filterNext = "/var/db/nomvium-filter/filter.next"
+
+func filterNames() [10]string {
+	return [10]string{"/", "/etc", "/etc/nomvium", "/etc/nomvium/filter.policy", "/var", "/var/db", "/var/db/nomvium-filter", "/var/db/nomvium-filter/filter.lock", "/var/db/nomvium-filter/filter.state", "/etc/nomvium/filter.enrollment"}
+}
+func filterLayout() *recordLayout {
+	return &recordLayout{names: filterNames(), next: filterNext, role: func(f verifierFacts, i int, empty bool) bool {
+		if f.uid != 0 || f.mode&0o7000 != 0 {
+			return false
+		}
+		if i != 3 && i != 7 && i != 8 && i != 9 {
+			return f.mode&0o170000 == 0o040000 && f.links > 0 && f.mode&0o022 == 0 && (i != 6 || f.mode&0o777 == 0o700)
+		}
+		if f.mode&0o170000 != 0o100000 || f.links != 1 || f.mode&0o777 != 0o600 {
+			return false
+		}
+		if i == 7 || empty {
+			return f.size == 0
+		}
+		return f.size > 0 && f.size <= filterStateLimit
+	}}
+}
+
+// This enrollment is separate from publisherPolicy and cannot grant any NSD or
+// private-zone operation. Source URL trust is F-observed, not provider signing.
+type filterPolicy struct {
+	Version        uint8                      `json:"v"`
+	Reference      string                     `json:"reference"`
+	Incarnation    string                     `json:"incarnation"`
+	Profile        string                     `json:"profile"`
+	ClientScope    string                     `json:"client_scope"`
+	ResolverConfig string                     `json:"resolver_config_sha256"`
+	UpdaterUID     uint32                     `json:"updater_uid"`
+	UpdaterGID     uint32                     `json:"updater_gid"`
+	UpdaterSHA256  string                     `json:"updater_sha256"`
+	Sources        []filtering.EnrolledSource `json:"sources"`
+	Private        []string                   `json:"private_suffixes"`
+	Infrastructure []string                   `json:"infrastructure"`
+}
+
+func (p *filterPolicy) compilerPolicy() (filtering.Policy, error) {
+	if p == nil || p.Version != 1 || !identifier(p.Reference) || !identifier(p.Incarnation) || !digestText(p.Profile) || !digestText(p.ClientScope) || !digestText(p.ResolverConfig) || !digestText(p.UpdaterSHA256) || p.UpdaterUID == 0 || p.UpdaterGID == 0 || len(p.Sources) < 1 || len(p.Sources) > filtering.MaxSources || len(p.Private) < 1 || len(p.Private) > 128 || len(p.Infrastructure) > 128 {
+		return filtering.Policy{}, ErrConfiguration
+	}
+	out := filtering.Policy{ProtectedSuffixes: append([]string(nil), p.Private...), ProtectedNames: append([]string(nil), p.Infrastructure...)}
+	for _, s := range p.Sources {
+		host, e := filtering.EnrollmentHost(s)
+		if e != nil {
+			return filtering.Policy{}, ErrConfiguration
+		}
+		for _, t := range out.Sources {
+			if t.ID == s.Source.ID {
+				return filtering.Policy{}, ErrConfiguration
+			}
+		}
+		out.Sources = append(out.Sources, s.Source)
+		out.ProtectedNames = append(out.ProtectedNames, host)
+	}
+	for _, list := range [][]string{p.Private, p.Infrastructure} {
+		for _, n := range list {
+			// Private single-label suffixes such as lan. are protected too.
+			if !publisherDNSName(n) {
+				return filtering.Policy{}, ErrConfiguration
+			}
+		}
+	}
+	return out, nil
+}
+
+type filterState struct {
+	Version       uint8                `json:"v"`
+	Policy        string               `json:"policy"`
+	Incarnation   string               `json:"incarnation"`
+	Phase         string               `json:"phase"`
+	MaxGeneration uint32               `json:"max_generation"`
+	AckGeneration uint32               `json:"ack_generation"`
+	Catalog       filtering.Artifact   `json:"catalog"`
+	RPZ           filtering.Artifact   `json:"rpz"`
+	Sources       []filtering.Receipt  `json:"sources"`
+	AckManual     string               `json:"ack_manual_sha256"`
+	Pending       *filtering.Candidate `json:"pending,omitempty"`
+	Manifest      *filtering.Manifest  `json:"manifest,omitempty"`
+	Manual        string               `json:"manual_sha256,omitempty"`
+	LastAttempt   uint64               `json:"last_attempt"`
+	LastSuccess   uint64               `json:"last_success"`
+	Failure       string               `json:"failure,omitempty"`
+	Settlement    string               `json:"settlement,omitempty"`
+}
+
+func validFilterArtifact(a filtering.Artifact) bool {
+	return a.Bytes >= 0 && a.Bytes <= filtering.MaxArtifactBytes && digestText(a.SHA256)
+}
+func validFilterSources(sources []filtering.Receipt, p *filterPolicy) bool {
+	if len(sources) != len(p.Sources) {
+		return false
+	}
+	var total int64
+	for i, r := range sources {
+		if r.Source != p.Sources[i].Source || r.Bytes < 1 || r.Bytes > filtering.MaxSourceBytes || !digestText(r.SHA256) || r.Names < 1 || r.Names > filtering.MaxInputBytes {
+			return false
+		}
+		total += r.Bytes
+	}
+	return total <= filtering.MaxInputBytes
+}
+func (s *filterState) validate(p *filterPolicy, policy string) bool {
+	if s == nil || s.Version != 1 || s.Policy != policy || s.Incarnation != p.Incarnation || s.MaxGeneration == 0 || s.AckGeneration == 0 || s.AckGeneration > s.MaxGeneration || !validFilterArtifact(s.Catalog) || !validFilterArtifact(s.RPZ) || s.RPZ.Bytes == 0 || s.LastSuccess > s.LastAttempt || !validFilterSources(s.Sources, p) || !digestText(s.Settlement) || !digestText(s.AckManual) {
+		return false
+	}
+	if s.Failure != "" && s.Failure != "source-rejected" {
+		return false
+	}
+	switch s.Phase {
+	case "Clean":
+		return s.Pending == nil && s.Manifest == nil && s.Manual == ""
+	case "Updating":
+		return s.MaxGeneration > s.AckGeneration && s.Pending == nil && s.Manifest == nil && s.Manual == "" && s.Failure == ""
+	case "Pending":
+		return s.MaxGeneration > s.AckGeneration && s.Pending != nil && s.Pending.Generation == s.MaxGeneration && s.Pending.Records <= filtering.MaxRecords && validFilterArtifact(s.Pending.RPZ) && s.Pending.RPZ.Bytes > 0 && s.Pending.Catalog.Bytes >= 0 && s.Pending.Catalog.Bytes <= filtering.MaxArtifactBytes && digestText(s.Pending.Catalog.SHA256) && s.Manifest != nil && validFilterSources(s.Manifest.Sources, p) && len(s.Manifest.Runs) > 0 && len(s.Manifest.Runs) <= filtering.MaxSources && digestText(s.Manual) && s.Failure == ""
+	}
+	return false
+}
+
+type filterStore struct {
+	disk                       *recordStore
+	policy                     *filterPolicy
+	state                      *filterState
+	policyHash, enrollmentHash string
+}
+
+// Protected fixed paths and the same audited atomic replacement/held-writer
+// machinery are reused. No request selects a path, file owner, native operation
+// or source grant, and parsed state never creates an admitted live invocation.
+func openFilterStore(files ownerFiles) (*filterStore, error) {
+	d := &recordStore{files: files, layout: filterLayout()}
+	for i := range d.held {
+		d.held[i] = -1
+	}
+	s := &filterStore{disk: d}
+	fail := func() (*filterStore, error) { return s, ErrConfiguration }
+	if files == nil || files.effectiveUID() != 0 {
+		return fail()
+	}
+	for i := range d.held {
+		if d.openNode(i) != nil {
+			return fail()
+		}
+	}
+	b, e := d.readNode(3, filterStateLimit)
+	if e != nil {
+		return fail()
+	}
+	var p filterPolicy
+	if publisherJSON(b, filterStateLimit, &p) != nil {
+		return fail()
+	}
+	if _, e = p.compilerPolicy(); e != nil {
+		return fail()
+	}
+	s.policy = &p
+	s.policyHash = publisherDigest(b)
+	data, e := d.readNode(8, filterStateLimit)
+	if e != nil || publisherJSON(data, filterStateLimit, &s.state) != nil || !s.state.validate(&p, s.policyHash) {
+		return fail()
+	}
+	// Enrollment binds this externally commissioned cold-recovery identity and
+	// immutable policy. It cannot detect unannounced image rollback/live cloning.
+	var enrollment struct {
+		Version     uint8  `json:"v"`
+		Policy      string `json:"policy"`
+		Incarnation string `json:"incarnation"`
+		Profile     string `json:"profile"`
+	}
+	b, e = d.readNode(9, filterStateLimit)
+	if e != nil || publisherJSON(b, filterStateLimit, &enrollment) != nil || enrollment.Version != 1 || enrollment.Policy != s.policyHash || enrollment.Incarnation != p.Incarnation || enrollment.Profile != p.Profile || !d.consistent(false) || !d.nextAbsent() {
+		return fail()
+	}
+	s.enrollmentHash = publisherDigest(b)
+	d.staged = bytes.Clone(data)
+	if !d.closeStartup() {
+		return fail()
+	}
+	return s, nil
+}
+func (s *filterStore) put(next filterState) error {
+	if s == nil || s.disk == nil || s.state == nil || !next.validate(s.policy, s.policyHash) {
+		return ErrInput
+	}
+	b, e := json.Marshal(&next)
+	if e != nil || len(b) > filterStateLimit {
+		return ErrInput
+	}
+	// Reopening after a transition must not silently accept a replaced policy
+	// or cold-recovery enrollment while retaining the old parsed authority.
+	e = s.disk.reopenHeld(s.disk.staged)
+	if e == nil {
+		pb, pe := s.disk.readNode(3, filterStateLimit)
+		eb, ee := s.disk.readNode(9, filterStateLimit)
+		if pe != nil || ee != nil || publisherDigest(pb) != s.policyHash || publisherDigest(eb) != s.enrollmentHash {
+			e = ErrUnavailable
+		} else {
+			s.disk.staged = bytes.Clone(b)
+			e = s.disk.commit()
+		}
+	}
+	if !s.disk.closeStartup() {
+		e = ErrUnavailable
+	}
+	if e != nil {
+		return e
+	}
+	s.state = &next
+	return nil
+}
+func (s *filterStore) ready() bool {
+	return s != nil && s.disk != nil && s.policy != nil && s.state != nil && !s.disk.uncertain && s.disk.held[7] >= 0 && s.state.validate(s.policy, s.policyHash) && s.state.Phase == "Clean" && s.state.MaxGeneration < math.MaxUint32
+}

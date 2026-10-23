@@ -1,0 +1,223 @@
+// SPDX-License-Identifier: BSD-3-Clause
+package filtering
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+func prepareTest(t *testing.T, inputs []Input) (Manifest, []io.Reader) {
+	t.Helper()
+	var endpoints [MaxSources]io.Writer
+	var buffers [MaxSources]bytes.Buffer
+	for i := range endpoints {
+		endpoints[i] = &buffers[i]
+	}
+	m, e := Prepare(inputs, endpoints)
+	if e != nil {
+		t.Fatal(e)
+	}
+	r := make([]io.Reader, len(m.Runs))
+	for i := range r {
+		r[i] = bytes.NewReader(buffers[i].Bytes())
+	}
+	return m, r
+}
+func TestFeedToProtectedRPZ(t *testing.T) {
+	inputs := []Input{
+		{Source{"hosts-one", "hosts"}, strings.NewReader("# demo\n127.0.0.1 localhost\n0.0.0.0 Alias.Ads.Example target.ads.example private.lan\n")},
+		{Source{"domains-two", "domains"}, strings.NewReader("target.ads.example\nother.ads.example\nprotected.example\n")},
+	}
+	m, r := prepareTest(t, inputs)
+	p := Policy{Sources: []Source{inputs[0].Source, inputs[1].Source}, ProtectedSuffixes: []string{"lan."}, ProtectedNames: []string{"protected.example."}}
+	manual := "alias.ads.example.\texcept\nmanual.ads.example.\tblock\nprivate.lan.\tblock\n"
+	var catalog, rpz bytes.Buffer
+	c, e := Compile(p, m, r, strings.NewReader(manual), &catalog, &rpz, 7)
+	if e != nil {
+		t.Fatal(e)
+	}
+	want := "manual.ads.example.\t00\tmanual\nother.ads.example.\t02\tfeed\ntarget.ads.example.\t03\tfeed\n"
+	if catalog.String() != want || c.Records != 3 {
+		t.Fatalf("wrong protected/exception/provenance result: %q", catalog.String())
+	}
+	wantRPZ := "$ORIGIN nomvium-rpz.\n$TTL 60\n@ IN SOA localhost. hostmaster.localhost. ( 7 60 60 86400 60 )\n@ IN NS localhost.\nmanual.ads.example CNAME .\nother.ads.example CNAME .\ntarget.ads.example CNAME .\n"
+	if rpz.String() != wantRPZ || strings.Contains(rpz.String(), "PASSTHRU") {
+		t.Fatal("RPZ/alias-safe exception mismatch")
+	}
+	for _, a := range []struct {
+		v Artifact
+		b []byte
+	}{{c.Catalog, catalog.Bytes()}, {c.RPZ, rpz.Bytes()}} {
+		h := sha256.Sum256(a.b)
+		if a.v.Bytes != int64(len(a.b)) || a.v.SHA256 != hex.EncodeToString(h[:]) {
+			t.Fatal("artifact binding mismatch")
+		}
+	}
+	if m.Sources[0].Bytes != int64(len("# demo\n127.0.0.1 localhost\n0.0.0.0 Alias.Ads.Example target.ads.example private.lan\n")) {
+		t.Fatal("raw provenance omitted preamble")
+	}
+}
+
+func TestFeedStrictWholeCandidateFailure(t *testing.T) {
+	cases := []struct{ format, text string }{
+		{"domains", "||ads.example^\n"}, {"domains", "*.ads.example\n"}, {"domains", "127.0.0.1\n"},
+		{"domains", "ads.example extra.example\n"}, {"domains", "a..example\n"}, {"domains", "a_example.net\n"},
+		{"domains", "https://ads.example\n"}, {"domains", "a.éxample\n"}, {"domains", "\x00ads.example\n"},
+		{"domains", "K.example\n"}, {"hosts", "0.0.0.0 K.example\n"},
+		{"hosts", "1.2.3.4 ads.example\n"}, {"hosts", "0.0.0.0\n"}, {"hosts", "ads.example\n"},
+		{"hosts", "# only comment\n127.0.0.1 localhost\n"}, {"domains", strings.Repeat("#", MaxLine) + "\n"},
+	}
+	for i, tc := range cases {
+		t.Run(fmt.Sprint(i), func(t *testing.T) {
+			var b bytes.Buffer
+			var out [MaxSources]io.Writer
+			out[0] = &b
+			m, e := Prepare([]Input{{Source{"test", tc.format}, strings.NewReader(tc.text)}}, out)
+			if e == nil || !reflect.DeepEqual(m, Manifest{}) {
+				t.Fatal("invalid whole feed accepted")
+			}
+		})
+	}
+	for _, s := range []string{"ads.example\r\n", "ADS.EXAMPLE. # inline\n", "ads.example"} {
+		prepareTest(t, []Input{{Source{"test", "domains"}, strings.NewReader(s)}})
+	}
+}
+
+type errorReader struct{}
+
+func (errorReader) Read([]byte) (int, error) { return 0, io.ErrUnexpectedEOF }
+
+type shortWriter struct{}
+
+func (shortWriter) Write(p []byte) (int, error) { return len(p) - 1, nil }
+func TestFeedIOFailure(t *testing.T) {
+	var sink bytes.Buffer
+	var endpoints [MaxSources]io.Writer
+	endpoints[0] = &sink
+	m, e := Prepare([]Input{{Source{"one", "domains"}, strings.NewReader("ads.example\n")}, {Source{"two", "domains"}, errorReader{}}}, endpoints)
+	if !errors.Is(e, io.ErrUnexpectedEOF) || !reflect.DeepEqual(m, Manifest{}) {
+		t.Fatal("truncated source accepted")
+	}
+	endpoints[0] = shortWriter{}
+	if _, e = Prepare([]Input{{Source{"one", "domains"}, strings.NewReader("ads.example\n")}}, endpoints); !errors.Is(e, io.ErrShortWrite) {
+		t.Fatal("short output accepted")
+	}
+}
+
+func TestPIndependentlyRejectsRunsAndManual(t *testing.T) {
+	for _, wire := range []string{
+		"z.example.\t0\na.example.\t0\n", "a.example.\t0\na.example.\t0\n", "a.example.\t7\n",
+		"A.example.\t0\n", "a.example.\t0", "a.example.\t0\r\n", "*.example.\t0\n",
+	} {
+		t.Run(fmt.Sprintf("run-%x", sha256.Sum256([]byte(wire))), func(t *testing.T) {
+			s := Source{"one", "domains"}
+			h := sha256.Sum256([]byte(wire))
+			m := Manifest{Sources: []Receipt{{s, 100, strings.Repeat("1", 64), 10}}, Runs: []RunReceipt{{int64(len(wire)), hex.EncodeToString(h[:]), uint64(strings.Count(wire, "\n"))}}}
+			_, e := Compile(Policy{Sources: []Source{s}}, m, []io.Reader{strings.NewReader(wire)}, strings.NewReader(""), io.Discard, io.Discard, 1)
+			if e == nil {
+				t.Fatal("untrusted malformed run accepted")
+			}
+		})
+	}
+	for _, manual := range []string{"a.example.\tallow\n", "*.example.\texcept\n", "z.example.\tblock\na.example.\tblock\n", "a.example.\tblock\na.example.\texcept\n", "a.example.\texcept"} {
+		s := Source{"one", "domains"}
+		m, r := prepareTest(t, []Input{{s, strings.NewReader("ads.example\n")}})
+		if _, e := Compile(Policy{Sources: []Source{s}}, m, r, strings.NewReader(manual), io.Discard, io.Discard, 1); e == nil {
+			t.Fatal("unsupported manual rule accepted")
+		}
+	}
+}
+
+type generatedNames struct {
+	next, end int
+	pending   string
+}
+
+func (r *generatedNames) Read(p []byte) (int, error) {
+	if r.pending == "" {
+		if r.next == r.end {
+			return 0, io.EOF
+		}
+		r.pending = fmt.Sprintf("n%06d.ads.example\n", r.next)
+		r.next++
+	}
+	n := copy(p, r.pending)
+	r.pending = r.pending[n:]
+	return n, nil
+}
+func TestFeedScaleStreamingAndMultiRun(t *testing.T) {
+	// Real production Prepare/Compile, not a simulator. This demonstrates source
+	// streaming/order and count behavior, never native daemon capacity or RAM fit.
+	s := Source{"synthetic", "domains"}
+	m, r := prepareTest(t, []Input{{s, &generatedNames{end: 500000}}})
+	if len(m.Runs) != 2 {
+		t.Fatalf("expected2 bounded runs, got%d", len(m.Runs))
+	}
+	c, e := Compile(Policy{Sources: []Source{s}}, m, r, strings.NewReader(""), io.Discard, io.Discard, 123)
+	if e != nil || c.Records != 500000 {
+		t.Fatalf("source-scale compile failed: %v", e)
+	}
+}
+
+func TestArtifactLimitAndSourceBinding(t *testing.T) {
+	w := newArtifact(io.Discard)
+	w.size = MaxArtifactBytes
+	if !errors.Is(w.put("x"), ErrLimit) {
+		t.Fatal("artifact cap+1 accepted")
+	}
+	s := Source{"one", "domains"}
+	m, r := prepareTest(t, []Input{{s, strings.NewReader("ads.example\n")}})
+	m.Sources[0].Source.ID = "other"
+	if _, e := Compile(Policy{Sources: []Source{s}}, m, r, strings.NewReader(""), io.Discard, io.Discard, 1); e == nil {
+		t.Fatal("enrolled source substitution accepted")
+	}
+	m, r = prepareTest(t, []Input{{s, strings.NewReader("ads.example\n")}})
+	if _, e := Compile(Policy{Sources: []Source{s}}, m, r, strings.NewReader(""), shortWriter{}, io.Discard, 1); !errors.Is(e, io.ErrShortWrite) {
+		t.Fatal("short catalog write accepted")
+	}
+}
+
+func TestRPZOwnerBoundary(t *testing.T) {
+	for _, last := range []int{49, 50} {
+		name := strings.Repeat("a", 63) + "." + strings.Repeat("b", 63) + "." + strings.Repeat("c", 63) + "." + strings.Repeat("d", last)
+		s := Source{"one", "domains"}
+		m, r := prepareTest(t, []Input{{s, strings.NewReader(name + "\n")}})
+		_, e := Compile(Policy{Sources: []Source{s}}, m, r, strings.NewReader(""), io.Discard, io.Discard, 1)
+		if (e == nil) != (last == 49) {
+			t.Fatal("RPZ suffix owner-length boundary wrong")
+		}
+	}
+}
+
+func FuzzFeedGrammar(f *testing.F) {
+	for _, s := range []string{"ads.example\n", "#comment\nA.Example\n", "||a.example^\n", "a..example\n"} {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, data string) {
+		if len(data) > 16384 {
+			return
+		}
+		var buffers [MaxSources]bytes.Buffer
+		var endpoints [MaxSources]io.Writer
+		for i := range endpoints {
+			endpoints[i] = &buffers[i]
+		}
+		s := Source{"one", "domains"}
+		m, e := Prepare([]Input{{s, strings.NewReader(data)}}, endpoints)
+		if e != nil {
+			return
+		}
+		r := make([]io.Reader, len(m.Runs))
+		for i := range r {
+			r[i] = bytes.NewReader(buffers[i].Bytes())
+		}
+		_, _ = Compile(Policy{Sources: []Source{s}}, m, r, strings.NewReader(""), io.Discard, io.Discard, 1)
+	})
+}

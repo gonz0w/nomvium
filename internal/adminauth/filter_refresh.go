@@ -1,0 +1,150 @@
+// SPDX-License-Identifier: BSD-3-Clause
+package adminauth
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"io"
+	"time"
+
+	"github.com/gonz0w/nomvium/internal/filtering"
+)
+
+// RunFilterPublisher is the separate resolver-filter installed boundary. No
+// source config/receipt/flag can supply its absent private native qualification.
+// Refuse before opening stores, F/network, native DNS or resource operations.
+func RunFilterPublisher(context.Context, io.Writer) error { return ErrNativeQualification }
+
+// Implementations belong to the fixed original-child/held-staging factory, not
+// HTTP/CLI request handlers. The factory/role/FD issuer remains unqualified.
+type filterUpdateIO interface {
+	admission(*filterStore) error
+	produce(context.Context) (filtering.Manifest, error)
+	retire() error              // actual original F wait + proved leaf/endpoint-writer retirement
+	runs() []io.Reader          // P's own retained precreated files; no caller-selected paths
+	manual() (io.Reader, error) // actual root-protected current manual snapshot
+	outputs() (io.Writer, io.Writer, error)
+	seal(filtering.Candidate) error // exact readback, file+directory durability
+	close() error                   // one close per remaining owned descriptor, no file disposal
+}
+type filterPlan struct {
+	owner     *filterStore
+	candidate filtering.Candidate
+}
+type filterNative interface {
+	admission(*filterStore) error
+	// Exact installed readback, all-worker/in-flight RPZ+cache settlement,
+	// independent DNSSEC/alias/query postconditions and actual owned cleanup.
+	// Neither command exit nor a point query supplies this private capability.
+	apply(context.Context, filterPlan) ([32]byte, error)
+}
+
+// runFilterRefresh is the connected P transaction over the real shared durable
+// store/streaming compiler. Portable tests replace I/O only. This function does
+// not issue native authority; installed entry remains refusing. Busy generation
+// commitment precedes F launch; Pending commitment precedes DNS effects.
+func runFilterRefresh(ctx context.Context, s *filterStore, job filterUpdateIO, native filterNative, now uint64) (result error) {
+	if ctx == nil || !s.ready() || job == nil || native == nil || job.admission(s) != nil || native.admission(s) != nil {
+		return ErrNativeQualification
+	}
+	deadline, ok := ctx.Deadline()
+	if !ok || time.Until(deadline) <= 0 || time.Until(deadline) > 10*time.Minute || now == 0 || now < s.state.LastAttempt || s.state.LastAttempt != 0 && now-s.state.LastAttempt < 86400 {
+		return ErrUnavailable
+	}
+	policy, e := s.policy.compilerPolicy()
+	if e != nil {
+		return e
+	}
+	started, closed := false, false
+	defer func() {
+		if !s.disk.closeStartup() {
+			result = ErrUnavailable
+		}
+		// Unknown F/kernel/FD retirement retains the actual writer. Never infer
+		// reclamation from EOF, a stop request, ledger state or timeout.
+		if !started || closed {
+			s.disk.closeLock()
+			if s.disk.uncertain || s.disk.held[7] >= 0 {
+				result = ErrUnavailable
+			}
+		}
+	}()
+	state := *s.state
+	state.Phase = "Updating"
+	state.MaxGeneration++
+	state.LastAttempt = now
+	state.Failure = ""
+	if e = s.put(state); e != nil {
+		return e
+	}
+	started = true
+	manifest, produceErr := job.produce(ctx)
+	if e = job.retire(); e != nil {
+		return ErrUnavailable
+	}
+	reject := func() error {
+		if job.close() != nil {
+			return ErrUnavailable
+		}
+		closed = true
+		next := *s.state
+		next.Phase = "Clean"
+		next.Failure = "source-rejected"
+		next.Pending = nil
+		next.Manifest = nil
+		next.Manual = ""
+		if s.put(next) != nil {
+			return ErrUnavailable
+		}
+		return ErrInput
+	}
+	if produceErr != nil {
+		return reject()
+	}
+	manual, e := job.manual()
+	if e != nil || manual == nil {
+		return reject()
+	}
+	catalog, rpz, e := job.outputs()
+	if e != nil {
+		return reject()
+	}
+	sum := sha256.New()
+	candidate, e := filtering.Compile(policy, manifest, job.runs(), io.TeeReader(manual, sum), catalog, rpz, s.state.MaxGeneration)
+	if e != nil || job.seal(candidate) != nil {
+		return reject()
+	}
+	if ctx.Err() != nil || job.admission(s) != nil || native.admission(s) != nil {
+		return reject()
+	}
+	state = *s.state
+	state.Phase = "Pending"
+	state.Pending = &candidate
+	state.Manifest = &manifest
+	state.Manual = hex.EncodeToString(sum.Sum(nil))
+	if e = s.put(state); e != nil {
+		return e
+	}
+	settlement, e := native.apply(ctx, filterPlan{s, candidate})
+	if e != nil || settlement == ([32]byte{}) {
+		return ErrUnavailable
+	}
+	if job.close() != nil {
+		return ErrUnavailable
+	}
+	closed = true
+	state = *s.state
+	state.Phase = "Clean"
+	state.AckGeneration = candidate.Generation
+	state.Catalog = candidate.Catalog
+	state.RPZ = candidate.RPZ
+	state.LastSuccess = now
+	state.Sources = append([]filtering.Receipt(nil), manifest.Sources...)
+	state.AckManual = state.Manual
+	state.Settlement = hex.EncodeToString(settlement[:])
+	state.Pending = nil
+	state.Manifest = nil
+	state.Manual = ""
+	return s.put(state)
+}
