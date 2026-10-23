@@ -196,6 +196,49 @@ func TestRPZOwnerBoundary(t *testing.T) {
 	}
 }
 
+func TestRPZReservedTriggerNamesRefuseWholeCandidate(t *testing.T) {
+	// Stock RPZ interprets these final labels as non-QNAME triggers after
+	// stripping the zone origin. The same labels earlier in a name are QNAMEs.
+	for _, reserved := range []string{"rpz-ip", "rpz-client-ip", "rpz-nsip", "rpz-nsdname"} {
+		for _, name := range []string{"ads." + reserved + ".", "sub.ads." + reserved + "."} {
+			for _, manual := range []bool{false, true} {
+				s := Source{"one", "domains"}
+				feed, rules := name, ""
+				if manual {
+					feed, rules = "ordinary.example.", name+"\tblock\n"
+				}
+				m, r := prepareTest(t, []Input{{s, strings.NewReader(feed + "\n")}})
+				c, e := Compile(Policy{Sources: []Source{s}}, m, r, strings.NewReader(rules), io.Discard, io.Discard, 1)
+				if !errors.Is(e, ErrInput) || c != (Candidate{}) {
+					t.Fatalf("non-QNAME trigger accepted: %s manual=%t", name, manual)
+				}
+			}
+			// Protected and excepted names are retained only as catalog data.
+			for _, protected := range []bool{false, true} {
+				s := Source{"one", "domains"}
+				p, rules := Policy{Sources: []Source{s}}, name+"\texcept\n"
+				if protected {
+					p.ProtectedNames, rules = []string{name}, ""
+				}
+				m, r := prepareTest(t, []Input{{s, strings.NewReader(name + "\n")}})
+				var catalog, rpz bytes.Buffer
+				c, e := Compile(p, m, r, strings.NewReader(rules), &catalog, &rpz, 1)
+				if e != nil || c.Records != 0 || !strings.Contains(catalog.String(), name+"\t01\t") || strings.Contains(rpz.String(), "CNAME") {
+					t.Fatal("catalog-only name became an RPZ trigger", e)
+				}
+			}
+		}
+		s := Source{"one", "domains"}
+		name := reserved + ".example."
+		m, r := prepareTest(t, []Input{{s, strings.NewReader(strings.ToUpper(name) + "\n")}})
+		var rpz bytes.Buffer
+		c, e := Compile(Policy{Sources: []Source{s}}, m, r, strings.NewReader(""), io.Discard, &rpz, 1)
+		if e != nil || c.Records != 1 || !strings.Contains(rpz.String(), strings.TrimSuffix(name, ".")+" CNAME .\n") {
+			t.Fatal("ordinary QNAME containing reserved earlier label refused", e)
+		}
+	}
+}
+
 func FuzzFeedGrammar(f *testing.F) {
 	for _, s := range []string{"ads.example\n", "#comment\nA.Example\n", "||a.example^\n", "a..example\n"} {
 		f.Add(s)

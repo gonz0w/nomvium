@@ -365,12 +365,20 @@ func compile(p Policy, feeds feedStream, manual io.Reader, catalog, rpz io.Write
 		if len(name)+len("nomvium-rpz.") > 254 {
 			return empty, ErrInput
 		}
+		owner := strings.TrimSuffix(name, ".")
+		// Stock RPZ reserves these final labels for non-QNAME trigger types.
+		// Refuse the whole candidate rather than reinterpret or silently lose
+		// an accepted exact block. Earlier labels with these names are ordinary.
+		switch owner[strings.LastIndexByte(owner, '.')+1:] {
+		case "rpz-ip", "rpz-client-ip", "rpz-nsip", "rpz-nsdname":
+			return empty, ErrInput
+		}
 		count++
 		if count > MaxRecords {
 			return empty, ErrLimit
 		}
 		// No final dot on a relative RPZ QNAME owner; CNAME root is local NXDOMAIN.
-		if err := rw.put(strings.TrimSuffix(name, ".") + " CNAME .\n"); err != nil {
+		if err := rw.put(owner + " CNAME .\n"); err != nil {
 			return empty, err
 		}
 	}

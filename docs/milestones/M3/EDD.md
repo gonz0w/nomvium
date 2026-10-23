@@ -46,7 +46,12 @@ SOA generation is separate from NSD and cannot wrap/reuse. The resolver profile
 requires respip/validator/iterator, no stale answers and no provider logging.
 Canonical QNAME plus the fixed RPZ suffix must fit the254-byte presentation
 owner limit. An unrepresentable candidate refuses as a whole, never drops that
-rule. F's HTTPS implementation is a separate Go package so P does not link its
+rule. Effective names whose final label is `rpz-ip`, `rpz-client-ip`, `rpz-nsip`
+or `rpz-nsdname` also refuse the whole candidate: stock RPZ interprets those as
+other trigger types rather than exact QNAMEs. Those labels earlier in a name
+remain ordinary QNAMEs; protected/excepted catalog-only rows emit no trigger.
+This source correction neither changes the resolver profile nor proves its
+readiness. F's HTTPS implementation is a separate Go package so P does not link its
 HTTP/TLS initialization or gain feed-fetch operations.
 
 The resolver owner uses separate protected policy/enrollment/state/lock paths.
