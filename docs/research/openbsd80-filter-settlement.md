@@ -50,6 +50,35 @@ serialize direct lookups, threaded environments share data, and RPZ checks
 precede message-cache use. Effective worker count, build conditionals, alias
 paths and exact current profile still matter.
 
+There is a separate complete-load limitation in the exact release source:
+`az_insert_rr` stores an authoritative RR before building its RPZ trigger.
+`rpz_insert_local_zones_trigger` can fail `local_zones_add_zone`, log and return
+through a void helper. Its caller `rpz_insert_rr` then returns success. A zone
+with the expected SOA and complete authoritative RR tree can therefore lack a
+blocking entry in its active RPZ index after an allocation failure. Reload success,
+the SOA serial, or ZONEMD over the RR tree cannot certify that index is complete.
+This follows the source error path; no native allocation failure was injected.
+
+## Smallest stock mitigation examined
+
+Stock commands can load a disabled standby RPZ while keeping the old slot active,
+then enable new before disabling old. Pinning one worker would avoid the
+multiworker command-acknowledgment problem. Those steps preserve the old policy
+on ordinary standby parse failure and avoid an intentional empty-policy interval.
+They do not detect the missing-trigger case above or establish startup readiness.
+The retained1.26.1 configuration-checker source also uses that permissive loader;
+that checker file is not independently pinned to8.0 here. Checker success cannot
+establish the later daemon's allocation outcome.
+
+Two slots additionally change the fixed layout, durable slot/recovery contract,
+worker profile and peak allocation. Their overlap temporarily blocks the union
+of both policies, so a new exact exception may remain blocked until old retires.
+This is a supported mechanism to investigate, not an adopted workaround that
+preserves the current contract. No complete stock readiness boundary was found
+in the reviewed control interface. A patch is not proved logically unavoidable
+for every stock configuration; weakening failure guarantees or maintaining a
+resolver correction remains an explicit product decision.
+
 ## Supported fast reload is a candidate, not an accepted provider
 
 The release [wrapper](https://cvsweb.openbsd.org/checkout/src/usr.sbin/unbound/Makefile.bsd-wrapper?rev=1.20)
