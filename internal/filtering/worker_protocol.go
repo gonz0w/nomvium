@@ -63,14 +63,17 @@ func (r WorkerRequest) valid() bool {
 	return true
 }
 func workerWrite(w io.Writer, v any) error {
+	return frameWrite(w, workerMagic, v)
+}
+func frameWrite(w io.Writer, magic string, v any) error {
 	b, e := json.Marshal(v)
 	if e != nil || len(b) < 1 || len(b) > workerFrameLimit {
 		return ErrInput
 	}
-	frame := make([]byte, len(workerMagic)+4+len(b))
-	copy(frame, workerMagic)
-	binary.BigEndian.PutUint32(frame[len(workerMagic):], uint32(len(b)))
-	copy(frame[len(workerMagic)+4:], b)
+	frame := make([]byte, len(magic)+4+len(b))
+	copy(frame, magic)
+	binary.BigEndian.PutUint32(frame[len(magic):], uint32(len(b)))
+	copy(frame[len(magic)+4:], b)
 	n, e := w.Write(frame)
 	if e != nil {
 		return e
@@ -81,12 +84,15 @@ func workerWrite(w io.Writer, v any) error {
 	return nil
 }
 func workerRead(r io.Reader, v any) error {
+	return frameRead(r, workerMagic, v)
+}
+func frameRead(r io.Reader, magic string, v any) error {
 	var header [12]byte
 	if _, e := io.ReadFull(r, header[:]); e != nil {
 		return e
 	}
 	n := binary.BigEndian.Uint32(header[8:])
-	if string(header[:8]) != workerMagic || n == 0 || n > workerFrameLimit {
+	if string(header[:8]) != magic || n == 0 || n > workerFrameLimit {
 		return ErrInput
 	}
 	b := make([]byte, int(n))

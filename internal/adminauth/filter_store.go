@@ -36,22 +36,29 @@ func filterLayout() *recordLayout {
 // This enrollment is separate from publisherPolicy and cannot grant any NSD or
 // private-zone operation. Source URL trust is F-observed, not provider signing.
 type filterPolicy struct {
-	Version        uint8                      `json:"v"`
-	Reference      string                     `json:"reference"`
-	Incarnation    string                     `json:"incarnation"`
-	Profile        string                     `json:"profile"`
-	ClientScope    string                     `json:"client_scope"`
-	ResolverConfig string                     `json:"resolver_config_sha256"`
-	UpdaterUID     uint32                     `json:"updater_uid"`
-	UpdaterGID     uint32                     `json:"updater_gid"`
-	UpdaterSHA256  string                     `json:"updater_sha256"`
-	Sources        []filtering.EnrolledSource `json:"sources"`
-	Private        []string                   `json:"private_suffixes"`
-	Infrastructure []string                   `json:"infrastructure"`
+	Version          uint8                      `json:"v"`
+	Reference        string                     `json:"reference"`
+	Incarnation      string                     `json:"incarnation"`
+	Profile          string                     `json:"profile"`
+	ClientScope      string                     `json:"client_scope"`
+	ResolverConfig   string                     `json:"resolver_config_sha256"`
+	UpdaterUID       uint32                     `json:"updater_uid"`
+	UpdaterGID       uint32                     `json:"updater_gid"`
+	UpdaterSHA256    string                     `json:"updater_sha256"`
+	Principal        string                     `json:"principal,omitempty"`
+	ManagementUID    uint32                     `json:"management_uid,omitempty"`
+	ManagementGID    uint32                     `json:"management_gid,omitempty"`
+	ManagementSHA256 string                     `json:"management_sha256,omitempty"`
+	Sources          []filtering.EnrolledSource `json:"sources"`
+	Private          []string                   `json:"private_suffixes"`
+	Infrastructure   []string                   `json:"infrastructure"`
 }
 
 func (p *filterPolicy) compilerPolicy() (filtering.Policy, error) {
 	if p == nil || p.Version != 1 || !identifier(p.Reference) || !identifier(p.Incarnation) || !digestText(p.Profile) || !digestText(p.ClientScope) || !digestText(p.ResolverConfig) || !digestText(p.UpdaterSHA256) || p.UpdaterUID == 0 || p.UpdaterGID == 0 || len(p.Sources) < 1 || len(p.Sources) > filtering.MaxSources || len(p.Private) < 1 || len(p.Private) > 128 || len(p.Infrastructure) > 128 {
+		return filtering.Policy{}, ErrConfiguration
+	}
+	if (p.Principal != "" || p.ManagementUID != 0 || p.ManagementGID != 0 || p.ManagementSHA256 != "") && (!identifier(p.Principal) || p.ManagementUID == 0 || p.ManagementGID == 0 || p.ManagementUID == p.UpdaterUID || p.ManagementGID == p.UpdaterGID || !digestText(p.ManagementSHA256)) {
 		return filtering.Policy{}, ErrConfiguration
 	}
 	out := filtering.Policy{ProtectedSuffixes: append([]string(nil), p.Private...), ProtectedNames: append([]string(nil), p.Infrastructure...)}
@@ -84,6 +91,7 @@ type filterState struct {
 	Policy        string               `json:"policy"`
 	Incarnation   string               `json:"incarnation"`
 	Phase         string               `json:"phase"`
+	Operation     string               `json:"operation,omitempty"`
 	MaxGeneration uint32               `json:"max_generation"`
 	AckGeneration uint32               `json:"ack_generation"`
 	Catalog       filtering.Artifact   `json:"catalog"`
@@ -97,6 +105,13 @@ type filterState struct {
 	LastSuccess   uint64               `json:"last_success"`
 	Failure       string               `json:"failure,omitempty"`
 	Settlement    string               `json:"settlement,omitempty"`
+	Previous      *filterPrevious      `json:"previous,omitempty"`
+}
+type filterPrevious struct {
+	Generation uint32             `json:"generation"`
+	Catalog    filtering.Artifact `json:"catalog"`
+	RPZ        filtering.Artifact `json:"rpz"`
+	Manual     string             `json:"manual_sha256"`
 }
 
 func validFilterArtifact(a filtering.Artifact) bool {
@@ -119,16 +134,19 @@ func (s *filterState) validate(p *filterPolicy, policy string) bool {
 	if s == nil || s.Version != 1 || s.Policy != policy || s.Incarnation != p.Incarnation || s.MaxGeneration == 0 || s.AckGeneration == 0 || s.AckGeneration > s.MaxGeneration || !validFilterArtifact(s.Catalog) || !validFilterArtifact(s.RPZ) || s.RPZ.Bytes == 0 || s.LastSuccess > s.LastAttempt || !validFilterSources(s.Sources, p) || !digestText(s.Settlement) || !digestText(s.AckManual) {
 		return false
 	}
+	if s.Previous != nil && (s.Previous.Generation == 0 || s.Previous.Generation >= s.AckGeneration || !validFilterArtifact(s.Previous.Catalog) || !validFilterArtifact(s.Previous.RPZ) || !digestText(s.Previous.Manual)) {
+		return false
+	}
 	if s.Failure != "" && s.Failure != "source-rejected" {
 		return false
 	}
 	switch s.Phase {
 	case "Clean":
-		return s.Pending == nil && s.Manifest == nil && s.Manual == ""
+		return s.Pending == nil && s.Manifest == nil && s.Manual == "" && s.Operation == ""
 	case "Updating":
-		return s.MaxGeneration > s.AckGeneration && s.Pending == nil && s.Manifest == nil && s.Manual == "" && s.Failure == ""
+		return s.MaxGeneration > s.AckGeneration && s.Pending == nil && s.Manifest == nil && s.Manual == "" && s.Failure == "" && (s.Operation == "" || s.Operation == "Manual")
 	case "Pending":
-		return s.MaxGeneration > s.AckGeneration && s.Pending != nil && s.Pending.Generation == s.MaxGeneration && s.Pending.Records <= filtering.MaxRecords && validFilterArtifact(s.Pending.RPZ) && s.Pending.RPZ.Bytes > 0 && s.Pending.Catalog.Bytes >= 0 && s.Pending.Catalog.Bytes <= filtering.MaxArtifactBytes && digestText(s.Pending.Catalog.SHA256) && s.Manifest != nil && validFilterSources(s.Manifest.Sources, p) && len(s.Manifest.Runs) > 0 && len(s.Manifest.Runs) <= filtering.MaxSources && digestText(s.Manual) && s.Failure == ""
+		return s.MaxGeneration > s.AckGeneration && s.Pending != nil && s.Pending.Generation == s.MaxGeneration && s.Pending.Records <= filtering.MaxRecords && validFilterArtifact(s.Pending.RPZ) && s.Pending.RPZ.Bytes > 0 && s.Pending.Catalog.Bytes >= 0 && s.Pending.Catalog.Bytes <= filtering.MaxArtifactBytes && digestText(s.Pending.Catalog.SHA256) && s.Manifest != nil && validFilterSources(s.Manifest.Sources, p) && (s.Operation == "" && len(s.Manifest.Runs) > 0 && len(s.Manifest.Runs) <= filtering.MaxSources || s.Operation == "Manual" && len(s.Manifest.Runs) == 0) && digestText(s.Manual) && s.Failure == ""
 	}
 	return false
 }

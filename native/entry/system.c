@@ -39,7 +39,7 @@ static int identity(void *s, enum nv_role r, const struct nv_profile *p)
 	gid_t group;
 	(void)s;
 	if (getuid() != geteuid() || getgid() != getegid()) return -1;
-	if (r == NV_M || r == NV_FEED)
+	if (r == NV_M || r == NV_FILTER_M || r == NV_FEED)
 		return getuid() != p->uid || getgid() != p->gid ||
 		    getgroups(1, &group) != 1 || group != p->gid ? -1 : 0;
 	return getuid() != 0 || getgid() != 0 ? -1 : 0;
@@ -50,7 +50,7 @@ static int descriptors(void *s, enum nv_role r)
 	int type;
 	socklen_t n = sizeof(type);
 	(void)s;
-	if ((r == NV_M || r == NV_FEED) && (fstat(3, &st) || !S_ISSOCK(st.st_mode) ||
+	if ((r == NV_M || r == NV_FILTER_M || r == NV_FEED) && (fstat(3, &st) || !S_ISSOCK(st.st_mode) ||
 	    getsockopt(3, SOL_SOCKET, SO_TYPE, &type, &n) ||
 	    n != sizeof(type) || type != SOCK_STREAM)) return -1;
 	if (r == NV_FEED) {
@@ -69,7 +69,7 @@ static int descriptors(void *s, enum nv_role r)
 	/* Fixed nonnegative thresholds make EBADF the documented already-empty
 	 * range. Interruption and every other uncertain outcome refuse, once. */
 	errno = 0;
-	result = closefrom(r == NV_FEED ? 12 : r == NV_M ? 4 : 3);
+	result = closefrom(r == NV_FEED ? 12 : (r == NV_M || r == NV_FILTER_M) ? 4 : 3);
 	return result == 0 || (result == -1 && errno == EBADF) ? 0 : -1;
 #else
 	/* Darwin can compile/hash/fixture this source; it cannot admit the target

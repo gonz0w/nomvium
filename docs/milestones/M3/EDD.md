@@ -68,3 +68,30 @@ Its source workspace is old catalog/RPZ + new catalog/RPZ + old/new manual =
 384MiB before metadata/native-copy/rollback overhead; F's run group is absent.
 The former320MiB list omitted manual bytes.512MiB remains only a planning
 candidate, not a complete native storage/RAM proof or an increased hard limit.
+
+The connected installation adapter additionally copies bounded native `.next`
+files and retains the exact previously acknowledged catalog/manual/RPZ set.
+It verifies the old `.previous` set against durable Previous metadata before
+retiring only those superseded product files, then atomically renames each
+current file to `.previous` and each sealed `.next` to current. Pending spans
+all three files: a partial rename, failed config/readback, unknown native
+settlement or cleanup cannot acknowledge or start another normal update.
+Historical development evidence is never in these fixed product paths.
+
+Conservatively the complete feed/manual installation path may hold nine64MiB
+groups (576MiB) before metadata/native filesystem overhead, as compiler staging
+remains until settlement. The earlier512MiB workspace candidate does NOT bound
+this path. Exact disk sizing/quota/crash behavior remains to qualify;576MiB is
+an estimate, not an admitted profile or a RAM-cap change. The805306367-byte
+aggregate runtime target and evidence/export ceilings remain unchanged.
+
+Manual source uses the separate fixed filter-management executable, inherited
+operator stdin plus private fd3 only (null stdout/stderr), `stdio rpath` final
+promises, and separately enrolled M UID/GID/image. F UID/GID must differ. P never
+parses the credential. M's existing shared Bootstrap/Manager authenticates the
+single principal, checks the exact current tuple and logs out before successful
+process completion. NVMANU1 framed canonical messages are bounded32768 bytes;
+one CLI edit body is bounded4096 bytes after the fixed secret line. Neither a
+message nor a Manager Context is transferable publication authority. The actual
+original M wait/Release/channel proof and qualified parent/leaf/profile remain
+required; no issuer is added. Manual jobs do not consume/reset the daily F clock.

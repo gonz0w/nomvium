@@ -15,6 +15,9 @@ import (
 // source config/receipt/flag can supply its absent private native qualification.
 // Refuse before opening stores, F/network, native DNS or resource operations.
 func RunFilterPublisher(context.Context, io.Writer) error { return ErrNativeQualification }
+func RunManualFilterPublisher(context.Context, io.Reader, io.Writer) error {
+	return ErrNativeQualification
+}
 
 // Implementations belong to the fixed original-child/held-staging factory, not
 // HTTP/CLI request handlers. The factory/role/FD issuer remains unqualified.
@@ -48,11 +51,14 @@ type filterNative interface {
 // not issue native authority; installed entry remains refusing. Busy generation
 // commitment precedes F launch; Pending commitment precedes DNS effects.
 func runFilterRefresh(ctx context.Context, s *filterStore, job filterUpdateIO, native filterNative, now uint64) (result error) {
+	return runFilterUpdate(ctx, s, job, native, now, false)
+}
+func runFilterUpdate(ctx context.Context, s *filterStore, job filterUpdateIO, native filterNative, now uint64, manualEdit bool) (result error) {
 	if ctx == nil || !s.ready() || job == nil || native == nil || job.admission(s) != nil || native.admission(s) != nil {
 		return ErrNativeQualification
 	}
 	deadline, ok := ctx.Deadline()
-	if !ok || time.Until(deadline) <= 0 || time.Until(deadline) > 10*time.Minute || now == 0 || now < s.state.LastAttempt || s.state.LastAttempt != 0 && now-s.state.LastAttempt < 86400 {
+	if !ok || time.Until(deadline) <= 0 || time.Until(deadline) > 10*time.Minute || now == 0 || now < s.state.LastAttempt || !manualEdit && s.state.LastAttempt != 0 && now-s.state.LastAttempt < 86400 {
 		return ErrUnavailable
 	}
 	policy, e := s.policy.compilerPolicy()
@@ -76,7 +82,11 @@ func runFilterRefresh(ctx context.Context, s *filterStore, job filterUpdateIO, n
 	state := *s.state
 	state.Phase = "Updating"
 	state.MaxGeneration++
-	state.LastAttempt = now
+	if manualEdit {
+		state.Operation = "Manual"
+	} else {
+		state.LastAttempt = now
+	}
 	state.Failure = ""
 	if e = s.put(state); e != nil {
 		return e
@@ -97,6 +107,7 @@ func runFilterRefresh(ctx context.Context, s *filterStore, job filterUpdateIO, n
 		next.Pending = nil
 		next.Manifest = nil
 		next.Manual = ""
+		next.Operation = ""
 		if s.put(next) != nil {
 			return ErrUnavailable
 		}
@@ -105,17 +116,38 @@ func runFilterRefresh(ctx context.Context, s *filterStore, job filterUpdateIO, n
 	if produceErr != nil {
 		return reject()
 	}
-	manual, e := job.manual()
-	if e != nil || manual == nil {
-		return reject()
+	var candidate filtering.Candidate
+	var manualHash string
+	if manualEdit {
+		compiler, ok := job.(interface {
+			compileManual(*filterStore) (filtering.Candidate, filtering.Artifact, error)
+		})
+		if !ok {
+			return reject()
+		}
+		var m filtering.Artifact
+		candidate, m, e = compiler.compileManual(s)
+		manualHash = m.SHA256
+	} else {
+		manual, err := job.manual()
+		if err != nil || manual == nil {
+			return reject()
+		}
+		catalog, rpz, err := job.outputs()
+		if err != nil {
+			return reject()
+		}
+		sum := sha256.New()
+		candidate, e = filtering.Compile(policy, manifest, job.runs(), io.TeeReader(manual, sum), catalog, rpz, s.state.MaxGeneration)
+		manualHash = hex.EncodeToString(sum.Sum(nil))
+		if manualHash != s.state.AckManual {
+			return reject()
+		}
+		if e == nil {
+			e = job.seal(candidate)
+		}
 	}
-	catalog, rpz, e := job.outputs()
-	if e != nil {
-		return reject()
-	}
-	sum := sha256.New()
-	candidate, e := filtering.Compile(policy, manifest, job.runs(), io.TeeReader(manual, sum), catalog, rpz, s.state.MaxGeneration)
-	if e != nil || hex.EncodeToString(sum.Sum(nil)) != s.state.AckManual || job.seal(candidate) != nil {
+	if e != nil || !digestText(manualHash) {
 		return reject()
 	}
 	if ctx.Err() != nil || job.admission(s) != nil || native.admission(s) != nil {
@@ -125,7 +157,7 @@ func runFilterRefresh(ctx context.Context, s *filterStore, job filterUpdateIO, n
 	state.Phase = "Pending"
 	state.Pending = &candidate
 	state.Manifest = &manifest
-	state.Manual = hex.EncodeToString(sum.Sum(nil))
+	state.Manual = manualHash
 	if e = s.put(state); e != nil {
 		return e
 	}
@@ -139,15 +171,19 @@ func runFilterRefresh(ctx context.Context, s *filterStore, job filterUpdateIO, n
 	closed = true
 	state = *s.state
 	state.Phase = "Clean"
+	state.Previous = &filterPrevious{Generation: state.AckGeneration, Catalog: state.Catalog, RPZ: state.RPZ, Manual: state.AckManual}
 	state.AckGeneration = candidate.Generation
 	state.Catalog = candidate.Catalog
 	state.RPZ = candidate.RPZ
-	state.LastSuccess = now
+	if !manualEdit {
+		state.LastSuccess = now
+	}
 	state.Sources = append([]filtering.Receipt(nil), manifest.Sources...)
 	state.AckManual = state.Manual
 	state.Settlement = hex.EncodeToString(settlement[:])
 	state.Pending = nil
 	state.Manifest = nil
 	state.Manual = ""
+	state.Operation = ""
 	return s.put(state)
 }

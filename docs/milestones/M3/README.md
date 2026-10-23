@@ -30,15 +30,22 @@ removing a manual-only block cannot manufacture a feed entry. Existing effective
 catalogs refuse this path. This is a production file/compiler connection, not yet
 an authenticated installed manual workflow.
 
-Authenticated manual-rule delivery and resolver installation remain source gaps.
-The daily path reads the
-current protected manual file; it does not turn a Manager identity, feed manifest,
-HTTP handler or NSD grant into resolver publication authority. Management must bind
-the actual admitted caller to the separate filter owner and current revision, then
-commit a bounded manual snapshot without weakening that boundary. The resolver
-adapter must durably retain the complete current catalog/manual and install the
-actual sealed RPZ, then prove native settlement before acknowledgement. No positive
-M caller grant, native resolver adapter or settlement issuer is added here.
+The separate fixed M source now authenticates one canonical manual operation,
+binding bootstrap principal/reference, policy/incarnation, new/base generation,
+catalog and manual hashes on its actual original-child private channel. P waits
+for successful original M exit, Release and channel closure before compiling it.
+Feed and M roles have different enrolled identities and cannot share grants.
+The same Updating/Pending/Clean transaction preserves feed timestamps on manual
+edits. `filter-publisher --manual` is the fixed source selection; both installed
+P modes and installed M still refuse before effects.
+
+The concrete resolver adapter now streams actual sealed files into fixed current/
+next/previous catalog, manual and RPZ paths, checks the enrolled resolver config,
+preserves exactly the immediately prior generation and readbacks every durable
+step. Startup constructs that adapter after opening its actual root owner.
+Uncertain install/settlement/cleanup keeps Pending. This adds no positive M
+caller grant or native settlement issuer; actual all-worker/cache settlement,
+resource/profile/loader and owned native command qualification remain absent.
 
 The adopted resource ceiling remains805306367 runtime bytes.500k and1M effective
 trigger workloads, and a512MiB workspace, are planning candidates. Native fit is

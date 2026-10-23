@@ -51,3 +51,28 @@ func TestFilterStartupRetainsPartialAndRefusesBeforeOpen(t *testing.T) {
 		})
 	}
 }
+func TestFilterStartupBindsResolverAfterRoot(t *testing.T) {
+	entry := &entryQualificationFixture{}
+	installation, e := acceptPublisherInstallation(newInstallFixture(), entry)
+	if e != nil {
+		t.Fatal(e)
+	}
+	s, _ := newFilterStoreFixture(t)
+	bound := publisherRoleBound{data: 4096, stack: 4096, nofile: 64, other: 4096, entry: 12288}
+	q := &filterQualificationFixture{envelope: filterResourceEnvelope{p: bound, updater: bound, helper: bound, fixed: publisherFixedResources{resolver: 4096, authority: 4096, owner: 4096}}}
+	opened := false
+	var cell filterInvocationCell
+	i, e := cell.prepare(entry, q, nil, time.Now().Add(time.Minute), 100000, filterStartupSource{
+		installation: func() (*publisherInstallation, error) { return installation, nil },
+		root:         func() (*filterStore, error) { opened = true; return s, nil },
+		native: func(actual *filterStore) (filterNative, error) {
+			if !opened || actual != s {
+				t.Fatal("native prebound a different root")
+			}
+			return &filterResolverNative{root: actual, settlement: &filterSettlementFixture{}}, nil
+		},
+	})
+	if e != nil || i == nil || i.root != s || i.native.(*filterResolverNative).root != s || cell.retained.Load() != i {
+		t.Fatalf("fixed resolver composition failed %v", e)
+	}
+}

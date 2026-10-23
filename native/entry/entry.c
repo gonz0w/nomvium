@@ -9,17 +9,18 @@ const char *const nv_targets[NV_ROLES] = {
 	"/usr/local/sbin/nsd-checkzone", "/usr/local/sbin/nsd-control",
 	"/usr/local/sbin/unbound-control",
 	"/usr/local/libexec/nomvium-filter-publisher",
-	"/usr/local/libexec/nomvium-feed-updater"
+	"/usr/local/libexec/nomvium-feed-updater",
+ "/usr/local/libexec/nomvium-filter-management"
 };
 static const char *const roles[NV_ROLES] = {
 	"publisher", "management", "checkzone", "nsd-control", "unbound-control",
-	"filter-publisher", "feed-updater"
+	"filter-publisher", "feed-updater", "filter-management"
 };
 const char *nv_final_promises(enum nv_role r)
 {
 	static const char *const promises[NV_ROLES] = {
 		NULL, "stdio rpath wpath cpath flock", "stdio rpath",
-		"stdio rpath inet unix", "stdio rpath inet unix", NULL, "stdio rpath inet"
+		"stdio rpath inet unix", "stdio rpath inet unix", NULL, "stdio rpath inet", "stdio rpath"
 	};
 	return r > NV_P && r < NV_ROLES ? promises[r] : NULL;
 }
@@ -44,7 +45,8 @@ static int serial(const char *s)
 }
 static int arguments(enum nv_role r, int n, char **a, const struct nv_profile *p)
 {
-	if (r == NV_P || r == NV_M || r == NV_FILTER_P || r == NV_FEED) return n == 0;
+	if (r == NV_FILTER_P) return n == 0 || (n == 1 && !strcmp(a[0], "--manual"));
+	if (r == NV_P || r == NV_M || r == NV_FEED || r == NV_FILTER_M) return n == 0;
 	if (!p->zone || strlen(p->zone) < 2 || strlen(p->zone) > 253) return 0;
 	if (r == NV_CHECK)
 		return n == 2 && !strcmp(a[0], p->zone) &&
@@ -78,7 +80,7 @@ int nv_entry(int argc, char **argv, const struct nv_profile *p, const struct nv_
 		if (!strcmp(argv[1], roles[r])) break;
 	if (r == NV_ROLES || !arguments(r, argc - 2, argv + 2, p)) return 78;
 	/* Separate profile families: NSD grants do not populate or authorize F.
-	 * A filter profile likewise needs no private-zone grant or M identity. */
+	 * A filter profile likewise needs no private-zone grant. */
 	first = r >= NV_FILTER_P ? NV_FILTER_P : NV_P;
 	end = r >= NV_FILTER_P ? NV_ROLES : NV_FILTER_P;
 	root_role = r == NV_P || r == NV_FILTER_P;

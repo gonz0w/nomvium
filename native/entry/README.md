@@ -55,7 +55,8 @@ The target descriptor adapter checks the one `closefrom` result before any lease
 image, limit, pledge or exec stage. At its fixed valid threshold, return0 or the
 documented already-empty `-1/EBADF` succeeds; interruption and every other result
 refuse without retry or a descriptor scan. Management validates its socket fd3
-first and prunes from4; every other role prunes from3. The
+first and prunes from4; filter management does likewise. F validates its eight
+write-only regular run endpoints and prunes from12; other roles prune from3. The
 [independent target-API oracle](closefrom-independent.json) predates this
 correction. The same entry-engine fixture now redirects descriptor metadata,
 socket-option and pruning calls as well as limits. It exercises the actual

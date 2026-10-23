@@ -40,3 +40,18 @@ writer/control close error and stage identity/sync/readback/cleanup failure all
 refuse without inferred reclamation. Daily composition is a fixed invocation,
 not a running scheduler. Its default installed gate stays false. Portable tests
 intercept process/socket/security boundaries and use only new owned fixtures.
+
+## Connected manual and resolver source
+
+The fixed filter-management role now uses4 inherited descriptors and its own
+enrolled UID/GID/image; F retains12 and a different identity. The same original
+child owner/kernel wait/Release/channel proof drives either role, never both.
+The actual M handler authenticates and sends one revision-bound edit; P alone
+streams protected current files and reserves native intent. Default P/M entries
+remain refusing. The fixed resolver adapter is constructed after the actual root
+opens, consumes still-owned sealed artifacts, checks root config identity, and
+retains exact current/previous product files across atomic replacements.
+
+See [the engineering contract](EDD.md) for the complete576MiB conservative source
+disk estimate and [finite native prerequisites](TDD.md#finite-first-openbsd-qualification-plan-73).
+There is still no positive native settlement or installed qualification issuer.

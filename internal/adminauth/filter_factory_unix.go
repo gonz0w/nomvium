@@ -16,9 +16,11 @@ import (
 )
 
 const filterUpdaterPath = "/usr/local/libexec/nomvium-feed-updater"
+const filterManagementPath = "/usr/local/libexec/nomvium-filter-management"
 
 type filterResourceEnvelope struct {
 	p, updater, helper publisherRoleBound
+	management         publisherRoleBound
 	fixed              publisherFixedResources
 }
 
@@ -29,6 +31,13 @@ func (e filterResourceEnvelope) charge() (uint64, uint64, bool) {
 	fixed, ok4 := e.fixed.charge()
 	if !ok || !ok2 || !ok3 || !ok4 || e.updater.nofile < 12 || e.updater.data > e.p.data || e.updater.stack > e.p.stack || e.updater.nofile > e.p.nofile || e.helper.data > e.p.data || e.helper.stack > e.p.stack || e.helper.nofile > e.p.nofile {
 		return 0, 0, false
+	}
+	if e.management != (publisherRoleBound{}) {
+		m, valid := e.management.peak()
+		if !valid || e.management.data > e.p.data || e.management.stack > e.p.stack || e.management.nofile > e.p.nofile {
+			return 0, 0, false
+		}
+		f = max(f, m)
 	}
 	base, good := publisherSum(p, fixed)
 	if !good {
@@ -139,7 +148,7 @@ func (i *filterInstalledInvocation) run(ctx context.Context) error {
 	}
 	bounded, cancel := context.WithDeadline(ctx, i.until)
 	defer cancel()
-	return runFilterRefresh(bounded, i.root, i.job, i.native, i.now)
+	return runFilterUpdate(bounded, i.root, i.job, i.native, i.now, i.job.manualMode)
 }
 
 type filterUpdaterJob struct {
@@ -155,11 +164,21 @@ type filterUpdaterJob struct {
 	started, setupKnown, terminal, success, closed, uncertain bool
 	charged                                                   uint64
 	temporary                                                 [2]filterHeldFile
+	manualMode                                                bool
+	input                                                     *os.File // Borrowed operator stdin, handed only to the original M.
+	hello                                                     filtering.ManualHello
+	edit                                                      *filtering.ManualEdit
 }
 
 func (j *filterUpdaterJob) admission(s *filterStore) error {
 	if j == nil || s != j.root || j.uncertain || j.profile.admission(s) != nil || !time.Now().Before(j.until) {
 		return ErrNativeQualification
+	}
+	if j.manualMode {
+		q, ok := j.profile.base.(filterManualInstalledQualification)
+		if !ok || j.input == nil || q.manualAdmission(s, j.input) != nil {
+			return ErrNativeQualification
+		}
 	}
 	if _, _, ok := j.profile.envelope.charge(); !ok {
 		return ErrNativeQualification
@@ -184,6 +203,19 @@ func (j *filterUpdaterJob) produce(ctx context.Context) (filtering.Manifest, err
 	if e = j.start(); e != nil {
 		return filtering.Manifest{}, e
 	}
+	if j.manualMode {
+		j.hello = filtering.ManualHello{Version: 1, Binding: filtering.ManualBinding{Binding: filtering.Binding{Policy: j.root.policyHash, Incarnation: j.root.policy.Incarnation, Generation: j.root.state.MaxGeneration}, Base: j.root.state.AckGeneration, Manual: j.root.state.AckManual, Catalog: j.root.state.Catalog}, Reference: j.root.policy.Reference, Principal: j.root.policy.Principal}
+		if e = filtering.WriteManualHello(j.child.channel, j.hello); e != nil {
+			return filtering.Manifest{}, e
+		}
+		r, e := filtering.ReadManualResponse(j.child.channel, j.hello.Binding)
+		if e != nil || ctx.Err() != nil || r.Kind != "Edit" {
+			return filtering.Manifest{}, ErrInput
+		}
+		j.edit = r.Edit
+		j.manifest = filtering.Manifest{Sources: append([]filtering.Receipt(nil), j.root.state.Sources...)}
+		return j.manifest, nil
+	}
 	b := filtering.Binding{Policy: j.root.policyHash, Incarnation: j.root.policy.Incarnation, Generation: j.root.state.MaxGeneration}
 	request := filtering.WorkerRequest{Version: 1, Binding: b, Sources: append([]filtering.EnrolledSource(nil), j.root.policy.Sources...)}
 	if e = filtering.WriteWorkerRequest(j.child.channel, request); e != nil {
@@ -197,8 +229,12 @@ func (j *filterUpdaterJob) produce(ctx context.Context) (filtering.Manifest, err
 	return j.manifest, nil
 }
 func (j *filterUpdaterJob) start() error {
-	digest, e := j.profile.base.executableDigest(filterUpdaterPath)
-	if e != nil || digest != j.root.policy.UpdaterSHA256 || j.admission(j.root) != nil {
+	target, want, role, uid, gid := filterUpdaterPath, j.root.policy.UpdaterSHA256, "feed-updater", j.root.policy.UpdaterUID, j.root.policy.UpdaterGID
+	if j.manualMode {
+		target, want, role, uid, gid = filterManagementPath, j.root.policy.ManagementSHA256, "filter-management", j.root.policy.ManagementUID, j.root.policy.ManagementGID
+	}
+	digest, e := j.profile.base.executableDigest(target)
+	if e != nil || digest != want || j.admission(j.root) != nil || j.manualMode && (j.input == nil || uid == 0 || gid == 0 || !identifier(j.root.policy.Principal) || j.profile.envelope.management == (publisherRoleBound{})) {
 		return ErrNativeQualification
 	}
 	openNull := func() (*os.File, error) { return os.OpenFile("/dev/null", os.O_RDWR, 0) }
@@ -239,15 +275,19 @@ func (j *filterUpdaterJob) start() error {
 		setupErr = parent.SetDeadline(j.until)
 	}
 	files := []*os.File{null, null, null, inherited}
-	for i := range j.work.writers {
-		files = append(files, j.work.writers[i].file)
+	if j.manualMode {
+		files[0] = j.input
+	} else {
+		for i := range j.work.writers {
+			files = append(files, j.work.writers[i].file)
+		}
 	}
-	attr := &os.ProcAttr{Dir: "/", Env: []string{"PATH=/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin:/usr/local/sbin", "LANG=C"}, Files: files, Sys: &syscall.SysProcAttr{Setpgid: true, Credential: &syscall.Credential{Uid: j.root.policy.UpdaterUID, Gid: j.root.policy.UpdaterGID, Groups: []uint32{j.root.policy.UpdaterGID}}}}
+	attr := &os.ProcAttr{Dir: "/", Env: []string{"PATH=/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin:/usr/local/sbin", "LANG=C"}, Files: files, Sys: &syscall.SysProcAttr{Setpgid: true, Credential: &syscall.Credential{Uid: uid, Gid: gid, Groups: []uint32{gid}}}}
 	if j.admission(j.root) != nil {
 		setupErr = ErrUnavailable
 	}
 	if setupErr == nil {
-		child.process, e = start(publisherEntryPath, []string{publisherEntryPath, "feed-updater"}, attr)
+		child.process, e = start(publisherEntryPath, []string{publisherEntryPath, role}, attr)
 		if child.process != nil {
 			child.startPID = child.process.Pid
 		}
@@ -280,6 +320,14 @@ func (j *filterUpdaterJob) start() error {
 		return ErrUnavailable
 	}
 	return nil
+}
+func (j *filterUpdaterJob) compileManual(s *filterStore) (filtering.Candidate, filtering.Artifact, error) {
+	if !j.manualMode || j.edit == nil || !j.terminal || !j.success || j.admission(s) != nil {
+		return filtering.Candidate{}, filtering.Artifact{}, ErrNativeQualification
+	}
+	b := j.hello.Binding
+	expected := filterManualRevision{b.Binding.Policy, b.Binding.Incarnation, b.Manual, b.Base, b.Catalog}
+	return j.work.compileManual(s, expected, *j.edit)
 }
 
 type filterFLease struct{ job *filterUpdaterJob }

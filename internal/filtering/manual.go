@@ -5,7 +5,10 @@ import "io"
 
 // ManualEdit is one exact-name operation. Authorization and current-generation
 // comparison belong to the serialized owner, not these request data.
-type ManualEdit struct{ Name, Action string }
+type ManualEdit struct {
+	Name   string `json:"name"`
+	Action string `json:"action"`
+}
 
 // EditManual streams an edit against the actual current manual bytes. Output is
 // unpublished staging until the entire input hash/grammar has been checked.

@@ -10,11 +10,18 @@ import (
 )
 
 func main() {
-	if len(os.Args) != 1 {
+	manual := len(os.Args) == 2 && os.Args[1] == "--manual"
+	if len(os.Args) != 1 && !manual {
 		fmt.Fprintln(os.Stderr, "filter publisher takes no request-selected arguments")
 		os.Exit(2)
 	}
-	if e := adminauth.RunFilterPublisher(context.Background(), os.Stdout); e != nil {
+	var e error
+	if manual {
+		e = adminauth.RunManualFilterPublisher(context.Background(), os.Stdin, os.Stdout)
+	} else {
+		e = adminauth.RunFilterPublisher(context.Background(), os.Stdout)
+	}
+	if e != nil {
 		fmt.Fprintln(os.Stderr, e)
 		os.Exit(1)
 	}

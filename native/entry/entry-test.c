@@ -58,7 +58,7 @@ static int limits(void *v, const struct nv_limit *l)
 }
 static const char *const expected_promises[NV_ROLES] = {
 	NULL, "stdio rpath wpath cpath flock", "stdio rpath",
-	"stdio rpath inet unix", "stdio rpath inet unix", NULL, "stdio rpath inet"
+	"stdio rpath inet unix", "stdio rpath inet unix", NULL, "stdio rpath inet", "stdio rpath"
 };
 static int leaf(void *v, enum nv_role r, const char *current, const char *final)
 {
@@ -157,13 +157,13 @@ static void check_descriptors(struct nv_profile *p, struct nv_ops *o, char *vect
 			memset(f, 0, sizeof(*f));
 			descriptor_calls = descriptor_stat_calls = descriptor_option_calls = 0;
 			descriptor_bad_fd3 = 0;
-			descriptor_low = role == NV_FEED ? 12 : role == NV_M ? 4 : 3;
+			descriptor_low = role == NV_FEED ? 12 : (role == NV_M || role == NV_FILTER_M) ? 4 : 3;
 			descriptor_fcntl_calls=descriptor_bad_run=0;
 			descriptor_result = cases[c].result; descriptor_errno = cases[c].error;
 			assert(nv_entry(n, vectors[role], p, o) == 78);
 			assert(descriptor_calls == 1);
-			assert(descriptor_stat_calls == (role == NV_FEED ? 9 : role == NV_M));
-			assert(descriptor_option_calls == (role == NV_M || role == NV_FEED));
+			assert(descriptor_stat_calls == (role == NV_FEED ? 9 : (role == NV_M || role == NV_FILTER_M)));
+			assert(descriptor_option_calls == (role == NV_M || role == NV_FILTER_M || role == NV_FEED));
 			assert(descriptor_fcntl_calls == (role == NV_FEED ? 8 : 0));
 			assert(f->execs == cases[c].accept);
 			if (!cases[c].accept) assert(f->stage == 2 && f->pledges == 0);
@@ -270,10 +270,12 @@ int main(void)
 		{NV_ENTRY_PATH, "unbound-control", "-c", "/var/unbound/etc/unbound.conf", "flush_zone", "home.arpa.", NULL},
 		{NV_ENTRY_PATH, "filter-publisher", NULL},
 		{NV_ENTRY_PATH, "feed-updater", NULL},
-		{NV_ENTRY_PATH, "nsd-control", "-c", "/var/nsd/etc/nsd.conf", "nomvium_begin", "home.arpa.", "4294967295", (char *)hash, (char *)hash, NULL}
+ {NV_ENTRY_PATH, "filter-management", NULL},
+		{NV_ENTRY_PATH, "nsd-control", "-c", "/var/nsd/etc/nsd.conf", "nomvium_begin", "home.arpa.", "4294967295", (char *)hash, (char *)hash, NULL},
+		{NV_ENTRY_PATH, "filter-publisher", "--manual", NULL}
 	};
 	int i, n, fail;
-	for (i = 0; i < 8; ++i) {
+	for (i = 0; i < 10; ++i) {
 		for (n = 0; vectors[i][n]; ++n) {}
 		for (fail = 0; fail <= 6; ++fail) {
 			memset(&f, 0, sizeof(f));
@@ -315,8 +317,8 @@ int main(void)
 	check_descriptors(&p, &o, vectors);
 	vectors[0][1] = "arbitrary-executable";
 	assert(nv_entry(2, vectors[0], &p, &o) == 78 && f.stage == 0);
-	vectors[7][6] = "4294967296";
-	assert(nv_entry(9, vectors[7], &p, &o) == 78 && f.stage == 0);
+	vectors[8][6] = "4294967296";
+	assert(nv_entry(9, vectors[8], &p, &o) == 78 && f.stage == 0);
 	check_limits();
 	/* Connect the actual redirected system limit function to the entry engine.
 	 * Every syscall error, including CORE, stops before pledge and target exec. */
