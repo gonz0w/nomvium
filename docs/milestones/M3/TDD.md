@@ -18,6 +18,11 @@ Freeze independent literal expectations before implementation:
 | Native failure or settlement/cleanup unknown | Pending retained; next normal update refused |
 | Known clean success | exact candidate/generation acknowledgement only after durable completion |
 | Rollback | new generation, same validation/settlement/cleanup gates |
+| Remove exact exception with a retained feed entry | restore that feed trigger without downloading feeds |
+| Remove manual-only block | remove it, never turn it into feed provenance |
+| Legacy effective-only/wrong-hash/unsorted retained catalog | refuse manual recompilation; current files unchanged |
+| Wrong current revision/manual drift/new-manual readback failure | no sealed candidate or native publication |
+| Sealed artifact handoff | consume actual still-owned readers, reject after close; no digest-selected input |
 
 Use synthetic readers, bounded retained files and intercepted OS boundaries;
 do not download feeds or execute DNS in portable tests. Include natural-scale

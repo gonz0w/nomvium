@@ -26,7 +26,20 @@ Trusted manual rules use sorted unique `name. TAB block|except LF` records. Both
 input bytes and resulting catalog/RPZ are bounded64MiB and1M records. Protected
 suffixes and exact infrastructure names come from root policy; protection wins
 even over a manual block. Exact exceptions win over every matching exact block.
-The canonical catalog records source bitsets and a separate manual-block flag.
+The `NVFILTER2` canonical catalog retains every accepted feed name and source
+bitset, including exact-excepted and protected names, plus current manual-only
+rows. Its reason is feed/manual/except/protected; protected policy wins. The
+64MiB/1M catalog bounds cover retained rows, while Candidate.Records counts only
+effective RPZ triggers. An effective-only legacy catalog cannot reconstruct a
+removed exception and is refused for manual-only recompilation. The root owner
+must persist the complete acknowledged catalog as protected
+`/var/db/nomvium-filter/filter.catalog`; its exact hash/length and source ordering
+remain bound to current policy/state. It is data, never current-owner authority.
+One exact-name block/except/remove streams over the actual acknowledged manual
+file, binding policy/incarnation/current generation/catalog/manual hashes. It
+stages a fresh snapshot and recompiles from retained feed bits without F/network.
+Old manual-only rows never become feed input. Both current files remain unchanged
+until the separate Pending/native transaction installs and settles the candidate.
 P renders an RPZ using relative QNAME owners with CNAME root (NXDOMAIN), never
 PASSTHRU, provider-selected redirects or executable configuration. The filter
 SOA generation is separate from NSD and cannot wrap/reuse. The resolver profile
@@ -44,8 +57,14 @@ flush_zone success is insufficient: retained flush_zone only expires selected
 entries and is not proved complete cache/in-flight/all-worker settlement.
 No positive installed native capability is supplied by these source changes.
 
-Workspace closure is old catalog+old RPZ+F runs+new catalog+new RPZ+bounded
-metadata/temporary overhead: five64MiB groups=320MiB before overhead.512MiB is a
+Feed workspace closure is old catalog+old RPZ+F runs+new catalog+new RPZ+current
+manual+bounded metadata/temporary overhead: six64MiB groups=384MiB before overhead.512MiB is a
 planning candidate only. New F inherited descriptors/syscalls, file size and
 closed resource envelope require native proof; the old4-FD M profile does not
 cover F. Keep P/M-or-F/helper overlap within the existing adopted group ceilings.
+
+Manual compilation also retains old/new manual snapshots (up to64MiB each).
+Its source workspace is old catalog/RPZ + new catalog/RPZ + old/new manual =
+384MiB before metadata/native-copy/rollback overhead; F's run group is absent.
+The former320MiB list omitted manual bytes.512MiB remains only a planning
+candidate, not a complete native storage/RAM proof or an increased hard limit.

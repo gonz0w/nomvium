@@ -4,6 +4,8 @@ package adminauth
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -129,7 +131,7 @@ func newFilterStoreFixture(t *testing.T) (*filterStore, *filterFilesFixture) {
 	s := filterState{Version: 1, Policy: publisherDigest(pb), Incarnation: p.Incarnation, Phase: "Clean", MaxGeneration: 7, AckGeneration: 7, Catalog: filtering.Artifact{Bytes: 10, SHA256: strings.Repeat("e", 64)}, RPZ: filtering.Artifact{Bytes: 20, SHA256: strings.Repeat("f", 64)}}
 	s.Sources = []filtering.Receipt{{Source: p.Sources[0].Source, Bytes: 10, SHA256: strings.Repeat("1", 64), Names: 1}}
 	s.Settlement = strings.Repeat("9", 64)
-	s.AckManual = strings.Repeat("2", 64)
+	s.AckManual = publisherDigest([]byte("alias.ads.example.\texcept\n"))
 	sb, _ := json.Marshal(s)
 	eb, _ := json.Marshal(struct {
 		Version     uint8  `json:"v"`
@@ -210,6 +212,9 @@ func (j *filterJobFixture) runs() []io.Reader {
 }
 func (j *filterJobFixture) manual() (io.Reader, error) {
 	j.trace = append(j.trace, "manual")
+	if j.fault == "manual-drift" {
+		return strings.NewReader("alias.ads.example.\tblock\n"), nil
+	}
 	return strings.NewReader("alias.ads.example.\texcept\n"), nil
 }
 func (j *filterJobFixture) outputs() (io.Writer, io.Writer, error) { return &j.catalog, &j.rpz, nil }
@@ -219,6 +224,9 @@ func (j *filterJobFixture) seal(filtering.Candidate) error {
 		return ErrUnavailable
 	}
 	return nil
+}
+func (j *filterJobFixture) artifacts(filtering.Candidate) (io.Reader, io.Reader, io.Reader, error) {
+	return bytes.NewReader(j.catalog.Bytes()), bytes.NewReader(j.rpz.Bytes()), strings.NewReader("alias.ads.example.\texcept\n"), nil
 }
 func (j *filterJobFixture) close() error {
 	j.closed++
@@ -243,6 +251,17 @@ func (n *filterNativeFixture) apply(_ context.Context, p filterPlan) ([32]byte, 
 	if p.owner.state.Phase != "Pending" || p.owner.state.Pending == nil || *p.owner.state.Pending != p.candidate {
 		return [32]byte{}, ErrUnavailable
 	}
+	if p.artifacts == nil {
+		return [32]byte{}, ErrUnavailable
+	}
+	catalog, rpz, manual, e := p.artifacts.artifacts(p.candidate)
+	if e != nil || filterReadback(catalog, p.candidate.Catalog) != nil || filterReadback(rpz, p.candidate.RPZ) != nil {
+		return [32]byte{}, ErrUnavailable
+	}
+	h := sha256.New()
+	if _, e = io.Copy(h, manual); e != nil || hex.EncodeToString(h.Sum(nil)) != p.owner.state.Manual {
+		return [32]byte{}, ErrUnavailable
+	}
 	if n.fault {
 		return [32]byte{}, ErrUnavailable
 	}
@@ -250,7 +269,7 @@ func (n *filterNativeFixture) apply(_ context.Context, p filterPlan) ([32]byte, 
 }
 
 func TestFilterConnectedRefreshAndFailures(t *testing.T) {
-	for _, fault := range []string{"none", "source", "retire", "seal", "close", "native", "pending-write", "pending-sync", "completion-sync"} {
+	for _, fault := range []string{"none", "source", "manual-drift", "retire", "seal", "close", "native", "pending-write", "pending-sync", "completion-sync"} {
 		t.Run(fault, func(t *testing.T) {
 			s, f := newFilterStoreFixture(t)
 			j := &filterJobFixture{store: s, fault: fault}
@@ -273,7 +292,7 @@ func TestFilterConnectedRefreshAndFailures(t *testing.T) {
 				if e != nil || s.state.Phase != "Clean" || s.state.AckGeneration != 8 || s.state.LastSuccess != 100000 || f.lockHeld || j.closed != 1 {
 					t.Fatalf("connected refresh failed:%v", e)
 				}
-				if j.catalog.String() != "target.ads.example.\t01\tfeed\n" {
+				if j.catalog.String() != "NVFILTER2\nalias.ads.example.\t01\texcept\nfeeds.example.\t01\tprotected\ntarget.ads.example.\t01\tfeed\nx.home.arpa.\t01\tprotected\n" {
 					t.Fatal("actual P protections/exception not enforced")
 				}
 				if len(s.state.Sources) != 1 || s.state.Sources[0] != j.manifest.Sources[0] || s.state.AckManual != publisherDigest([]byte("alias.ads.example.\texcept\n")) {
@@ -289,10 +308,10 @@ func TestFilterConnectedRefreshAndFailures(t *testing.T) {
 				if s.state.AckGeneration != 7 {
 					t.Fatal("failed refresh replaced last-good")
 				}
-				if len(s.state.Sources) != 1 || s.state.Sources[0].SHA256 != strings.Repeat("1", 64) || s.state.Settlement != strings.Repeat("9", 64) || s.state.AckManual != strings.Repeat("2", 64) {
+				if len(s.state.Sources) != 1 || s.state.Sources[0].SHA256 != strings.Repeat("1", 64) || s.state.Settlement != strings.Repeat("9", 64) || s.state.AckManual != publisherDigest([]byte("alias.ads.example.\texcept\n")) {
 					t.Fatal("failure replaced last-good provenance")
 				}
-				if fault == "source" || fault == "seal" {
+				if fault == "source" || fault == "seal" || fault == "manual-drift" {
 					if s.state.Phase != "Clean" || s.state.Failure != "source-rejected" || f.lockHeld || n.calls != 0 {
 						t.Fatal("known pre-effect failure mishandled")
 					}

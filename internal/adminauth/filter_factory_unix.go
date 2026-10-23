@@ -336,6 +336,12 @@ func (j *filterUpdaterJob) seal(c filtering.Candidate) error {
 	}
 	return j.work.seal(c)
 }
+func (j *filterUpdaterJob) artifacts(c filtering.Candidate) (io.Reader, io.Reader, io.Reader, error) {
+	if j.admission(j.root) != nil || !j.terminal || j.closed {
+		return nil, nil, nil, ErrUnavailable
+	}
+	return j.work.artifacts(c)
+}
 func (j *filterUpdaterJob) close() error {
 	if j == nil || j.closed || !j.terminal || j.uncertain {
 		return ErrUnavailable

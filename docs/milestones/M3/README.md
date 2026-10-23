@@ -22,13 +22,23 @@ no timer or service. Partial startup and unknown cleanup retain the same invocat
 Portable tests intercept all process/socket/limit/credential boundaries. No installed
 qualification issuer or native resolver settlement implementation is supplied.
 
-Authenticated manual-rule editing is still a source gap. The daily path reads the
+The retained-feed/manual compiler now operates on actual protected current files:
+it streams one exact block/except/remove, rejects stale revisions or manual drift,
+preserves suppressed feed names, seals held new files and hands real artifact
+readers to the publisher boundary. Removing an exception restores its feed block;
+removing a manual-only block cannot manufacture a feed entry. Existing effective-only
+catalogs refuse this path. This is a production file/compiler connection, not yet
+an authenticated installed manual workflow.
+
+Authenticated manual-rule delivery and resolver installation remain source gaps.
+The daily path reads the
 current protected manual file; it does not turn a Manager identity, feed manifest,
 HTTP handler or NSD grant into resolver publication authority. Management must bind
 the actual admitted caller to the separate filter owner and current revision, then
-commit a bounded manual snapshot without weakening that boundary. Accepted-feed
-retention/reuse for manual-only changes also needs concrete production composition;
-the current compiler alone is not that storage or caller owner.
+commit a bounded manual snapshot without weakening that boundary. The resolver
+adapter must durably retain the complete current catalog/manual and install the
+actual sealed RPZ, then prove native settlement before acknowledgement. No positive
+M caller grant, native resolver adapter or settlement issuer is added here.
 
 The adopted resource ceiling remains805306367 runtime bytes.500k and1M effective
 trigger workloads, and a512MiB workspace, are planning candidates. Native fit is

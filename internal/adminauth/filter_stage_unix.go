@@ -63,6 +63,10 @@ type filterWork struct {
 	created                                 map[string]verifierFacts
 	catalog, rpz, manual, baseSync, dirSync filterHeldFile
 	manualFacts                             verifierFacts
+	currentCatalog, manualNext              filterHeldFile
+	currentCatalogFacts                     verifierFacts
+	sealed                                  *filtering.Candidate
+	manualArtifact                          filtering.Artifact
 	calls                                   filterWorkCalls
 	retired, closed, uncertain              bool
 	baseCloseTried, dirCloseTried           bool
@@ -321,7 +325,25 @@ func (w *filterWork) seal(c filtering.Candidate) error {
 	if e != nil || e2 != nil || af != w.manualFacts || nf != af || w.calls.sync(w.dirSync.file) != nil {
 		return ErrUnavailable
 	}
-	return w.guard()
+	if w.guard() != nil {
+		return ErrUnavailable
+	}
+	w.sealed = &c
+	return nil
+}
+
+// artifacts transfers readers of the actual sealed, still-owned files to the
+// resolver adapter. Hashes alone never select native input or grant authority.
+func (w *filterWork) artifacts(c filtering.Candidate) (io.Reader, io.Reader, io.Reader, error) {
+	if w == nil || w.closed || w.sealed == nil || *w.sealed != c || w.guard() != nil {
+		return nil, nil, nil, ErrUnavailable
+	}
+	manual := w.manual.file
+	size := w.manualFacts.size
+	if w.manualNext.file != nil {
+		manual, size = w.manualNext.file, w.manualArtifact.Bytes
+	}
+	return io.NewSectionReader(w.catalog.file, 0, c.Catalog.Bytes), io.NewSectionReader(w.rpz.file, 0, c.RPZ.Bytes), io.NewSectionReader(manual, 0, size), nil
 }
 
 // Disposal is limited to exact files created by THIS original job, after known
@@ -346,7 +368,7 @@ func (w *filterWork) close() error {
 	for _, v := range []struct {
 		name string
 		f    *filterHeldFile
-	}{{"catalog", &w.catalog}, {"rpz", &w.rpz}} {
+	}{{"catalog", &w.catalog}, {"rpz", &w.rpz}, {"manual-next", &w.manualNext}} {
 		if v.f.file != nil {
 			names = append(names, v.name)
 		}
@@ -355,6 +377,9 @@ func (w *filterWork) close() error {
 		}
 	}
 	if w.manual.close() != nil {
+		w.uncertain = true
+	}
+	if w.currentCatalog.close() != nil {
 		w.uncertain = true
 	}
 	if w.uncertain {

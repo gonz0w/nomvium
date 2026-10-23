@@ -26,11 +26,14 @@ type filterUpdateIO interface {
 	manual() (io.Reader, error) // actual root-protected current manual snapshot
 	outputs() (io.Writer, io.Writer, error)
 	seal(filtering.Candidate) error // exact readback, file+directory durability
-	close() error                   // one close per remaining owned descriptor, no file disposal
+	artifacts(filtering.Candidate) (io.Reader, io.Reader, io.Reader, error)
+	close() error // one close per remaining owned descriptor, no file disposal
 }
 type filterPlan struct {
 	owner     *filterStore
 	candidate filtering.Candidate
+	// Actual retained artifact owner, not digest-only publication instructions.
+	artifacts filterUpdateIO
 }
 type filterNative interface {
 	admission(*filterStore) error
@@ -112,7 +115,7 @@ func runFilterRefresh(ctx context.Context, s *filterStore, job filterUpdateIO, n
 	}
 	sum := sha256.New()
 	candidate, e := filtering.Compile(policy, manifest, job.runs(), io.TeeReader(manual, sum), catalog, rpz, s.state.MaxGeneration)
-	if e != nil || job.seal(candidate) != nil {
+	if e != nil || hex.EncodeToString(sum.Sum(nil)) != s.state.AckManual || job.seal(candidate) != nil {
 		return reject()
 	}
 	if ctx.Err() != nil || job.admission(s) != nil || native.admission(s) != nil {
@@ -126,7 +129,7 @@ func runFilterRefresh(ctx context.Context, s *filterStore, job filterUpdateIO, n
 	if e = s.put(state); e != nil {
 		return e
 	}
-	settlement, e := native.apply(ctx, filterPlan{s, candidate})
+	settlement, e := native.apply(ctx, filterPlan{owner: s, candidate: candidate, artifacts: job})
 	if e != nil || settlement == ([32]byte{}) {
 		return ErrUnavailable
 	}

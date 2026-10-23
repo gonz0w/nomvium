@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"hash"
 	"io"
+	"strconv"
 	"strings"
 )
 
@@ -26,6 +27,10 @@ type Candidate struct {
 	Records      uint64
 	Catalog, RPZ Artifact
 }
+
+// CatalogHeader distinguishes complete retained feed state from the old
+// effective-only catalog. The latter cannot safely undo a manual exception.
+const CatalogHeader = "NVFILTER2\n"
 
 func (p Policy) valid() bool {
 	if len(p.Sources) < 1 || len(p.Sources) > MaxSources || len(p.ProtectedSuffixes) > 256 || len(p.ProtectedNames) > 256 {
@@ -211,30 +216,119 @@ func Compile(p Policy, m Manifest, runs []io.Reader, manual io.Reader, catalog, 
 	if runBytes > MaxInputBytes || runRows > names {
 		return empty, ErrLimit
 	}
+	return compile(p, &runFeeds{heap: h}, manual, catalog, rpz, generation)
+}
+
+type feedStream interface{ next() (string, uint8, error) }
+type runFeeds struct{ heap runHeap }
+
+func (f *runFeeds) next() (string, uint8, error) {
+	if f.heap.Len() == 0 {
+		return "", 0, nil
+	}
+	name, mask := f.heap[0].name, uint8(0)
+	for f.heap.Len() > 0 && f.heap[0].name == name {
+		r := heap.Pop(&f.heap).(*runReader)
+		mask |= r.source
+		ok, e := r.next()
+		if e != nil {
+			return "", 0, e
+		}
+		if ok {
+			heap.Push(&f.heap, r)
+		}
+	}
+	return name, mask, nil
+}
+
+type retainedFeeds struct {
+	lines   *lines
+	want    Artifact
+	sources int
+	prior   string
+	rows    uint64
+}
+
+func (f *retainedFeeds) next() (string, uint8, error) {
+	for {
+		line, ok, e := f.lines.next()
+		if e != nil {
+			return "", 0, e
+		}
+		if !ok {
+			if f.lines.bytes != f.want.Bytes || f.lines.digest() != f.want.SHA256 {
+				return "", 0, ErrInput
+			}
+			return "", 0, nil
+		}
+		fields := strings.Split(line, "\t")
+		if !f.lines.canonicalLine || len(fields) != 3 {
+			return "", 0, ErrInput
+		}
+		name, err := Name(fields[0])
+		mask, me := strconv.ParseUint(fields[1], 16, 8)
+		flag := fields[2]
+		if err != nil || name != fields[0] || name <= f.prior || me != nil || fmt.Sprintf("%02x", mask) != fields[1] || mask >= 1<<f.sources || flag != "feed" && flag != "manual" && flag != "except" && flag != "protected" || mask == 0 && flag == "feed" {
+			return "", 0, ErrInput
+		}
+		f.prior = name
+		f.rows++
+		if f.rows > MaxRecords {
+			return "", 0, ErrLimit
+		}
+		// Prior manual-only rows are not feed input. Current manual rules are
+		// independently read again, so removal cannot preserve a stale block.
+		if mask != 0 {
+			return name, uint8(mask), nil
+		}
+	}
+}
+
+// CompileRetained recompiles the actual acknowledged catalog with a new trusted
+// manual snapshot. expected must come from the held current owner; hashes and
+// parsed bytes supply no caller, freshness or publication authority. This never
+// fetches feeds and never accepts legacy effective-only catalogs.
+func CompileRetained(p Policy, expected Artifact, current, manual io.Reader, catalog, rpz io.Writer, generation uint32) (Candidate, error) {
+	if !p.valid() || generation == 0 || current == nil || manual == nil || catalog == nil || rpz == nil || expected.Bytes < int64(len(CatalogHeader)) || expected.Bytes > MaxArtifactBytes {
+		return Candidate{}, ErrInput
+	}
+	f := &retainedFeeds{lines: newLines(current, MaxArtifactBytes), want: expected, sources: len(p.Sources)}
+	header, ok, e := f.lines.next()
+	if e != nil || !ok || !f.lines.canonicalLine || header+"\n" != CatalogHeader {
+		return Candidate{}, ErrInput
+	}
+	return compile(p, f, manual, catalog, rpz, generation)
+}
+
+func compile(p Policy, feeds feedStream, manual io.Reader, catalog, rpz io.Writer, generation uint32) (Candidate, error) {
+	var empty Candidate
 	mr := &manualReader{lines: newLines(manual, MaxArtifactBytes)}
 	if _, err := mr.next(); err != nil {
 		return empty, err
 	}
 	cw, rw := newArtifact(catalog), newArtifact(rpz)
+	if err := cw.put(CatalogHeader); err != nil {
+		return empty, err
+	}
 	if err := rw.put(fmt.Sprintf("$ORIGIN nomvium-rpz.\n$TTL 60\n@ IN SOA localhost. hostmaster.localhost. ( %d 60 60 86400 60 )\n@ IN NS localhost.\n", generation)); err != nil {
 		return empty, err
 	}
-	count := uint64(0)
-	for h.Len() > 0 || mr.name != "" {
+	count, rows := uint64(0), uint64(0)
+	feedName, feedMask, e := feeds.next()
+	if e != nil {
+		return empty, e
+	}
+	for feedName != "" || mr.name != "" {
 		name := mr.name
-		if h.Len() > 0 && (name == "" || h[0].name < name) {
-			name = h[0].name
+		if feedName != "" && (name == "" || feedName < name) {
+			name = feedName
 		}
 		mask := uint8(0)
-		for h.Len() > 0 && h[0].name == name {
-			r := heap.Pop(&h).(*runReader)
-			mask |= r.source
-			ok, err := r.next()
-			if err != nil {
-				return empty, err
-			}
-			if ok {
-				heap.Push(&h, r)
+		if feedName == name {
+			mask = feedMask
+			feedName, feedMask, e = feeds.next()
+			if e != nil {
+				return empty, e
 			}
 		}
 		manualBlock, except := false, false
@@ -245,7 +339,24 @@ func Compile(p Policy, m Manifest, runs []io.Reader, manual io.Reader, catalog, 
 				return empty, err
 			}
 		}
-		if except || p.protected(name) || mask == 0 && !manualBlock {
+		flag := "feed"
+		if manualBlock {
+			flag = "manual"
+		}
+		if except {
+			flag = "except"
+		}
+		if p.protected(name) {
+			flag = "protected"
+		}
+		rows++
+		if rows > MaxRecords {
+			return empty, ErrLimit
+		}
+		if err := cw.put(fmt.Sprintf("%s\t%02x\t%s\n", name, mask, flag)); err != nil {
+			return empty, err
+		}
+		if flag == "except" || flag == "protected" {
 			continue
 		}
 		// A relative QNAME trigger is suffixed by the RPZ zone. Reject a
@@ -257,13 +368,6 @@ func Compile(p Policy, m Manifest, runs []io.Reader, manual io.Reader, catalog, 
 		count++
 		if count > MaxRecords {
 			return empty, ErrLimit
-		}
-		flag := "feed"
-		if manualBlock {
-			flag = "manual"
-		}
-		if err := cw.put(fmt.Sprintf("%s\t%02x\t%s\n", name, mask, flag)); err != nil {
-			return empty, err
 		}
 		// No final dot on a relative RPZ QNAME owner; CNAME root is local NXDOMAIN.
 		if err := rw.put(strings.TrimSuffix(name, ".") + " CNAME .\n"); err != nil {

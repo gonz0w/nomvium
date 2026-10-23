@@ -43,7 +43,7 @@ func TestFeedToProtectedRPZ(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	want := "manual.ads.example.\t00\tmanual\nother.ads.example.\t02\tfeed\ntarget.ads.example.\t03\tfeed\n"
+	want := "NVFILTER2\nalias.ads.example.\t01\texcept\nmanual.ads.example.\t00\tmanual\nother.ads.example.\t02\tfeed\nprivate.lan.\t01\tprotected\nprotected.example.\t02\tprotected\ntarget.ads.example.\t03\tfeed\n"
 	if catalog.String() != want || c.Records != 3 {
 		t.Fatalf("wrong protected/exception/provenance result: %q", catalog.String())
 	}
