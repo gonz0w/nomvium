@@ -70,6 +70,8 @@ The [typed publisher completion](docs/milestones/M2/publisher-outcome-source.md)
 distinguishes sealed Applied from verified NoApply and binds final output to the
 exact durable frame after cleanup. It does not prove P exit or enable publishing.
 
+The [Bootweave appliance requirements](docs/milestones/M2/bootweave-appliance-requirements.md) now target prospective OpenBSD 8.0, minimal setup and required logging/monitoring. Installer integration, complete product features and native qualification remain separate work; 7.9 evidence is retained at its original scope.
+
 ## Current status
 
 Repository foundation and an isolated native qualification spike. There is no DNS
