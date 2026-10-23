@@ -61,3 +61,22 @@
     capability PR rather than opening a separate process-only PR. If PR delivery
     is genuinely blocked, preserve the work and report the exact blocking action
     and limitation; do not silently replace the requested PR with a branch link.
+
+## Backlog delivery
+
+Follow the authoritative [central delivery contract](https://github.com/gonz0w/suite-standards/blob/4aeb70ae4d7423c4ae7d52c025f94af4fb53ff22/docs/backlog-delivery.md)
+and [rollout](https://github.com/gonz0w/suite-standards/blob/4aeb70ae4d7423c4ae7d52c025f94af4fb53ff22/docs/backlog-delivery-rollout.md)
+at Suite-Standards `4aeb70ae4d7423c4ae7d52c025f94af4fb53ff22`.
+Adoption owner: delegated LAB product lane; [issue #221](https://github.com/gonz0w/nomvium/issues/221).
+
+Next outcome/queue: Private A-record apply/resolve and maintained DNS filtering: #65/#66/#70/#71; existing Draft219.
+WIP:2 active batches per repo,1 per implementer; Blocked/Review count.
+Draft219 is one inherited source batch, blocked on native/resource/settlement and the pending MVP guarantee decision. Closed fixture grants are not reusable; installed P/M/F still refuse.
+Checks/holds: make check lint secrets; focused pure/intercepted Go tests, scoped vet and OpenBSD cross-builds as applicable. Full/native acceptance remains required and held; Actions stay disabled.
+
+Local mapping: legacy Validation means source awaiting acceptance; issue text names
+Blocked reasons and it still counts as WIP. Inherited-WIP exception permits only
+this instruction/backlog maintenance within existing batches; no new custom
+architecture batch. Owner: delegated LAB lane; review at2026-10-24 handoff.
+Existing safety, independent review, signatures, evidence and acceptance rules
+remain; this pointer does not enforce unrelated advisory profiles or grant effects.
