@@ -7,6 +7,13 @@ Private DNS management, resolving, ad blocking, and DNS security on OpenBSD.
 Go supplies management and operator tools; server-rendered HTML5, project-owned
 CSS, and HTMX supply the console. Independent native DNS daemons serve queries.
 
+The product is a preconfigured DNS/filtering appliance for VMs and qualified
+small devices, including Raspberry Pi candidates: useful list-scale ad/malware
+blocking, local authoritative DNS, caching and DNS diagnostics. A publisher
+component alone does not meet that goal. Initial amd64 work does not restrict
+the product to amd64; board-specific OpenBSD support and appliance qualification
+remain distinct.
+
 Project identity: **nomvium**. One private repository:
 [gonz0w/nomvium](https://github.com/gonz0w/nomvium). Go module:
 `github.com/gonz0w/nomvium`. No public release is configured. License: BSD-3-Clause.

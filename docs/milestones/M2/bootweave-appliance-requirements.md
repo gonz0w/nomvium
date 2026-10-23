@@ -2,7 +2,8 @@
 
 Source/design direction, 2026-10-23: a hardened, preconfigured stock-OpenBSD
 appliance with little setup and useful logging/monitoring. Prospective target is
-OpenBSD 8.0/amd64 ([official release](https://www.openbsd.org/80.html)); existing 7.9
+OpenBSD 8.0 ([official release](https://www.openbsd.org/80.html)); amd64 is an
+initial qualification candidate, not a product-wide limit. Existing 7.9
 receipts retain their original scope. No target/image acquisition, installation,
 credential/security change, native execution or deployment follows.
 
@@ -12,6 +13,36 @@ schema, arbitrary root script or positive qualification provider. Nomvium runs
 standalone; Bootweave is a setup integration, and Aervium/Arxwall/other suite
 products are not runtime prerequisites. Optional DHCP integration cannot grant
 namespace authority or become necessary for ordinary DNS serving.
+
+## Product and supported-target acceptance
+
+Bootweave's three appliance profiles are **Aegvium, Nomvium and Arxwall**, not
+Vectivium. Nomvium must deliver useful Pi-hole/AdGuard-like DNS filtering, local
+authoritative records, recursive/selected-upstream resolution and caching, diagnostics
+and bandwidth-saving cache behavior. Feed updates, exceptions, protected local
+namespaces and failure/recovery behavior must be part of acceptance. A one-record
+publisher or a tiny manual blocklist is an integration increment, not this product.
+Scheduled pauses and richer policies remain M3 completion work; no proposed filtering
+semantics or new publisher authority is adopted by this clarification.
+
+Hardened defaults and minimal setup still require explicit site network/management
+bindings, recursion ACLs, private namespace/upstream choices and protected per-instance
+administrator enrollment. Do not expose an open resolver or assume common image
+credentials. DNS must survive management/source outages without silently disabling
+requested filtering. Logging/health, boot/start/use/restart, backup/recovery and both
+standalone and optional integration workflows require actual installed acceptance.
+
+VM/bare-metal amd64 and arm64/device media remain extensible supported-target goals;
+positive appliance support is per qualified profile. Official versioned [OpenBSD 8.0
+arm64 installation instructions](https://ftp.openbsd.org/pub/OpenBSD/8.0/arm64/INSTALL.arm64)
+list Raspberry Pi 3, 3 B+, 4, 400, Compute Module 4 and 5. They describe included
+U-Boot for standard Pi 3/4 and Pi 5 miniroot media, serial-console differences and
+storage recommendations: USB for Pi 3/4 (NVMe on CM4), NVMe preferred for Pi 5.
+The [arm64 page](https://www.openbsd.org/arm64.html) notes that Pi 400 can need an
+alternative UEFI path. Bootweave must model board/firmware/device-tree/storage
+operations explicitly; an ISO or an arm64 binary alone is not a device installer.
+Exact model, firmware, NIC/storage, clock/time bootstrap and all peak resource bounds
+need qualification. No Nomvium Pi profile or minimum-memory claim is established here.
 
 ## Concrete first-workflow needs
 
