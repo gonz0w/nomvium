@@ -5,7 +5,7 @@ package adminauth
 
 import "runtime"
 
-// Bootweave's original never-started target, exact OpenBSD8.0 package/account/
+// The original installer's never-started target, exact OpenBSD8.0 package/account/
 // input custody and native enrollment cleanup have not been qualified. No argv,
 // environment, supplied FD, file receipt or policy field can open this gate.
 const freshCommissionNativeQualified = false

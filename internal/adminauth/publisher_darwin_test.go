@@ -106,6 +106,10 @@ func (f *publicationFiles) sync(fd int) error {
 	return f.reviewFiles.sync(fd)
 }
 
+func publicationFixturePolicy() *publisherPolicy {
+	return &publisherPolicy{Version: 1, Principal: "admin", Reference: "public-fixture-policy", Incarnation: "owner-a", UID: uint32(os.Geteuid()), GID: uint32(os.Getegid()), ManagementPolicy: publisherDigest([]byte(reviewPolicy)), ZoneID: "lan", Zone: "home.arpa.", NS: "ns.home.arpa.", RName: "hostmaster.home.arpa.", NSAddress: "192.0.2.53", ZoneFile: "/var/nsd/zones/nomvium.zone", NSDConfig: "/var/nsd/etc/nsd.conf", ResolverConfig: "/var/unbound/etc/unbound.conf", ManagementExecutable: "/usr/local/libexec/nomvium-management", ManagementExecutableSHA256: strings.Repeat("a", 64), Profile: strings.Repeat("b", 64), Authority4: "127.0.0.1:5353", Authority6: "[::1]:5353", Resolver4: "127.0.0.1:53", Resolver6: "[::1]:53", TTL: 60, Refresh: 3600, Retry: 600, Expire: 86400, Minimum: 60}
+}
+
 func newPublicationFixture(t *testing.T) (*publicationFiles, *publicationFiles, *Bootstrap, *Manager, *Context, *publisherPolicy) {
 	t.Helper()
 	mf, b, m, provider, ctx := newReviewFiles(t)
@@ -114,7 +118,7 @@ func newPublicationFixture(t *testing.T) (*publicationFiles, *publicationFiles, 
 	}
 	provider.arrange(int64(0), []string{"zero", "all255"})
 	mf.stableDirectoryLinks = true
-	p := &publisherPolicy{Version: 1, Principal: "admin", Reference: "public-fixture-policy", Incarnation: "owner-a", UID: uint32(os.Geteuid()), GID: uint32(os.Getegid()), ManagementPolicy: publisherDigest([]byte(reviewPolicy)), ZoneID: "lan", Zone: "home.arpa.", NS: "ns.home.arpa.", RName: "hostmaster.home.arpa.", NSAddress: "192.0.2.53", ZoneFile: "/var/nsd/zones/nomvium.zone", NSDConfig: "/var/nsd/etc/nsd.conf", ResolverConfig: "/var/unbound/etc/unbound.conf", ManagementExecutable: "/usr/local/libexec/nomvium-management", ManagementExecutableSHA256: strings.Repeat("a", 64), Profile: strings.Repeat("b", 64), Authority4: "127.0.0.1:5353", Authority6: "[::1]:5353", Resolver4: "127.0.0.1:53", Resolver6: "[::1]:53", TTL: 60, Refresh: 3600, Retry: 600, Expire: 86400, Minimum: 60}
+	p := publicationFixturePolicy()
 	if !p.validate() {
 		t.Fatal("public synthetic policy invalid")
 	}

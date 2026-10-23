@@ -7,19 +7,21 @@ initial qualification candidate, not a product-wide limit. Existing 7.9
 receipts retain their original scope. No target/image acquisition, installation,
 credential/security change, native execution or deployment follows.
 
-Bootweave owns the production installer and constrained target operations. These
-are product requirements for that interface, not a private installer, manifest
-schema, arbitrary root script or positive qualification provider. Nomvium runs
-standalone; Bootweave is a setup integration, and Aervium/Arxwall/other suite
+Bootweave is an external third-party general-purpose installer. It owns only
+reusable configuration schemas and constrained extension/target operations.
+Nomvium owns its appliance profiles, package recipes, setup/commissioning code,
+role/path/service mappings and instructions for consuming that generic contract.
+No Nomvium name, dispatch, account or runtime dependency belongs in Bootweave.
+This document supplies product requirements, not a new installer schema,
+arbitrary root hook or positive qualification provider. Nomvium runs
+standalone; Bootweave is an optional setup integration, and Aervium/Arxwall/other suite
 products are not runtime prerequisites. Optional DHCP integration cannot grant
 namespace authority or become necessary for ordinary DNS serving.
 
 ## Product and supported-target acceptance
 
-Bootweave's four appliance profiles are **Aegvium, Nomvium, Arxwall and Vectivium**.
-The later Vectivium appliance selection uses its existing product code; package
-and appliance distributions remain independent and Aegvium is optional. Nomvium
-must deliver useful Pi-hole/AdGuard-like DNS filtering, local
+Nomvium's profile belongs in this repository. It must deliver useful
+Pi-hole/AdGuard-like DNS filtering, local
 authoritative records, recursive/selected-upstream resolution and caching, diagnostics
 and bandwidth-saving cache behavior. Feed updates, exceptions, protected local
 namespaces and failure/recovery behavior must be part of acceptance. A one-record
@@ -41,8 +43,9 @@ list Raspberry Pi 3, 3 B+, 4, 400, Compute Module 4 and 5. They describe include
 U-Boot for standard Pi 3/4 and Pi 5 miniroot media, serial-console differences and
 storage recommendations: USB for Pi 3/4 (NVMe on CM4), NVMe preferred for Pi 5.
 The [arm64 page](https://www.openbsd.org/arm64.html) notes that Pi 400 can need an
-alternative UEFI path. Bootweave must model board/firmware/device-tree/storage
-operations explicitly; an ISO or an arm64 binary alone is not a device installer.
+alternative UEFI path. Nomvium's profile must select explicitly supported generic
+board/firmware/device-tree/storage operations; an ISO or an arm64 binary alone is
+not a device installer.
 Exact model, firmware, NIC/storage, clock/time bootstrap and all peak resource bounds
 need qualification. No Nomvium Pi profile or minimum-memory claim is established here.
 
@@ -87,11 +90,13 @@ validation/filtering and source freshness separately, with bounded redacted audi
 and retention. Optional query history is not mandatory telemetry. Recommend base
 OpenBSD local logging/rotation and explicit product health output without a suite
 collector dependency; actual emission/service integration and privacy/retention
-limits need the scoped Bootweave/product contract. Existing typed completion
+limits belong to Nomvium's own configuration using generic installer operations.
+Existing typed completion
 output does not establish a complete appliance audit/health service.
 
-Next: agree Bootweave's concrete account/placement/service/initial-input/logging
-operations, then bind product-owned source to them. Before a native effects
+Next: map Nomvium-owned account/placement/service/initial-input/logging configuration
+to Bootweave's concrete generic schema when provided. Do not add product dispatch
+or a new schema to the installer as a shortcut. Before a native effects
 packet, identify the exact 8.0 target and exclusive owner, close the finite resource
 profile and qualify patched NSD settlement/continuity/crash/cleanup. Closed fixture
 grants remain closed; no older pass is transferred to 8.0 or to a later source head.
@@ -100,5 +105,5 @@ The [product8.0 package/commission source](../../../packaging/openbsd/README.md)
 now declares the two local package recipes and a fixed no-argument, nonroot
 commissioning step. It reuses protected generation1 review enrollment and returns
 only PREPARED, with no native acknowledgement. The gate stays closed; Boot's
-actual initial input/target handoff, DNS/filter readiness, service composition and
+actual generic installer job's input/target handoff, DNS/filter readiness, service composition and
 native package/install/use/restart acceptance are not supplied by that result.

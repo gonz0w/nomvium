@@ -4,6 +4,7 @@
 libexec/nomvium-entry
 libexec/nomvium-publisher
 libexec/nomvium-filter-publisher
+libexec/nomvium-publication-enroll
 libexec/nomvium-management
 libexec/nomvium-filter-management
 libexec/nomvium-feed-updater

@@ -1,8 +1,13 @@
 # OpenBSD 8.0 product package and commissioning source
 
 Refs [#80](https://github.com/gonz0w/nomvium/issues/80), #65/#66 and #70/#71/#73;
-source preparation in Draft219, not release/native acceptance. Bootweave owns
-the stock installer and actual fresh target; this package also stands alone.
+source preparation in Draft219, not release/native acceptance. Nomvium owns
+these recipes, commissioning entries, appliance configuration and instructions.
+Bootweave is an external general-purpose installer, consuming product-owned
+configuration through its generic schema; it must not contain Nomvium dispatch,
+roles or paths. No concrete new profile syntax is invented while that generic
+schema is being finalized. Another qualified installer can use the same fixed
+product interface; this package also stands alone.
 Neither a package nor this ABI requires another suite product at runtime.
 
 ## Fixed package closure
@@ -18,7 +23,7 @@ architecture, worker count and empty inherited GOFLAGS; shell target overrides
 cannot silently produce a different package. This is not a broader board/media
 support claim: each supported device still needs its exact native qualification.
 
-- `nomvium-0.0.0.tgz`: fixed C entry and seven Go command images, plus this
+- `nomvium-0.0.0.tgz`: fixed C entry and eight Go command images, plus this
   versioned commissioning contract and Nomvium/Go notices (including Go's bundled
   x/crypto, x/net, x/sys and x/text notices from the same build tool's GOROOT).
   Builds are offline with the pinned local
@@ -95,3 +100,41 @@ CPU/FD, continuity/crash/recovery and observed install→protect/serve→restart
 Runtime ceiling805306367 bytes and evidence/export134217727 bytes are unchanged.
 No live package, image, credential, security, DNS or deployment effect is allowed
 by these source checks. No resolver fork or weaker guarantee is adopted.
+
+## Initial publication ledger source: #65/#80
+
+The next fixed root commissioning stage uses the already specified protected
+`publisher.policy` and `publisher.enrollment`, existing root directory/permanent
+lock, and the actual exclusively locked management checkpoint. It requires the
+fresh generation1 Ready frame with no acknowledgement/pending attempt, exact
+manual baseline, policy/incarnation/profile and explicit enrollment SOA serial.
+Epoch1 is only a fresh-instance starting value; this stage is never restore,
+reset, serial guessing or a substitute for original-target custody.
+
+Source acceptance is exclusive durable creation of existing `native.state` in
+**Recovery**, preserving the exact management generation/hash floor and no ACK.
+Clean would incorrectly imply native baseline acceptance. Existing state/next,
+wrong role/catalog/frame, partial write/rename/readback and unknown cleanup refuse
+and retain the original state/ownership. The native fresh-target gate stays false
+before every effect. Reuse the actual recordStore transaction, not another state
+codec or proof provider. No zone file, daemon/config, DNS query, listener, timer,
+credential or publication acknowledgement is created. Ordinary M/P startup must
+remain blocked by Recovery until separate native baseline verification/cleanup.
+
+Use focused pure/synthetic owned-file failure checks, scoped vet/cross-compilation
+and required static hooks with independent source review. No native run or new
+resolver authority follows; the two-slot/guard profile remains unadopted.
+
+The fixed entry is `/usr/local/libexec/nomvium-publication-enroll` with no argv
+or stdin input, invoked only by the actual qualified original offline installer.
+It requires root, existing `/var/db/nomvium-publication`0750/read-GID and permanent
+empty root0600 `native.lock`, root0644 `publisher.policy` and root0640/read-GID
+`publisher.enrollment`. It creates only `native.next` then `native.state`, both
+root0640/read-GID, using the existing publisher layout. Management enrollment must
+already have committed its actual generation1 Ready frame; both permanent locks
+remain held through the state commit. Known input closure precedes lock release;
+uncertain management cleanup also retains the root lock. Failure never creates a
+clean or acknowledged baseline. The sole success line is
+`NOMVIUM-PUBLICATION/1 RECOVERY` plus LF; it reports ledger preparation only.
+The old nonroot `nomvium-commission` ABI remains unchanged. Neither command
+enables native publication, starts a daemon or selects a resolver profile.

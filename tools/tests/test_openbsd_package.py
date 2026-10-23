@@ -19,6 +19,7 @@ class OpenBSDPackageTests(unittest.TestCase):
             "/usr/local/libexec/nomvium-entry",
             "/usr/local/libexec/nomvium-publisher",
             "/usr/local/libexec/nomvium-filter-publisher",
+            "/usr/local/libexec/nomvium-publication-enroll",
             "/usr/local/libexec/nomvium-management",
             "/usr/local/libexec/nomvium-filter-management",
             "/usr/local/libexec/nomvium-feed-updater",
