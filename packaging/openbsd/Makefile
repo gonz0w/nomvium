@@ -4,7 +4,7 @@ PACKAGE= nomvium-0.0.0
 ROOT= ${.CURDIR}/../..
 WORK= ${.CURDIR}/.source-package
 STAGE= ${WORK}/root
-NOMVIUM_GO_ENV= GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off GOENV=off GOWORK=off GOVCS=off CGO_ENABLED=0
+NOMVIUM_GO_ENV= GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off GOENV=off GOWORK=off GOVCS=off CGO_ENABLED=0 GOFLAGS= GOMAXPROCS=2 GOOS=openbsd GOARCH=$$(uname -m)
 
 all:
 	@echo 'No qualified release package; native package/commission/DNS acceptance is pending.' >&2
@@ -15,6 +15,7 @@ all:
 source-package:
 	@test "$$(uname -s)" = OpenBSD && test "$$(uname -r)" = 8.0
 	@test "$$(id -u)" != 0
+	@case "$$(uname -m)" in amd64|arm64) ;; *) exit 77 ;; esac
 	@test "$$(cd '${ROOT}' && .tools/go/bin/go version | cut -d ' ' -f 3)" = go1.27.3
 	@test ! -e '${WORK}'
 	@umask 077; mkdir '${WORK}'

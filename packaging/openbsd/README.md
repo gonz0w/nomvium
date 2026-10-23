@@ -13,6 +13,10 @@ package format, install script, account/credential operation or service hook.
 The explicit `source-package` target requires a nonroot native8.0 build and a
 new private retained work directory. The default target refuses. There is no
 fetch, install, overwrite, signing or cleanup target. Partial builds remain.
+The initial recipe targets native amd64/arm64 and explicitly fixes the Go OS,
+architecture, worker count and empty inherited GOFLAGS; shell target overrides
+cannot silently produce a different package. This is not a broader board/media
+support claim: each supported device still needs its exact native qualification.
 
 - `nomvium-0.0.0.tgz`: fixed C entry and seven Go command images, plus this
   versioned commissioning contract and Nomvium/Go notices (including Go's bundled
