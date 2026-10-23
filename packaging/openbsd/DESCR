@@ -1,0 +1,6 @@
+Nomvium private DNS and filtering appliance source candidate for OpenBSD 8.0.
+The package contains fixed offline management/publication source roles and a
+commissioning step. Installed entrypoints remain unqualified and refuse. Package
+installation neither creates credentials nor starts DNS, update jobs or services.
+Native package, initial DNS readiness, filtering, resource, continuity and cleanup
+acceptance are mandatory before this candidate can protect a network.

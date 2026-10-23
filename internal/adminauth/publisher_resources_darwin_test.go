@@ -220,7 +220,7 @@ func TestPublisherFixedClaimsAndKernelRelease(t *testing.T) {
 	for range 64 {
 		commands = append(commands, status)
 	}
-	commands = append(commands, publisherProcessSpec{executable: "/usr/local/sbin/unbound-control", arguments: []string{"-c", p.ResolverConfig, "flush_zone", p.Zone}})
+	commands = append(commands, publisherProcessSpec{executable: "/usr/sbin/unbound-control", arguments: []string{"-c", p.ResolverConfig, "flush_zone", p.Zone}})
 	for j, s := range commands {
 		c, r := publisherReservedStart(t, i, s, publisherInterceptedCalls(t, f))
 		if _, err := i.profile.claimProcess(s); err == nil {
@@ -304,7 +304,7 @@ func TestPublisherReservationRejectsFalseTerminal(t *testing.T) {
 			if r.terminal(status) == nil || !i.profile.roles.poisoned || r.released != (fault == "replay") {
 				t.Fatal("false terminal released claim")
 			}
-			if _, err := i.profile.claimProcess(publisherProcessSpec{executable: "/usr/local/sbin/unbound-control", arguments: []string{"-c", i.root.policy.ResolverConfig, "flush_zone", i.root.policy.Zone}}); err == nil {
+			if _, err := i.profile.claimProcess(publisherProcessSpec{executable: "/usr/sbin/unbound-control", arguments: []string{"-c", i.root.policy.ResolverConfig, "flush_zone", i.root.policy.Zone}}); err == nil {
 				t.Fatal("replacement after uncertainty")
 			}
 			if read != nil {

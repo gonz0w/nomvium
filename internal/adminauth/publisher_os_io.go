@@ -66,7 +66,7 @@ func (o *publisherOSIO) command(c publisherCommand) error {
 	}
 	// Exact known command vector, never an arbitrary caller-provided executable.
 	p := o.policy
-	expected := []publisherCommand{{"/usr/local/sbin/nsd-checkzone", []string{p.Zone, p.ZoneFile + ".next"}}, {"/usr/local/sbin/unbound-control", []string{"-c", p.ResolverConfig, "flush_zone", p.Zone}}}
+	expected := []publisherCommand{{"/usr/local/sbin/nsd-checkzone", []string{p.Zone, p.ZoneFile + ".next"}}, {"/usr/sbin/unbound-control", []string{"-c", p.ResolverConfig, "flush_zone", p.Zone}}}
 	matches := false
 	for _, e := range expected {
 		if c.executable != e.executable || len(c.arguments) != len(e.arguments) {

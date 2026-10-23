@@ -182,7 +182,7 @@ func TestPublisherEntryRouting(t *testing.T) {
 	}{
 		{publisherProcessSpec{executable: p.ManagementExecutable, uid: p.UID, gid: p.GID, input: strings.NewReader("synthetic"), management: true}, "management"},
 		{publisherProcessSpec{executable: "/usr/local/sbin/nsd-checkzone", arguments: []string{p.Zone, p.ZoneFile + ".next"}}, "checkzone"},
-		{publisherProcessSpec{executable: "/usr/local/sbin/unbound-control", arguments: []string{"-c", p.ResolverConfig, "flush_zone", p.Zone}}, "unbound-control"},
+		{publisherProcessSpec{executable: "/usr/sbin/unbound-control", arguments: []string{"-c", p.ResolverConfig, "flush_zone", p.Zone}}, "unbound-control"},
 		{publisherProcessSpec{executable: "/usr/local/sbin/nsd-control", arguments: []string{"-c", p.NSDConfig, "nomvium_begin", p.Zone, "42", strings.Repeat("c", 64), strings.Repeat("d", 64)}}, "nsd-control"},
 		{publisherProcessSpec{executable: "/usr/local/sbin/nsd-control", arguments: []string{"-c", p.NSDConfig, "nomvium_status", strings.Repeat("d", 64)}}, "nsd-control"},
 	}

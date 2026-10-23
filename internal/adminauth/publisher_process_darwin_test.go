@@ -188,7 +188,7 @@ func TestPublisherOwnedProcessLifetimeRefusals(t *testing.T) {
 func installSyntheticPublisherExecutables(t *testing.T, mf, rf *publicationFiles, p *publisherPolicy) *publisherProfileFixture {
 	t.Helper()
 	profile := &publisherProfileFixture{policy: p, digests: map[string]string{}}
-	for _, name := range []string{publisherEntryPath, p.ManagementExecutable, "/usr/local/sbin/nsd-checkzone", "/usr/local/sbin/nsd-control", "/usr/local/sbin/unbound-control"} {
+	for _, name := range []string{publisherEntryPath, p.ManagementExecutable, "/usr/local/sbin/nsd-checkzone", "/usr/local/sbin/nsd-control", "/usr/sbin/unbound-control"} {
 		parent := name[:strings.LastIndex(name, "/")]
 		if err := os.MkdirAll(mf.path(parent), 0o755); err != nil {
 			t.Fatal(err)
@@ -399,7 +399,7 @@ func TestPublisherConcreteOwnedCommandAndNoConcurrentRefund(t *testing.T) {
 	proc := &publisherProcessFixture{known: true}
 	backend := &publisherBackendFixture{process: proc}
 	o := &publisherOSIO{policy: p, profile: profile, backend: backend, files: rf, settlement: &publisherSettlementFixture{}, deadline: time.Now().Add(time.Minute)}
-	command := publisherCommand{"/usr/local/sbin/unbound-control", []string{"-c", p.ResolverConfig, "flush_zone", p.Zone}}
+	command := publisherCommand{"/usr/sbin/unbound-control", []string{"-c", p.ResolverConfig, "flush_zone", p.Zone}}
 	if err := o.command(command); err != nil {
 		t.Fatal("fixed owned command source", err)
 	}

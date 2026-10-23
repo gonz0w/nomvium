@@ -1,0 +1,6 @@
+Nomvium appliance-local NSD4.15.2 completion extension, patch revision0.
+This source candidate adds the approved queued reload completion operations.
+It installs no configuration, accounts, credentials, services or ready state.
+It conflicts with the stock ports NSD package because executable paths overlap.
+Exact native package provenance, loader/libraries, completed reload settlement,
+resources, continuity and crash/cleanup acceptance remain unqualified.

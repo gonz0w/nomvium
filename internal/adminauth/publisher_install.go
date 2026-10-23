@@ -168,7 +168,7 @@ func publisherEntryRole(p *publisherPolicy, s publisherProcessSpec) string {
 		if s.executable == "/usr/local/sbin/nsd-checkzone" && slices.Equal(s.arguments, []string{p.Zone, p.ZoneFile + ".next"}) {
 			role = "checkzone"
 		}
-		if s.executable == "/usr/local/sbin/unbound-control" && slices.Equal(s.arguments, []string{"-c", p.ResolverConfig, "flush_zone", p.Zone}) {
+		if s.executable == "/usr/sbin/unbound-control" && slices.Equal(s.arguments, []string{"-c", p.ResolverConfig, "flush_zone", p.Zone}) {
 			role = "unbound-control"
 		}
 		// Actual pending attempt/serial/digest are bound by runCommand's caller.

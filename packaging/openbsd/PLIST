@@ -1,0 +1,27 @@
+@owner root
+@group wheel
+@mode 0555
+libexec/nomvium-entry
+libexec/nomvium-publisher
+libexec/nomvium-filter-publisher
+libexec/nomvium-management
+libexec/nomvium-filter-management
+libexec/nomvium-feed-updater
+libexec/nomvium-commission
+sbin/nomvium-admin
+@mode 0755
+@dir share/nomvium
+@dir share/doc/nomvium
+@mode 0444
+share/nomvium/commissioning.json
+share/doc/nomvium/LICENSE
+share/doc/nomvium/LICENSE.Go
+share/doc/nomvium/PATENTS.Go
+share/doc/nomvium/LICENSE.Go-x-crypto
+share/doc/nomvium/PATENTS.Go-x-crypto
+share/doc/nomvium/LICENSE.Go-x-net
+share/doc/nomvium/PATENTS.Go-x-net
+share/doc/nomvium/LICENSE.Go-x-sys
+share/doc/nomvium/PATENTS.Go-x-sys
+share/doc/nomvium/LICENSE.Go-x-text
+share/doc/nomvium/PATENTS.Go-x-text

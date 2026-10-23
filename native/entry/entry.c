@@ -7,7 +7,7 @@ const char *const nv_targets[NV_ROLES] = {
 	"/usr/local/libexec/nomvium-publisher",
 	"/usr/local/libexec/nomvium-management",
 	"/usr/local/sbin/nsd-checkzone", "/usr/local/sbin/nsd-control",
-	"/usr/local/sbin/unbound-control",
+	"/usr/sbin/unbound-control",
 	"/usr/local/libexec/nomvium-filter-publisher",
 	"/usr/local/libexec/nomvium-feed-updater",
  "/usr/local/libexec/nomvium-filter-management"

@@ -74,7 +74,7 @@ func (f *publisherNativeOpsFixture) command(c publisherCommand) error {
 	if c.executable == "/usr/local/sbin/nsd-control" {
 		step = "reload"
 	}
-	if c.executable == "/usr/local/sbin/unbound-control" {
+	if c.executable == "/usr/sbin/unbound-control" {
 		step = "flush"
 	}
 	f.steps = append(f.steps, step)

@@ -95,3 +95,10 @@ operations, then bind product-owned source to them. Before a native effects
 packet, identify the exact 8.0 target and exclusive owner, close the finite resource
 profile and qualify patched NSD settlement/continuity/crash/cleanup. Closed fixture
 grants remain closed; no older pass is transferred to 8.0 or to a later source head.
+
+The [product8.0 package/commission source](../../../packaging/openbsd/README.md)
+now declares the two local package recipes and a fixed no-argument, nonroot
+commissioning step. It reuses protected generation1 review enrollment and returns
+only PREPARED, with no native acknowledgement. The gate stays closed; Boot's
+actual initial input/target handoff, DNS/filter readiness, service composition and
+native package/install/use/restart acceptance are not supplied by that result.

@@ -1,0 +1,24 @@
+{
+  "schema": "nomvium-commission/1",
+  "target": "OpenBSD 8.0",
+  "package": "nomvium-0.0.0",
+  "entry": "/usr/local/libexec/nomvium-commission",
+  "argv": [],
+  "caller": "dedicated nonroot management UID/GID established by trusted fresh-target setup; never root or a request-selected identity",
+  "stdin": "unused; no secret, policy, path or override on the command channel",
+  "inputs": [
+    {"path": "/var/db/nomvium-management/admin.verifier", "schema": "nomvium-admin-verifier-v1", "owner": "management UID", "mode": "0600", "maximum_bytes": 4096},
+    {"path": "/etc/nomvium/owner.policy", "schema": "nomvium-owner-policy-v1", "owner": "root", "mode": "0644", "maximum_bytes": 8192},
+    {"path": "/etc/nomvium/owner.initial", "schema": "canonical version1 manual-only assigned-zone catalog", "owner": "root", "mode": "0644", "maximum_bytes": 65536},
+    {"path": "/var/db/nomvium-management/owner.lock", "schema": "permanent empty lock", "owner": "management UID", "mode": "0600", "maximum_bytes": 0}
+  ],
+  "private_directory": {"path": "/var/db/nomvium-management", "owner": "management UID", "mode": "0700"},
+  "output": {"path": "/var/db/nomvium-management/owner.state", "schema": "nomvium-owner-checkpoint-v1", "owner": "management UID", "mode": "0600", "maximum_bytes": 196608, "meaning": "generation1 intended state with no acknowledgement or pending native attempt"},
+  "success_stdout": "NOMVIUM-COMMISSION/1 PREPARED\n",
+  "exit_codes": {"prepared": 0, "invalid_argv": 64, "unavailable_or_uncertain": 77},
+  "qualification": "constant refusal before all credential/filesystem operations; native original fresh-target/package/account/namespace/enrollment cleanup proof is absent",
+  "failure": "no overwrite, reset, retry, cleanup or recovery; retain partial state and uncertain ownership",
+  "readiness": "PREPARED is not DNS, filtering, publisher or service readiness. No publisher/filter acknowledgement, credential, account, directory, listener or service is created.",
+  "native_dependencies": ["exact authenticated OpenBSD8.0 base Unbound and /usr/sbin/unbound-control", "nomvium-nsd-4.15.2p0 appliance-local NSD completion package"],
+  "separate_remaining": ["trusted root policy/account/namespace placement by the constrained original installer", "independent initial NSD publication and resolver/filter readiness", "service startup/readback, logging/health and restart", "resource, cache, queued reload, continuity, crash/recovery and cleanup qualification"]
+}

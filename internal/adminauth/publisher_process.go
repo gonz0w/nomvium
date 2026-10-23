@@ -315,7 +315,7 @@ func (c *publisherOwnedChild) cleanupFailed() {
 // Only fixed executable paths are accepted. Every ancestor is held and checked
 // against its named identity; read/hash is bounded and close is attempted once.
 func publisherExecutable(f verifierFiles, name, want string) (unknown bool, result error) {
-	if f == nil || !digestText(want) || name != publisherEntryPath && name != "/usr/local/libexec/nomvium-management" && name != "/usr/local/sbin/nsd-checkzone" && name != "/usr/local/sbin/nsd-control" && name != "/usr/local/sbin/unbound-control" {
+	if f == nil || !digestText(want) || name != publisherEntryPath && name != "/usr/local/libexec/nomvium-management" && name != "/usr/local/sbin/nsd-checkzone" && name != "/usr/local/sbin/nsd-control" && name != "/usr/sbin/unbound-control" {
 		return false, ErrConfiguration
 	}
 	parts := strings.Split(strings.TrimPrefix(name, "/"), "/")

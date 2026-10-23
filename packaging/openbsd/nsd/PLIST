@@ -1,0 +1,16 @@
+@conflict nsd-*
+@owner root
+@group wheel
+@mode 0555
+sbin/nsd
+sbin/nsd-control
+sbin/nsd-checkzone
+sbin/nsd-checkconf
+@mode 0755
+@dir share/nomvium-nsd
+@mode 0444
+share/nomvium-nsd/LICENSE
+share/nomvium-nsd/LICENSE.simdzone
+share/nomvium-nsd/LICENSE.documentation
+share/nomvium-nsd/LICENSE.Nomvium
+share/nomvium-nsd/completion-source.json

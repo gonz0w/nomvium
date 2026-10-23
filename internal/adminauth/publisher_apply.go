@@ -78,7 +78,7 @@ func publisherPlan(root *publisherStore, zone []byte, serial uint32, name string
 	return publisherNativePlan{reservation: root, policy: p, zone: bytes.Clone(zone), serial: serial, changedName: name, attempt: attempt, commands: [3]publisherCommand{
 		{"/usr/local/sbin/nsd-checkzone", []string{p.Zone, p.ZoneFile + ".next"}},
 		{"/usr/local/sbin/nsd-control", []string{"-c", p.NSDConfig, "nomvium_begin", p.Zone, strconv.FormatUint(uint64(serial), 10), publisherDigest(zone), attempt}},
-		{"/usr/local/sbin/unbound-control", []string{"-c", p.ResolverConfig, "flush_zone", p.Zone}},
+		{"/usr/sbin/unbound-control", []string{"-c", p.ResolverConfig, "flush_zone", p.Zone}},
 	}}
 }
 func publisherObserve(p *publisherPolicy, plan publisherNativePlan, o publisherNativeObservation, target []byte) (string, error) {
