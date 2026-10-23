@@ -39,7 +39,7 @@ static int identity(void *s, enum nv_role r, const struct nv_profile *p)
 	gid_t group;
 	(void)s;
 	if (getuid() != geteuid() || getgid() != getegid()) return -1;
-	if (r == NV_M)
+	if (r == NV_M || r == NV_FEED)
 		return getuid() != p->uid || getgid() != p->gid ||
 		    getgroups(1, &group) != 1 || group != p->gid ? -1 : 0;
 	return getuid() != 0 || getgid() != 0 ? -1 : 0;
@@ -50,9 +50,18 @@ static int descriptors(void *s, enum nv_role r)
 	int type;
 	socklen_t n = sizeof(type);
 	(void)s;
-	if (r == NV_M && (fstat(3, &st) || !S_ISSOCK(st.st_mode) ||
+	if ((r == NV_M || r == NV_FEED) && (fstat(3, &st) || !S_ISSOCK(st.st_mode) ||
 	    getsockopt(3, SOL_SOCKET, SO_TYPE, &type, &n) ||
 	    n != sizeof(type) || type != SOCK_STREAM)) return -1;
+	if (r == NV_FEED) {
+		int i, flags;
+		for (i = 4; i < 12; ++i) {
+			if (fstat(i, &st) || !S_ISREG(st.st_mode) || st.st_uid != 0 ||
+			    st.st_nlink != 1 || (st.st_mode & 07777) != 0600 || st.st_size != 0 ||
+			    (flags = fcntl(i, F_GETFL)) < 0 || (flags & O_ACCMODE) != O_WRONLY)
+				return -1;
+		}
+	}
 	/* P cannot accept a caller's lease; M alone retains its protocol fd3.
 	 * Native descriptor operations are intercepted in portable fixtures. */
 #if defined(__OpenBSD__) || defined(NV_ENTRY_DESCRIPTOR_TEST)
@@ -60,7 +69,7 @@ static int descriptors(void *s, enum nv_role r)
 	/* Fixed nonnegative thresholds make EBADF the documented already-empty
 	 * range. Interruption and every other uncertain outcome refuse, once. */
 	errno = 0;
-	result = closefrom(r == NV_M ? 4 : 3);
+	result = closefrom(r == NV_FEED ? 12 : r == NV_M ? 4 : 3);
 	return result == 0 || (result == -1 && errno == EBADF) ? 0 : -1;
 #else
 	/* Darwin can compile/hash/fixture this source; it cannot admit the target
@@ -205,11 +214,12 @@ static int image(void *s, const char *name, const char *want)
 static int limits(void *s, const struct nv_limit *l)
 {
 	int i;
-	const int resources[] = {RLIMIT_DATA, RLIMIT_STACK, RLIMIT_NOFILE, RLIMIT_CORE};
-	const uint64_t values[] = {l->data, l->stack, l->nofile, 0};
+	const int resources[] = {RLIMIT_DATA, RLIMIT_STACK, RLIMIT_NOFILE, RLIMIT_CORE, RLIMIT_FSIZE};
+	const uint64_t values[] = {l->data, l->stack, l->nofile, 0, l->fsize};
 	struct rlimit old, next, actual;
 	(void)s;
-	for (i = 0; i < 4; ++i) {
+	for (i = 0; i < 5; ++i) {
+		if (resources[i] == RLIMIT_FSIZE && !l->fsize) continue;
 		next.rlim_cur = next.rlim_max = (rlim_t)values[i];
 		if ((resources[i] != RLIMIT_CORE && !values[i]) || (uint64_t)next.rlim_max != values[i] ||
 		    next.rlim_max == RLIM_INFINITY || getrlimit(resources[i], &old) ||

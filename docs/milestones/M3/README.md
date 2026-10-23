@@ -13,6 +13,23 @@ trusted merged policy and deterministic RPZ. Publication uses a separate resolve
 owner and enrollment, never the private-zone NSD grant. Installed activation
 remains refused until exact native resource, cache and settlement gates qualify.
 
+The [fixed updater composition](UPDATER-OWNERSHIP.md) now connects the actual
+non-setuid entry role, private framed P/F channel, inherited write-only run files,
+original-child wait/release, protected manual read, streamed compilation/readback
+and identity-checked disposal of only this job's known-retired staging. The fixed
+daily constructor opens and retains the real installation/store owners; it creates
+no timer or service. Partial startup and unknown cleanup retain the same invocation.
+Portable tests intercept all process/socket/limit/credential boundaries. No installed
+qualification issuer or native resolver settlement implementation is supplied.
+
+Authenticated manual-rule editing is still a source gap. The daily path reads the
+current protected manual file; it does not turn a Manager identity, feed manifest,
+HTTP handler or NSD grant into resolver publication authority. Management must bind
+the actual admitted caller to the separate filter owner and current revision, then
+commit a bounded manual snapshot without weakening that boundary. Accepted-feed
+retention/reuse for manual-only changes also needs concrete production composition;
+the current compiler alone is not that storage or caller owner.
+
 The adopted resource ceiling remains805306367 runtime bytes.500k and1M effective
 trigger workloads, and a512MiB workspace, are planning candidates. Native fit is
 unknown. Complete selected-feed grammar/license/provenance, initial/followed/warm

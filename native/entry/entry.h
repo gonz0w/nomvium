@@ -6,8 +6,8 @@
 #define NV_ENTRY_MAX UINT64_C(134217727)
 #define NV_ENTRY_LEASE "/var/db/nomvium-publication/install.lock"
 #define NV_ENTRY_PATH "/usr/local/libexec/nomvium-entry"
-enum nv_role { NV_P, NV_M, NV_CHECK, NV_NSD, NV_UNBOUND, NV_ROLES };
-struct nv_limit { uint64_t data, stack, nofile; };
+enum nv_role { NV_P, NV_M, NV_CHECK, NV_NSD, NV_UNBOUND, NV_FILTER_P, NV_FEED, NV_ROLES };
+struct nv_limit { uint64_t data, stack, nofile, fsize; };
 /* Private installed qualification input, never decoded from argv/environment.
  * No production issuer exists. Limits alone do not qualify resident closure. */
 struct nv_profile {

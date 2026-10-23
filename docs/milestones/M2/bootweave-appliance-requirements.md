@@ -16,8 +16,10 @@ namespace authority or become necessary for ordinary DNS serving.
 
 ## Product and supported-target acceptance
 
-Bootweave's three appliance profiles are **Aegvium, Nomvium and Arxwall**, not
-Vectivium. Nomvium must deliver useful Pi-hole/AdGuard-like DNS filtering, local
+Bootweave's four appliance profiles are **Aegvium, Nomvium, Arxwall and Vectivium**.
+The later Vectivium appliance selection uses its existing product code; package
+and appliance distributions remain independent and Aegvium is optional. Nomvium
+must deliver useful Pi-hole/AdGuard-like DNS filtering, local
 authoritative records, recursive/selected-upstream resolution and caching, diagnostics
 and bandwidth-saving cache behavior. Feed updates, exceptions, protected local
 namespaces and failure/recovery behavior must be part of acceptance. A one-record

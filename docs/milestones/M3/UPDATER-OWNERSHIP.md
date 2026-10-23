@@ -1,0 +1,42 @@
+# Fixed updater ownership and source composition
+
+Within the adopted M3 direction, extend the existing non-setuid entry with two
+fixed roles: `filter-publisher` (root P, separate resolver policy/ledger) and
+`feed-updater` (unprivileged F). Preserve the NSD/M/helper family and its grants.
+Both P variants use the same installed-version exclusion mechanism; it grants
+no DNS namespace authority. The installed entry still has no qualification issuer.
+
+F inherits null stdio0–2, the private P channel at3 and exactly eight regular
+write-only root-owned newly-created run files at4–11. Entry validates these
+roles and prunes at12. F receives `stdio rpath inet` at exec, excluding proc,
+exec, id, cpath, wpath and descriptor passing. Its file-size hard limit is8MiB;
+DATA/STACK/NOFILE and all resident/kernel/thread/loader costs still require the
+unavailable exact native profile. A fixed promise/FD table is not that profile.
+
+P commits Updating before creating the generation's exclusive protected work
+directory or starting F. It precreates the files and keeps its own readers.
+F receives only bounded enrolled source/binding data through the private channel,
+not an administrator verifier/manual/private-zone catalog or native operation.
+Its result is a bounded manifest, never retirement/publication authority. P
+waits for its original child and checks the qualified leaf premise, actual wait,
+Release and once-only temporary/control/writer cleanup before reading any run.
+The actual invocation strongly retains child, installation/resource owner, root
+writer and staging on uncertain return. No PID lookup or reconstructed receipt
+is permitted. P exit itself cannot prove F cleanup; durable uncertainty requires
+the existing cold recovery, not an automatic replacement.
+
+Manual rules are read from a fixed protected root-only file after F retirement.
+P streams actual bytes, checks stable held/named metadata, renders/seals its own
+catalog/RPZ and applies the existing Pending/native-settlement path. Unknown
+stage/kernel/file/close outcomes retain ownership and block the next normal job.
+Only this invocation's exclusively created staging can be reclaimed after known
+writer retirement and exact identity checks; no historical/operator data is
+disposable. Native installation/settlement owns current/rollback generations.
+
+Freeze failure expectations: wrong role/FD count/type/access/size/ownership,
+limit cap+1, duplicate/replayed frame, wrong policy/incarnation/generation, short
+channel I/O, Start with uncertain process, wrong/unknown wait, Release failure,
+writer/control close error and stage identity/sync/readback/cleanup failure all
+refuse without inferred reclamation. Daily composition is a fixed invocation,
+not a running scheduler. Its default installed gate stays false. Portable tests
+intercept process/socket/security boundaries and use only new owned fixtures.

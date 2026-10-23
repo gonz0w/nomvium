@@ -7,16 +7,19 @@ const char *const nv_targets[NV_ROLES] = {
 	"/usr/local/libexec/nomvium-publisher",
 	"/usr/local/libexec/nomvium-management",
 	"/usr/local/sbin/nsd-checkzone", "/usr/local/sbin/nsd-control",
-	"/usr/local/sbin/unbound-control"
+	"/usr/local/sbin/unbound-control",
+	"/usr/local/libexec/nomvium-filter-publisher",
+	"/usr/local/libexec/nomvium-feed-updater"
 };
 static const char *const roles[NV_ROLES] = {
-	"publisher", "management", "checkzone", "nsd-control", "unbound-control"
+	"publisher", "management", "checkzone", "nsd-control", "unbound-control",
+	"filter-publisher", "feed-updater"
 };
 const char *nv_final_promises(enum nv_role r)
 {
 	static const char *const promises[NV_ROLES] = {
 		NULL, "stdio rpath wpath cpath flock", "stdio rpath",
-		"stdio rpath inet unix", "stdio rpath inet unix"
+		"stdio rpath inet unix", "stdio rpath inet unix", NULL, "stdio rpath inet"
 	};
 	return r > NV_P && r < NV_ROLES ? promises[r] : NULL;
 }
@@ -41,7 +44,7 @@ static int serial(const char *s)
 }
 static int arguments(enum nv_role r, int n, char **a, const struct nv_profile *p)
 {
-	if (r == NV_P || r == NV_M) return n == 0;
+	if (r == NV_P || r == NV_M || r == NV_FILTER_P || r == NV_FEED) return n == 0;
 	if (!p->zone || strlen(p->zone) < 2 || strlen(p->zone) > 253) return 0;
 	if (r == NV_CHECK)
 		return n == 2 && !strcmp(a[0], p->zone) &&
@@ -59,7 +62,7 @@ static int arguments(enum nv_role r, int n, char **a, const struct nv_profile *p
 int nv_entry(int argc, char **argv, const struct nv_profile *p, const struct nv_ops *o)
 {
 	enum nv_role r;
-	int i;
+	int i, first, end, root_role;
 	char *target_argv[9];
 	/* No inherited PATH, loader variables, Go flags, secrets or locale. */
 	char *const env[] = {"PATH=/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin:/usr/local/sbin",
@@ -74,17 +77,24 @@ int nv_entry(int argc, char **argv, const struct nv_profile *p, const struct nv_
 	for (r = NV_P; r < NV_ROLES; ++r)
 		if (!strcmp(argv[1], roles[r])) break;
 	if (r == NV_ROLES || !arguments(r, argc - 2, argv + 2, p)) return 78;
-	for (i = 0; i < NV_ROLES; ++i) {
+	/* Separate profile families: NSD grants do not populate or authorize F.
+	 * A filter profile likewise needs no private-zone grant or M identity. */
+	first = r >= NV_FILTER_P ? NV_FILTER_P : NV_P;
+	end = r >= NV_FILTER_P ? NV_ROLES : NV_FILTER_P;
+	root_role = r == NV_P || r == NV_FILTER_P;
+	for (i = first; i < end; ++i) {
 		uint64_t d = p->limits[i].data, s = p->limits[i].stack;
 		if (!hex(p->digest[i]) || !d || !s || d > p->closed_peak ||
 		    s > p->closed_peak - d || p->limits[i].nofile < 4 ||
-		    p->limits[i].nofile >= INT64_MAX) return 78;
+		    p->limits[i].nofile >= INT64_MAX ||
+		    (i == NV_FEED ? (p->limits[i].nofile < 12 ||
+		    p->limits[i].fsize != UINT64_C(8388608)) : p->limits[i].fsize != 0)) return 78;
 	}
 	if (o->qualification(o->state, r, p) || o->identity(o->state, r, p) ||
 	    o->descriptors(o->state, r)) return 78;
 	/* Only P acquires/retains the root lease. Child entry is within P's
 	 * qualified installed lifetime and must never receive that descriptor. */
-	if (r == NV_P && o->shared_lease(o->state)) return 78;
+	if (root_role && o->shared_lease(o->state)) return 78;
 	if (o->image(o->state, nv_targets[r], p->digest[r]) ||
 	    o->limits(o->state, &p->limits[r])) return 78;
 	target_argv[0] = (char *)nv_targets[r];
@@ -93,7 +103,7 @@ int nv_entry(int argc, char **argv, const struct nv_profile *p, const struct nv_
 	/* All limits and target validation precede the restriction. P keeps its
 	 * fixed child-owner duties. Each leaf gets final promises at target exec,
 	 * with no unconfined target startup or post-exec self-pledge window. */
-	if (r != NV_P && o->leaf(o->state, r, "stdio exec", nv_final_promises(r)))
+	if (!root_role && o->leaf(o->state, r, "stdio exec", nv_final_promises(r)))
 		return 78;
 	/* Successful exec cannot return. A fixture returns failure after recording
 	 * the call; there is no fork, fallback executable or success return. */
