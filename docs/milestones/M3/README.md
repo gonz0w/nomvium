@@ -52,3 +52,8 @@ trigger workloads, and a512MiB workspace, are planning candidates. Native fit is
 unknown. Complete selected-feed grammar/license/provenance, initial/followed/warm
 aliases, DNSSEC, all-worker/in-flight cache settlement and resource/continuity/
 crash/cleanup acceptance remain mandatory. Retained7.9 source is not8.0 evidence.
+
+The [exact OpenBSD8.0 resolver source assessment](../../research/openbsd80-filter-settlement.md)
+now identifies the release revisions and concrete RPZ reload/error/settlement
+limitations. It does not supply a native settlement provider or adopt a new
+resolver build, patch or update-availability contract.
