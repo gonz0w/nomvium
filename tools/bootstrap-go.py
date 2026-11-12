@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-3-Clause
 """Install the reviewed Go archive in .tools; never change the system toolchain."""
+import sys
+import subprocess
 import hashlib
 import io
 import json
@@ -11,6 +13,7 @@ import urllib.request
 from pathlib import Path
 
 root = Path(__file__).resolve().parent.parent
+subprocess.run([sys.executable, str(root / "tools/storage_preflight.py")], check=True)
 pins = json.loads((root / "tools/go-artifacts.json").read_text())
 machine = {"x86_64": "amd64", "aarch64": "arm64", "arm64": "arm64", "amd64": "amd64"}.get(platform.machine())
 target = f"{platform.system().lower()}_{machine}"
