@@ -54,19 +54,19 @@ lab-patches: storage-preflight
 lab-bootstrap-inputs: storage-preflight
 	.tools/venv/bin/python3 tools/bootstrap-authority-inputs.py fetch
 
-lab-bootstrap-construction:
+lab-bootstrap-construction: storage-image-preflight
 	.tools/venv/bin/python3 tools/bootstrap-construction-lab.py
 
-lab-bootstrap-image-boot:
+lab-bootstrap-image-boot: storage-image-preflight
 	.tools/venv/bin/python3 tools/bootstrap-image-boot-lab.py
 
-lab-bootstrap-installed-inputs:
+lab-bootstrap-installed-inputs: storage-image-preflight
 	.tools/venv/bin/python3 tools/bootstrap-installed-input-lab.py
 
 .PHONY: model-race model-fuzz
-model-race:
+model-race: storage-preflight
 	sh tools/go.sh test -race -count=1 -timeout=60s ./internal/records
-model-fuzz:
+model-fuzz: storage-preflight
 	sh tools/go.sh test ./internal/records -run '^$$' -fuzz '^FuzzModel$$' -fuzztime=3s -parallel=1 -timeout=20s
 	sh tools/go.sh test ./internal/records -run '^$$' -fuzz '^FuzzManualPreview$$' -fuzztime=3s -parallel=1 -timeout=20s
 	sh tools/go.sh test ./internal/records -run '^$$' -fuzz '^FuzzManualAdmission$$' -fuzztime=3s -parallel=1 -timeout=20s
