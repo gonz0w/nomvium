@@ -1,15 +1,15 @@
 .PHONY: tools go-toolchain hooks check lint test secrets go-check verify native-lab lab-patches lab-sources lab-bootstrap-inputs lab-bootstrap-construction lab-bootstrap-image-boot lab-bootstrap-installed-inputs
 
-tools:
+tools: storage-preflight
 	python3 tools/bootstrap-tools.py
 
-go-toolchain:
+go-toolchain: storage-preflight
 	python3 tools/bootstrap-go.py
 
 hooks:
 	git config core.hooksPath .githooks
 
-check:
+check: storage-git-check
 	sh tools/check-repo.sh
 
 lint:
@@ -21,7 +21,7 @@ test:
 secrets:
 	.tools/bin/gitleaks dir --redact --no-banner --config .gitleaks.toml .
 
-go-check:
+go-check: storage-preflight
 	@test -z "$$(sh tools/go.sh fmt ./...)"
 	sh tools/go.sh vet ./...
 	sh tools/go.sh test -pgo=off -count=1 ./...
@@ -42,16 +42,16 @@ go-check:
 
 verify: check lint test secrets go-check
 
-native-lab:
+native-lab: storage-image-preflight
 	.tools/venv/bin/python3 tools/dns-lab.py
 
-lab-sources:
+lab-sources: storage-preflight
 	python3 tools/openbsd-unbound-source.py fetch
 
-lab-patches:
+lab-patches: storage-preflight
 	.tools/venv/bin/python3 tools/openbsd-patches.py fetch
 
-lab-bootstrap-inputs:
+lab-bootstrap-inputs: storage-preflight
 	.tools/venv/bin/python3 tools/bootstrap-authority-inputs.py fetch
 
 lab-bootstrap-construction:
@@ -70,3 +70,13 @@ model-fuzz:
 	sh tools/go.sh test ./internal/records -run '^$$' -fuzz '^FuzzModel$$' -fuzztime=3s -parallel=1 -timeout=20s
 	sh tools/go.sh test ./internal/records -run '^$$' -fuzz '^FuzzManualPreview$$' -fuzztime=3s -parallel=1 -timeout=20s
 	sh tools/go.sh test ./internal/records -run '^$$' -fuzz '^FuzzManualAdmission$$' -fuzztime=3s -parallel=1 -timeout=20s
+
+.PHONY: storage-preflight storage-image-preflight storage-git-check
+storage-preflight:
+	python3 tools/storage_preflight.py
+storage-image-preflight:
+	@test -n "$(IMAGE_OUTPUT_BUDGET_BYTES)" -a -n "$(IMAGE_PEAK_BYTES)" || { echo "Reviewed image budget and peak required" >&2; exit 1; }
+	python3 tools/storage_preflight.py --image --image-budget-bytes "$(IMAGE_OUTPUT_BUDGET_BYTES)" --image-peak-bytes "$(IMAGE_PEAK_BYTES)"
+storage-git-check:
+	python3 tools/storage_guard.py staged --repo .
+	python3 tools/storage_guard.py tree --repo .
