@@ -80,6 +80,7 @@ concurrency or native authority, and source parsing does not prove runtime use.
 
 ## Storage prevention
 
-Follow [local storage gates and retention](docs/engineering/storage.md) before
+Follow the [artifact lifecycle](.agent-temper/docs/reference/artifact-lifecycle.md)
+and [local storage gates and retention](docs/engineering/storage.md) before
 substantial output. Include external run roots and concurrent demand. Preserve
 source, current work, canonical inputs and backing chains; no broad purge.
