@@ -25,6 +25,11 @@ If cancellation is observed once the workspace is prepared but before process
 setup, close the unpublished stage writers and dispose of the verified workspace
 through the pre-effect rejection path. Partial setup or loss of custody still
 requires recovery.
+Set the private channel deadline to the earlier of the invocation deadline
+and the caller deadline. Recheck cancellation at the end of channel setup,
+before process launch. If launch is suppressed and all temporary endpoints
+close successfully, dispose of the verified workspace through the same
+rejection path. An uncertain endpoint close retains the owner and the stage.
 F receives only bounded enrolled source/binding data through the private channel,
 not an administrator verifier/manual/private-zone catalog or native operation.
 Its result is a bounded manifest, never retirement/publication authority. P

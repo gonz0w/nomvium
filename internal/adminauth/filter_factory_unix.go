@@ -168,7 +168,7 @@ type filterUpdaterJob struct {
 	input                                                     *os.File // Borrowed operator stdin, handed only to the original M.
 	hello                                                     filtering.ManualHello
 	edit                                                      *filtering.ManualEdit
-	workspacePrepared, unlaunched                             bool
+	workspacePrepared, startSuppressed, unlaunched            bool
 }
 
 func (j *filterUpdaterJob) admission(s *filterStore) error {
@@ -281,7 +281,11 @@ func (j *filterUpdaterJob) start(ctx context.Context) error {
 		setupErr = ErrUnavailable
 	}
 	if setupErr == nil {
-		setupErr = parent.SetDeadline(j.until)
+		deadline := j.until
+		if caller, ok := ctx.Deadline(); ok && caller.Before(deadline) {
+			deadline = caller
+		}
+		setupErr = parent.SetDeadline(deadline)
 	}
 	files := []*os.File{null, null, null, inherited}
 	if j.manualMode {
@@ -295,7 +299,8 @@ func (j *filterUpdaterJob) start(ctx context.Context) error {
 	if j.admission(j.root) != nil {
 		setupErr = ErrUnavailable
 	}
-	if setupErr == nil {
+	canceledBeforeStart := setupErr == nil && ctx.Err() != nil
+	if setupErr == nil && !canceledBeforeStart {
 		child.process, e = start(publisherEntryPath, []string{publisherEntryPath, role}, attr)
 		if child.process != nil {
 			child.startPID = child.process.Pid
@@ -318,6 +323,13 @@ func (j *filterUpdaterJob) start(ctx context.Context) error {
 		setupErr = ErrUnavailable
 	}
 	if j.temporary[0].close() != nil {
+		setupErr = ErrUnavailable
+	}
+	if canceledBeforeStart {
+		if j.child.closeChannel() && setupErr == nil {
+			j.startSuppressed = true
+			return ErrUnavailable
+		}
 		setupErr = ErrUnavailable
 	}
 	if j.work.closeWriters() != nil {
@@ -365,10 +377,10 @@ func (j *filterUpdaterJob) retire() error {
 	if !j.workspacePrepared {
 		return ErrUnavailable
 	}
-	if j.osChild == nil {
+	if j.osChild == nil || j.startSuppressed {
 		// No child was created and no writer was handed off. Dispose of
 		// the workspace through the same owned-file checks.
-		if j.unlaunched || j.profile.admission(j.root) != nil || j.work.closeWriters() != nil || j.work.markRetired() != nil {
+		if j.unlaunched || j.uncertain || j.profile.admission(j.root) != nil || j.work.closeWriters() != nil || j.work.markRetired() != nil {
 			return ErrUnavailable
 		}
 		j.unlaunched = true
