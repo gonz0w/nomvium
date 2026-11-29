@@ -352,11 +352,16 @@ func TestOperatorBrowserFormsAndChannelExclusions(t *testing.T) {
 	if current.status != 200 || !bytes.Contains(current.body, []byte("<textarea")) || !bytes.Contains(current.body, []byte("Review candidate")) {
 		t.Fatal("browser current form unavailable")
 	}
+	for _, label := range []string{"<caption>Assigned intended zones</caption>", "<caption>Current intended records</caption>", "No intended records.", "<dt>Observation</dt><dd>Unavailable</dd>"} {
+		if !bytes.Contains(current.body, []byte(label)) {
+			t.Errorf("browser current page omitted %q", label)
+		}
+	}
 	result := serve(h, "/records/browser/review", "POST", form.Encode(), "http://127.0.0.1:8787", cookie, "")
 	if result.status != 200 || !bytes.Contains(result.body, []byte("host.home.arpa.")) || !bytes.Contains(result.body, []byte("No records have been published")) {
 		t.Fatal("browser review unavailable")
 	}
-	for _, label := range []string{"<h2>Record changes</h2>", "Add host", "<h4>After</h4>", "Current revision", "Candidate revision", "192.0.2.7"} {
+	for _, label := range []string{"<h2>Record changes</h2>", "Add host", `<th scope="row">After</th>`, "<caption>Snapshots for host</caption>", "<summary>Complete review JSON</summary>", "Current revision", "Candidate revision", "192.0.2.7"} {
 		if !bytes.Contains(result.body, []byte(label)) {
 			t.Errorf("browser addition has no visible %q", label)
 		}

@@ -56,8 +56,8 @@ alone can bind a live owner to its exact existing Bootstrap Manager and authorit
 
 | Exact route | Method | Channel | Result |
 | --- | --- | --- | --- |
-| /records/browser/current | GET | browser | No-JS current-catalog/edit form and exact hidden stamp/CSRF |
-| /records/browser/review | POST | browser | Escaped before/after review, both revisions and unchanged external records |
+| /records/browser/current | GET | browser | Intended zone and record tables, canonical JSON editor and exact hidden stamp/CSRF |
+| /records/browser/review | POST | browser | Before/after tables, both revisions, unchanged external records and canonical review JSON |
 | /records/cli/current | GET | CLI | JSON incarnation/generation/revision/catalog |
 | /records/cli/review | POST | CLI | Complete R-M03 review JSON |
 
@@ -80,7 +80,9 @@ flags, choose limits/channel/representation. Declared lengths must be exact;
 preserve no-transfer/trailer/forwarded/raw-framing caveats from A-HTTP.
 
 The review page labels additions, removals and updates, shows complete existing
-snapshots and distinguishes a no-change candidate. It has no apply control.
+snapshots in tables and distinguishes a no-change candidate. It exposes the
+full canonical review JSON in a browser disclosure. Both pages report
+publication and observation as unavailable. Review has no apply control.
 Current JSON ≤66560; complete review JSON ≤262144; escaped full browser page
 ≤2097152. The browser preview checks the prepared JSON limit before decoding.
 Both browser templates count escaped bytes as they render and discard any

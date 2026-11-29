@@ -9,7 +9,7 @@ import (
 	"html/template"
 )
 
-type browserReviewRecord struct {
+type browserRecordRow struct {
 	ID     string `json:"id"`
 	ZoneID string `json:"zone_id"`
 	Name   string `json:"name"`
@@ -27,14 +27,15 @@ type browserRecordReview struct {
 	BaseRevision      string `json:"base_revision"`
 	CandidateRevision string `json:"candidate_revision"`
 	Changes           []struct {
-		ID     string               `json:"id"`
-		Before *browserReviewRecord `json:"before"`
-		After  *browserReviewRecord `json:"after"`
+		ID     string            `json:"id"`
+		Before *browserRecordRow `json:"before"`
+		After  *browserRecordRow `json:"after"`
 	} `json:"changes"`
-	ProtectedRecords []browserReviewRecord `json:"protected_records"`
+	ProtectedRecords []browserRecordRow `json:"protected_records"`
+	JSON             string             `json:"-"`
 }
 
-var reviewedRecordTemplate = template.Must(template.New("review").Funcs(template.FuncMap{"tokenParts": recordTokenParts}).Parse(`<!doctype html>
+var reviewedRecordTemplate = recordPageTemplate("review", `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -47,36 +48,48 @@ var reviewedRecordTemplate = template.Must(template.New("review").Funcs(template
   <p>No records have been published or persisted by this review.</p>
   <p><a href="/records/browser/current">Current intended records</a></p>
   <dl>
+    <dt>Publication</dt><dd>Unavailable</dd>
+    <dt>Observation</dt><dd>Unavailable</dd>
     <dt>Current revision</dt><dd>{{template "token" .BaseRevision}}</dd>
     <dt>Candidate revision</dt><dd>{{template "token" .CandidateRevision}}</dd>
   </dl>
 
   <h2>Record changes</h2>
-  {{if .Changes}}<ul>
-    {{range .Changes}}<li>
-      <h3>{{if not .Before}}Add{{else if not .After}}Remove{{else}}Update{{end}} {{.ID}}</h3>
-      {{with .Before}}<h4>Before</h4>{{template "record" .}}{{end}}
-      {{with .After}}<h4>After</h4>{{template "record" .}}{{end}}
-    </li>{{end}}
-  </ul>{{else}}<p>No record changes.</p>{{end}}
+  {{if .Changes}}{{range .Changes}}
+    <h3>{{if not .Before}}Add{{else if not .After}}Remove{{else}}Update{{end}} {{.ID}}</h3>
+    <table>
+      <caption>Snapshots for {{.ID}}</caption>
+      <thead><tr><th scope="col">Snapshot</th><th scope="col">Record ID</th>{{template "record-columns"}}</tr></thead>
+      <tbody>
+        <tr><th scope="row">Before</th>{{with .Before}}<td>{{template "token" .ID}}</td>{{template "record-cells" .}}{{else}}<td colspan="8">Absent in current catalog.</td>{{end}}</tr>
+        <tr><th scope="row">After</th>{{with .After}}<td>{{template "token" .ID}}</td>{{template "record-cells" .}}{{else}}<td colspan="8">Absent in candidate catalog.</td>{{end}}</tr>
+      </tbody>
+    </table>
+  {{end}}{{else}}<p>No record changes.</p>{{end}}
 
   {{if .ProtectedRecords}}<h2>Unchanged externally owned records</h2>
-  <ul>{{range .ProtectedRecords}}<li>
-    <h3>{{.ID}}</h3>
-    {{template "record" .}}
-  </li>{{end}}</ul>{{end}}
+  <table>
+    <caption>Protected external records</caption>
+    <thead><tr><th scope="col">Record ID</th>{{template "record-columns"}}</tr></thead>
+    <tbody>{{range .ProtectedRecords}}<tr>
+      <th scope="row">{{template "token" .ID}}</th>{{template "record-cells" .}}
+    </tr>{{end}}</tbody>
+  </table>{{end}}
+  <details><summary>Complete review JSON</summary><pre>{{.JSON}}</pre></details>
 </main></body>
-</html>
-{{define "record"}}<dl>
-  <dt>Zone</dt><dd>{{template "token" .ZoneID}}</dd>
-  <dt>Name</dt><dd>{{template "token" .Name}}</dd>
-  <dt>Type</dt><dd>{{template "token" .Type}}</dd>
-  <dt>Value</dt><dd>{{template "token" .Value}}</dd>
-  <dt>TTL</dt><dd>{{.TTL}} seconds</dd>
-  <dt>Owner</dt><dd>{{.Owner.Kind}}</dd>
-  {{if .Owner.Source}}<dt>Source</dt><dd>{{template "token" .Owner.Source}}</dd>{{end}}
-</dl>{{end}}
-{{define "token"}}<code>{{range $index, $part := tokenParts .}}{{if $index}}<wbr>{{end}}{{$part}}{{end}}</code>{{end}}`))
+</html>`)
+
+const recordTableParts = `
+{{define "record-columns"}}<th scope="col">Zone ID</th><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Value</th><th scope="col">TTL (seconds)</th><th scope="col">Owner</th><th scope="col">Source</th>{{end}}
+{{define "record-cells"}}<td>{{template "token" .ZoneID}}</td>
+<td>{{template "token" .Name}}</td><td>{{template "token" .Type}}</td>
+<td>{{template "token" .Value}}</td><td>{{.TTL}}</td><td>{{.Owner.Kind}}</td>
+<td>{{if .Owner.Source}}{{template "token" .Owner.Source}}{{else}}None{{end}}</td>{{end}}
+{{define "token"}}<code>{{range $index, $part := tokenParts .}}{{if $index}}<wbr>{{end}}{{$part}}{{end}}</code>{{end}}`
+
+func recordPageTemplate(name, page string) *template.Template {
+	return template.Must(template.New(name).Funcs(template.FuncMap{"tokenParts": recordTokenParts}).Parse(page + recordTableParts))
+}
 
 func recordTokenParts(value string) []string {
 	const width = 24
@@ -123,5 +136,6 @@ func renderBrowserRecordReview(body []byte) httpResponse {
 	if err := json.Unmarshal(body, &review); err != nil || review.Version != 1 {
 		return errorHTTP(503, nil, "")
 	}
+	review.JSON = string(body)
 	return renderRecordHTML(reviewedRecordTemplate, review)
 }

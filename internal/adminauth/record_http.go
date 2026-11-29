@@ -6,7 +6,6 @@ package adminauth
 import (
 	"bytes"
 	"encoding/json"
-	"html/template"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -17,10 +16,6 @@ import (
 )
 
 const recordPreviewJSONLimit = 262144
-
-const currentRecordHTML = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><title>Nomvium records</title></head><body><main><h1>Current intended records</h1><p>Review only. DNS publication is unavailable.</p><form method="post" action="/records/browser/review"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="incarnation" value="{{.Incarnation}}"><input type="hidden" name="generation" value="{{.Generation}}"><input type="hidden" name="revision" value="{{.Revision}}"><label for="candidate">Complete candidate record catalog (JSON)</label><textarea id="candidate" name="candidate" rows="20" cols="36" spellcheck="false" required>{{.Catalog}}</textarea><button type="submit">Review candidate</button></form></main></body></html>`
-
-var currentRecordTemplate = template.Must(template.New("records").Parse(currentRecordHTML))
 
 func parseRecordStamp(incarnation, generation, revision string) (records.AuthorityStamp, bool) {
 	if !identifier(incarnation) || len(generation) < 1 || len(generation) > 20 || generation[0] == '0' || !httpDigits(generation) || len(revision) != 71 || !strings.HasPrefix(revision, "sha256:") {
@@ -87,9 +82,7 @@ func (h *HTTPHandler) recordResponse(r *http.Request, e httpEnvelope, ctx *Conte
 		if err != nil {
 			return errorHTTP(statusHTTP(err), nil, "")
 		}
-		return renderRecordHTML(currentRecordTemplate, struct{ CSRF, Incarnation, Generation, Revision, Catalog string }{
-			csrf, stamp.Incarnation, strconv.FormatUint(stamp.Generation, 10), stamp.Revision, string(catalog),
-		})
+		return renderBrowserRecordCurrent(catalog, stamp, csrf)
 	}
 	data, status := readHTTPBodyLimit(r, timing, httpBodyLimit(e))
 	if status != 0 {
