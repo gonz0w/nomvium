@@ -76,3 +76,49 @@ func TestManualCurrentBindingAndGrammar(t *testing.T) {
 		}
 	}
 }
+
+func TestCompileRetainedRequiresCompleteProvenance(t *testing.T) {
+	p := Policy{Sources: []Source{{"a", "domains"}, {"b", "domains"}}, ProtectedSuffixes: []string{"lan."}}
+	const valid = "NVFILTER2\nads.example.\t01\texcept\nprivate.lan.\t02\tprotected\n"
+	for _, tc := range []struct {
+		name, current string
+	}{
+		{"complete", valid},
+		{"missing-source", "NVFILTER2\nads.example.\t01\texcept\nprivate.lan.\t00\tprotected\n"},
+		{"header-only", CatalogHeader},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var catalog, rpz bytes.Buffer
+			c, err := CompileRetained(p, testArtifact(tc.current), strings.NewReader(tc.current),
+				strings.NewReader(""), &catalog, &rpz, 2)
+			if tc.name == "complete" {
+				if err != nil || c.Records != 1 ||
+					catalog.String() != "NVFILTER2\nads.example.\t01\tfeed\nprivate.lan.\t02\tprotected\n" ||
+					!strings.HasSuffix(rpz.String(), "ads.example CNAME .\n") ||
+					strings.Contains(rpz.String(), "private.lan CNAME") {
+					t.Fatalf("complete catalog did not restore only the exact feed trigger: %v", err)
+				}
+			} else if err == nil || c != (Candidate{}) {
+				t.Fatal("incomplete retained provenance produced a candidate")
+			}
+		})
+	}
+}
+
+func TestManualArtifactDigestSyntaxPrecedesIO(t *testing.T) {
+	p := Policy{Sources: []Source{{"a", "domains"}}}
+	for _, digest := range []string{"", strings.Repeat("A", 64)} {
+		var catalog, rpz, manual bytes.Buffer
+		unread := unexpectedFilterRead{t}
+		expected := Artifact{Bytes: int64(len(CatalogHeader)), SHA256: digest}
+		if c, err := CompileRetained(p, expected, unread, unread, &catalog, &rpz, 2); err == nil || c != (Candidate{}) {
+			t.Fatal("invalid catalog digest admitted")
+		}
+		if a, err := EditManual(unread, digest, ManualEdit{"ads.example.", "remove"}, &manual); err == nil || a != (Artifact{}) {
+			t.Fatal("invalid manual digest admitted")
+		}
+		if catalog.Len() != 0 || rpz.Len() != 0 || manual.Len() != 0 {
+			t.Fatal("invalid digest allowed staging writes")
+		}
+	}
+}

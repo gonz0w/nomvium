@@ -15,7 +15,7 @@ type ManualEdit struct {
 // No whole-list map, alias-chain exception or caller-selected file is involved.
 func EditManual(current io.Reader, expectedSHA256 string, edit ManualEdit, output io.Writer) (Artifact, error) {
 	name, e := Name(edit.Name)
-	if e != nil || name != edit.Name || current == nil || output == nil || edit.Action != "block" && edit.Action != "except" && edit.Action != "remove" {
+	if e != nil || name != edit.Name || current == nil || output == nil || !manualDigest(expectedSHA256) || edit.Action != "block" && edit.Action != "except" && edit.Action != "remove" {
 		return Artifact{}, ErrInput
 	}
 	r := &manualReader{lines: newLines(current, MaxArtifactBytes)}

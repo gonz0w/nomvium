@@ -30,6 +30,9 @@ type ManualResponse struct {
 }
 
 func manualDigest(s string) bool {
+	if len(s) != 64 {
+		return false
+	}
 	b, e := hex.DecodeString(s)
 	return e == nil && len(b) == 32 && hex.EncodeToString(b) == s
 }

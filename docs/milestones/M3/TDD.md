@@ -24,6 +24,8 @@ Freeze independent literal expectations before implementation:
 | Remove exact exception with a retained feed entry | restore that feed trigger without downloading feeds |
 | Remove manual-only block | remove it, never turn it into feed provenance |
 | Legacy effective-only/wrong-hash/unsorted retained catalog | refuse manual recompilation; current files unchanged |
+| Matching retained hash with missing enrolled-source bits | refuse candidate and preserve acknowledged files |
+| Malformed catalog/manual digest declaration | refuse before input or staging I/O |
 | Wrong current revision/manual drift/new-manual readback failure | no sealed candidate or native publication |
 | Sealed artifact handoff | consume actual still-owned readers, reject after close; no digest-selected input |
 | M authentication/wrong principal/reference/stale tuple/invalid edit | no positive edit; session logged out, no credential sent to P |

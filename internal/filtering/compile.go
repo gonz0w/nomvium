@@ -275,6 +275,7 @@ type retainedFeeds struct {
 	sources int
 	prior   string
 	rows    uint64
+	seen    uint8
 }
 
 func (f *retainedFeeds) next() (string, uint8, error) {
@@ -284,7 +285,8 @@ func (f *retainedFeeds) next() (string, uint8, error) {
 			return "", 0, e
 		}
 		if !ok {
-			if f.lines.bytes != f.want.Bytes || f.lines.digest() != f.want.SHA256 {
+			if f.lines.bytes != f.want.Bytes || f.lines.digest() != f.want.SHA256 ||
+				f.seen != uint8((1<<f.sources)-1) {
 				return "", 0, ErrInput
 			}
 			return "", 0, nil
@@ -307,6 +309,7 @@ func (f *retainedFeeds) next() (string, uint8, error) {
 		// Prior manual-only rows are not feed input. Current manual rules are
 		// independently read again, so removal cannot preserve a stale block.
 		if mask != 0 {
+			f.seen |= uint8(mask)
 			return name, uint8(mask), nil
 		}
 	}
@@ -317,12 +320,15 @@ func (f *retainedFeeds) next() (string, uint8, error) {
 // parsed bytes supply no caller, freshness or publication authority. This never
 // fetches feeds and never accepts legacy effective-only catalogs.
 func CompileRetained(p Policy, expected Artifact, current, manual io.Reader, catalog, rpz io.Writer, generation uint32) (Candidate, error) {
-	if !p.valid() || generation == 0 || current == nil || manual == nil || catalog == nil || rpz == nil || expected.Bytes < int64(len(CatalogHeader)) || expected.Bytes > MaxArtifactBytes {
+	if !p.valid() || generation == 0 || current == nil || manual == nil || catalog == nil || rpz == nil || expected.Bytes < int64(len(CatalogHeader)) || expected.Bytes > MaxArtifactBytes || !manualDigest(expected.SHA256) {
 		return Candidate{}, ErrInput
 	}
-	f := &retainedFeeds{lines: newLines(current, MaxArtifactBytes), want: expected, sources: len(p.Sources)}
+	f := &retainedFeeds{lines: newLines(current, expected.Bytes), want: expected, sources: len(p.Sources)}
 	header, ok, e := f.lines.next()
-	if e != nil || !ok || !f.lines.canonicalLine || header+"\n" != CatalogHeader {
+	if e != nil {
+		return Candidate{}, e
+	}
+	if !ok || !f.lines.canonicalLine || header+"\n" != CatalogHeader {
 		return Candidate{}, ErrInput
 	}
 	return compile(p, f, manual, catalog, rpz, generation)

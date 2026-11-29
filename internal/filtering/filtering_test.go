@@ -295,14 +295,14 @@ func TestCompileReconcilesRunProvenance(t *testing.T) {
 			case "oversized-chunk":
 				manifest.Sources[0].Names = chunkRecords + 1
 				manifest.Runs[0].Rows = chunkRecords + 1
-				readers[0] = unexpectedRunRead{t}
+				readers[0] = unexpectedFilterRead{t}
 			case "short-declaration":
 				manifest.Runs[0].Bytes--
 				manifest.Runs[0].Rows--
 			case "bad-later-digest":
 				addRun("a.example.\t0\n")
 				manifest.Runs[1].SHA256 = ""
-				readers[0] = unexpectedRunRead{t}
+				readers[0] = unexpectedFilterRead{t}
 			}
 			var catalog bytes.Buffer
 			candidate, err := Compile(policy, manifest, readers, strings.NewReader(""), &catalog, io.Discard, 1)
@@ -317,9 +317,9 @@ func TestCompileReconcilesRunProvenance(t *testing.T) {
 	}
 }
 
-type unexpectedRunRead struct{ t *testing.T }
+type unexpectedFilterRead struct{ t *testing.T }
 
-func (r unexpectedRunRead) Read([]byte) (int, error) {
-	r.t.Fatal("read a run with inconsistent declared bounds")
+func (r unexpectedFilterRead) Read([]byte) (int, error) {
+	r.t.Fatal("read input with an invalid declaration")
 	return 0, io.EOF
 }

@@ -38,7 +38,12 @@ effective RPZ triggers. An effective-only legacy catalog cannot reconstruct a
 removed exception and is refused for manual-only recompilation. The root owner
 must persist the complete acknowledged catalog as protected
 `/var/db/nomvium-filter/filter.catalog`; its exact hash/length and source ordering
-remain bound to current policy/state. It is data, never current-owner authority.
+remain bound to current policy/state. Manual recompilation requires the complete
+acknowledged feed catalog, with at least one retained provenance bit for every
+enrolled source. Suppressed and protected rows count toward that coverage.
+Validate digest syntax before reading the files and enforce the declared catalog
+byte limit during streamed verification. Matching bytes remain evidence supplied
+by the current owner.
 One exact-name block/except/remove streams over the actual acknowledged manual
 file, binding policy/incarnation/current generation/catalog/manual hashes. It
 stages a fresh snapshot and recompiles from retained feed bits without F/network.

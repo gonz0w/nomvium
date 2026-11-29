@@ -14,7 +14,7 @@ import (
 )
 
 func TestFilterManualHeldFiles(t *testing.T) {
-	for _, fault := range []string{"none", "stale", "catalog-hash", "manual-drift", "legacy", "manual-readback"} {
+	for _, fault := range []string{"none", "stale", "catalog-hash", "manual-drift", "legacy", "manual-readback", "missing-catalog-source"} {
 		t.Run(fault, func(t *testing.T) {
 			s, disk := newFilterStoreFixture(t)
 			base, e := os.MkdirTemp(filepath.Join("..", "..", ".tools"), "filter-manual-")
@@ -25,6 +25,9 @@ func TestFilterManualHeldFiles(t *testing.T) {
 			// and sync are intercepted; no credentials, child or socket is used.
 			manual := "alias.ads.example.\texcept\n"
 			catalog := "NVFILTER2\nalias.ads.example.\t01\texcept\nx.home.arpa.\t01\tprotected\n"
+			if fault == "missing-catalog-source" {
+				catalog = "NVFILTER2\nalias.ads.example.\t00\texcept\n"
+			}
 			if fault == "legacy" {
 				catalog = "x.home.arpa.\t01\tfeed\n"
 			}
@@ -94,6 +97,23 @@ func TestFilterManualHeldFiles(t *testing.T) {
 			if fault != "none" {
 				if e == nil || w.sealed != nil {
 					t.Fatal("bad current state sealed")
+				}
+				if fault == "missing-catalog-source" {
+					gotCatalog, catalogErr := os.ReadFile(filepath.Join(base, "filter.catalog"))
+					gotManual, manualErr := os.ReadFile(manualPath)
+					if c != (filtering.Candidate{}) || m != (filtering.Artifact{}) ||
+						s.state.Phase != "Updating" || catalogErr != nil || manualErr != nil ||
+						string(gotCatalog) != catalog || string(gotManual) != manual {
+						t.Fatal("incomplete catalog changed the acknowledged files or produced a candidate")
+					}
+					if err := w.close(); err != nil {
+						t.Fatal(err)
+					}
+					for _, path := range []string{manualPath, filepath.Join(base, "filter.catalog"), base} {
+						if err := os.Remove(path); err != nil {
+							t.Fatal(err)
+						}
+					}
 				}
 				return
 			}
