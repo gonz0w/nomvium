@@ -21,6 +21,41 @@ and signature lifetimes. Run admission needs actual signed zone and anchor
 hashes, signatures covering warm-up through final drain, and verified
 forward/reverse authority. Keep run-specific keys out of this corpus.
 
+## Prepare the three authority zones offline
+
+From the repository root, choose a new directory under the ignored build area.
+Generate the fixture once for a matched campaign and retain that exact set:
+
+```sh
+sh tools/go.sh run ./tools/dns-fixture --m1-reference .tools/m1-reference-zones
+```
+
+| Public file | Purpose |
+| --- | --- |
+| `secure.zone` and `anchor` | The signed `secure.test.` island has one-hour TTLs, authenticated aliases and a complete NSEC chain for the absent names. The anchor is its public DNSKEY. |
+| `private.zone` | Unsigned forward records under `home.arpa.` use zero TTLs. |
+| `reverse.zone` | Unsigned PTR records under `100.51.198.in-addr.arpa.` use zero TTLs. |
+| `fixture.json` | Generation time, UTC signature window and SHA-256 of each of the four files. |
+
+The writer constructs the zone data independently of the CSV. Each invocation
+generates a fresh in-memory Ed25519 signing key. It refuses an existing output
+directory. After a write error, retain the partial fixture and start in a new
+directory. Require a complete receipt and recompute all four hashes before use.
+
+Signatures start one hour before generation and end 72 hours after generation.
+Allow for measured clock offsets and verify the entire warm-up, paired runs,
+soak and final drain fit the actual validity window. Reuse the same zone and
+anchor bytes across matched arms. If they expire, prepare a fresh set and
+repeat the affected comparison. The historical one-argument fixture writer
+continues to generate its functional and fault cases separately.
+
+For native admission, bind all three zone origins and the anchor to the reviewed
+target configuration, check that any built-in private or reverse zones allow
+the intended queries through, and verify both authoritative and validating
+resolver responses from the independent peers. Signing and checking files
+offline does not measure cache behavior, reachability or DNSSEC validation on
+that target.
+
 ## Inspect the offered schedule
 
 From the repository root:
