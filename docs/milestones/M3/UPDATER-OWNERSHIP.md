@@ -37,6 +37,11 @@ applies. Join the deadline callback before the original owner waits, releases
 or closes the channel.
 F receives only bounded enrolled source/binding data through the private channel,
 not an administrator verifier/manual/private-zone catalog or native operation.
+F rechecks cancellation after decoding that request and before reporting its
+preparation result. Its existing HTTPS preparation checks cancellation between
+body reads and inherited run writes and withholds a manifest on observed late
+cancellation, while still closing acquired bodies once. Partial run files remain
+P-owned unpublished staging until the original-child retirement and cleanup gates.
 Its result is a bounded manifest, never retirement/publication authority. P
 waits for its original child and checks the qualified leaf premise, actual wait,
 Release and once-only temporary/control/writer cleanup before reading any run.

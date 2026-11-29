@@ -7,6 +7,9 @@ Freeze independent literal expectations before implementation:
 | Hosts sink+mixed-case name, duplicate feed names | canonical unique name with merged source provenance |
 | Complete plain feed, blank/comment lines | accepted; raw byte hash includes all input |
 | HTTPS unknown length or exact identity response | accept complete bytes and close body once |
+| F cancellation before a request, after response arrival, during body read/close or between run writes | no later body read or run write after observation; no manifest; acquired body closed once |
+| F cancellation during the final run write | keep partial unpublished output and withhold the manifest |
+| F cancellation during request decoding or preparation | skip preparation or withhold the worker response, respectively; original-child retirement remains required |
 | Inconsistent HTTPS length, range metadata, or multiple coding fields | refuse the feed without producing a candidate or skipping body cleanup |
 | Adblock, redirect hosts, wildcard, IP, bad labels, overlong line, truncated I/O | whole candidate rejected |
 | Exact exception on alias name | only that exact trigger removed; target trigger retained |

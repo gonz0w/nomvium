@@ -87,6 +87,9 @@ func (f *lazyFeed) close() error {
 	return f.closeErr
 }
 func (f *lazyFeed) Read(p []byte) (int, error) {
+	if err := f.ctx.Err(); err != nil {
+		return 0, err
+	}
 	if f.closed {
 		if f.closeErr != nil {
 			return 0, f.closeErr
@@ -116,7 +119,13 @@ func (f *lazyFeed) Read(p []byte) (int, error) {
 		}
 		f.remaining = resp.ContentLength
 	}
+	if err := f.ctx.Err(); err != nil {
+		return 0, err
+	}
 	n, e := f.body.Read(p)
+	if err := f.ctx.Err(); err != nil {
+		return 0, err
+	}
 	eof := errors.Is(e, io.EOF)
 	if f.remaining >= 0 {
 		if int64(n) > f.remaining {
@@ -133,6 +142,18 @@ func (f *lazyFeed) Read(p []byte) (int, error) {
 		}
 	}
 	return n, e
+}
+
+type feedOutput struct {
+	ctx    context.Context
+	writer io.Writer
+}
+
+func (w feedOutput) Write(p []byte) (int, error) {
+	if err := w.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return w.writer.Write(p)
 }
 
 // PrepareHTTPS is the production F ingestion path. It opens at most one feed
@@ -155,6 +176,12 @@ func prepareHTTPS(ctx context.Context, sources []filtering.EnrolledSource, endpo
 				err = e
 			}
 		}
+		// Include cancellation during the final write or body cleanup. HTTP
+		// request cancellation alone does not cover buffered parsing/run output.
+		if err == nil && ctx.Err() != nil {
+			result = filtering.Manifest{}
+			err = ctx.Err()
+		}
 	}()
 	for _, s := range sources {
 		host, e := filtering.EnrollmentHost(s)
@@ -164,6 +191,11 @@ func prepareHTTPS(ctx context.Context, sources []filtering.EnrolledSource, endpo
 		f := &lazyFeed{ctx: ctx, source: s, client: newClient(strings.TrimSuffix(host, "."))}
 		feeds = append(feeds, f)
 		inputs = append(inputs, filtering.Input{Source: s.Source, Reader: f})
+	}
+	for i, endpoint := range endpoints {
+		if endpoint != nil {
+			endpoints[i] = feedOutput{ctx, endpoint}
+		}
 	}
 	return filtering.Prepare(inputs, endpoints)
 }
