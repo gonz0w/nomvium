@@ -185,14 +185,23 @@ func Compile(p Policy, m Manifest, runs []io.Reader, manual io.Reader, catalog, 
 	var sourceRows [MaxSources]uint64
 	for i, s := range m.Sources {
 		b, e := hex.DecodeString(s.SHA256)
-		if s.Source != p.Sources[i] || s.Bytes < 1 || s.Bytes > MaxSourceBytes || e != nil || len(b) != 32 || hex.EncodeToString(b) != s.SHA256 || s.Names < 1 || s.Names > MaxInputBytes {
+		if s.Source != p.Sources[i] || s.Bytes < 1 || s.Bytes > MaxSourceBytes || e != nil || len(b) != 32 || hex.EncodeToString(b) != s.SHA256 || s.Names < 1 {
+			return empty, ErrInput
+		}
+		// The shortest name is a.b. Count a separator per name and credit
+		// the optional final newline. Hosts also needs a sink and separator.
+		nameBytes := s.Bytes + 1
+		if s.Source.Format == "hosts" {
+			nameBytes -= int64(len(":: "))
+		}
+		if nameBytes < 0 || s.Names > uint64(nameBytes/int64(len("a.b "))) {
 			return empty, ErrInput
 		}
 		raw += s.Bytes
 		names += s.Names
 		sourceRows[i] = s.Names
 	}
-	if raw > MaxInputBytes || names > MaxInputBytes {
+	if raw > MaxInputBytes {
 		return empty, ErrLimit
 	}
 	// Validate the entire declaration before opening the streams. A run is
@@ -207,6 +216,9 @@ func Compile(p Policy, m Manifest, runs []io.Reader, manual io.Reader, catalog, 
 		}
 		if r.Rows > chunkRecords {
 			return empty, ErrLimit
+		}
+		if r.Rows > uint64(r.Bytes/int64(len("a.b.\t0\n"))) {
+			return empty, ErrInput
 		}
 		runBytes += r.Bytes
 		runRows += r.Rows

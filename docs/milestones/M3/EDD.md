@@ -29,6 +29,11 @@ whole-feed map. F creates no files after exec. P owns child/endpoints, waits for
 actual terminal/known cleanup, validates each run/order/source/bound itself,
 then streaming-merges with its current trusted sorted manual rules. Run declarations
 must fit one producer chunk and carry canonical digests before any run is read.
+Source and run counts must fit their declared byte sizes. Each raw name needs
+at least three bytes and a separator, with an allowance for the missing final
+newline. Hosts needs at least one sink address and separator. Each canonical
+run row needs at least seven bytes, including the terminal dot, tab, source
+index and newline. Impossible declarations refuse before any run is read.
 Each enrolled source must appear in the merged input. Count every run row against
 its own source's declared raw name count, including duplicates across runs.
 Within-run deduplication can reduce the count. Source
