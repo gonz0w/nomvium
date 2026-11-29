@@ -205,6 +205,27 @@ epoch range up to 2106 with no serial wrap. Authenticated denial of the
 queried name and wildcard, cache provenance, and native validation still
 require independent observations.
 
+### Verify signed NXDOMAIN replies offline
+
+Use `--verify-reference-rrsigs` in place of `--verify-positive-rrsigs` in the
+command above to also check successful signed NXDOMAIN replies. It uses the
+same pinned public DNSKEY, UTC bounds and positive-answer checks.
+
+The frozen zone's first NSEC runs from `secure.test.` to
+`aliasload01.secure.test.`. Each of the 16 scheduled absent names is a direct
+child of the apex and falls strictly inside this interval, as does
+`*.secure.test.`. The analyzer requires the apex NSEC, its exact next name
+and type bitmap, the fixture SOA, and a valid signature on each RRset in the
+authority section. Record order can vary and the SOA names may be compressed.
+This check is specific to the reference zone and corpus.
+[DNSSEC authenticated denial](https://www.rfc-editor.org/rfc/rfc4035.html#section-5.4)
+
+An interval completion adds `signed_nxdomain_replies_verified`. A zero means
+the interval contained no successful signed NXDOMAIN reply. Check that count
+against the offered schedule and outcomes. The positive counts retain their
+existing meanings. Missing or inconsistent denial evidence fails the interval.
+Native resolver validation, cache provenance and faults still require run evidence.
+
 ## Storage for a candidate run
 
 The maximum record uses 4,625 bytes. Even with whole-record rotation, at least

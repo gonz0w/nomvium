@@ -25,9 +25,10 @@ type corpusRow struct {
 }
 
 type questionSchedule struct {
-	rows         [2][64]corpusRow
-	checkReplies bool
-	positive     *positiveTrust
+	rows          [2][64]corpusRow
+	checkReplies  bool
+	verifyDenials bool
+	trust         *referenceTrust
 }
 
 func wireName(name string) string {
