@@ -38,9 +38,12 @@ stage/kernel/file/close outcomes retain ownership and block the next normal job.
 Cancellation observed after known worker retirement skips compilation and takes
 the pre-effect rejection path. Cancellation observed after Pending commits
 withholds the native handoff and retains Pending and the owner for recovery.
-Only this invocation's exclusively created staging can be reclaimed after known
-writer retirement and exact identity checks; no historical/operator data is
-disposable. Native installation/settlement owns current/rollback generations.
+After known writer retirement, reconcile a bounded listing of the work
+directory with all files created by this invocation before closing or removing
+any stage file. A missing, replaced or unexpected member stops cleanup.
+Recheck the configured base path against the held root during staging
+and disposal, and recheck each file before unlinking it. Native
+installation and settlement own the current and rollback files.
 
 Freeze failure expectations: wrong role/FD count/type/access/size/ownership,
 limit cap+1, duplicate/replayed frame, wrong policy/incarnation/generation, short

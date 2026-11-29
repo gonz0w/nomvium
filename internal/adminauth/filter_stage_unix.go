@@ -16,6 +16,7 @@ const filterManualPath = "/etc/nomvium/filter.manual"
 
 type filterWorkCalls struct {
 	openBase   func() (*os.Root, error)
+	statBase   func() (os.FileInfo, error)
 	openManual func() (*os.File, error)
 	manualStat func() (os.FileInfo, error)
 	facts      func(os.FileInfo) (verifierFacts, error)
@@ -75,6 +76,7 @@ func newFilterWork(s *filterStore, calls *filterWorkCalls) (w *filterWork, resul
 	w = &filterWork{created: make(map[string]verifierFacts)}
 	w.calls = filterWorkCalls{
 		openBase: func() (*os.Root, error) { return os.OpenRoot(filterNames()[6]) },
+		statBase: func() (os.FileInfo, error) { return os.Stat(filterNames()[6]) },
 		openManual: func() (*os.File, error) {
 			return os.OpenFile(filterManualPath, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0)
 		},
@@ -96,7 +98,7 @@ func newFilterWork(s *filterStore, calls *filterWorkCalls) (w *filterWork, resul
 		return w, e
 	}
 	w.baseFacts, e = w.calls.facts(stat)
-	if e != nil || !filterIdentity(w.baseFacts, s.disk.facts[6]) {
+	if e != nil || !filterIdentity(w.baseFacts, s.disk.facts[6]) || !w.namedBaseMatches() {
 		return w, ErrUnavailable
 	}
 	w.name = "work-" + strconv.FormatUint(uint64(s.state.MaxGeneration), 10)
@@ -167,7 +169,7 @@ func filterRunFacts(f verifierFacts, empty bool) bool {
 	return f.uid == 0 && f.mode&0o177777 == 0o100600 && f.links == 1 && f.size >= 0 && f.size <= filtering.MaxRunBytes && (!empty || f.size == 0)
 }
 func (w *filterWork) guard() error {
-	if w == nil || w.base == nil || w.dir == nil || w.uncertain {
+	if w == nil || w.base == nil || w.dir == nil || w.uncertain || !w.namedBaseMatches() {
 		return ErrUnavailable
 	}
 	a, e := w.base.Stat(".")
@@ -183,6 +185,15 @@ func (w *filterWork) guard() error {
 		return ErrUnavailable
 	}
 	return nil
+}
+
+func (w *filterWork) namedBaseMatches() bool {
+	info, err := w.calls.statBase()
+	if err != nil {
+		return false
+	}
+	named, err := w.calls.facts(info)
+	return err == nil && filterIdentity(named, w.baseFacts)
 }
 func (w *filterWork) closeWriters() error {
 	var bad bool
@@ -429,11 +440,20 @@ func (w *filterWork) close() error {
 		return ErrUnavailable
 	}
 	w.closed = true
-	var names []string
-	for i := range w.readers {
-		if w.readers[i].file != nil {
-			names = append(names, "run"+strconv.Itoa(i))
+	// Read at most one entry beyond the exclusive job's bounded file set.
+	// Confirm the whole inventory before relinquishing handles or removing files.
+	entries, err := w.dirSync.file.ReadDir(len(w.created) + 1)
+	if err != nil && err != io.EOF || len(entries) != len(w.created) {
+		w.uncertain = true
+		return ErrUnavailable
+	}
+	for _, entry := range entries {
+		if !w.ownsStageFile(entry.Name()) {
+			w.uncertain = true
+			return ErrUnavailable
 		}
+	}
+	for i := range w.readers {
 		if !w.writers[i].attempted && w.writers[i].close() != nil {
 			w.uncertain = true
 		}
@@ -441,35 +461,17 @@ func (w *filterWork) close() error {
 			w.uncertain = true
 		}
 	}
-	for _, v := range []struct {
-		name string
-		f    *filterHeldFile
-	}{{"catalog", &w.catalog}, {"rpz", &w.rpz}, {"manual-next", &w.manualNext}} {
-		if v.f.file != nil {
-			names = append(names, v.name)
-		}
-		if v.f.close() != nil {
+	for _, file := range []*filterHeldFile{&w.catalog, &w.rpz, &w.manualNext, &w.manual, &w.currentCatalog} {
+		if file.close() != nil {
 			w.uncertain = true
 		}
-	}
-	if w.manual.close() != nil {
-		w.uncertain = true
-	}
-	if w.currentCatalog.close() != nil {
-		w.uncertain = true
 	}
 	if w.uncertain {
 		return ErrUnavailable
 	}
-	for _, name := range names {
-		n, e := w.dir.Lstat(name)
-		if e != nil {
-			w.uncertain = true
-			return ErrUnavailable
-		}
-		nf, e := w.calls.facts(n)
-		expected, owned := w.created[name]
-		if e != nil || !owned || !filterIdentity(nf, expected) || w.dir.Remove(name) != nil {
+	for _, entry := range entries {
+		name := entry.Name()
+		if w.guard() != nil || !w.ownsStageFile(name) || w.dir.Remove(name) != nil {
 			w.uncertain = true
 			return ErrUnavailable
 		}
@@ -487,7 +489,8 @@ func (w *filterWork) close() error {
 		return ErrUnavailable
 	}
 	nf, e := w.calls.facts(n)
-	if e != nil || !filterIdentity(nf, w.dirFacts) || w.base.Remove(w.name) != nil || w.calls.sync(w.baseSync.file) != nil {
+	if e != nil || !filterIdentity(nf, w.dirFacts) || !w.namedBaseMatches() ||
+		w.base.Remove(w.name) != nil || w.calls.sync(w.baseSync.file) != nil {
 		return ErrUnavailable
 	}
 	if w.baseSync.close() != nil {
@@ -495,4 +498,17 @@ func (w *filterWork) close() error {
 	}
 	w.baseCloseTried = true
 	return w.base.Close()
+}
+
+func (w *filterWork) ownsStageFile(name string) bool {
+	expected, owned := w.created[name]
+	if !owned {
+		return false
+	}
+	info, err := w.dir.Lstat(name)
+	if err != nil {
+		return false
+	}
+	named, err := w.calls.facts(info)
+	return err == nil && filterIdentity(named, expected)
 }

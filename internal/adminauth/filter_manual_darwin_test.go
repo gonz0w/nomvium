@@ -14,6 +14,113 @@ import (
 	"github.com/gonz0w/nomvium/internal/filtering"
 )
 
+func TestFilterWorkspaceCleanupPreservesUncertainStage(t *testing.T) {
+	for _, fault := range []string{"unexpected", "missing", "replaced", "detached-base"} {
+		t.Run(fault, func(t *testing.T) {
+			base := filepath.Join(t.TempDir(), "base")
+			if err := os.Mkdir(base, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			project := func(info os.FileInfo) (verifierFacts, error) {
+				facts, err := filterFileFacts(info)
+				facts.uid, facts.gid = 0, 0
+				if info.IsDir() {
+					facts.links = 2
+				}
+				return facts, err
+			}
+			s, disk := newFilterStoreFixture(t)
+			info, err := os.Stat(base)
+			if err != nil {
+				t.Fatal(err)
+			}
+			facts, err := project(info)
+			if err != nil {
+				t.Fatal(err)
+			}
+			disk.nodes[filterNames()[6]].facts = facts
+			s.disk.facts[6] = facts
+			next := *s.state
+			next.Phase = "Updating"
+			next.MaxGeneration++
+			if err := s.put(next); err != nil {
+				t.Fatal(err)
+			}
+			calls := filterWorkCalls{
+				openBase: func() (*os.Root, error) { return os.OpenRoot(base) },
+				statBase: func() (os.FileInfo, error) { return os.Stat(base) },
+				facts:    project,
+				sync:     func(*os.File) error { return nil },
+			}
+			work, err := newFilterWork(s, &calls)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() {
+				// Dispose only of handles owned by this temporary fixture.
+				for _, group := range [][filtering.MaxSources]filterHeldFile{work.writers, work.readers} {
+					for _, item := range group {
+						if item.file != nil && !item.attempted {
+							if err := item.file.Close(); err != nil {
+								t.Error(err)
+							}
+						}
+					}
+				}
+				for _, item := range []*filterHeldFile{&work.dirSync, &work.baseSync} {
+					if !item.attempted {
+						if err := item.close(); err != nil {
+							t.Error(err)
+						}
+					}
+				}
+				if !work.dirCloseTried {
+					if err := work.dir.Close(); err != nil {
+						t.Error(err)
+					}
+				}
+				if !work.baseCloseTried {
+					if err := work.base.Close(); err != nil {
+						t.Error(err)
+					}
+				}
+			})
+			if work.closeWriters() != nil || work.markRetired() != nil {
+				t.Fatal("fixture retirement failed")
+			}
+			dir := filepath.Join(base, work.name)
+			last := filepath.Join(dir, "run7")
+			switch fault {
+			case "unexpected":
+				if err := os.WriteFile(filepath.Join(dir, "unexpected"), []byte("fixture"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			case "missing", "replaced":
+				if err := os.Rename(last, filepath.Join(base, "held-run7")); err != nil {
+					t.Fatal(err)
+				}
+				if fault == "replaced" {
+					if err := os.WriteFile(last, []byte("replacement"), 0o600); err != nil {
+						t.Fatal(err)
+					}
+				}
+			case "detached-base":
+				if err := os.Rename(base, base+".held"); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Mkdir(base, 0o700); err != nil {
+					t.Fatal(err)
+				}
+				dir = filepath.Join(base+".held", work.name)
+			}
+			closeErr := work.close()
+			if _, statErr := os.Stat(filepath.Join(dir, "run0")); closeErr == nil || statErr != nil {
+				t.Fatalf("uncertain cleanup removed staging: close=%v, retained file=%v", closeErr, statErr)
+			}
+		})
+	}
+}
+
 func TestFilterManualHeldFiles(t *testing.T) {
 	for _, fault := range []string{"none", "stale", "catalog-hash", "manual-drift", "legacy", "manual-readback", "missing-catalog-source", "late-catalog", "late-rpz", "late-manual-next", "late-current", "late-manual", "handoff-rpz", "handoff-manual", "handoff-current"} {
 		t.Run(fault, func(t *testing.T) {
@@ -74,7 +181,7 @@ func TestFilterManualHeldFiles(t *testing.T) {
 			}
 			var w *filterWork
 			injected := false
-			calls := filterWorkCalls{openBase: func() (*os.Root, error) { return os.OpenRoot(base) }, openManual: func() (*os.File, error) { return os.OpenFile(manualPath, os.O_RDONLY, 0) }, manualStat: func() (os.FileInfo, error) { return os.Lstat(manualPath) }, facts: project, sync: func(f *os.File) error {
+			calls := filterWorkCalls{openBase: func() (*os.Root, error) { return os.OpenRoot(base) }, statBase: func() (os.FileInfo, error) { return os.Stat(base) }, openManual: func() (*os.File, error) { return os.OpenFile(manualPath, os.O_RDONLY, 0) }, manualStat: func() (os.FileInfo, error) { return os.Lstat(manualPath) }, facts: project, sync: func(f *os.File) error {
 				if fault == "manual-readback" && filepath.Base(f.Name()) == "manual-next" {
 					_, _ = f.WriteAt([]byte("!"), 0)
 				}

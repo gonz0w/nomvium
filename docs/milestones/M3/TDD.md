@@ -43,6 +43,7 @@ Freeze independent literal expectations before implementation:
 | Feed refresh succeeds after a recorded source rejection | acknowledge the new feed generation and clear its previous source rejection |
 | Manual response suffix/replay/feed-role magic | refuse before compilation/publication |
 | Manual job original wait/Release or resolver settlement failure | no acknowledgement; retain writer and charges on uncertainty |
+| Missing, replaced or unexpected workspace member, or a detached configured base directory at cleanup | refuse before removing any stage file and keep the owner for recovery |
 | Staged output or acknowledged input changes during final directory sync | refuse sealing and keep the owner before Pending |
 | Drift after sealing before Pending | refuse the update and preserve the acknowledged generation |
 | Drift at reader handoff after Pending | release no readers, retain Pending and the owner for recovery |

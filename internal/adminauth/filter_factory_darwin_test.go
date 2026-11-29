@@ -187,7 +187,7 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 			}
 			manualOpens, lastRunObservations := 0, 0
 			released, retiredDrift := false, false
-			j.workCalls = &filterWorkCalls{openBase: func() (*os.Root, error) { return os.OpenRoot(base) }, openManual: func() (*os.File, error) {
+			j.workCalls = &filterWorkCalls{openBase: func() (*os.Root, error) { return os.OpenRoot(base) }, statBase: func() (os.FileInfo, error) { return os.Stat(base) }, openManual: func() (*os.File, error) {
 				manualOpens++
 				return os.OpenFile(manual, os.O_RDONLY, 0)
 			}, manualStat: func() (os.FileInfo, error) { return os.Lstat(manual) }, facts: func(info os.FileInfo) (verifierFacts, error) {
