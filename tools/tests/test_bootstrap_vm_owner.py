@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Host owner policy/actual child tests; no native OpenBSD acceptance."""
+from fractions import Fraction
 import importlib.util
 import json
 import math
@@ -30,14 +31,14 @@ class BootstrapVMOwnerTests(unittest.TestCase):
 
     def test_fractional_epoch_keeps_original_deadline_and_cleanup_reserve(self):
         boundary = float(2**17 - 1800)
-        for offset in (1, 3):
-            created = boundary + offset * math.ulp(boundary)
+        epochs = (0.2, boundary + math.ulp(boundary), boundary + 3 * math.ulp(boundary))
+        for created in epochs:
             rounded = created + 1800
             with self.subTest(created=created):
                 clock = OWNER.BootstrapClock(created)
-                self.assertLessEqual(clock.deadline - created, 1800)
+                self.assertLessEqual(Fraction(clock.deadline) - Fraction(created), 1800)
                 self.assertEqual(math.floor(clock.deadline) - math.floor(created), 1800)
-                self.assertGreaterEqual(clock.deadline - clock.work_deadline, 20)
+                self.assertGreaterEqual(Fraction(clock.deadline) - Fraction(clock.work_deadline), 20)
                 self.assertGreater(clock.work_deadline, created)
                 start = {"pid": 123, "owner_pid": 124, "controller_pid": 125,
                          "bootstrap_bound": True, "created_monotonic": created,
@@ -55,7 +56,7 @@ class BootstrapVMOwnerTests(unittest.TestCase):
                 self.assertTrue(OWNER.bootstrap_teardown_passed(receipt))
                 self.assertFalse(OWNER.bootstrap_teardown_passed(
                     {**receipt, "deadline_monotonic": math.nextafter(clock.deadline, math.inf)}))
-                if rounded - created > 1800:
+                if Fraction(rounded) - Fraction(created) > 1800:
                     self.assertLess(clock.deadline, rounded)
 
     def test_actual_unreaped_child_and_kill_before_wait_on_controller_eof(self):

@@ -47,8 +47,8 @@ avoids a loopback-port/SSH-key identity assumption. These control channels belon
 to construction research; they supply no native factory/entry permit.
 
 The host accepts fractional monotonic samples across floating-point precision
-boundaries. It rounds a deadline down when rounding would otherwise extend
-the budget. The work cutoff keeps at least 20 seconds for teardown. Launch
+boundaries. It compares the computed deadline with the exact sum and rounds
+down if the floating-point deadline would extend the budget. The work cutoff keeps at least 20 seconds for teardown. Launch
 and teardown receipts must match the same computed deadline.
 
 The fixed PC firmware display read is 4,000 bytes at the VGA text buffer, used

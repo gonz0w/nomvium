@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Own a disposable process group; controller EOF always initiates teardown."""
 import errno
+from fractions import Fraction
 import json
 import math
 import os
@@ -28,13 +29,12 @@ def bootstrap_deadline(start, seconds):
     deadline = start + seconds
     if not math.isfinite(deadline):
         raise ValueError('unrepresentable host monotonic deadline')
-    elapsed = deadline - start
-    if elapsed == seconds:
-        return deadline
-    if elapsed > seconds:
+    # Subtracting the endpoints as floats can hide upward rounding when
+    # the start is small compared with the allowance.
+    exact = Fraction(start) + seconds
+    if deadline > exact:
         deadline = math.nextafter(deadline, -math.inf)
-    if (deadline - start > seconds
-            or math.floor(deadline) - math.floor(start) != seconds):
+    if deadline > exact or math.floor(deadline) - math.floor(start) != seconds:
         raise ValueError('unrepresentable host monotonic deadline')
     return deadline
 
