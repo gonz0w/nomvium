@@ -1,14 +1,14 @@
 {
-  "go_version": "1.27.3",
+  "go_version": "1.27.4",
   "main_package": "./tools/bootstrap-authority-review",
-  "source_commit": "207d5183c52f421887e07c662f4104e176e9e8e0",
-  "source_context": "Signed source base plus staged Go1.27.3 toolchain-pin/docs delta; all captured bootstrapauthority/filemeta Go source bytes unchanged. Exact capture inputs retained by manifest hash.",
-  "capture_inputs_sha256": "39b818286e0b16be935a6865922241850d9d95bf0913bb263dc070799c353db6",
-  "profile_sha256": "5d47a1d3a2d15938bb8d1e2e78526b0aab6dc30ac36821ee558d3eaa70143dc7",
-  "graph_sha256": "8780952762d1099b434238bcdd9b9c64e72a1ec465f478c3135af433bb3cf292",
+  "source_commit": "87bd34acc4d8ed25db89752e2f4e38bb44bbdfef",
+  "source_context": "Signed PR source plus Go 1.27.4 pin; captured bootstrapauthority and filemeta Go source files match the previous profile. The capture manifest binds the source, SDK archive pins, public corpus catalog and verification keys.",
+  "capture_inputs_sha256": "11baf9310a5abc8d55407f969caed8040efdec7d683ffde80519998d4dfd6d45",
+  "profile_sha256": "fa94c56b1aea7bd615e095b1f3f817d5b3c6b1ce9ababedf6f66f9ead3033a19",
+  "graph_sha256": "0c18457915ed0dd42eaf5a721add45a901d424112c026a121d9a2204fceca80e",
   "input_pins_sha256": "70e57e52d60013d40e4a89f48c492195fa9dc3a53f7498eba1404bd50e7f3d89",
-  "original_profile_sha256": "7df3748c86e141810f8e8714010eb5d6987c9719df7cf2c7af88de54cc76f20e",
-  "format": "Go CPU pprof; gzip protobuf; only absolute path strings sanitized; raw and sanitized Go1.27.3 compiler graphs identical",
+  "original_profile_sha256": "57f0d1d24e1852151ea1083f07e901117bb02b389b82cfab52e0595971b57b24",
+  "format": "Go CPU pprof; gzip protobuf; only absolute path strings sanitized; raw and sanitized Go 1.27.4 compiler graphs identical",
   "development_only": true,
   "native_admission": false,
   "automatic": false,
@@ -20,11 +20,11 @@
   "source_files": [
     {
       "path": "go.mod",
-      "sha256": "66577e97c1218ccc841f0331baa9ce5c1058617bc6e85f1037e5dcc6bcc8b2c7"
+      "sha256": "7c21cf94401750ad930c0732d3dbbea9a08027c26b87f8a360345fd37ff7064e"
     },
     {
       "path": ".go-version",
-      "sha256": "55a45ba2851dc159876cb8854f80bf67b9eae781e67ce179708ea2e4f990fcd8"
+      "sha256": "8aaa0ceebbb8c07a5ee02836f7c2a290165924c9ada2b5c7b9b92f361a28a553"
     },
     {
       "path": "tools/internal/bootstrapauthority/audit_media.go",
@@ -147,16 +147,16 @@
       "sha256": "9e1c57377b3eba7b30d4aaba189f46cd5d484a0ca8693942842f7d53ea539db9"
     }
   ],
-  "go_binary_sha256": "aa355b078a81158d418079a3f8c776719eb99cc6f527e39ffa3250c66566aafb",
-  "sanitized_path_strings": 63,
-  "capture_log_sha256": "d600e564b6e32fc39ca8338e2cb2aa472fb352c4c7bdbd12a9e3685dbef85e61",
+  "go_binary_sha256": "d4f87582b3289f95d5913feeda16a0682e6ec9ac37b48a600b32b00fb58b1b81",
+  "sanitized_path_strings": 67,
+  "capture_log_sha256": "1b504bf2eb83cb74cc7e532b49ba7a142efba7f38d93dce185e2414ffc9a074e",
   "previous_profile": {
-    "retained_at_commit": "207d5183c52f421887e07c662f4104e176e9e8e0",
-    "metadata_sha256": "8ed05fde85f549fa757c4359b6f8db1ab4d31d6b024ec672436588456c21f2fb",
-    "go_version": "1.27.2",
-    "source_commit": "13d290e9fa7d06265fc40e4eae6b5a9bd7ab33af",
-    "profile_sha256": "13b2f7c371d93d5e4245f6588cd7a86bffda84d73fd4b3d29e94719531a802b6",
-    "graph_sha256": "f03c6c8bef16bf8e035b7cd8a0f2dd132c5820e61d275b879d943d2a131cd594",
-    "original_profile_sha256": "ea8f314173614cd547397f23d49cc0fa37df5c153241c4efa60e4c878c2cddf7"
+    "go_version": "1.27.3",
+    "source_commit": "207d5183c52f421887e07c662f4104e176e9e8e0",
+    "profile_sha256": "5d47a1d3a2d15938bb8d1e2e78526b0aab6dc30ac36821ee558d3eaa70143dc7",
+    "graph_sha256": "8780952762d1099b434238bcdd9b9c64e72a1ec465f478c3135af433bb3cf292",
+    "original_profile_sha256": "7df3748c86e141810f8e8714010eb5d6987c9719df7cf2c7af88de54cc76f20e",
+    "retained_at_commit": "87bd34acc4d8ed25db89752e2f4e38bb44bbdfef",
+    "metadata_sha256": "726db95ca8524f2d660a54e128786d9f8cb24090d48def581f5f6252f4768de1"
   }
 }

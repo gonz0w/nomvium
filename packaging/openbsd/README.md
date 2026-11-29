@@ -27,7 +27,7 @@ support claim: each supported device still needs its exact native qualification.
   versioned commissioning contract and Nomvium/Go notices (including Go's bundled
   x/crypto, x/net, x/sys and x/text notices from the same build tool's GOROOT).
   Builds are offline with the pinned local
-  Go1.27.3, readonly module graph and two workers. Every entry retains its own
+  Go1.27.4, readonly module graph and two workers. Every entry retains its own
   qualification refusal; source packaging is not a way to open those gates.
 - `nomvium-nsd-4.15.2p0.tgz`: four fixed NSD command images and upstream license/
   source manifest. Its local input is exactly
