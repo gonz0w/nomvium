@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -126,6 +127,69 @@ class OpenBSDPackageTests(unittest.TestCase):
 
         recipe = (PACK / "Makefile").read_text()
         self.assertLess(recipe.index("sh ./build-go.sh preflight"), recipe.index('mkdir '))
+
+    def test_both_package_recipes_check_the_closed_stage_before_archive_creation(self):
+        for recipe in (PACK / "Makefile", PACK / "nsd/Makefile"):
+            with self.subTest(recipe=recipe):
+                text = recipe.read_text()
+                guard = "check-stage.py' PLIST '${STAGE}'"
+                self.assertIn(guard, text)
+                self.assertLess(text.rindex("install -m "), text.index(guard))
+                self.assertLess(text.index(guard), text.index("pkg_create -B"))
+
+    def test_closed_stage_rejects_member_type_mode_and_inventory_drift(self):
+        for plist in (PACK / "PLIST", PACK / "nsd/PLIST"):
+            for fault, diagnostic in (
+                ("none", ""),
+                ("missing", "missing"),
+                ("extra", "unexpected"),
+                ("file-mode", "mode"),
+                ("dir-mode", "mode"),
+                ("symlink", "regular file"),
+                ("hardlink", "single link"),
+                ("prefix-symlink", "directory"),
+            ):
+                with self.subTest(plist=plist, fault=fault), tempfile.TemporaryDirectory() as temp:
+                    stage = Path(temp) / "stage"
+                    prefix = stage / "usr/local"
+                    source = plist.read_text().splitlines()
+                    directories = [prefix / line[5:] for line in source if line.startswith("@dir ")]
+                    files = [prefix / line for line in source if not line.startswith("@")]
+                    for path in directories:
+                        path.mkdir(parents=True)
+                        path.chmod(0o755)
+                    for path in files:
+                        path.parent.mkdir(parents=True, exist_ok=True)
+                        path.write_text("fixture")
+                        path.chmod(0o444 if path.is_relative_to(prefix / "share") else 0o555)
+                    first = files[0]
+                    if fault == "missing":
+                        first.unlink()
+                    elif fault == "extra":
+                        (prefix / "unexpected").touch()
+                    elif fault == "file-mode":
+                        first.chmod(0o755)
+                    elif fault == "dir-mode":
+                        directories[0].chmod(0o700)
+                    elif fault == "symlink":
+                        first.unlink()
+                        first.symlink_to(files[1])
+                    elif fault == "hardlink":
+                        os.link(first, Path(temp) / "other-link")
+                    elif fault == "prefix-symlink":
+                        moved = Path(temp) / "moved"
+                        prefix.rename(moved)
+                        prefix.symlink_to(moved)
+
+                    result = subprocess.run(
+                        [sys.executable, str(PACK / "check-stage.py"), str(plist), str(stage)],
+                        capture_output=True, text=True, check=False,
+                    )
+                    if diagnostic:
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assertIn(diagnostic, result.stderr)
+                    else:
+                        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_commission_prepared_is_not_dns_or_filter_acknowledgement(self):
         contract = json.loads((PACK / "commissioning.json").read_text())
