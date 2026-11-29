@@ -94,14 +94,19 @@ Product independence and installer ownership follow the [central boundary](https
 
 Adoption owner: delegated LAB product lane; [issue #221](https://github.com/gonz0w/nomvium/issues/221).
 
-Next outcome/queue: Private A-record apply/resolve and maintained DNS filtering: #65/#66/#70/#71; existing Draft219.
 WIP:2 active batches per repo,1 per implementer; Blocked/Review count.
-Draft219 is one inherited source batch, blocked on native/resource/settlement and the pending MVP guarantee decision. Closed fixture grants are not reusable; installed P/M/F still refuse.
-Checks/holds: make check lint secrets; focused pure/intercepted Go tests, scoped vet and OpenBSD cross-builds as applicable. Full/native acceptance remains required and held; Actions stay disabled.
+[PR #219](https://github.com/gonz0w/nomvium/pull/219) merged the inherited
+administration and filtering source batch. Follow the linked GitHub issues for
+remaining work and status. Native/resource/settlement and MVP guarantee decisions
+still gate acceptance. Closed fixture grants are not reusable; installed P/M/F
+still refuse.
+Checks/holds: make check lint secrets; focused pure/intercepted Go tests, scoped
+vet and OpenBSD cross-builds as applicable. Full/native acceptance remains
+required and held; Actions stay disabled.
 
-Local mapping: legacy Validation means source awaiting acceptance; issue text names
-Blocked reasons and it still counts as WIP. Inherited-WIP exception permits only
-this instruction/backlog maintenance within existing batches; no new custom
-architecture batch. Owner: delegated LAB lane; review at2026-10-24 handoff.
+Local mapping: legacy Validation means source awaiting acceptance; issue text
+names blocked reasons and it still counts as WIP. The inherited-WIP exception
+covered instruction/backlog maintenance in that held batch and did not authorize
+a new custom architecture batch. Review at2026-10-24 handoff.
 Existing safety, independent review, signatures, evidence and acceptance rules
 remain; this pointer does not enforce unrelated advisory profiles or grant effects.
