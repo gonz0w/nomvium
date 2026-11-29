@@ -96,8 +96,10 @@ amd64 first run does not declare the product amd64-only. Preserve all7.9 receipt
 Before any run, pin the exact fresh guest image/build/patch hashes, backend
 source/builds and candidate binaries. These8.0 inputs are not yet verified.
 Retained native evidence uses Unbound1.26.1 and NSD4.15.2 on7.9; it cannot qualify
-8.0. Use the locally maintained NSD completion patch with exact build provenance;
-do not fetch upstream or substitute an unpatched installed binary by inference.
+8.0. For the stock MVP path, qualify the actual stock NSD binary and observed
+publication contract adopted in [#70](https://github.com/gonz0w/nomvium/issues/70).
+The package recipe still pins a patched build. The [installer handoff assessment](../M2/bootweave-appliance-requirements.md#bootweave-handoff-for-the-first-openbsd-80-target)
+distinguishes this recipe from the working stock source and identifies the required original owners.
 
 1. Close the actual installed entry/loader/dependency, original P/M/F/helper,
    stdin/channel, leaf/descriptor and resource qualification prerequisites.

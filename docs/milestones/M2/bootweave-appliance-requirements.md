@@ -52,9 +52,9 @@ need qualification. No Nomvium Pi profile or minimum-memory claim is established
 ## Concrete first-workflow needs
 
 - Trusted 8.0 kernel/base/compiler and exact P/M/entry/helper/NSD/Unbound build,
-  loader and package inputs. The appliance-local pinned NSD 4.15.2 completion patch
-  has [its own provenance](../../../research/nsd-completion/manifest.json).
-  Neither a stock replacement nor a point DNS query proves queued-reload settlement.
+  loader and package inputs. The stock NSD path adopted in [#70](https://github.com/gonz0w/nomvium/issues/70)
+  reports observed publication. The older appliance-local completion patch has
+  [separate provenance](../../../research/nsd-completion/manifest.json).
   Recheck 8.0 leaf pledge/limits, descriptor/wait semantics, filesystem durability,
   daemon compatibility and loader/resource closure before activation.
 - Protected fixed entry `/usr/local/libexec/nomvium-entry`, management executable
@@ -94,16 +94,46 @@ limits belong to Nomvium's own configuration using generic installer operations.
 Existing typed completion
 output does not establish a complete appliance audit/health service.
 
-Next: map Nomvium-owned account/placement/service/initial-input/logging configuration
-to Bootweave's concrete generic schema when provided. Do not add product dispatch
-or a new schema to the installer as a shortcut. Before a native effects
-packet, identify the exact 8.0 target and exclusive owner, close the finite resource
-profile and qualify patched NSD settlement/continuity/crash/cleanup. Closed fixture
-grants remain closed; no older pass is transferred to 8.0 or to a later source head.
+## Bootweave handoff for the first OpenBSD 8.0 target
 
-The [product8.0 package/commission source](../../../packaging/openbsd/README.md)
-now declares the two local package recipes and a fixed no-argument, nonroot
-commissioning step. It reuses protected generation1 review enrollment and returns
-only PREPARED, with no native acknowledgement. The gate stays closed; Boot's
-actual generic installer job's input/target handoff, DNS/filter readiness, service composition and
-native package/install/use/restart acceptance are not supplied by that result.
+On 2026-11-29 Cam selected Bootweave's production handoff for the first
+Nomvium installer investigation. Resume integration when Bootweave's
+[first usable installer](https://github.com/gonz0w/bootweave/issues/96)
+delivers its authenticated entry and same-target package/setup handoff for
+the OpenBSD 8.0/amd64 BIOS VM. Follow [installer PR #94](https://github.com/gonz0w/bootweave/pull/94)
+and the [Nomvium consumer issue](https://github.com/gonz0w/bootweave/issues/98).
+Bootweave's [main-branch planner syntax](https://github.com/gonz0w/Bootweave/blob/5b0dd8a75280e90aa88f4e2254f587203cd1b1c9/docs/configuration/author-guide.md)
+accepts 7.9/amd64 metadata and prints an advisory.
+
+The [stock installer candidate](https://github.com/gonz0w/bootweave/blob/92dd352704f180358c81fa03ffa857db501ed0ee/docs/design/stock-installer-source.md)
+defines a consumer package, a package-owned setup executable, its measured
+digest and fixed arguments. The supervisor holds the original target from
+before the stock install and offers its mounted root on the private setup
+channel. The candidate restricts descriptor 7 to the reviewed setup step.
+Completion requires durable writes, retirement, the supervisor's reply and
+terminal checks. At this revision, the production media entry and consumer
+handshake still need integration.
+
+Nomvium's existing commission command is a nonroot, zero-argument management
+operation. Selecting it directly as Bootweave's privileged setup executable
+would omit target-channel validation, protected input placement and the role
+transition. The missing consumer is a reviewed package-owned setup program
+that can perform those operations under the delivered contract. Bind its
+package membership and digest to the actual built closure when one exists.
+Keep per-instance private inputs outside the public setup fields.
+
+| Step | Existing source or decision | Evidence still needed for #71 |
+| --- | --- | --- |
+| Place packages and inputs | The [package recipes](../../../packaging/openbsd/README.md) and [commissioning ABI](../../../packaging/openbsd/commissioning.json) specify images, paths, owners and modes. This mainline recipe pins a patched NSD package. The [later source checkpoint](https://github.com/gonz0w/nomvium/issues/71#issuecomment-6563868182) records the stock base-path correction in the working source. | Identify authenticated 8.0 base, packages and loaded libraries for the adopted stock backend. Trace the original installer's custody of the never-started target, accounts, verifier, policy, catalog and permanent lock through placement and cleanup. |
+| Enroll intended state | The [fixed commission entry](../../../internal/adminauth/commission.go) calls protected bootstrap and enrollment as the dedicated management identity. Its qualification gate currently refuses. | Bind the privileged placement and nonroot invocation to that same target. Verify generation 1 on success. Preserve partial state on interruption. PREPARED records intended state only. |
+| Start the resolver and perform an update | [#70](https://github.com/gonz0w/nomvium/issues/70) adopts stock Unbound with one worker, two policy slots and a startup guard, plus stock NSD observed publication. The [updater contract](../M3/UPDATER-OWNERSHIP.md) describes who may wait for the worker and read its outputs. | Qualify the existing foreground owner, guarded first load, original wait/Release and restart wiring recorded in that checkpoint. Bind the installed-profile producer to the actual installer inputs and original owners. Check exact login class, inherited and closed descriptors, executable identity and overlapping resource limits on the target. A PID, rc status, free lock or matching file hash cannot recover lost custody. |
+
+The first installed demonstration is an offline seeded start, an observed
+blocked query and a protected private A-record apply/query, followed by restart
+and independent queries against the resolver and authority. Record loss of
+custody or an uncertain wait as recovery required. Full-feed, continuity,
+crash, cleanup and aggregate resource qualification belong to
+[#73](https://github.com/gonz0w/nomvium/issues/73). The
+[M1 profile](../M1/QUALIFICATION-PROFILE.md) sets the resolver measurement
+workload. Its 2 GiB VM allocation and 256 MiB resolver RSS criterion do not
+establish the appliance's separate aggregate runtime ceiling of 805306367 bytes.

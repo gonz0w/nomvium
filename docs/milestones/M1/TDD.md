@@ -209,13 +209,13 @@ acceptance is assumed. TCP raw probe results remain separate from UDP capture.
 | M1-08 | CONTROL-01 | Unauthorized control callers, query floods, hostile names and diagnostic stalls cannot grant privileged operations. | Native |
 | M1-08 | RESOURCE-01 | Full fixture disk, blocked log writes, FD/memory pressure and saturation are bounded or visibly fail; services recover after pressure removal. | Native |
 | M1-08 | REBOOT-01 | Guest reboot/restart restores the acknowledged baseline; resolver-kill downtime is measured separately from controller death. | Native |
-| M1-05, M1-08 | LOAD-01 | Fixed 500 QPS corpus for 30 minutes meets proposed latency/error/RSS budgets against the comparable baseline; peak reload resources retained. | Native profile |
+| M1-05, M1-08 | LOAD-01 | Fixed 500 QPS corpus for 30 minutes meets frozen latency/error/RSS budgets against the comparable baseline; peak reload resources retained. | Native profile |
 | M1-09 | SOAK-01 | 24-hour baseline with scheduled reload/controller/upstream failures retains all samples and no unexplained attributable errors/leaks. | Native profile |
 | M1-09 | CLEANUP-01 | Interrupt/failure/success teardown removes owned guests/peers/network resources and checks for residual processes. | Native harness |
 
 ## Evidence and exclusions
 
-LOAD-01 and SOAK-01 use the [proposed qualification profile](QUALIFICATION-PROFILE.md)
+LOAD-01 and SOAK-01 use the [frozen qualification profile](QUALIFICATION-PROFILE.md)
 for unchanged budgets, independent networks, offered-load accounting, matched
 comparisons and fault-window rules. Its concrete environment and bounded runner
 design require review before admission; neither profile documentation nor shorter
