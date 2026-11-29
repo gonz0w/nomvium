@@ -57,7 +57,7 @@ alone can bind a live owner to its exact existing Bootstrap Manager and authorit
 | Exact route | Method | Channel | Result |
 | --- | --- | --- | --- |
 | /records/browser/current | GET | browser | No-JS current-catalog/edit form and exact hidden stamp/CSRF |
-| /records/browser/review | POST | browser | Complete escaped candidate review, no apply control |
+| /records/browser/review | POST | browser | Escaped before/after review, both revisions and unchanged external records |
 | /records/cli/current | GET | CLI | JSON incarnation/generation/revision/catalog |
 | /records/cli/review | POST | CLI | Complete R-M03 review JSON |
 
@@ -79,6 +79,8 @@ parsing. Existing login/logout body limits remain 4096. Routes, never request
 flags, choose limits/channel/representation. Declared lengths must be exact;
 preserve no-transfer/trailer/forwarded/raw-framing caveats from A-HTTP.
 
+The review page labels additions, removals and updates, shows complete existing
+snapshots and distinguishes a no-change candidate. It has no apply control.
 Current JSON ≤66560; complete review JSON ≤262144; escaped full browser page
 ≤2097152. Fixed errors remain bounded, with stale stamp 409 and prohibited record
 change 403. Before any protected result/error leaves the private response, after

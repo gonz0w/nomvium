@@ -30,7 +30,9 @@ added. A contended lock refuses. Commands are source-only and are not executed
 against real configuration/credentials here.
 
 The application also has exact browser/CLI current/review routes. The no-JS
-browser form includes the full current catalog and exact stamp/CSRF. CLI JSON
+browser form includes the full current catalog and exact stamp/CSRF. The review
+page shows both revisions, added, removed and updated records with before/after
+fields, and unchanged externally owned records and source IDs. CLI JSON
 embeds a bounded candidate; channel/origin/cookie/bearer rules remain distinct.
 HTTP owns one shared Manager reservation through output and borrows it into the
 one-worker owner boundary. Final post-render admission rechecks that exact live

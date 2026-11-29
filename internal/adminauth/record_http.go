@@ -16,11 +16,9 @@ import (
 	"github.com/gonz0w/nomvium/internal/records"
 )
 
-const currentRecordHTML = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Nomvium records</title></head><body><main><h1>Current intended records</h1><p>Review only. DNS publication is unavailable.</p><form method="post" action="/records/browser/review"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="incarnation" value="{{.Incarnation}}"><input type="hidden" name="generation" value="{{.Generation}}"><input type="hidden" name="revision" value="{{.Revision}}"><label for="candidate">Complete candidate record catalog (JSON)</label><textarea id="candidate" name="candidate" rows="20" cols="80" required>{{.Catalog}}</textarea><button type="submit">Review candidate</button></form></main></body></html>`
-const reviewedRecordHTML = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Nomvium record review</title></head><body><main><h1>Candidate record review</h1><p>Review only. No records have been published or persisted.</p><pre>{{.}}</pre><p><a href="/records/browser/current">Current intended records</a></p></main></body></html>`
+const currentRecordHTML = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="light dark"><title>Nomvium records</title></head><body><main><h1>Current intended records</h1><p>Review only. DNS publication is unavailable.</p><form method="post" action="/records/browser/review"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="incarnation" value="{{.Incarnation}}"><input type="hidden" name="generation" value="{{.Generation}}"><input type="hidden" name="revision" value="{{.Revision}}"><label for="candidate">Complete candidate record catalog (JSON)</label><textarea id="candidate" name="candidate" rows="20" cols="36" spellcheck="false" required>{{.Catalog}}</textarea><button type="submit">Review candidate</button></form></main></body></html>`
 
 var currentRecordTemplate = template.Must(template.New("records").Parse(currentRecordHTML))
-var reviewedRecordTemplate = template.Must(template.New("review").Parse(reviewedRecordHTML))
 
 func parseRecordStamp(incarnation, generation, revision string) (records.AuthorityStamp, bool) {
 	if !identifier(incarnation) || len(generation) < 1 || len(generation) > 20 || generation[0] == '0' || !httpDigits(generation) || len(revision) != 71 || !strings.HasPrefix(revision, "sha256:") {
@@ -149,11 +147,7 @@ func (h *HTTPHandler) recordResponse(r *http.Request, e httpEnvelope, ctx *Conte
 	if e.channel == CLI {
 		return recordResponse(body, false, 262144)
 	}
-	var out bytes.Buffer
-	if reviewedRecordTemplate.Execute(&out, string(body)) != nil {
-		return errorHTTP(503, nil, "")
-	}
-	return recordResponse(out.Bytes(), true, 2097152)
+	return renderBrowserRecordReview(body)
 }
 
 func recordResponse(body []byte, html bool, limit int) httpResponse {
