@@ -90,6 +90,7 @@ func (n *filterResolverNative) apply(ctx context.Context, p filterPlan) ([32]byt
 		{name: "filter.rpz", mode: 0o644, current: s.state.RPZ, next: p.candidate.RPZ, input: rpz},
 	}
 	paths := [3]string{filterNames()[6], filterNames()[2], "/var/unbound/nomvium"}
+	var superseded [3]verifierFacts
 	for i := range n.targets {
 		t := &n.targets[i]
 		t.root, e = calls.openRoot(paths[i])
@@ -130,7 +131,7 @@ func (n *filterResolverNative) apply(ctx context.Context, p filterPlan) ([32]byt
 			if _, e = t.root.Lstat(t.name + ".previous"); !os.IsNotExist(e) {
 				return [32]byte{}, ErrUnavailable
 			}
-		} else if _, e = n.read(t.root, t.name+".previous", &t.previous, t.mode, calls); e != nil {
+		} else if superseded[i], e = n.read(t.root, t.name+".previous", &t.previous, t.mode, calls); e != nil {
 			return [32]byte{}, e
 		}
 		if _, e = t.root.Lstat(t.name + ".next"); !os.IsNotExist(e) {
@@ -163,7 +164,9 @@ func (n *filterResolverNative) apply(ctx context.Context, p filterPlan) ([32]byt
 			return [32]byte{}, ErrUnavailable
 		}
 		if s.state.Previous != nil {
-			if e = t.root.Remove(t.name + ".previous"); e != nil || calls.sync(t.dir.file) != nil {
+			previous := t.name + ".previous"
+			if !filterResolverNamedMatches(t.root, previous, superseded[i], calls) ||
+				t.root.Remove(previous) != nil || calls.sync(t.dir.file) != nil {
 				return [32]byte{}, ErrUnavailable
 			}
 		}
@@ -187,21 +190,21 @@ func (n *filterResolverNative) apply(ctx context.Context, p filterPlan) ([32]byt
 			return [32]byte{}, ErrUnavailable
 		}
 		t.next.Bytes = count
-		if calls.sync(t.created.file) != nil {
+		if calls.sync(t.created.file) != nil || calls.sync(t.dir.file) != nil {
 			return [32]byte{}, ErrUnavailable
 		}
-		if _, e = n.read(t.root, t.name+".next", &t.next, t.mode, calls); e != nil {
+		// Retain the exact observation that was hashed. The original
+		// descriptor must still agree with that observation.
+		t.createdFacts, e = n.read(t.root, t.name+".next", &t.next, t.mode, calls)
+		if e != nil {
 			return [32]byte{}, e
 		}
 		info, e := t.created.file.Stat()
 		if e != nil {
 			return [32]byte{}, e
 		}
-		t.createdFacts, e = calls.facts(info)
-		if e != nil {
-			return [32]byte{}, e
-		}
-		if t.created.close() != nil || calls.sync(t.dir.file) != nil {
+		facts, e := calls.facts(info)
+		if e != nil || facts != t.createdFacts || t.created.close() != nil {
 			return [32]byte{}, ErrUnavailable
 		}
 	}
@@ -215,12 +218,8 @@ func (n *filterResolverNative) apply(ctx context.Context, p filterPlan) ([32]byt
 		if e != nil {
 			return [32]byte{}, e
 		}
-		info, e := t.root.Lstat(t.name + ".next")
-		if e != nil {
-			return [32]byte{}, e
-		}
-		f, e := calls.facts(info)
-		if e != nil || f != t.createdFacts {
+		if _, e = t.root.Lstat(t.name + ".previous"); !os.IsNotExist(e) ||
+			!filterResolverNamedMatches(t.root, t.name+".next", t.createdFacts, calls) {
 			return [32]byte{}, ErrUnavailable
 		}
 		if t.root.Rename(t.name, t.name+".previous") != nil || calls.sync(t.dir.file) != nil || t.root.Rename(t.name+".next", t.name) != nil || calls.sync(t.dir.file) != nil {

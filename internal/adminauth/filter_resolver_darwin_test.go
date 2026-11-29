@@ -35,14 +35,15 @@ func (q *filterSettlementFixture) settle(context.Context, filterPlan) ([32]byte,
 }
 
 func TestFilterActualResolverFiles(t *testing.T) {
-	for _, fault := range []string{"none", "rotate-twice", "restrictive-create", "current-drift", "config-drift", "staged-readback", "settlement", "prior-drift", "rotation-drift", "rotation-backup-drift", "settlement-drift", "settlement-backup-drift", "settlement-config-drift"} {
+	for _, fault := range []string{"none", "rotate-twice", "restrictive-create", "current-drift", "config-drift", "staged-readback", "staged-after-readback", "settlement", "prior-drift", "late-prior-drift", "late-backup-appearance", "rotation-drift", "rotation-backup-drift", "settlement-drift", "settlement-backup-drift", "settlement-config-drift"} {
 		t.Run(fault, func(t *testing.T) {
 			s, disk := newFilterStoreFixture(t)
 			rotationDrift := strings.HasPrefix(fault, "rotation-")
-			driftCase := strings.HasPrefix(fault, "settlement-") || rotationDrift
+			beforeRotation := fault == "staged-after-readback" || fault == "late-backup-appearance"
+			driftCase := strings.HasPrefix(fault, "settlement-") || rotationDrift || beforeRotation
 			var base string
 			var e error
-			if driftCase {
+			if driftCase || fault == "late-prior-drift" {
 				base = t.TempDir()
 			} else {
 				base, e = os.MkdirTemp(filepath.Join("..", "..", ".tools"), "filter-resolver-")
@@ -133,6 +134,9 @@ func TestFilterActualResolverFiles(t *testing.T) {
 				return nil
 			}
 			catalogPath := filepath.Join(paths[filterNames()[6]], "filter.catalog")
+			const unverifiedBackup = "fixture backup changed after validation"
+			armed := false
+			nextObservations := 0
 			q := &filterSettlementFixture{fail: fault == "settlement"}
 			if fault == "settlement-drift" {
 				q.after = func() error { return disturb(catalogPath) }
@@ -147,10 +151,32 @@ func TestFilterActualResolverFiles(t *testing.T) {
 				if paths[p] == "" {
 					t.Fatal("unexpected native path")
 				}
+				if armed && p == "/var/unbound/etc" {
+					if e := os.WriteFile(catalogPath+".previous", []byte(unverifiedBackup), 0o600); e != nil {
+						t.Fatal(e)
+					}
+				}
 				return os.OpenRoot(paths[p])
-			}, facts: project, sync: func(f *os.File) error {
+			}, facts: func(info os.FileInfo) (verifierFacts, error) {
+				facts, err := project(info)
+				if err == nil && fault == "staged-after-readback" && info.Name() == "filter.catalog.next" {
+					nextObservations++
+					if nextObservations == 4 {
+						if e := disturb(catalogPath + ".next"); e != nil {
+							t.Fatal(e)
+						}
+					}
+				}
+				return facts, err
+			}, sync: func(f *os.File) error {
 				if fault == "staged-readback" && strings.HasSuffix(f.Name(), "filter.rpz.next") {
 					_, _ = f.WriteAt([]byte("!"), 0)
+				}
+				if fault == "late-backup-appearance" && strings.HasSuffix(f.Name(), "filter.rpz.next") {
+					if e := os.WriteFile(catalogPath+".previous", []byte(unverifiedBackup), 0o600); e != nil {
+						t.Fatal(e)
+					}
+					drifted = true
 				}
 				if rotationDrift && !drifted && filepath.Base(f.Name()) == "." {
 					rpzDir := paths["/var/unbound/nomvium"]
@@ -171,11 +197,31 @@ func TestFilterActualResolverFiles(t *testing.T) {
 				}
 			}
 			n := &filterResolverNative{root: s, settlement: q, calls: calls}
+			cleanupFixture := func(owner *filterResolverNative) {
+				// These are handles on the test's temporary files.
+				for i := range owner.targets {
+					target := &owner.targets[i]
+					if !target.created.attempted {
+						if err := target.created.close(); err != nil {
+							t.Error(err)
+						}
+					}
+					if err := target.dir.close(); err != nil {
+						t.Error(err)
+					}
+					if err := target.root.Close(); err != nil {
+						t.Error(err)
+					}
+				}
+				if err := owner.configRoot.Close(); err != nil {
+					t.Error(err)
+				}
+			}
 			j := &filterJobFixture{store: s}
 			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 			defer cancel()
 			e = runFilterRefresh(ctx, s, j, n, 100000)
-			if fault == "none" || fault == "prior-drift" || fault == "restrictive-create" || fault == "rotate-twice" {
+			if fault == "none" || fault == "prior-drift" || fault == "late-prior-drift" || fault == "restrictive-create" || fault == "rotate-twice" {
 				if e != nil || s.state.AckGeneration != 8 || s.state.Previous == nil || s.state.Previous.Generation != 7 || q.calls != 1 {
 					t.Fatalf("actual install failed %v", e)
 				}
@@ -203,6 +249,24 @@ func TestFilterActualResolverFiles(t *testing.T) {
 						t.Fatal("unproved prior generation discarded")
 					}
 				}
+				if fault == "late-prior-drift" {
+					s, e = openFilterStore(disk)
+					if e != nil {
+						t.Fatal(e)
+					}
+					armed = true
+					n2 := &filterResolverNative{root: s, settlement: q, calls: calls}
+					e = runFilterRefresh(ctx, s, &filterJobFixture{store: s}, n2, 200000)
+					if e != nil {
+						t.Cleanup(func() { cleanupFixture(n2) })
+					}
+					backup, readErr := os.ReadFile(catalogPath + ".previous")
+					if e == nil || s.state.Phase != "Pending" || s.state.AckGeneration != 8 || q.calls != 1 ||
+						!disk.lockHeld || readErr != nil || string(backup) != unverifiedBackup {
+						t.Fatal("changed superseded backup was retired or the update settled")
+					}
+					return
+				}
 				if fault == "rotate-twice" {
 					s, e = openFilterStore(disk)
 					if e != nil {
@@ -221,25 +285,25 @@ func TestFilterActualResolverFiles(t *testing.T) {
 				t.Fatal("partial/uncertain install acknowledged")
 			}
 			if driftCase {
+				t.Cleanup(func() { cleanupFixture(n) })
 				wantCalls := 1
-				if rotationDrift {
+				if rotationDrift || beforeRotation {
 					wantCalls = 0
 				}
 				if !drifted || q.calls != wantCalls || strings.Join(disk.trace, ",") != "Updating,Pending" {
 					t.Fatal("wrong drift, settlement or durable state sequence")
 				}
-				// Only the test tears down these deliberately retained synthetic handles.
-				for i := range n.targets {
-					target := &n.targets[i]
-					if err := target.dir.close(); err != nil {
-						t.Error(err)
+				if beforeRotation {
+					current, err := os.ReadFile(catalogPath)
+					if err != nil || string(current) != currentCatalog {
+						t.Fatal("catalog rotated after detecting drift in its staged file or backup path")
 					}
-					if err := target.root.Close(); err != nil {
-						t.Error(err)
+					if fault == "late-backup-appearance" {
+						backup, err := os.ReadFile(catalogPath + ".previous")
+						if err != nil || string(backup) != unverifiedBackup {
+							t.Fatal("unexpected backup was overwritten")
+						}
 					}
-				}
-				if err := n.configRoot.Close(); err != nil {
-					t.Error(err)
 				}
 				return
 			}

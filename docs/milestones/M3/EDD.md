@@ -115,8 +115,12 @@ candidate, not a complete native storage/RAM proof or an increased hard limit.
 The connected installation adapter additionally copies bounded native `.next`
 files and retains the exact previously acknowledged catalog/manual/RPZ set.
 It verifies the old `.previous` set against durable Previous metadata before
-retiring only those superseded product files, then atomically renames each
-current file to `.previous` and each sealed `.next` to current. Pending spans
+retiring only those superseded product files and rechecks each verified backup
+observation immediately before removal. Sync each staged file and its directory
+before hashing the staged bytes. Match the held writer to that exact readback
+observation and recheck the named stage and backup absence before rotation.
+Atomically rename each current file to `.previous` and each sealed `.next` to
+current. Pending spans
 all three files. After all rotations and syncs, verify both the installed set
 and the immediately prior rollback set against their expected digests and file
 identities. This reads at most three additional bounded artifacts and writes no
