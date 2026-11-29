@@ -74,7 +74,9 @@ func (c *filterChannelFixture) SetDeadline(t time.Time) error {
 }
 
 func TestFilterActualFactoryInterception(t *testing.T) {
-	for _, scenario := range []string{"none", "source", "binding", "start", "wait", "release", "close", "sync", "readback", "native", "manual", "manual-binding", "manual-healthy-binding", "manual-wait", "manual-native"} {
+	for _, scenario := range []string{"none", "source", "binding", "start", "wait", "release", "close", "sync", "readback", "native",
+		"run-unlisted", "run-length", "run-retired-current", "run-retired-unused",
+		"manual", "manual-binding", "manual-healthy-binding", "manual-wait", "manual-native"} {
 		t.Run(scenario, func(t *testing.T) {
 			fault, manualMode := strings.CutPrefix(scenario, "manual")
 			if manualMode {
@@ -83,13 +85,23 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 					fault = "none"
 				}
 			}
+			runFault := strings.HasPrefix(fault, "run-")
 			s, rootFiles := newFilterStoreFixture(t)
 			var feedFailure string
 			// New retained fixture directory and bounded file handles only. All
 			// process/socket/wait/signal/limit/security boundaries are intercepted.
-			base, e := os.MkdirTemp(filepath.Join("..", "..", ".tools"), "filter-owned-")
-			if e != nil {
-				t.Fatal(e)
+			var base string
+			var e error
+			if runFault {
+				base = t.TempDir()
+				if e = os.Chmod(base, 0o700); e != nil {
+					t.Fatal(e)
+				}
+			} else {
+				base, e = os.MkdirTemp(filepath.Join("..", "..", ".tools"), "filter-owned-")
+				if e != nil {
+					t.Fatal(e)
+				}
 			}
 			manual := filepath.Join(base, "manual")
 			if e = os.WriteFile(manual, []byte("alias.ads.example.\texcept\n"), 0o600); e != nil {
@@ -173,7 +185,30 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 					t.Fatal(e)
 				}
 			}
-			j.workCalls = &filterWorkCalls{openBase: func() (*os.Root, error) { return os.OpenRoot(base) }, openManual: func() (*os.File, error) { return os.OpenFile(manual, os.O_RDONLY, 0) }, manualStat: func() (os.FileInfo, error) { return os.Lstat(manual) }, facts: project, sync: func(f *os.File) error {
+			manualOpens, lastRunObservations := 0, 0
+			released, retiredDrift := false, false
+			j.workCalls = &filterWorkCalls{openBase: func() (*os.Root, error) { return os.OpenRoot(base) }, openManual: func() (*os.File, error) {
+				manualOpens++
+				return os.OpenFile(manual, os.O_RDONLY, 0)
+			}, manualStat: func() (os.FileInfo, error) { return os.Lstat(manual) }, facts: func(info os.FileInfo) (verifierFacts, error) {
+				facts, err := project(info)
+				if strings.HasPrefix(fault, "run-retired-") && released && info.Name() == "run7" {
+					lastRunObservations++
+					if lastRunObservations == 2 {
+						name := "run0"
+						if fault == "run-retired-unused" {
+							name = "run7"
+						}
+						// Change metadata after the final retirement observation.
+						stamp := time.Unix(10, 0)
+						if e := os.Chtimes(filepath.Join(base, "work-8", name), stamp, stamp); e != nil {
+							t.Fatal(e)
+						}
+						retiredDrift = true
+					}
+				}
+				return facts, err
+			}, sync: func(f *os.File) error {
 				if fault == "sync" {
 					return ErrUnavailable
 				}
@@ -225,6 +260,14 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 				m, e := filtering.Prepare([]filtering.Input{{Source: r.Sources[0].Source, Reader: strings.NewReader(text)}}, endpoints)
 				response := filtering.WorkerResponse{Version: 1, Binding: r.Binding, Kind: "Rejected"}
 				if e == nil {
+					switch fault {
+					case "run-unlisted":
+						if _, err := io.WriteString(endpoints[len(m.Runs)], "unlisted fixture data"); err != nil {
+							t.Fatal(err)
+						}
+					case "run-length":
+						m.Runs[0].Bytes--
+					}
 					response.Kind = "Compiled"
 					response.Manifest = &m
 				}
@@ -285,9 +328,18 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 				if fault == "release" {
 					return ErrUnavailable
 				}
+				released = true
 				return nil
 			}}
 			err = inv.run(context.Background())
+			if runFault {
+				if strings.HasPrefix(fault, "run-retired-") && !retiredDrift {
+					t.Fatal("run drift fixture did not reach retirement")
+				}
+				if err != ErrInput || manualOpens != 0 || !released || !j.closed {
+					t.Fatalf("run handoff crossed the manual-input boundary: err=%v opened=%d released=%t closed=%t", err, manualOpens, released, j.closed)
+				}
+			}
 			if manualMode && fault == "none" && s.state.AckManual != publisherDigest(nil) {
 				t.Fatal("manual removal not acknowledged")
 			}
@@ -317,7 +369,7 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 				if err == nil || s.state.AckGeneration != 7 {
 					t.Fatal("failurepublished")
 				}
-				if fault == "source" || fault == "binding" || fault == "readback" {
+				if fault == "source" || fault == "binding" || fault == "readback" || runFault {
 					if s.state.Phase != "Clean" || rootFiles.lockHeld || native.calls != 0 {
 						t.Fatal("knownrejectionlostlastgood")
 					}

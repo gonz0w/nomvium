@@ -29,6 +29,10 @@ whole-feed map. F creates no files after exec. P owns child/endpoints, waits for
 actual terminal/known cleanup, validates each run/order/source/bound itself,
 then streaming-merges with its current trusted sorted manual rules. Run declarations
 must fit one producer chunk and carry canonical digests before any run is read.
+Before reader handoff, match each declared run's byte size to its original
+endpoint at retirement. All remaining endpoints must be empty. Recheck the held
+and named observations for every endpoint before opening the manual rules or
+creating compiler outputs. The compiler still checks the streamed run digests.
 Source and run counts must fit their declared byte sizes. Each raw name needs
 at least three bytes and a separator, with an allowance for the missing final
 newline. Hosts needs at least one sink address and separator. Each canonical

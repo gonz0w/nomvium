@@ -146,6 +146,10 @@ func runFilterUpdate(ctx context.Context, s *filterStore, job filterUpdateIO, na
 		candidate, m, e = compiler.compileManual(s)
 		manualHash = m.SHA256
 	} else {
+		runs := job.runs()
+		if len(runs) == 0 || len(runs) != len(manifest.Runs) {
+			return reject()
+		}
 		manual, err := job.manual()
 		if err != nil || manual == nil {
 			return reject()
@@ -155,7 +159,7 @@ func runFilterUpdate(ctx context.Context, s *filterStore, job filterUpdateIO, na
 			return reject()
 		}
 		sum := sha256.New()
-		candidate, e = filtering.Compile(policy, manifest, job.runs(), io.TeeReader(manual, sum), catalog, rpz, s.state.MaxGeneration)
+		candidate, e = filtering.Compile(policy, manifest, runs, io.TeeReader(manual, sum), catalog, rpz, s.state.MaxGeneration)
 		manualHash = hex.EncodeToString(sum.Sum(nil))
 		if manualHash != s.state.AckManual {
 			return reject()
