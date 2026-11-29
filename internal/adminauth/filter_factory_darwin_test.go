@@ -74,17 +74,17 @@ func (c *filterChannelFixture) SetDeadline(t time.Time) error {
 }
 
 func TestFilterActualFactoryInterception(t *testing.T) {
-	for _, scenario := range []string{"none", "source", "binding", "start", "wait", "release", "close", "sync", "readback", "native", "manual", "manual-binding", "manual-wait", "manual-native"} {
+	for _, scenario := range []string{"none", "source", "binding", "start", "wait", "release", "close", "sync", "readback", "native", "manual", "manual-binding", "manual-healthy-binding", "manual-wait", "manual-native"} {
 		t.Run(scenario, func(t *testing.T) {
-			manualMode := strings.HasPrefix(scenario, "manual")
-			fault := scenario
+			fault, manualMode := strings.CutPrefix(scenario, "manual")
 			if manualMode {
-				fault = strings.TrimPrefix(strings.TrimPrefix(scenario, "manual"), "-")
+				fault = strings.TrimPrefix(strings.TrimPrefix(fault, "-"), "healthy-")
 				if fault == "" {
 					fault = "none"
 				}
 			}
 			s, rootFiles := newFilterStoreFixture(t)
+			var feedFailure string
 			// New retained fixture directory and bounded file handles only. All
 			// process/socket/wait/signal/limit/security boundaries are intercepted.
 			base, e := os.MkdirTemp(filepath.Join("..", "..", ".tools"), "filter-owned-")
@@ -96,6 +96,11 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 				t.Fatal(e)
 			}
 			if manualMode {
+				s.state.LastAttempt, s.state.LastSuccess = 90000, 4000
+				if scenario != "manual-healthy-binding" {
+					feedFailure = "source-rejected"
+				}
+				s.state.Failure = feedFailure
 				p := s.policy
 				p.Principal = "admin"
 				p.ManagementUID = 124
@@ -329,6 +334,16 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 			// reclamation evidence. Source reservations/retained state stay unchanged.
 			for _, f := range childFiles {
 				_ = f.Close()
+			}
+			if manualMode {
+				var durable filterState
+				if e := json.Unmarshal(rootFiles.nodes[filterNames()[8]].data, &durable); e != nil {
+					t.Fatal(e)
+				}
+				if durable.LastAttempt != 90000 || durable.LastSuccess != 4000 || durable.Failure != feedFailure {
+					t.Fatalf("manual update changed feed health: attempt=%d success=%d failure=%q, expected failure %q",
+						durable.LastAttempt, durable.LastSuccess, durable.Failure, feedFailure)
+				}
 			}
 		})
 	}

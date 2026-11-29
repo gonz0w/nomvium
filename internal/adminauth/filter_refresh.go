@@ -87,8 +87,8 @@ func runFilterUpdate(ctx context.Context, s *filterStore, job filterUpdateIO, na
 		state.Operation = "Manual"
 	} else {
 		state.LastAttempt = now
+		state.Failure = ""
 	}
-	state.Failure = ""
 	if e = s.put(state); e != nil {
 		return e
 	}
@@ -104,7 +104,9 @@ func runFilterUpdate(ctx context.Context, s *filterStore, job filterUpdateIO, na
 		closed = true
 		next := *s.state
 		next.Phase = "Clean"
-		next.Failure = "source-rejected"
+		if !manualEdit {
+			next.Failure = "source-rejected"
+		}
 		next.Pending = nil
 		next.Manifest = nil
 		next.Manual = ""
