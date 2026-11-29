@@ -167,20 +167,21 @@ func (p publisherPipe) Read(b []byte) (int, error)  { return p.r.Read(b) }
 func (p publisherPipe) Write(b []byte) (int, error) { return p.w.Write(b) }
 
 type fixturePublisherLaunch struct {
-	files        *publicationFiles
-	b            *Bootstrap
-	manager      *Manager
-	identity     *Context
-	done         chan error
-	pipes        []io.Closer
-	cell         recordOwnerCell
-	admissionErr error
-	badSecret    bool
-	joined       bool
-	childResult  error
-	noApply      bool
-	onTerminal   func()
-	startupOnly  bool
+	files          *publicationFiles
+	b              *Bootstrap
+	manager        *Manager
+	identity       *Context
+	done           chan error
+	pipes          []io.Closer
+	cell           recordOwnerCell
+	admissionErr   error
+	badSecret      bool
+	joined         bool
+	childResult    error
+	noApply        bool
+	onTerminal     func()
+	startupOnly    bool
+	commandContext context.Context
 }
 
 func (f *fixturePublisherLaunch) admission() error { return f.admissionErr }
@@ -225,7 +226,11 @@ func (f *fixturePublisherLaunch) start(binding publisherBinding, _ *publisherSto
 			raw = publicPattern("all255")
 		}
 		secret := base64.RawURLEncoding.EncodeToString(raw[:]) + "\n"
-		f.done <- runPairedRecordCLI(f.b, &f.cell, f.files, strings.NewReader(secret), []byte(reviewCandidate), pair, binding)
+		ctx := f.commandContext
+		if ctx == nil {
+			ctx = context.Background()
+		}
+		f.done <- runPairedRecordCLI(ctx, f.b, &f.cell, f.files, strings.NewReader(secret), []byte(reviewCandidate), pair, binding)
 	}()
 	return publisherPipe{br, aw}, nil
 }
@@ -773,5 +778,32 @@ func TestPublisherExhaustionRefusesBeforeBusy(t *testing.T) {
 	n := &fixturePublisherNative{}
 	if runPublisher(rf, mf, l, n) == nil || l.done != nil || n.calls != 0 || !bytes.Equal(before, mustRead(t, rf.path(publisherNames()[8]))) || len(rf.held) != 0 || len(mf.held) != 0 {
 		t.Fatal("exhaustion changed Busy/launched/refunded unknown lifetime")
+	}
+}
+
+// Cancellation of input eligibility cannot retract the existing transaction
+// once it has been handed off. All native actions here are intercepted fixtures.
+func TestPairedCommandCancellationAfterTransactionHandoffDrains(t *testing.T) {
+	for _, point := range []string{"pending", "native"} {
+		t.Run(point, func(t *testing.T) {
+			mf, rf, b, m, identity, policy := newPublicationFixture(t)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			launcher := &fixturePublisherLaunch{files: mf, b: b, manager: m, identity: identity, commandContext: ctx}
+			defer launcher.finish(t)
+			native := &fixturePublisherNative{responses: independentPublisherResponses(t, false)}
+			if point == "pending" {
+				mf.onPending = cancel
+			} else {
+				native.onApply = cancel
+			}
+			if err := runPublisher(rf, mf, launcher, native); err != nil {
+				t.Fatal("canceled eligibility interrupted handed-off transaction", err)
+			}
+			state, err := parsePublisherState(mustRead(t, rf.path(publisherNames()[8])), policy, publisherDigest(mustRead(t, rf.path(publisherNames()[3]))))
+			if err != nil || ctx.Err() == nil || state.Phase != "Clean" || state.AckGeneration != 9 || native.calls != 1 || !launcher.joined || launcher.childResult != nil || !launcher.cell.cleanupKnown() || len(rf.held) != 0 || len(mf.held) != 0 {
+				t.Fatal("handed-off publication did not complete and retire", err)
+			}
+		})
 	}
 }

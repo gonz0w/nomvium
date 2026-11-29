@@ -464,6 +464,12 @@ admission and real provisioning/publication gates remain unqualified.
 
 ## Connected publisher transaction source
 
+Paired-command cancellation fixtures stop subsequent preparation, Hello and
+credential/candidate input before transaction handoff, preserve once-only channel
+closure and retain unknown cleanup. Connected Pending/native cancellation cases
+verify that the handed-off transaction still completes and retires through its
+existing protocol. These are intercepted source checks, not native qualification.
+
 The [P-SOURCE/1 transaction core](../testing/publisher-source.md) uses real retained
 synthetic Mac files and explicitly projected root UID/target link metadata.
 Authentication, intent/journal replacement, private protocol, renderer, raw query

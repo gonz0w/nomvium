@@ -154,16 +154,25 @@ func (s *publisherManagementStartup) prepare(ctx context.Context, q publisherMan
 	// Only successful native admission transfers fd3 ownership. Before this mark
 	// even closing fd3 would risk acting on an unrelated caller descriptor.
 	i.channel = &publisherManagementRaw{calls: source.raw}
+	if ctx.Err() != nil {
+		return fail("Admission", ErrUnavailable)
+	}
 	if i.channel.prepare() != nil {
 		return fail("Descriptor", ErrUnavailable)
 	}
+	if ctx.Err() != nil {
+		return fail("Descriptor", ErrUnavailable)
+	}
 	binding, policy, pairHash, err := i.readPair()
-	if err != nil {
+	if err != nil || ctx.Err() != nil {
+		if err == nil {
+			err = ErrUnavailable
+		}
 		return fail("Pairing", err)
 	}
 	i.binding, i.policy, i.pairHash = binding, policy, pairHash
 	i.bootstrap, err = source.bootstrap()
-	if err != nil || !i.bootstrapMatches() {
+	if err != nil || ctx.Err() != nil || !i.bootstrapMatches() {
 		return fail("Bootstrap", ErrUnavailable)
 	}
 	return i, nil
@@ -199,16 +208,16 @@ func (i *publisherManagementInvocation) run(ctx context.Context) (result error) 
 		return ErrInitialized
 	}
 	defer func() { result = i.finish("Stream", result) }()
-	if ctx == nil || ctx.Err() != nil || i.uncertain || i.qualification.admission(i.input) != nil {
+	if ctx == nil || ctx.Err() != nil || i.uncertain || i.qualification.admission(i.input) != nil || ctx.Err() != nil {
 		return ErrNativeQualification
 	}
 	binding, policy, pairHash, err := i.readPair()
-	if err != nil || binding != i.binding || policy != i.policy || pairHash != i.pairHash || !i.bootstrapMatches() {
+	if err != nil || ctx.Err() != nil || binding != i.binding || policy != i.policy || pairHash != i.pairHash || !i.bootstrapMatches() {
 		return ErrNativeQualification
 	}
 	// P owns physical timeout/reaping. No abort goroutine, new channel, peer
 	// inspection, Manager or owner is created to escape blocked/uncertain work.
-	return runPairedRecordStream(i.bootstrap, &i.owner, i.source.files, i.input, i.channel, i.binding)
+	return runPairedRecordStream(ctx, i.bootstrap, &i.owner, i.source.files, i.input, i.channel, i.binding)
 }
 
 func (i *publisherManagementInvocation) finish(class string, result error) error {

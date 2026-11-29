@@ -107,12 +107,12 @@ func (o *RecordOwner) applyPaired(ctx *Context, expected records.AuthorityStamp,
 // runPairedRecordCLI is the connected child path. The launch owner supplies its
 // exact private binding/channel and inherited credential input; no credential
 // bytes are sent to P. Bad authentication sends only NoApply before owner start.
-func runPairedRecordCLI(b *Bootstrap, cell *recordOwnerCell, files ownerFiles, input io.Reader, candidate []byte, pair io.ReadWriter, binding publisherBinding) error {
-	return runPairedRecordInput(b, cell, files, input, func() ([]byte, error) { return candidate, nil }, pair, binding)
+func runPairedRecordCLI(ctx context.Context, b *Bootstrap, cell *recordOwnerCell, files ownerFiles, input io.Reader, candidate []byte, pair io.ReadWriter, binding publisherBinding) error {
+	return runPairedRecordInput(ctx, b, cell, files, input, func() ([]byte, error) { return candidate, nil }, pair, binding)
 }
 
-func runPairedRecordStream(b *Bootstrap, cell *recordOwnerCell, files ownerFiles, input io.Reader, pair io.ReadWriter, binding publisherBinding) error {
-	return runPairedRecordInput(b, cell, files, input, func() ([]byte, error) {
+func runPairedRecordStream(ctx context.Context, b *Bootstrap, cell *recordOwnerCell, files ownerFiles, input io.Reader, pair io.ReadWriter, binding publisherBinding) error {
+	return runPairedRecordInput(ctx, b, cell, files, input, func() ([]byte, error) {
 		data := make([]byte, 0, 4096)
 		var chunk [1024]byte
 		for len(data) <= 65536 {
@@ -120,7 +120,7 @@ func runPairedRecordStream(b *Bootstrap, cell *recordOwnerCell, files ownerFiles
 			if size > len(chunk) {
 				size = len(chunk)
 			}
-			n, err := input.Read(chunk[:size])
+			n, err := (filterStageReader{ctx, input}).Read(chunk[:size])
 			if n < 0 || n > size || n == 0 && err == nil {
 				return nil, ErrInput
 			}
@@ -143,19 +143,19 @@ func runPairedRecordStream(b *Bootstrap, cell *recordOwnerCell, files ownerFiles
 // qualification. Refuse before bootstrap/secret reads until that factory exists.
 func RunPublisherManagement(context.Context, io.Reader) error { return ErrNativeQualification }
 
-func runPairedRecordInput(b *Bootstrap, cell *recordOwnerCell, files ownerFiles, input io.Reader, candidate func() ([]byte, error), pair io.ReadWriter, binding publisherBinding) (result error) {
-	if b.Authentication() == nil || cell == nil || files == nil || pair == nil || candidate == nil {
+func runPairedRecordInput(ctx context.Context, b *Bootstrap, cell *recordOwnerCell, files ownerFiles, input io.Reader, candidate func() ([]byte, error), pair io.ReadWriter, binding publisherBinding) (result error) {
+	if ctx == nil || ctx.Err() != nil || b.Authentication() == nil || cell == nil || files == nil || input == nil || pair == nil || candidate == nil {
 		return ErrUnavailable
 	}
-	hello, err := publisherRead(pair)
-	if err != nil || hello.Kind != "Hello" || hello.Epoch != binding.epoch || hello.Policy != binding.policy || hello.Incarnation != binding.incarnation || hello.Base != binding.base {
+	hello, err := publisherRead(filterStageReader{ctx, pair})
+	if err != nil || ctx.Err() != nil || hello.Kind != "Hello" || hello.Epoch != binding.epoch || hello.Policy != binding.policy || hello.Incarnation != binding.incarnation || hello.Base != binding.base {
 		return ErrUnavailable
 	}
 	noApply := func() error {
-		return publisherWrite(pair, publisherMessage{Version: 1, Kind: "NoApply", Epoch: binding.epoch, Incarnation: binding.incarnation, Policy: binding.policy})
+		return publisherWrite(filterStageWriter{ctx, pair}, publisherMessage{Version: 1, Kind: "NoApply", Epoch: binding.epoch, Incarnation: binding.incarnation, Policy: binding.policy})
 	}
-	secret, err := readCLISecret(input)
-	if err != nil {
+	secret, err := readCLISecret(filterStageReader{ctx, input})
+	if err != nil || ctx.Err() != nil {
 		if noApply() != nil {
 			return ErrUnavailable
 		}
@@ -179,12 +179,15 @@ func runPairedRecordInput(b *Bootstrap, cell *recordOwnerCell, files ownerFiles,
 			result = ErrCLILogoutUnknown
 		}
 	}()
+	if ctx.Err() != nil {
+		return ErrUnavailable
+	}
 	data, err := candidate()
 	var draft *records.Draft
-	if err == nil {
+	if err == nil && ctx.Err() == nil {
 		draft, err = records.ParseDraft(data)
 	}
-	if err != nil {
+	if err != nil || ctx.Err() != nil {
 		if noApply() != nil {
 			return ErrUnavailable
 		}
@@ -194,9 +197,17 @@ func runPairedRecordInput(b *Bootstrap, cell *recordOwnerCell, files ownerFiles,
 	if err != nil {
 		return err
 	}
+	if ctx.Err() != nil {
+		return ErrUnavailable
+	}
 	_, stamp, err := owner.Current(identity)
-	if err != nil {
+	if err != nil || ctx.Err() != nil {
+		if err == nil {
+			err = ErrUnavailable
+		}
 		return err
 	}
+	// Eligibility ends here. The existing transaction owns Pending and the
+	// post-commit send/completion gates; caller cancellation cannot retract it.
 	return owner.applyPaired(identity, stamp, draft, binding, pair)
 }

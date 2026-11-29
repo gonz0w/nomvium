@@ -33,7 +33,21 @@ now supplies that same connection in production source:
    owned protocol channel once. Caller stdin remains borrowed. Keep fixed first
    fault and separate cleanup uncertainty; never retry an uncertain fd number.
 
-The caller context limits eligibility only. Raw stdin/channel/storage operations
+Recheck caller eligibility after native admission, descriptor preparation, protected
+pairing and Bootstrap, and before the consumed invocation reads Hello or stdin.
+Successful native admission transfers fd3 even when cancellation becomes visible
+inside that admission; the same retained invocation still closes it once. An
+uncertain close remains cleanup uncertainty. Recheck cancellation between Hello,
+secret and candidate reads, after authentication, and before owner startup and
+handoff to the existing apply transaction. Acquired sessions and owners retain
+their normal cleanup. A canceled read does not create NoApply or publication proof.
+
+The caller context limits eligibility only. Once the candidate is handed to
+`applyPaired`, its existing Pending, post-commit authorization, immutable send and
+Observed/completion protocol drains without caller-context interruption. Session
+and owner authorization still apply at their existing distinct gates; context is
+not a replacement authorization or a way to retract an admitted effect.
+Raw stdin/channel/storage operations
 can block. P's qualified physical lifetime owner remains responsible for timeout,
 stop escalation, actual wait/reap and descendant/resource cleanup. An M return,
 EOF or close attempt cannot issue P's terminal proof or final user success. No
