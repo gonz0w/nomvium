@@ -10,6 +10,9 @@ Freeze independent literal expectations before implementation:
 | Exact exception on alias name | only that exact trigger removed; target trigger retained |
 | Protected private suffix or infrastructure name | no RPZ trigger, including manual block |
 | Unsorted, duplicate, wrong-source, oversize or short-write run | rejected; no publication |
+| Missing enrolled source or excess rows attributed to one source | reject even when aggregate counts and run digests match |
+| Duplicate names within a source and across valid runs | accept bounded counts and merge exact provenance |
+| Invalid later run declaration or overlarge chunk | refuse before reading any run |
 | Source failure after earlier runs | no accepted result; existing native policy untouched |
 | Input/canonical/RPZ/record/run limit+1 | reject without unbounded allocation |
 | F retired but P sees a forged override digest | no authority; P reads/enforces actual trusted rules |

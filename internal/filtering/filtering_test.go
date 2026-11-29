@@ -264,3 +264,62 @@ func FuzzFeedGrammar(f *testing.F) {
 		_, _ = Compile(Policy{Sources: []Source{s}}, m, r, strings.NewReader(""), io.Discard, io.Discard, 1)
 	})
 }
+
+func TestCompileReconcilesRunProvenance(t *testing.T) {
+	first := Source{"first", "domains"}
+	second := Source{"second", "domains"}
+	policy := Policy{Sources: []Source{first, second}}
+	for _, kind := range []string{"deduplicated", "cross-run-duplicates", "missing-source", "source-overclaim", "oversized-chunk", "short-declaration", "bad-later-digest"} {
+		t.Run(kind, func(t *testing.T) {
+			inputs := []Input{
+				{first, strings.NewReader("a.example\na.example\nb.example\n")},
+				{second, strings.NewReader("a.example\n")},
+			}
+			manifest, readers := prepareTest(t, inputs)
+			addRun := func(wire string) {
+				sum := sha256.Sum256([]byte(wire))
+				manifest.Runs = append(manifest.Runs, RunReceipt{
+					int64(len(wire)), hex.EncodeToString(sum[:]), uint64(strings.Count(wire, "\n")),
+				})
+				readers = append(readers, strings.NewReader(wire))
+			}
+			switch kind {
+			case "cross-run-duplicates":
+				addRun("a.example.\t0\n")
+			case "missing-source":
+				manifest.Runs, readers = nil, nil
+				addRun("a.example.\t0\nb.example.\t0\n")
+			case "source-overclaim":
+				// The aggregate still fits, but the first source declares only one row.
+				manifest.Sources[0].Names, manifest.Sources[1].Names = 1, 3
+			case "oversized-chunk":
+				manifest.Sources[0].Names = chunkRecords + 1
+				manifest.Runs[0].Rows = chunkRecords + 1
+				readers[0] = unexpectedRunRead{t}
+			case "short-declaration":
+				manifest.Runs[0].Bytes--
+				manifest.Runs[0].Rows--
+			case "bad-later-digest":
+				addRun("a.example.\t0\n")
+				manifest.Runs[1].SHA256 = ""
+				readers[0] = unexpectedRunRead{t}
+			}
+			var catalog bytes.Buffer
+			candidate, err := Compile(policy, manifest, readers, strings.NewReader(""), &catalog, io.Discard, 1)
+			if kind == "deduplicated" || kind == "cross-run-duplicates" {
+				if err != nil || candidate.Records != 2 || !strings.Contains(catalog.String(), "a.example.\t03\tfeed\n") {
+					t.Fatalf("valid deduplicated provenance lost: %+v %v", candidate, err)
+				}
+			} else if err == nil || candidate != (Candidate{}) {
+				t.Fatalf("inconsistent run admitted: %+v %v", candidate, err)
+			}
+		})
+	}
+}
+
+type unexpectedRunRead struct{ t *testing.T }
+
+func (r unexpectedRunRead) Read([]byte) (int, error) {
+	r.t.Fatal("read a run with inconsistent declared bounds")
+	return 0, io.EOF
+}

@@ -19,7 +19,11 @@ Run records are canonical `name. TAB source-index LF`, sorted and unique per
 run. Bounded sort chunks contain at most250000 rows and8MiB encoded bytes; no
 whole-feed map. F creates no files after exec. P owns child/endpoints, waits for
 actual terminal/known cleanup, validates each run/order/source/bound itself,
-then streaming-merges with its current trusted sorted manual rules. Source
+then streaming-merges with its current trusted sorted manual rules. Run declarations
+must fit one producer chunk and carry canonical digests before any run is read.
+Each enrolled source must appear in the merged input. Count every run row against
+its own source's declared raw name count, including duplicates across runs.
+Within-run deduplication can reduce the count. Source
 receipts and hashes are data, never a process/caller/publication capability.
 
 Trusted manual rules use sorted unique `name. TAB block|except LF` records. Both

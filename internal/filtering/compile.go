@@ -78,7 +78,7 @@ type runReader struct {
 	lines            *lines
 	receipt          RunReceipt
 	prior, row, name string
-	source           uint8
+	source           int
 	rows             uint64
 	sources          int
 }
@@ -102,9 +102,9 @@ func (r *runReader) next() (bool, error) {
 	r.prior = line
 	r.row = line
 	r.name = name
-	r.source = 1 << uint(index[0]-'0')
+	r.source = int(index[0] - '0')
 	r.rows++
-	if r.rows > MaxInputBytes {
+	if r.rows > r.receipt.Rows {
 		return false, ErrLimit
 	}
 	return true, nil
@@ -182,6 +182,7 @@ func Compile(p Policy, m Manifest, runs []io.Reader, manual io.Reader, catalog, 
 	}
 	var raw int64
 	var names uint64
+	var sourceRows [MaxSources]uint64
 	for i, s := range m.Sources {
 		b, e := hex.DecodeString(s.SHA256)
 		if s.Source != p.Sources[i] || s.Bytes < 1 || s.Bytes > MaxSourceBytes || e != nil || len(b) != 32 || hex.EncodeToString(b) != s.SHA256 || s.Names < 1 || s.Names > MaxInputBytes {
@@ -189,21 +190,35 @@ func Compile(p Policy, m Manifest, runs []io.Reader, manual io.Reader, catalog, 
 		}
 		raw += s.Bytes
 		names += s.Names
+		sourceRows[i] = s.Names
 	}
 	if raw > MaxInputBytes || names > MaxInputBytes {
 		return empty, ErrLimit
 	}
-	var h runHeap
+	// Validate the entire declaration before opening the streams. A run is
+	// a de-duplicated sort chunk and cannot exceed the producer's chunk bound.
 	var runBytes int64
 	var runRows uint64
-	for i, input := range runs {
-		r := m.Runs[i]
-		if input == nil || r.Bytes < 1 || r.Bytes > MaxRunBytes || r.Rows < 1 || r.Rows > MaxInputBytes {
+	for i, r := range m.Runs {
+		digest, err := hex.DecodeString(r.SHA256)
+		if runs[i] == nil || r.Bytes < 1 || r.Bytes > MaxRunBytes || r.Rows < 1 ||
+			err != nil || len(digest) != sha256.Size || hex.EncodeToString(digest) != r.SHA256 {
 			return empty, ErrInput
+		}
+		if r.Rows > chunkRecords {
+			return empty, ErrLimit
 		}
 		runBytes += r.Bytes
 		runRows += r.Rows
-		rr := &runReader{lines: newLines(input, MaxRunBytes), receipt: r, sources: len(p.Sources)}
+	}
+	if runBytes > MaxInputBytes || runRows > names {
+		return empty, ErrLimit
+	}
+
+	feeds := runFeeds{remaining: sourceRows, sourceCount: len(p.Sources)}
+	for i, input := range runs {
+		r := m.Runs[i]
+		rr := &runReader{lines: newLines(input, r.Bytes), receipt: r, sources: len(p.Sources)}
 		ok, err := rr.next()
 		if err != nil {
 			return empty, err
@@ -211,25 +226,37 @@ func Compile(p Policy, m Manifest, runs []io.Reader, manual io.Reader, catalog, 
 		if !ok {
 			return empty, ErrInput
 		}
-		heap.Push(&h, rr)
+		heap.Push(&feeds.heap, rr)
 	}
-	if runBytes > MaxInputBytes || runRows > names {
-		return empty, ErrLimit
-	}
-	return compile(p, &runFeeds{heap: h}, manual, catalog, rpz, generation)
+	return compile(p, &feeds, manual, catalog, rpz, generation)
 }
 
 type feedStream interface{ next() (string, uint8, error) }
-type runFeeds struct{ heap runHeap }
+
+type runFeeds struct {
+	heap        runHeap
+	remaining   [MaxSources]uint64
+	sourceCount int
+	seen        uint8
+}
 
 func (f *runFeeds) next() (string, uint8, error) {
 	if f.heap.Len() == 0 {
+		if f.seen != uint8((1<<f.sourceCount)-1) {
+			return "", 0, ErrInput
+		}
 		return "", 0, nil
 	}
 	name, mask := f.heap[0].name, uint8(0)
 	for f.heap.Len() > 0 && f.heap[0].name == name {
 		r := heap.Pop(&f.heap).(*runReader)
-		mask |= r.source
+		// Count each run row before merging provenance. The raw name
+		// count can be larger after deduplication, never smaller.
+		if f.remaining[r.source] == 0 {
+			return "", 0, ErrInput
+		}
+		f.remaining[r.source]--
+		mask |= 1 << r.source
 		ok, e := r.next()
 		if e != nil {
 			return "", 0, e
@@ -238,6 +265,7 @@ func (f *runFeeds) next() (string, uint8, error) {
 			heap.Push(&f.heap, r)
 		}
 	}
+	f.seen |= mask
 	return name, mask, nil
 }
 
