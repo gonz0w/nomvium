@@ -38,12 +38,14 @@ func TestFilterActualResolverFiles(t *testing.T) {
 	for _, fault := range []string{"none", "rotate-twice", "restrictive-create", "current-drift", "config-drift",
 		"staged-readback", "staged-after-readback", "staged-directory-drift", "settlement",
 		"prior-drift", "late-prior-drift", "late-backup-appearance", "rotation-drift", "rotation-backup-drift", "rotation-directory-drift",
+		"mid-rotation-current", "mid-rotation-stage", "mid-rotation-backup", "mid-rotation-canceled",
 		"settlement-drift", "settlement-backup-drift", "settlement-config-drift", "settlement-config-directory-drift"} {
 		t.Run(fault, func(t *testing.T) {
 			s, disk := newFilterStoreFixture(t)
 			rotationDrift := strings.HasPrefix(fault, "rotation-")
+			midRotation := strings.HasPrefix(fault, "mid-rotation-")
 			beforeRotation := fault == "staged-after-readback" || fault == "late-backup-appearance" || fault == "staged-directory-drift"
-			driftCase := strings.HasPrefix(fault, "settlement-") || rotationDrift || beforeRotation
+			driftCase := strings.HasPrefix(fault, "settlement-") || rotationDrift || beforeRotation || midRotation
 			var base string
 			var e error
 			if driftCase || fault == "late-prior-drift" {
@@ -161,6 +163,9 @@ func TestFilterActualResolverFiles(t *testing.T) {
 				return nil
 			}
 			const unverifiedBackup = "fixture backup changed after validation"
+			const unexpectedCurrent = "unexpected file during rotation"
+			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+			defer cancel()
 			armed := false
 			nextObservations := 0
 			q := &filterSettlementFixture{fail: fault == "settlement"}
@@ -203,6 +208,23 @@ func TestFilterActualResolverFiles(t *testing.T) {
 				}
 				return facts, err
 			}, sync: func(f *os.File) error {
+				if midRotation && !drifted && filepath.Base(f.Name()) == "." {
+					if _, err := os.Stat(catalogPath + ".previous"); err == nil {
+						if _, err = os.Stat(catalogPath + ".next"); err == nil {
+							drifted = true
+							switch fault {
+							case "mid-rotation-current":
+								return os.WriteFile(catalogPath, []byte(unexpectedCurrent), 0o600)
+							case "mid-rotation-stage":
+								return disturb(catalogPath + ".next")
+							case "mid-rotation-backup":
+								return disturb(catalogPath + ".previous")
+							case "mid-rotation-canceled":
+								cancel()
+							}
+						}
+					}
+				}
 				if fault == "staged-directory-drift" && strings.HasSuffix(f.Name(), "filter.catalog.next") {
 					return replaceDirectory(paths["/var/unbound/nomvium"], "filter.rpz")
 				}
@@ -258,8 +280,6 @@ func TestFilterActualResolverFiles(t *testing.T) {
 				}
 			}
 			j := &filterJobFixture{store: s}
-			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-			defer cancel()
 			e = runFilterRefresh(ctx, s, j, n, 100000)
 			if fault == "none" || fault == "prior-drift" || fault == "late-prior-drift" || fault == "restrictive-create" || fault == "rotate-twice" {
 				if e != nil || s.state.AckGeneration != 8 || s.state.Previous == nil || s.state.Previous.Generation != 7 || q.calls != 1 {
@@ -327,7 +347,7 @@ func TestFilterActualResolverFiles(t *testing.T) {
 			if driftCase {
 				t.Cleanup(func() { cleanupFixture(n) })
 				wantCalls := 1
-				if rotationDrift || beforeRotation {
+				if rotationDrift || beforeRotation || midRotation {
 					wantCalls = 0
 				}
 				if !drifted || q.calls != wantCalls || strings.Join(disk.trace, ",") != "Updating,Pending" {
@@ -343,6 +363,19 @@ func TestFilterActualResolverFiles(t *testing.T) {
 						if err != nil || string(backup) != unverifiedBackup {
 							t.Fatal("unexpected backup was overwritten")
 						}
+					}
+				}
+				if midRotation {
+					if _, err := os.Stat(catalogPath + ".next"); err != nil {
+						t.Fatal("staged file was installed after the first rename", err)
+					}
+					current, err := os.ReadFile(catalogPath)
+					if fault == "mid-rotation-current" {
+						if err != nil || string(current) != unexpectedCurrent {
+							t.Fatal("unexpected current file was replaced")
+						}
+					} else if !os.IsNotExist(err) {
+						t.Fatal("current file was installed despite a failed midpoint check")
 					}
 				}
 				return

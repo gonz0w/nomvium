@@ -222,21 +222,41 @@ func (n *filterResolverNative) apply(ctx context.Context, p filterPlan) ([32]byt
 			return [32]byte{}, ErrUnavailable
 		}
 	}
-	var rollbackSource [3]verifierFacts
+	var renamedBackups [3]verifierFacts
 	for i := range n.targets {
 		t := &n.targets[i]
 		if n.admission(s) != nil || ctx.Err() != nil {
 			return [32]byte{}, ErrUnavailable
 		}
-		rollbackSource[i], e = n.read(t.root, t.name, &t.current, t.mode, calls)
+		current, e := n.read(t.root, t.name, &t.current, t.mode, calls)
 		if e != nil {
 			return [32]byte{}, e
 		}
-		if _, e = t.root.Lstat(t.name + ".previous"); !os.IsNotExist(e) ||
-			!filterResolverNamedMatches(t.root, t.name+".next", t.createdFacts, calls) || !directoriesMatch() {
+		previous, next := t.name+".previous", t.name+".next"
+		if _, e = t.root.Lstat(previous); !os.IsNotExist(e) ||
+			!filterResolverNamedMatches(t.root, next, t.createdFacts, calls) || !directoriesMatch() {
 			return [32]byte{}, ErrUnavailable
 		}
-		if t.root.Rename(t.name, t.name+".previous") != nil || calls.sync(t.dir.file) != nil || t.root.Rename(t.name+".next", t.name) != nil || calls.sync(t.dir.file) != nil {
+		if t.root.Rename(t.name, previous) != nil {
+			return [32]byte{}, ErrUnavailable
+		}
+		renamed, e := filterResolverNamedFacts(t.root, previous, calls)
+		if e != nil {
+			return [32]byte{}, e
+		}
+		// Rename can change ctime. Retain the new observation and
+		// require it to remain stable across sync and final readback.
+		current.ctimeS, current.ctimeNS = renamed.ctimeS, renamed.ctimeNS
+		if renamed != current || calls.sync(t.dir.file) != nil {
+			return [32]byte{}, ErrUnavailable
+		}
+		renamedBackups[i] = renamed
+		if !directoriesMatch() || !filterResolverNamedMatches(t.root, previous, renamed, calls) ||
+			!filterResolverNamedMatches(t.root, next, t.createdFacts, calls) || ctx.Err() != nil {
+			return [32]byte{}, ErrUnavailable
+		}
+		if _, e = t.root.Lstat(t.name); !os.IsNotExist(e) ||
+			t.root.Rename(next, t.name) != nil || calls.sync(t.dir.file) != nil {
 			return [32]byte{}, ErrUnavailable
 		}
 	}
@@ -256,7 +276,7 @@ func (n *filterResolverNative) apply(ctx context.Context, p filterPlan) ([32]byt
 		}
 		installed[i] = facts
 		facts, err = n.read(t.root, t.name+".previous", &t.current, t.mode, calls)
-		if err != nil || !filterIdentity(facts, rollbackSource[i]) {
+		if err != nil || facts != renamedBackups[i] {
 			return [32]byte{}, ErrUnavailable
 		}
 		rollback[i] = facts
@@ -303,12 +323,16 @@ func filterResolverDirectoryMatches(path string, expected verifierFacts, calls f
 }
 
 func filterResolverNamedMatches(root *os.Root, name string, expected verifierFacts, calls filterResolverCalls) bool {
+	facts, err := filterResolverNamedFacts(root, name, calls)
+	return err == nil && facts == expected
+}
+
+func filterResolverNamedFacts(root *os.Root, name string, calls filterResolverCalls) (verifierFacts, error) {
 	info, err := root.Lstat(name)
 	if err != nil {
-		return false
+		return verifierFacts{}, err
 	}
-	facts, err := calls.facts(info)
-	return err == nil && facts == expected
+	return calls.facts(info)
 }
 
 func (n *filterResolverNative) read(root *os.Root, name string, want *filtering.Artifact, mode os.FileMode, calls filterResolverCalls) (observed verifierFacts, result error) {

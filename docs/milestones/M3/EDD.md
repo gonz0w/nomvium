@@ -119,11 +119,15 @@ retiring only those superseded product files and rechecks each verified backup
 observation immediately before removal. Sync each staged file and its directory
 before hashing the staged bytes. Match the held writer to that exact readback
 observation and recheck the named stage and backup absence before rotation.
-Atomically rename each current file to `.previous` and each sealed `.next` to
-current. Pending spans
-all three files. After all rotations and syncs, verify both the installed set
+Rename each current file to `.previous` and sync its directory. Retain the
+backup observation from immediately after the rename, allowing the rename's
+change time to differ. Before installing the sealed `.next`, confirm the
+backup, staged file and directory observations, require the current name to
+be absent, and honor observed cancellation. Pending spans all three files.
+After all rotations and syncs, verify both the installed set
 and the immediately prior rollback set against their expected digests and file
-identities. This reads at most three additional bounded artifacts and writes no
+identities, including stability of the renamed backups. This reads at most
+three additional bounded artifacts and writes no
 extra copies. Compare those file observations and the enrolled configuration
 observation immediately before and after settlement. The final comparisons use
 metadata without another full-file hash. Before staging and rotation and
