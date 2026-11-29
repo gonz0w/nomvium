@@ -1,0 +1,223 @@
+// SPDX-License-Identifier: BSD-3-Clause
+package main
+
+import (
+	"encoding/binary"
+	"errors"
+)
+
+func dnsMessage(slot uint32, data []byte) ([]byte, error) {
+	if slot%streams/2 < 2 {
+		return data, nil
+	}
+	if len(data) < 2 || int(binary.BigEndian.Uint16(data)) != len(data)-2 {
+		return nil, errors.New("TCP message length mismatch")
+	}
+	return data[2:], nil
+}
+
+// Expand to length-prefixed labels so a literal dot in a label cannot change
+// its meaning. Each compression jump must refer to an earlier label sequence.
+func replyName(w []byte, at int) (string, int, error) {
+	var buf [255]byte
+	n, end, limit := 0, -1, at
+	for steps := 0; at < len(w) && steps < 256; steps++ {
+		size := int(w[at])
+		at++
+		if size&0xc0 == 0xc0 {
+			if at >= len(w) {
+				break
+			}
+			ptr := (size&63)<<8 | int(w[at])
+			if ptr < 12 || ptr >= limit {
+				break
+			}
+			if end < 0 {
+				end = at + 1
+			}
+			at, limit = ptr, ptr
+			continue
+		}
+		if size > 63 || at+size > len(w) || n+size+1 > len(buf) {
+			break
+		}
+		buf[n] = byte(size)
+		n++
+		if size == 0 {
+			if end < 0 {
+				end = at
+			}
+			return string(buf[:n]), end, nil
+		}
+		for _, ch := range w[at : at+size] {
+			if ch >= 'A' && ch <= 'Z' {
+				ch += 'a' - 'A'
+			}
+			buf[n] = ch
+			n++
+		}
+		at += size
+	}
+	return "", 0, errors.New("invalid compressed reply name")
+}
+
+type replyRR struct {
+	name        string
+	kind, class uint16
+	ttl         uint32
+	start, end  int
+}
+
+func readRR(w []byte, at int) (replyRR, error) {
+	name, h, err := replyName(w, at)
+	if err != nil {
+		return replyRR{}, err
+	}
+	if h+10 > len(w) {
+		return replyRR{}, errors.New("partial RR header")
+	}
+	be := binary.BigEndian
+	rr := replyRR{name, be.Uint16(w[h:]), be.Uint16(w[h+2:]), be.Uint32(w[h+4:]), h + 10, h + 10 + int(be.Uint16(w[h+8:]))}
+	if rr.end > len(w) {
+		return replyRR{}, errors.New("partial RR data")
+	}
+	return rr, nil
+}
+
+type answerSeen struct{ alias, data, soa, opt bool }
+
+func (s *answerSeen) answer(w []byte, rr replyRR, want *corpusRow) error {
+	if want.negative || rr.class != 1 {
+		return errors.New("unexpected answer")
+	}
+	if rr.kind == 46 && want.authenticated {
+		// The reference island uses Ed25519. Check the envelope of any
+		// answer signature; validating its value requires the run's key.
+		if rr.end-rr.start < 18 || w[rr.start+2] != 15 {
+			return errors.New("invalid answer RRSIG header")
+		}
+		owner, covered := want.name, want.qtype
+		if want.alias != "" && rr.name == want.name {
+			covered = 5
+		} else if want.alias != "" {
+			owner = want.alias
+		}
+		signer := wireName("secure.test.")
+		if rr.name != owner || binary.BigEndian.Uint16(w[rr.start:]) != covered ||
+			rr.end-rr.start != 18+len(signer)+64 || !equalWireFold(w[rr.start+18:rr.end-64], []byte(signer)) {
+			return errors.New("unexpected answer RRSIG owner, covered type, signer or size")
+		}
+		return nil
+	}
+	if rr.kind == 5 && want.alias != "" && rr.name == want.name && !s.alias {
+		name, end, err := replyName(w, rr.start)
+		if err != nil || end != rr.end || name != want.alias {
+			return errors.New("wrong CNAME target")
+		}
+		s.alias = true
+		return nil
+	}
+	owner := want.name
+	if want.alias != "" {
+		owner = want.alias
+	}
+	if rr.kind != want.qtype || rr.name != owner || s.data {
+		return errors.New("unexpected or duplicate answer RR")
+	}
+	if rr.kind == 12 {
+		name, end, err := replyName(w, rr.start)
+		if err != nil || end != rr.end || name != want.data {
+			return errors.New("wrong PTR target")
+		}
+	} else if string(w[rr.start:rr.end]) != want.data {
+		return errors.New("wrong address")
+	}
+	s.data = true
+	return nil
+}
+
+func (s *answerSeen) denial(w []byte, rr replyRR, want *corpusRow) error {
+	zone := wireName("home.arpa.")
+	if want.authenticated {
+		zone = wireName("secure.test.")
+	}
+	if s.soa || rr.name != zone || rr.class != 1 {
+		return errors.New("wrong denial SOA")
+	}
+	_, end, err := replyName(w, rr.start)
+	if err != nil || end >= rr.end {
+		return errors.New("invalid SOA primary name")
+	}
+	_, end, err = replyName(w, end)
+	if err != nil || end+20 != rr.end {
+		return errors.New("invalid SOA data")
+	}
+	s.soa = true
+	return nil
+}
+
+func (s *questionSchedule) checkReply(slot uint32, query, reply []byte) error {
+	q, err := dnsMessage(slot, query)
+	if err != nil {
+		return err
+	}
+	w, err := dnsMessage(slot, reply)
+	if err != nil {
+		return err
+	}
+	be := binary.BigEndian
+	if len(q) < 12 || len(w) < 12 || be.Uint16(q) != be.Uint16(w) {
+		return errors.New("invalid reply size or transaction ID")
+	}
+	want := s.row(slot)
+	flags := be.Uint16(w[2:])
+	// Require a complete, recursive standard response with CD and the reserved bit clear; AA may vary.
+	expected := uint16(0x8180)
+	if want.authenticated {
+		expected |= 0x20
+	}
+	if want.negative {
+		expected |= 3
+	}
+	if flags&^uint16(0x0400) != expected || be.Uint16(w[4:]) != 1 {
+		return errors.New("unexpected reply flags, RCODE or question count")
+	}
+	name, at, err := replyName(w, 12)
+	if err != nil || name != want.name || at+4 > len(w) || be.Uint16(w[at:]) != want.qtype || be.Uint16(w[at+2:]) != 1 {
+		return errors.New("wrong echoed question")
+	}
+	at += 4
+	var seen answerSeen
+	for section := 0; section < 3; section++ {
+		count := be.Uint16(w[6+2*section:])
+		for range count {
+			rr, err := readRR(w, at)
+			if err != nil {
+				return err
+			}
+			at = rr.end
+			switch {
+			case rr.kind == 41:
+				if section != 2 || seen.opt || rr.name != "\x00" || rr.ttl>>16 != 0 {
+					return errors.New("unexpected OPT, extended RCODE or EDNS version")
+				}
+				if err := checkOptions(w[rr.start:rr.end]); err != nil {
+					return err
+				}
+				seen.opt = true
+			case section == 0:
+				if err := seen.answer(w, rr, want); err != nil {
+					return err
+				}
+			case section == 1 && want.negative && rr.kind == 6:
+				if err := seen.denial(w, rr, want); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	if at != len(w) || (want.negative && !seen.soa) || (!want.negative && (!seen.data || seen.alias != (want.alias != ""))) {
+		return errors.New("incomplete answer, denial or trailing bytes")
+	}
+	return nil
+}

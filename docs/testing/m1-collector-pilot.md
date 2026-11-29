@@ -151,6 +151,27 @@ checked. Recorded reply classifications, actual transport and peer identity,
 answer contents, DNSSEC validation and cache provenance still require
 independent evidence.
 
+### Compare successful replies with the healthy corpus
+
+Use `--check-replies` in place of `--check-queries` for a capture with raw
+reply bytes. It checks every attempted request as above. For each reply the
+collector counted as successful, it checks framing, transaction ID, echoed
+question, recursive reply flags, RCODE (including the EDNS extended code)
+and the corpus AD bit. The answer section must contain the expected A, AAAA
+or PTR data and the complete CNAME chain where applicable. Compressed names
+and either alias/target RR order are supported. NXDOMAIN rows require an
+empty answer and a well-formed SOA in the authority section at the expected
+zone apex.
+
+A mismatched success invalidates the interval. The completion row adds
+`successful_replies_checked`, including zero when there were no successes.
+Wrong replies, timeouts and unsent slots retain their recorded outcomes.
+This mode does not reclassify them. It checks the envelope of any answer
+RRSIG in the signed fixture; signature presence and cryptographic validity,
+authenticated NSEC denial, TTL and cache behavior, peer provenance and
+fault-window attribution require separate evidence. [DNS message format](https://www.rfc-editor.org/rfc/rfc1035.html)
+and [DNSSEC validation](https://www.rfc-editor.org/rfc/rfc4035.html) cover the relevant protocol boundaries.
+
 ## Storage for a candidate run
 
 The maximum record uses 4,625 bytes. Even with whole-record rotation, at least

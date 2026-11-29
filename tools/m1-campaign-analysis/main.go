@@ -80,12 +80,13 @@ func runIntervals(specs []intervalSpec, sources []chunkSource, paired bool, ques
 
 func run(args []string, out io.Writer) error {
 	var questions *questionSchedule
-	if len(args) >= 2 && args[0] == "--check-queries" {
+	if len(args) >= 2 && (args[0] == "--check-queries" || args[0] == "--check-replies") {
 		var err error
 		questions, err = loadQuestions(args[1])
 		if err != nil {
 			return err
 		}
+		questions.checkReplies = args[0] == "--check-replies"
 		args = args[2:]
 	}
 	var specs []intervalSpec
@@ -103,7 +104,7 @@ func run(args []string, out io.Writer) error {
 		}
 	}
 	if len(specs) == 0 {
-		return errors.New("usage: m1-campaign-analysis [--check-queries CORPUS] pilot|arm|soak DIR, or [--check-queries CORPUS] campaign WITHOUT1 WITH1 WITH2 WITHOUT2 WITHOUT3 WITH3 SOAK")
+		return errors.New("usage: m1-campaign-analysis [--check-queries|--check-replies CORPUS] pilot|arm|soak DIR, or [--check-queries|--check-replies CORPUS] campaign WITHOUT1 WITH1 WITH2 WITHOUT2 WITHOUT3 WITH3 SOAK")
 	}
 	var dirs []os.FileInfo
 	var sources []chunkSource
