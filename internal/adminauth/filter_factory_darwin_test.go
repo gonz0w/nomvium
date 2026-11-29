@@ -46,6 +46,8 @@ func (q *filterQualificationFixture) manualAdmission(*filterStore, *os.File) err
 type filterChannelFixture struct {
 	bytes.Buffer
 	consume    func([]byte) error
+	onDeadline func()
+	deadline   time.Time
 	closeCount int
 	fault      string
 }
@@ -61,7 +63,7 @@ func (c *filterChannelFixture) Close() error {
 	if c.closeCount != 1 {
 		panic("repeated privatechannel close")
 	}
-	if c.fault == "close" {
+	if c.fault == "close" || c.fault == "setup-cancel-close" {
 		return ErrUnavailable
 	}
 	return nil
@@ -70,12 +72,17 @@ func (c *filterChannelFixture) SetDeadline(t time.Time) error {
 	if t.IsZero() {
 		return ErrInput
 	}
+	c.deadline = t
+	if c.onDeadline != nil {
+		c.onDeadline()
+	}
 	return nil
 }
 
 func TestFilterActualFactoryInterception(t *testing.T) {
 	for _, scenario := range []string{"none", "source", "binding", "start", "wait", "release", "close", "sync", "readback", "native",
 		"run-unlisted", "run-length", "run-retired-current", "run-retired-unused",
+		"channel-deadline", "manual-channel-deadline", "setup-cancel", "manual-setup-cancel", "setup-cancel-close",
 		"prelaunch-cancel", "manual-prelaunch-cancel", "manual", "manual-binding", "manual-healthy-binding", "manual-wait", "manual-native"} {
 		t.Run(scenario, func(t *testing.T) {
 			fault, manualMode := strings.CutPrefix(scenario, "manual")
@@ -86,13 +93,15 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 				}
 			}
 			runFault := strings.HasPrefix(fault, "run-")
+			setupCanceled := strings.HasPrefix(fault, "setup-cancel")
+			success := fault == "none" || fault == "channel-deadline"
 			s, rootFiles := newFilterStoreFixture(t)
 			var feedFailure string
 			// New retained fixture directory and bounded file handles only. All
 			// process/socket/wait/signal/limit/security boundaries are intercepted.
 			var base string
 			var e error
-			if runFault || fault == "prelaunch-cancel" {
+			if runFault || fault == "prelaunch-cancel" || setupCanceled {
 				base = t.TempDir()
 				if e = os.Chmod(base, 0o700); e != nil {
 					t.Fatal(e)
@@ -178,7 +187,8 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 				t.Fatal(err)
 			}
 			j := inv.job
-			ctx, cancel := context.WithCancel(context.Background())
+			callerDeadline := time.Now().Add(30 * time.Second)
+			ctx, cancel := context.WithDeadline(context.Background(), callerDeadline)
 			defer cancel()
 			if manualMode {
 				j.manualMode = true
@@ -223,6 +233,9 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 				return nil // Native fsync is not executed or qualified by this fixture.
 			}}
 			channel := &filterChannelFixture{fault: fault}
+			if setupCanceled {
+				channel.onDeadline = cancel
+			}
 			var childFiles []*os.File
 			channel.consume = func(b []byte) error {
 				if manualMode {
@@ -347,6 +360,25 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 				return nil
 			}}
 			err = inv.run(ctx)
+			if fault == "channel-deadline" && !channel.deadline.Equal(callerDeadline) {
+				t.Errorf("private channel missed earlier caller deadline: got %v, want %v", channel.deadline, callerDeadline)
+			}
+			if setupCanceled {
+				_, stageErr := os.Stat(filepath.Join(base, "work-8"))
+				if ctx.Err() == nil || starts != 0 || waits != 0 || releases != 0 || channel.closeCount != 1 || native.calls != 0 {
+					t.Errorf("canceled channel setup advanced: starts=%d waits=%d releases=%d closes=%d native=%d",
+						starts, waits, releases, channel.closeCount, native.calls)
+				}
+				if fault == "setup-cancel-close" {
+					if err != ErrUnavailable || !j.uncertain || j.closed || j.charged == 0 ||
+						!rootFiles.lockHeld || s.state.Phase != "Updating" || stageErr != nil {
+						t.Fatal("uncertain channel cleanup lost the staged owner")
+					}
+				} else if err != ErrInput || !j.closed || rootFiles.lockHeld || s.state.Phase != "Clean" ||
+					j.charged != 0 || !os.IsNotExist(stageErr) {
+					t.Fatal("known unlaunched channel cleanup did not return to Clean")
+				}
+			}
 			if manualMode && j.work != nil && (manualRunFiles != 0 || len(j.work.readers) != 0 || len(j.work.writers) != 0) {
 				t.Errorf("manual workspace allocated feed endpoints: files=%d readers=%d writers=%d",
 					manualRunFiles, len(j.work.readers), len(j.work.writers))
@@ -367,7 +399,7 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 					t.Fatalf("run handoff crossed the manual-input boundary: err=%v opened=%d released=%t closed=%t", err, manualOpens, released, j.closed)
 				}
 			}
-			if manualMode && fault == "none" && s.state.AckManual != publisherDigest(nil) {
+			if manualMode && success && s.state.AckManual != publisherDigest(nil) {
 				t.Fatal("manual removal not acknowledged")
 			}
 			if manualMode {
@@ -385,7 +417,7 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 			if kills != 0 || starts > 1 || waits > 1 || releases > 1 {
 				t.Fatal("duplicate/foreignprocessaction")
 			}
-			if fault == "none" {
+			if success {
 				if err != nil || s.state.Phase != "Clean" || s.state.AckGeneration != 8 || j.charged != 0 || rootFiles.lockHeld || !j.closed {
 					t.Fatalf("actualfactoryfailed:%v", err)
 				}
@@ -396,7 +428,7 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 				if err == nil || s.state.AckGeneration != 7 {
 					t.Fatal("failurepublished")
 				}
-				if fault == "source" || fault == "binding" || fault == "readback" || fault == "prelaunch-cancel" || runFault {
+				if fault == "source" || fault == "binding" || fault == "readback" || fault == "prelaunch-cancel" || fault == "setup-cancel" || runFault {
 					if s.state.Phase != "Clean" || rootFiles.lockHeld || native.calls != 0 {
 						t.Fatal("knownrejectionlostlastgood")
 					}
