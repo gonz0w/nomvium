@@ -32,7 +32,9 @@ against real configuration/credentials here.
 The application also has exact browser/CLI current/review routes. The no-JS
 browser form includes the full current catalog and exact stamp/CSRF. The review
 page shows both revisions, added, removed and updated records with before/after
-fields, and unchanged externally owned records and source IDs. CLI JSON
+fields, and unchanged externally owned records and source IDs. Long values
+can wrap on narrow pages. Both browser templates enforce the escaped output
+budget during rendering. CLI JSON
 embeds a bounded candidate; channel/origin/cookie/bearer rules remain distinct.
 HTTP owns one shared Manager reservation through output and borrows it into the
 one-worker owner boundary. Final post-render admission rechecks that exact live

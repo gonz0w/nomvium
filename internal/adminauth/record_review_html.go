@@ -34,7 +34,7 @@ type browserRecordReview struct {
 	ProtectedRecords []browserReviewRecord `json:"protected_records"`
 }
 
-var reviewedRecordTemplate = template.Must(template.New("review").Parse(`<!doctype html>
+var reviewedRecordTemplate = template.Must(template.New("review").Funcs(template.FuncMap{"tokenParts": recordTokenParts}).Parse(`<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -47,8 +47,8 @@ var reviewedRecordTemplate = template.Must(template.New("review").Parse(`<!docty
   <p>No records have been published or persisted by this review.</p>
   <p><a href="/records/browser/current">Current intended records</a></p>
   <dl>
-    <dt>Current revision</dt><dd><code>{{.BaseRevision}}</code></dd>
-    <dt>Candidate revision</dt><dd><code>{{.CandidateRevision}}</code></dd>
+    <dt>Current revision</dt><dd>{{template "token" .BaseRevision}}</dd>
+    <dt>Candidate revision</dt><dd>{{template "token" .CandidateRevision}}</dd>
   </dl>
 
   <h2>Record changes</h2>
@@ -68,25 +68,60 @@ var reviewedRecordTemplate = template.Must(template.New("review").Parse(`<!docty
 </main></body>
 </html>
 {{define "record"}}<dl>
-  <dt>Zone</dt><dd><code>{{.ZoneID}}</code></dd>
-  <dt>Name</dt><dd><code>{{.Name}}</code></dd>
-  <dt>Type</dt><dd><code>{{.Type}}</code></dd>
-  <dt>Value</dt><dd><code>{{.Value}}</code></dd>
+  <dt>Zone</dt><dd>{{template "token" .ZoneID}}</dd>
+  <dt>Name</dt><dd>{{template "token" .Name}}</dd>
+  <dt>Type</dt><dd>{{template "token" .Type}}</dd>
+  <dt>Value</dt><dd>{{template "token" .Value}}</dd>
   <dt>TTL</dt><dd>{{.TTL}} seconds</dd>
   <dt>Owner</dt><dd>{{.Owner.Kind}}</dd>
-  {{if .Owner.Source}}<dt>Source</dt><dd><code>{{.Owner.Source}}</code></dd>{{end}}
-</dl>{{end}}`))
+  {{if .Owner.Source}}<dt>Source</dt><dd>{{template "token" .Owner.Source}}</dd>{{end}}
+</dl>{{end}}
+{{define "token"}}<code>{{range $index, $part := tokenParts .}}{{if $index}}<wbr>{{end}}{{$part}}{{end}}</code>{{end}}`))
+
+func recordTokenParts(value string) []string {
+	const width = 24
+	var parts []string
+	start, widthUsed := 0, 0
+	for offset := range value {
+		if widthUsed == width {
+			parts = append(parts, value[start:offset])
+			start, widthUsed = offset, 0
+		}
+		widthUsed++
+	}
+	return append(parts, value[start:])
+}
+
+const recordHTMLLimit = 2097152
+
+type recordHTMLBuffer struct {
+	buffer bytes.Buffer
+}
+
+func (w *recordHTMLBuffer) Write(data []byte) (int, error) {
+	if len(data) > recordHTMLLimit-w.buffer.Len() {
+		return 0, ErrUnavailable
+	}
+	return w.buffer.Write(data)
+}
+
+func renderRecordHTML(page *template.Template, data any) httpResponse {
+	var out recordHTMLBuffer
+	if err := page.Execute(&out, data); err != nil {
+		return errorHTTP(503, nil, "")
+	}
+	return recordResponse(out.buffer.Bytes(), true, recordHTMLLimit)
+}
 
 // Render only the existing authorized preview. The CLI continues to send the
 // canonical export directly, and the caller still performs final admission.
 func renderBrowserRecordReview(body []byte) httpResponse {
+	if len(body) > recordPreviewJSONLimit {
+		return errorHTTP(503, nil, "")
+	}
 	var review browserRecordReview
 	if err := json.Unmarshal(body, &review); err != nil || review.Version != 1 {
 		return errorHTTP(503, nil, "")
 	}
-	var out bytes.Buffer
-	if err := reviewedRecordTemplate.Execute(&out, review); err != nil {
-		return errorHTTP(503, nil, "")
-	}
-	return recordResponse(out.Bytes(), true, 2097152)
+	return renderRecordHTML(reviewedRecordTemplate, review)
 }
