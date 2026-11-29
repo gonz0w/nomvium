@@ -1,0 +1,125 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Offline development analyzer for the M1 collector pilot record layout.
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+)
+
+var campaign = []intervalSpec{
+	{"pair1_without", armSlots}, {"pair1_with", armSlots},
+	{"pair2_with", armSlots}, {"pair2_without", armSlots},
+	{"pair3_without", armSlots}, {"pair3_with", armSlots},
+	{"soak", soakSlots},
+}
+
+type comparison struct {
+	Without         *uint32 `json:"without_p95_us"`
+	With            *uint32 `json:"with_p95_us"`
+	BothWithin20ms  *bool   `json:"both_within_20ms"`
+	Within10Percent *bool   `json:"within_10_percent_regression"`
+}
+
+func compare(without, with groups) map[string]comparison {
+	out := make(map[string]comparison)
+	for _, name := range groupNames {
+		a, b := without[name].Latency, with[name].Latency
+		var c comparison
+		if a != nil {
+			c.Without = &a.P95
+		}
+		if b != nil {
+			c.With = &b.P95
+		}
+		if a != nil && b != nil {
+			absolute := a.P95 <= 20_000 && b.P95 <= 20_000
+			c.BothWithin20ms = &absolute
+			if a.P95 > 0 {
+				relative := uint64(b.P95)*10 <= uint64(a.P95)*11
+				c.Within10Percent = &relative
+			}
+		}
+		out[name] = c
+	}
+	return out
+}
+
+func runIntervals(specs []intervalSpec, sources []chunkSource, paired bool, out io.Writer) error {
+	emit := json.NewEncoder(out).Encode
+	m := newMetrics()
+	var firstArm groups
+	for i, s := range specs {
+		result, err := analyze(m, s, sources[i], emit)
+		if err != nil {
+			return fmt.Errorf("%s: %w", s.name, err)
+		}
+		if !paired || i == 6 {
+			continue
+		}
+		if i%2 == 0 {
+			firstArm = result
+			continue
+		}
+		without, with := firstArm, result
+		if i == 3 {
+			without, with = with, without
+		}
+		if err := emit(map[string]any{"kind": "paired_latency", "pair": 1 + i/2, "groups": compare(without, with)}); err != nil {
+			return err
+		}
+	}
+	if paired {
+		return emit(map[string]string{"kind": "campaign_complete"})
+	}
+	return nil
+}
+
+func run(args []string, out io.Writer) error {
+	var specs []intervalSpec
+	paired := len(args) == 8 && args[0] == "campaign"
+	if paired {
+		specs = campaign
+	} else if len(args) == 2 {
+		switch args[0] {
+		case "pilot":
+			specs = []intervalSpec{{"pilot", 2048}}
+		case "arm":
+			specs = []intervalSpec{{"arm", armSlots}}
+		case "soak":
+			specs = []intervalSpec{{"soak", soakSlots}}
+		}
+	}
+	if len(specs) == 0 {
+		return errors.New("usage: m1-campaign-analysis pilot|arm|soak DIR, or campaign WITHOUT1 WITH1 WITH2 WITHOUT2 WITHOUT3 WITH3 SOAK")
+	}
+	var dirs []os.FileInfo
+	var sources []chunkSource
+	for i, path := range args[1:] {
+		info, err := os.Stat(path)
+		if err != nil {
+			return err
+		}
+		if !info.IsDir() {
+			return errors.New("expected a capture directory")
+		}
+		for _, prior := range dirs {
+			if os.SameFile(prior, info) {
+				return errors.New("reused campaign directory")
+			}
+		}
+		dirs = append(dirs, info)
+		sources = append(sources, directorySource(path, specs[i].maxChunks()))
+	}
+	return runIntervals(specs, sources, paired, out)
+}
+
+func main() {
+	if err := run(os.Args[1:], os.Stdout); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}

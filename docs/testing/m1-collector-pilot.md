@@ -65,7 +65,59 @@ outcomes exercise the accounting rules. The separate `paced_delivery` fields
 measure elapsed host time during replay. Native comparisons still require
 independent answer validation, three matched pairs, and evidence of healthy
 and fault intervals. The pilot keeps a fixed table of 2,048 records in memory.
-A full campaign requires separately bounded analysis.
+The [campaign analyzer](#offline-campaign-analysis) processes the same record layout with fixed memory bounds.
+
+## Offline campaign analysis
+
+Run the analyzer on read-only, finalized capture directories. Use the unmodified
+numbered chunks written in the pilot layout. Each arm starts at slot zero.
+Supply the six arms in acquisition order, followed by the separate soak. The
+second pair runs with management first. Use distinct directories and retain
+the original run, role, source, corpus, oracle and capture identities.
+
+```sh
+sh tools/go.sh run ./tools/m1-campaign-analysis campaign \
+  "$without1" "$with1" "$with2" "$without2" "$without3" "$with3" "$soak" > campaign.jsonl
+```
+
+A single directory can be analyzed with `pilot` (2,048 slots), `arm`
+(900,000) or `soak` (43,200,000) in place of `campaign`. Use a fresh output
+file for each attempt. JSON Lines output includes scheduled-minute summaries,
+then a completed interval with SHA-256 of the concatenated raw chunks, bytes
+and file count. Compare each digest with its independently recorded capture
+identity. Each summary gives the same counts and microsecond latency measures
+as the offline pilot. The `groups` object holds the aggregate and eight streams.
+The three `paired_latency` rows compare the p95 values of both arms for each
+group. Both must be at most 20,000 µs for the absolute budget. The relative
+comparison uses integer arithmetic for with-management p95 ≤ 110% of baseline.
+Unavailable p95 values and a zero ratio denominator yield null for the
+affected comparison.
+
+A complete campaign produces 1,620 minute rows, seven interval rows, three
+pair comparisons and a final `campaign_complete` row. Require that marker
+and a successful exit before using the campaign output. A parse, coverage or
+output error returns nonzero. Preserve partial output for diagnosis. Completion
+certifies structural timing analysis. The analyzer reads the recorded outcome
+and hashes the payload bytes. The native runner still needs independent DNS
+answer verification, evidence of comparable arms, resource samples, fault
+attribution, and teardown receipts to establish qualification.
+
+| Bound | Implementation |
+| --- | --- |
+| Input | Read one regular chunk of at most 256 KiB at a time. Limit each interval to the file count allowed by whole-record rotation. Reject a missing numbered file, a partial record, oversized payload, inconsistent status/timing or out-of-range slot. |
+| Reordering | Stage up to 1,001 slot positions. The two-second deadline spans 1,000 scheduled spacings, including a tie at the deadline. Reject duplicates, missing slots and arrivals beyond this window. Commit completed slots to their original scheduled minute. |
+| Exact latency | Reuse nine histograms of 2,000,001 unsigned 32-bit counters (72,000,036 bytes) across intervals. The minute buffers hold at most 60,000 unsigned 32-bit successful durations (240,000 bytes including the aggregate). Sort those buffers and use cumulative histogram counts for whole-interval nearest ranks. |
+| Output | Emit one row at a time. Keep only the preceding arm summary for comparison. The analyzer creates no intermediate capture or sort files. Process RSS also includes Go runtime, buffers, JSON encoding and executable pages. |
+
+Exercise the complete schedule offline with the opt-in test. It streams generated
+headers and placeholder payloads through the same decoder and analyzer, checks all
+seven intervals and paired arm order, and keeps only temporary summary output.
+This measures analysis at the full record count. Native payload sizes, storage I/O
+throughput and collector pacing require an assigned host and volume.
+
+```sh
+sh tools/go.sh test -v -count=1 -run '^TestGeneratedCampaign$' ./tools/m1-campaign-analysis -args -full-campaign
+```
 
 ## Storage for a candidate run
 
