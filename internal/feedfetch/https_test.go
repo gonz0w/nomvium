@@ -25,22 +25,100 @@ func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { retu
 
 type observedBody struct {
 	io.Reader
-	closed int
-	reads  int
-	fail   bool
+	closed                int
+	reads                 int
+	fail                  bool
+	afterRead, afterClose func()
 }
 
 func (b *observedBody) Read(p []byte) (int, error) {
 	b.reads++
-	return b.Reader.Read(p)
+	n, err := b.Reader.Read(p)
+	if b.afterRead != nil {
+		b.afterRead()
+	}
+	return n, err
 }
 
 func (b *observedBody) Close() error {
 	b.closed++
+	if b.afterClose != nil {
+		b.afterClose()
+	}
 	if b.fail {
 		return io.ErrClosedPipe
 	}
 	return nil
+}
+
+type cancelFeedOutput struct {
+	writes int
+	cancel context.CancelFunc
+}
+
+func (w *cancelFeedOutput) Write(p []byte) (int, error) {
+	w.writes++
+	w.cancel()
+	return len(p), nil
+}
+
+func TestFeedHTTPSCancellation(t *testing.T) {
+	for _, point := range []string{"before-request", "response", "body-read", "body-close", "before-second-source", "run-write", "run-write-last"} {
+		t.Run(point, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			body := &observedBody{Reader: strings.NewReader("ads.example\nother.example\n")}
+			if point == "run-write-last" {
+				body.Reader = strings.NewReader("ads.example\n")
+			}
+			if point == "before-request" {
+				cancel()
+			}
+			if point == "body-read" {
+				body.afterRead = cancel
+			}
+			if point == "body-close" || point == "before-second-source" {
+				body.afterClose = cancel
+			}
+			requests := 0
+			factory := func(string) *http.Client {
+				return &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+					requests++
+					if point == "response" {
+						cancel()
+					}
+					return &http.Response{StatusCode: 200, Body: body, ContentLength: -1}, nil
+				})}
+			}
+			output := &cancelFeedOutput{cancel: cancel}
+			var endpoints [filtering.MaxSources]io.Writer
+			endpoints[0] = output
+			source := filtering.EnrolledSource{Source: filtering.Source{ID: "one", Format: "domains"}, URL: "https://feeds.example/list"}
+			sources := []filtering.EnrolledSource{source}
+			if point == "before-second-source" {
+				second := source
+				second.Source.ID = "two"
+				sources = append(sources, second)
+			}
+			manifest, err := prepareHTTPS(ctx, sources, endpoints, factory)
+			if !errors.Is(err, context.Canceled) || len(manifest.Sources) != 0 || len(manifest.Runs) != 0 {
+				t.Errorf("canceled preparation returned a manifest: %v %+v", err, manifest)
+			}
+			wantRequests, wantWrites := 1, 0
+			if point == "before-request" {
+				wantRequests = 0
+			}
+			if strings.HasPrefix(point, "run-write") {
+				wantWrites = 1
+			}
+			if requests != wantRequests || body.closed != wantRequests || output.writes != wantWrites {
+				t.Errorf("continued canceled I/O: requests=%d closes=%d writes=%d", requests, body.closed, output.writes)
+			}
+			if (point == "before-request" || point == "response") && body.reads != 0 || point == "body-read" && body.reads != 1 {
+				t.Errorf("body read continued after cancellation: %d", body.reads)
+			}
+		})
+	}
 }
 func TestFeedHTTPSIntercepted(t *testing.T) {
 	for _, mode := range []string{"ok", "status", "encoding", "oversize", "truncated", "close", "transport"} {

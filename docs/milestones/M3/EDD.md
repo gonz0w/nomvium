@@ -22,6 +22,15 @@ rules apply before a source receipt can contribute to a candidate.
 [HTTP content coding](https://www.rfc-editor.org/rfc/rfc9110.html#section-8.4),
 [range metadata](https://www.rfc-editor.org/rfc/rfc9110.html#section-14.4)
 
+F checks its job context before each HTTPS body read and inherited run write,
+including buffered work after the response arrives. Cancellation observed during
+a read withholds those bytes from parsing. Cancellation during final output or
+body cleanup withholds the manifest. Close every acquired response body once,
+including refusal paths. The one-request worker rechecks cancellation after
+request decoding and preparation, before starting work or reporting a result.
+These checks do not interrupt an arbitrary blocked file operation or establish
+original-child retirement; P retains its existing deadline/stop/wait/cleanup gates.
+
 F writes at most8 P-precreated inherited run endpoints, each<=8MiB, total<=64MiB.
 Run records are canonical `name. TAB source-index LF`, sorted and unique per
 run. Bounded sort chunks contain at most250000 rows and8MiB encoded bytes; no

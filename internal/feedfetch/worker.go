@@ -22,7 +22,13 @@ func worker(ctx context.Context, channel io.ReadWriter, outputs [filtering.MaxSo
 	if e != nil {
 		return e
 	}
+	if e = ctx.Err(); e != nil {
+		return e
+	}
 	m, e := prepare(ctx, request.Sources, outputs)
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	response := filtering.WorkerResponse{Version: 1, Binding: request.Binding, Kind: "Rejected"}
 	if e == nil {
 		response.Kind = "Compiled"

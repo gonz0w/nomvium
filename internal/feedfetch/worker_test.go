@@ -4,10 +4,12 @@ package feedfetch
 import (
 	"bytes"
 	"context"
-	"github.com/gonz0w/nomvium/internal/filtering"
+	"errors"
 	"io"
 	"strings"
 	"testing"
+
+	"github.com/gonz0w/nomvium/internal/filtering"
 )
 
 type workerChannel struct{ request, response bytes.Buffer }
@@ -49,5 +51,51 @@ func TestWorkerActualPreparationAndNegativeResult(t *testing.T) {
 		if bytes.Contains(c.response.Bytes(), []byte("unsupported")) {
 			t.Fatal("error text escaped")
 		}
+	}
+}
+
+type cancelWorkerRequest struct {
+	*workerChannel
+	cancel context.CancelFunc
+}
+
+func (c cancelWorkerRequest) Read(p []byte) (int, error) {
+	n, err := c.workerChannel.Read(p)
+	if c.request.Len() == 0 {
+		c.cancel()
+	}
+	return n, err
+}
+
+func TestWorkerCancellationBoundaries(t *testing.T) {
+	for _, point := range []string{"request", "preparation"} {
+		t.Run(point, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			c := &workerChannel{}
+			binding := filtering.Binding{Policy: strings.Repeat("a", 64), Incarnation: "cold-one", Generation: 5}
+			request := filtering.WorkerRequest{Version: 1, Binding: binding, Sources: []filtering.EnrolledSource{{Source: filtering.Source{ID: "one", Format: "domains"}, URL: "https://feeds.example/list"}}}
+			if err := filtering.WriteWorkerRequest(&c.request, request); err != nil {
+				t.Fatal(err)
+			}
+			var channel io.ReadWriter = c
+			if point == "request" {
+				channel = cancelWorkerRequest{c, cancel}
+			}
+			calls := 0
+			prepare := func(context.Context, []filtering.EnrolledSource, [filtering.MaxSources]io.Writer) (filtering.Manifest, error) {
+				calls++
+				cancel()
+				return filtering.Manifest{}, nil
+			}
+			err := worker(ctx, channel, [filtering.MaxSources]io.Writer{}, prepare)
+			wantCalls := 1
+			if point == "request" {
+				wantCalls = 0
+			}
+			if !errors.Is(err, context.Canceled) || calls != wantCalls || c.response.Len() != 0 {
+				t.Fatalf("canceled worker continued: err=%v prepares=%d response-bytes=%d", err, calls, c.response.Len())
+			}
+		})
 	}
 }
