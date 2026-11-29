@@ -172,6 +172,39 @@ authenticated NSEC denial, TTL and cache behavior, peer provenance and
 fault-window attribution require separate evidence. [DNS message format](https://www.rfc-editor.org/rfc/rfc1035.html)
 and [DNSSEC validation](https://www.rfc-editor.org/rfc/rfc4035.html) cover the relevant protocol boundaries.
 
+### Verify signed positive answers offline
+
+For a finalized capture, use the **public** DNSKEY anchor and its SHA-256 from
+the independently reviewed fixture handoff. Supply UTC bounds that include
+warm-up through the final drain, allowing for the measured peer clock offsets.
+The tool accepts whole seconds in the form `2026-11-29T12:00:00Z`.
+
+```sh
+sh tools/go.sh run ./tools/m1-campaign-analysis --verify-positive-rrsigs \
+  tools/fixtures/m1-reference/corpus.csv "$anchor" "$anchor_sha256" \
+  "$start_utc" "$end_utc" arm "$arm_dir"
+```
+
+This mode includes the request and successful-reply checks. For each successful
+positive `secure.test.` reply it requires one Ed25519 signature for each
+expected single-record RRset. An alias requires both the CNAME and the target A
+signature. Received data must match the corpus. Verification binds the canonical
+owner, type, class and RDATA, original TTL, signer, label count, key tag and
+signature validity interval. Aged TTLs up to the original 3,600 seconds are
+accepted. A missing, duplicated, expired, premature or invalid signature fails
+the interval. See [DNSSEC RRset verification](https://www.rfc-editor.org/rfc/rfc4035.html#section-5.3)
+and [Ed25519 for DNSSEC](https://www.rfc-editor.org/rfc/rfc8080.html).
+
+The `positive_signatures` completion field records the anchor digest, supplied
+bounds, and verified positive reply and RRset counts. It excludes unsigned
+private data, failure outcomes and signed NXDOMAIN from those counts. The
+UTC window must cover at least the scheduled slots and their final deadline
+drain for each interval. Source receipts must bind the actual clocks and
+capture to that window. Signature times use the reference fixture's Unix
+epoch range up to 2106 with no serial wrap. Authenticated denial of the
+queried name and wildcard, cache provenance, and native validation still
+require independent observations.
+
 ## Storage for a candidate run
 
 The maximum record uses 4,625 bytes. Even with whole-record rotation, at least

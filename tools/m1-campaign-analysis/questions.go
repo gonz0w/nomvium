@@ -27,6 +27,7 @@ type corpusRow struct {
 type questionSchedule struct {
 	rows         [2][64]corpusRow
 	checkReplies bool
+	positive     *positiveTrust
 }
 
 func wireName(name string) string {
@@ -44,7 +45,7 @@ func (s *questionSchedule) row(slot uint32) *corpusRow {
 	return &s.rows[stream%2][(slot/streams+16*(stream/2))%64]
 }
 
-func loadQuestions(path string) (*questionSchedule, error) {
+func readPinnedFile(path, digest string, limit int64) ([]byte, error) {
 	file, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return nil, err
@@ -55,14 +56,22 @@ func loadQuestions(path string) (*questionSchedule, error) {
 		return nil, err
 	}
 	if !info.Mode().IsRegular() {
-		return nil, errors.New("expected a regular M1 corpus file")
+		return nil, errors.New("expected a regular pinned input file")
 	}
-	data, err := io.ReadAll(io.LimitReader(file, 8193))
+	data, err := io.ReadAll(io.LimitReader(file, limit+1))
 	if err != nil {
 		return nil, err
 	}
-	if len(data) > 8192 || fmt.Sprintf("%x", sha256.Sum256(data)) != corpusDigest {
-		return nil, errors.New("M1 reference corpus SHA-256 mismatch")
+	if int64(len(data)) > limit || fmt.Sprintf("%x", sha256.Sum256(data)) != digest {
+		return nil, errors.New("pinned input SHA-256 mismatch")
+	}
+	return data, nil
+}
+
+func loadQuestions(path string) (*questionSchedule, error) {
+	data, err := readPinnedFile(path, corpusDigest, 8192)
+	if err != nil {
+		return nil, err
 	}
 	rows, err := csv.NewReader(bytes.NewReader(data)).ReadAll()
 	if err != nil {

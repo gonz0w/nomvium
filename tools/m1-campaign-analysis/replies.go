@@ -84,11 +84,14 @@ func readRR(w []byte, at int) (replyRR, error) {
 	return rr, nil
 }
 
-type answerSeen struct{ alias, data, soa, opt bool }
+type answerSeen struct{ alias, data, soa, opt, aliasSigned, dataSigned bool }
 
-func (s *answerSeen) answer(w []byte, rr replyRR, want *corpusRow) error {
+func (s *answerSeen) answer(w []byte, rr replyRR, want *corpusRow, trust *positiveTrust) error {
 	if want.negative || rr.class != 1 {
 		return errors.New("unexpected answer")
+	}
+	if trust != nil && want.authenticated && rr.ttl > referenceOriginalTTL {
+		return errors.New("received TTL exceeds the signed reference TTL")
 	}
 	if rr.kind == 46 && want.authenticated {
 		// The reference island uses Ed25519. Check the envelope of any
@@ -106,6 +109,19 @@ func (s *answerSeen) answer(w []byte, rr replyRR, want *corpusRow) error {
 		if rr.name != owner || binary.BigEndian.Uint16(w[rr.start:]) != covered ||
 			rr.end-rr.start != 18+len(signer)+64 || !equalWireFold(w[rr.start+18:rr.end-64], []byte(signer)) {
 			return errors.New("unexpected answer RRSIG owner, covered type, signer or size")
+		}
+		if trust != nil {
+			data, seen := want.data, &s.dataSigned
+			if covered == 5 {
+				data, seen = want.alias, &s.aliasSigned
+			}
+			if *seen {
+				return errors.New("duplicate reference answer signature")
+			}
+			if err := trust.verify(w[rr.start:rr.end], owner, covered, data); err != nil {
+				return err
+			}
+			*seen = true
 		}
 		return nil
 	}
@@ -206,7 +222,7 @@ func (s *questionSchedule) checkReply(slot uint32, query, reply []byte) error {
 				}
 				seen.opt = true
 			case section == 0:
-				if err := seen.answer(w, rr, want); err != nil {
+				if err := seen.answer(w, rr, want, s.positive); err != nil {
 					return err
 				}
 			case section == 1 && want.negative && rr.kind == 6:
@@ -218,6 +234,9 @@ func (s *questionSchedule) checkReply(slot uint32, query, reply []byte) error {
 	}
 	if at != len(w) || (want.negative && !seen.soa) || (!want.negative && (!seen.data || seen.alias != (want.alias != ""))) {
 		return errors.New("incomplete answer, denial or trailing bytes")
+	}
+	if s.positive != nil && want.authenticated && !want.negative && (!seen.dataSigned || (want.alias != "" && !seen.aliasSigned)) {
+		return errors.New("missing verified reference answer signature")
 	}
 	return nil
 }
