@@ -464,6 +464,12 @@ admission and real provisioning/publication gates remain unqualified.
 
 ## Connected publisher transaction source
 
+Completion-output fixtures enforce one shared delivery attempt across aliases,
+value copies and concurrent callers. Nil, short, invalid-count, errored, panicking
+or stalled output cannot refund that attempt. Actual Applied and verified NoApply
+coordinator branches retain their canonical output and refuse duplicate delivery.
+This in-process bound does not supply native qualification or terminal proof.
+
 Paired-command cancellation fixtures stop subsequent preparation, Hello and
 credential/candidate input before transaction handoff, preserve once-only channel
 closure and retain unknown cleanup. Connected Pending/native cancellation cases

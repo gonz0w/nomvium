@@ -30,6 +30,11 @@ func TestPublisherOutcomeAppliedThenVerifiedNoApply(t *testing.T) {
 		if err != nil || record.kind != kind || record.epoch != epoch || n.calls != effects || root.state.AckGeneration != 9 || record.policy != root.state.Policy || record.incarnation != root.state.Incarnation || record.checkpoint != publisherDigest(mustRead(t, rf.path(publisherNames()[8]))) || len(rf.held) != 0 || len(mf.held) != 0 {
 			t.Fatal("branch/actual seal/history/cleanup mismatch", err)
 		}
+		copy := *outcome
+		var duplicate bytes.Buffer
+		if outcome.write(&duplicate) != ErrUnavailable || copy.write(&duplicate) != ErrUnavailable || duplicate.Len() != 0 {
+			t.Fatal("actual coordinator branch result was delivered again")
+		}
 	}
 }
 

@@ -6,6 +6,7 @@ import (
 	"io"
 	"strconv"
 	"strings"
+	"sync/atomic"
 )
 
 const publisherOutcomeDomain = "nomvium-publisher-outcome-v1"
@@ -62,10 +63,16 @@ var publisherAppliedStamp, publisherNoApplyStamp byte
 type publisherOutcome struct {
 	record publisherOutcomeRecord
 	stamp  *byte
+	// Copies share the actual branch result's one output attempt. No guard is
+	// issued by parsing, and an uncertain or stalled writer never refunds it.
+	delivery *atomic.Bool
 }
 
 func (o *publisherOutcome) write(output io.Writer) (result error) {
-	if o == nil || output == nil {
+	if o == nil || o.delivery == nil || !o.delivery.CompareAndSwap(false, true) {
+		return ErrUnavailable
+	}
+	if output == nil {
 		return ErrUnavailable
 	}
 	if !(o.stamp == &publisherAppliedStamp && o.record.kind == "Applied" ||

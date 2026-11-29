@@ -13,6 +13,12 @@ Pending intent before a distinct post-commit session/owner handoff check. It
 sends one canonical bounded private frame. HTTP remains current/review-only.
 The secret/verifier/session never crosses the publication channel.
 
+The coordinator's finalized Applied/NoApply result permits one output attempt
+across aliases and value copies. Repeated, concurrent and stalled-writer fixtures
+verify that completion or uncertainty never permits a second writer call. The
+attempt guard is issued only after existing cleanup and canonical-record checks;
+parsed output remains plain data. This does not establish ordinary P exit.
+
 The paired command now carries caller-context eligibility through preparation,
 Hello, fragmented secret/candidate input and authentication before owner startup.
 Intercepted cancellation fixtures verify that later input/bootstrap work is

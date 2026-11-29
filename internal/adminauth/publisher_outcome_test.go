@@ -5,8 +5,11 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"io"
 	"os"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -25,6 +28,72 @@ func publisherOutcomeGoldens(t *testing.T) (string, string) {
 		t.Fatal("independent pre-code literals missing")
 	}
 	return freeze.Applied, freeze.NoApply
+}
+
+func TestPublisherOutcomeCannotRetryDelivery(t *testing.T) {
+	applied, _ := publisherOutcomeGoldens(t)
+	r, _ := parsePublisherOutcomeRecord([]byte(applied))
+	for _, mode := range []string{"success", "nil", "partial", "error", "panic"} {
+		t.Run(mode, func(t *testing.T) {
+			o := &publisherOutcome{record: r, stamp: &publisherAppliedStamp, delivery: new(atomic.Bool)}
+			copy := *o
+			calls := 0
+			var first io.Writer = publisherOutcomeWriterFunc(func(p []byte) (int, error) {
+				calls++
+				switch mode {
+				case "partial":
+					return len(p) - 1, nil
+				case "error":
+					return len(p), errors.New("synthetic")
+				case "panic":
+					panic("synthetic")
+				}
+				return len(p), nil
+			})
+			if mode == "nil" {
+				first = nil
+			}
+			err := o.write(first)
+			if (err == nil) != (mode == "success") {
+				t.Fatal("wrong initial result", err)
+			}
+			wantCalls := 1
+			if mode == "nil" {
+				wantCalls = 0
+			}
+			retry := publisherOutcomeWriterFunc(func(p []byte) (int, error) { calls++; return len(p), nil })
+			sameErr, copyErr := o.write(retry), copy.write(retry)
+			if sameErr != ErrUnavailable || copyErr != ErrUnavailable || calls != wantCalls {
+				t.Fatalf("outcome delivery retried: mode=%s calls=%d", mode, calls)
+			}
+		})
+	}
+}
+
+func TestPublisherOutcomeConcurrentCopiesShareAttempt(t *testing.T) {
+	applied, _ := publisherOutcomeGoldens(t)
+	r, _ := parsePublisherOutcomeRecord([]byte(applied))
+	o := &publisherOutcome{record: r, stamp: &publisherAppliedStamp, delivery: new(atomic.Bool)}
+	var calls, successes atomic.Int32
+	var workers sync.WaitGroup
+	start := make(chan struct{})
+	writer := publisherOutcomeWriterFunc(func(p []byte) (int, error) { calls.Add(1); return len(p), nil })
+	for range 16 {
+		copy := *o
+		workers.Add(1)
+		go func() {
+			defer workers.Done()
+			<-start
+			if copy.write(writer) == nil {
+				successes.Add(1)
+			}
+		}()
+	}
+	close(start)
+	workers.Wait()
+	if calls.Load() != 1 || successes.Load() != 1 {
+		t.Fatalf("copies emitted repeated results: calls=%d successes=%d", calls.Load(), successes.Load())
+	}
 }
 
 func TestPublisherOutcomeCanonicalRecord(t *testing.T) {
@@ -79,7 +148,11 @@ func TestPublisherOutcomeDataCannotIssueBranch(t *testing.T) {
 		t.Fatal(err)
 	}
 	var output bytes.Buffer
-	for _, candidate := range []*publisherOutcome{nil, {}, {record: r}, {record: r, stamp: new(byte)}, {record: r, stamp: &publisherNoApplyStamp}} {
+	for _, candidate := range []*publisherOutcome{nil, {}, {record: r},
+		{record: r, delivery: new(atomic.Bool)},
+		{record: r, stamp: new(byte), delivery: new(atomic.Bool)},
+		{record: r, stamp: &publisherNoApplyStamp, delivery: new(atomic.Bool)},
+		{record: r, stamp: &publisherAppliedStamp}} {
 		if candidate.write(&output) == nil || output.Len() != 0 {
 			t.Fatal("plain/copied/incorrectly stamped data issued a branch")
 		}
@@ -94,9 +167,9 @@ func TestPublisherOutcomeOneWriteAndUncertainty(t *testing.T) {
 	}
 	// Package-private wire fixture only. Real production stamps are attached by
 	// the coordinator's actual branches, never by parsing or configuration.
-	o := &publisherOutcome{record: r, stamp: &publisherAppliedStamp}
 	for _, mode := range []string{"success", "zero", "partial", "negative", "oversize", "partial-error", "full-error", "panic"} {
 		t.Run(mode, func(t *testing.T) {
+			o := &publisherOutcome{record: r, stamp: &publisherAppliedStamp, delivery: new(atomic.Bool)}
 			calls := 0
 			writer := publisherOutcomeWriterFunc(func(p []byte) (int, error) {
 				calls++
@@ -125,8 +198,13 @@ func TestPublisherOutcomeOneWriteAndUncertainty(t *testing.T) {
 			if calls != 1 || (err == nil) != (mode == "success") || err != nil && err != ErrUnavailable {
 				t.Fatal("write retried, leaked detail or promoted uncertainty", calls, err)
 			}
+			copy := *o
+			if err := copy.write(writer); err != ErrUnavailable || calls != 1 {
+				t.Fatal("completed or uncertain write refunded its attempt", calls, err)
+			}
 		})
 	}
+	o := &publisherOutcome{record: r, stamp: &publisherAppliedStamp, delivery: new(atomic.Bool)}
 	if o.write(nil) == nil {
 		t.Fatal("nil writer accepted")
 	}
@@ -135,7 +213,7 @@ func TestPublisherOutcomeOneWriteAndUncertainty(t *testing.T) {
 func TestPublisherOutcomeStalledWriterStaysOwned(t *testing.T) {
 	applied, _ := publisherOutcomeGoldens(t)
 	r, _ := parsePublisherOutcomeRecord([]byte(applied))
-	o := &publisherOutcome{record: r, stamp: &publisherAppliedStamp}
+	o := &publisherOutcome{record: r, stamp: &publisherAppliedStamp, delivery: new(atomic.Bool)}
 	entered, release := make(chan struct{}), make(chan struct{})
 	done := make(chan error, 1)
 	defer func() {
@@ -161,5 +239,10 @@ func TestPublisherOutcomeStalledWriterStaysOwned(t *testing.T) {
 		done <- err // Preserve the one join for unconditional cleanup below.
 		t.Fatal("stalled writer manufactured completion")
 	default:
+	}
+	copy := *o
+	calls := 0
+	if err := copy.write(publisherOutcomeWriterFunc(func(p []byte) (int, error) { calls++; return len(p), nil })); err != ErrUnavailable || calls != 0 {
+		t.Fatal("stalled delivery allowed a copied result to write again", err, calls)
 	}
 }

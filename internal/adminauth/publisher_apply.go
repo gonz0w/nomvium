@@ -8,6 +8,7 @@ import (
 	"io"
 	"math"
 	"strconv"
+	"sync/atomic"
 
 	"github.com/gonz0w/nomvium/internal/ownercheckpoint"
 	"github.com/gonz0w/nomvium/internal/records"
@@ -217,7 +218,9 @@ func runPublisherHeld(root *publisherStore, startupErr error, managementFiles ow
 		outcome.record.checkpoint = publisherDigest(root.disk.staged)
 		if _, err := outcome.record.bytes(); err != nil {
 			outcome, result = nil, ErrUnavailable
+			return
 		}
+		outcome.delivery = new(atomic.Bool)
 	}()
 	if startupErr != nil || launch == nil || native == nil || launch.admission() != nil || native.admission() != nil || !root.closeInputs() {
 		return nil, ErrUnavailable
