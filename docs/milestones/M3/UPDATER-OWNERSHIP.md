@@ -21,6 +21,10 @@ If Updating commits before P observes cancellation and no worker has started,
 P durably restores the prior Clean state while keeping the reserved generation
 spent. The daily feed attempt remains available. Failure to persist this
 transition retains ownership for recovery.
+If cancellation is observed once the workspace is prepared but before process
+setup, close the unpublished stage writers and dispose of the verified workspace
+through the pre-effect rejection path. Partial setup or loss of custody still
+requires recovery.
 F receives only bounded enrolled source/binding data through the private channel,
 not an administrator verifier/manual/private-zone catalog or native operation.
 Its result is a bounded manifest, never retirement/publication authority. P
@@ -58,6 +62,8 @@ intercept process/socket/security boundaries and use only new owned fixtures.
 The fixed filter-management role now uses4 inherited descriptors and its own
 enrolled UID/GID/image; F retains12 and a different identity. The same original
 child owner/kernel wait/Release/channel proof drives either role, never both.
+Only feed updates create or open feed run files. Manual edits use their existing
+acknowledged catalog and rule files.
 The actual M handler authenticates and sends one revision-bound edit; P alone
 streams protected current files and reserves native intent. Default P/M entries
 remain refusing. The fixed resolver adapter is constructed after the actual root

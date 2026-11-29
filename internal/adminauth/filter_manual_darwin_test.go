@@ -58,7 +58,7 @@ func TestFilterWorkspaceCleanupPreservesUncertainStage(t *testing.T) {
 			}
 			t.Cleanup(func() {
 				// Dispose only of handles owned by this temporary fixture.
-				for _, group := range [][filtering.MaxSources]filterHeldFile{work.writers, work.readers} {
+				for _, group := range [][]filterHeldFile{work.writers, work.readers} {
 					for _, item := range group {
 						if item.file != nil && !item.attempted {
 							if err := item.file.Close(); err != nil {
@@ -175,6 +175,7 @@ func TestFilterManualHeldFiles(t *testing.T) {
 			expected := s.manualRevision()
 			next := *s.state
 			next.Phase = "Updating"
+			next.Operation = "Manual"
 			next.MaxGeneration++
 			if e = s.put(next); e != nil {
 				t.Fatal(e)

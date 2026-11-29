@@ -76,7 +76,7 @@ func (c *filterChannelFixture) SetDeadline(t time.Time) error {
 func TestFilterActualFactoryInterception(t *testing.T) {
 	for _, scenario := range []string{"none", "source", "binding", "start", "wait", "release", "close", "sync", "readback", "native",
 		"run-unlisted", "run-length", "run-retired-current", "run-retired-unused",
-		"manual", "manual-binding", "manual-healthy-binding", "manual-wait", "manual-native"} {
+		"prelaunch-cancel", "manual-prelaunch-cancel", "manual", "manual-binding", "manual-healthy-binding", "manual-wait", "manual-native"} {
 		t.Run(scenario, func(t *testing.T) {
 			fault, manualMode := strings.CutPrefix(scenario, "manual")
 			if manualMode {
@@ -92,7 +92,7 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 			// process/socket/wait/signal/limit/security boundaries are intercepted.
 			var base string
 			var e error
-			if runFault {
+			if runFault || fault == "prelaunch-cancel" {
 				base = t.TempDir()
 				if e = os.Chmod(base, 0o700); e != nil {
 					t.Fatal(e)
@@ -178,6 +178,8 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 				t.Fatal(err)
 			}
 			j := inv.job
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
 			if manualMode {
 				j.manualMode = true
 				j.input, e = os.CreateTemp(base, "operator-input-")
@@ -209,6 +211,9 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 				}
 				return facts, err
 			}, sync: func(f *os.File) error {
+				if fault == "prelaunch-cancel" && filepath.Base(f.Name()) == "." {
+					cancel()
+				}
 				if fault == "sync" {
 					return ErrUnavailable
 				}
@@ -278,11 +283,21 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 			}
 			fresh := func(name string) (*os.File, error) { return os.CreateTemp(base, name) }
 			waits, kills, releases, starts := 0, 0, 0, 0
+			manualRunFiles := 0
 			j.calls = &publisherOSCalls{openNull: func() (*os.File, error) { return fresh("null-") }, pair: func() (publisherDeadlineChannel, *os.File, error) { f, e := fresh("channel-"); return channel, f, e }, start: func(path string, args []string, a *os.ProcAttr) (*os.Process, error) {
 				starts++
 				role, count, uid := "feed-updater", 12, s.policy.UpdaterUID
 				if manualMode {
 					role, count, uid = "filter-management", 4, s.policy.ManagementUID
+					entries, err := os.ReadDir(filepath.Join(base, "work-8"))
+					if err != nil {
+						t.Fatal(err)
+					}
+					for _, entry := range entries {
+						if strings.HasPrefix(entry.Name(), "run") {
+							manualRunFiles++
+						}
+					}
 				}
 				if path != publisherEntryPath || len(args) != 2 || args[1] != role || len(a.Files) != count || !manualMode && a.Files[0] != a.Files[1] || a.Files[1] != a.Files[2] || a.Sys.Credential.Uid != uid || manualMode && a.Files[0] != j.input {
 					t.Fatal("wrong fixedF launch")
@@ -331,7 +346,19 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 				released = true
 				return nil
 			}}
-			err = inv.run(context.Background())
+			err = inv.run(ctx)
+			if manualMode && j.work != nil && (manualRunFiles != 0 || len(j.work.readers) != 0 || len(j.work.writers) != 0) {
+				t.Errorf("manual workspace allocated feed endpoints: files=%d readers=%d writers=%d",
+					manualRunFiles, len(j.work.readers), len(j.work.writers))
+			}
+			if fault == "prelaunch-cancel" {
+				_, statErr := os.Stat(filepath.Join(base, "work-8"))
+				if ctx.Err() == nil || err != ErrInput || starts != 0 || waits != 0 || releases != 0 ||
+					j.osChild != nil || native.calls != 0 || j.charged != 0 || !j.closed || !os.IsNotExist(statErr) {
+					t.Errorf("canceled workspace reached launch or was retained: err=%v starts=%d waits=%d releases=%d closed=%t stage=%v",
+						err, starts, waits, releases, j.closed, statErr)
+				}
+			}
 			if runFault {
 				if strings.HasPrefix(fault, "run-retired-") && !retiredDrift {
 					t.Fatal("run drift fixture did not reach retirement")
@@ -369,7 +396,7 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 				if err == nil || s.state.AckGeneration != 7 {
 					t.Fatal("failurepublished")
 				}
-				if fault == "source" || fault == "binding" || fault == "readback" || runFault {
+				if fault == "source" || fault == "binding" || fault == "readback" || fault == "prelaunch-cancel" || runFault {
 					if s.state.Phase != "Clean" || rootFiles.lockHeld || native.calls != 0 {
 						t.Fatal("knownrejectionlostlastgood")
 					}

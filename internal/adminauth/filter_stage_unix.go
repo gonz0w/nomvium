@@ -57,8 +57,8 @@ type filterWork struct {
 	base, dir                               *os.Root
 	name                                    string
 	baseFacts, dirFacts                     verifierFacts
-	readers, writers                        [filtering.MaxSources]filterHeldFile
-	runFacts                                [filtering.MaxSources]verifierFacts
+	readers, writers                        []filterHeldFile
+	runFacts                                []verifierFacts
 	created                                 map[string]verifierFacts
 	catalog, rpz, manual, baseSync, dirSync filterHeldFile
 	manualFacts                             verifierFacts
@@ -86,6 +86,16 @@ func newFilterWork(s *filterStore, calls *filterWorkCalls) (w *filterWork, resul
 		w.calls = *calls
 	}
 	if s == nil || s.state == nil || s.state.Phase != "Updating" || s.disk == nil || s.disk.held[7] < 0 || s.disk.uncertain {
+		return w, ErrUnavailable
+	}
+	switch s.state.Operation {
+	case "":
+		w.readers = make([]filterHeldFile, filtering.MaxSources)
+		w.writers = make([]filterHeldFile, filtering.MaxSources)
+		w.runFacts = make([]verifierFacts, filtering.MaxSources)
+	case "Manual":
+		// Manual compilation consumes the acknowledged catalog and rules.
+	default:
 		return w, ErrUnavailable
 	}
 	var e error
