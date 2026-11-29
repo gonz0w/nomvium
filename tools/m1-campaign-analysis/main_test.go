@@ -86,7 +86,7 @@ func TestMinuteAndWholeAccounting(t *testing.T) {
 		return visit(data)
 	}
 	var rows []intervalReport
-	_, err := analyze(newMetrics(), intervalSpec{"test", n}, source, func(v any) error { rows = append(rows, v.(intervalReport)); return nil })
+	_, err := analyze(newMetrics(), intervalSpec{"test", n}, source, nil, func(v any) error { rows = append(rows, v.(intervalReport)); return nil })
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,7 +129,7 @@ func TestRejectInvalidOrIncomplete(t *testing.T) {
 				data = append(data, wire(buf, r)...)
 			}
 			var complete bool
-			_, err := analyze(m, intervalSpec{"test", tc.slots}, func(v func([]byte) error) error { return v(data) }, func(v any) error { complete = complete || v.(intervalReport).Kind == "interval_complete"; return nil })
+			_, err := analyze(m, intervalSpec{"test", tc.slots}, func(v func([]byte) error) error { return v(data) }, nil, func(v any) error { complete = complete || v.(intervalReport).Kind == "interval_complete"; return nil })
 			if err == nil || complete {
 				t.Fatal("invalid input accepted")
 			}
@@ -153,14 +153,14 @@ func TestDeadlineTieAndPartialOutput(t *testing.T) {
 	buf = append(buf, wire(scratch[:], record{status: timedOut, ended: deadlineUS})...)
 	m := newMetrics()
 	read := func(visit func([]byte) error) error { return visit(buf) }
-	result, err := analyze(m, intervalSpec{"tie", slots}, read, func(any) error { return nil })
+	result, err := analyze(m, intervalSpec{"tie", slots}, read, nil, func(any) error { return nil })
 	if err != nil || result["aggregate"].Scheduled != slots || result["aggregate"].Timeout != 1 {
 		t.Fatal(result, err)
 	}
 	// A trailing partial header invalidates the interval after its last minute was emitted.
 	buf = append(buf, 0)
 	var kinds []string
-	_, err = analyze(m, intervalSpec{"tie", slots}, read, func(v any) error {
+	_, err = analyze(m, intervalSpec{"tie", slots}, read, nil, func(v any) error {
 		kinds = append(kinds, v.(intervalReport).Kind)
 		return nil
 	})
@@ -232,7 +232,7 @@ func TestThresholdsAndRanks(t *testing.T) {
 		t.Fatal("rank rounding or overflow")
 	}
 	ioErr := errors.New("output failed")
-	if _, err := analyze(newMetrics(), intervalSpec{"test", 2}, generated(2, 5), func(any) error { return ioErr }); !errors.Is(err, ioErr) {
+	if _, err := analyze(newMetrics(), intervalSpec{"test", 2}, generated(2, 5), nil, func(any) error { return ioErr }); !errors.Is(err, ioErr) {
 		t.Fatal(err)
 	}
 }
@@ -257,7 +257,7 @@ func TestGeneratedCampaign(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer output.Close()
-	if err := runIntervals(specs, sources, true, output); err != nil {
+	if err := runIntervals(specs, sources, true, nil, output); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := output.Seek(0, io.SeekStart); err != nil {

@@ -119,6 +119,38 @@ throughput and collector pacing require an assigned host and volume.
 sh tools/go.sh test -v -count=1 -run '^TestGeneratedCampaign$' ./tools/m1-campaign-analysis -args -full-campaign
 ```
 
+### Check the captured requests
+
+Use `--check-queries` before any analyzer mode to compare every attempted
+request with the [frozen reference corpus](m1-reference-corpus.md). For example:
+
+```sh
+sh tools/go.sh run ./tools/m1-campaign-analysis \
+  --check-queries tools/fixtures/m1-reference/corpus.csv arm "$arm_dir"
+```
+
+This mode checks the corpus SHA-256, derives the expected question from the
+scheduled slot, and reads each request from its verified record boundaries.
+The UDP capture must hold one DNS message. For TCP, supply the two-byte length
+prefix and exactly one message within the existing 512-byte query cap. Use this
+capture convention when preparing inputs for the check. The timing pilot's
+placeholder payloads remain usable in the ordinary structural analysis mode.
+
+The check expects a recursive query with one uncompressed question, a matching
+case-insensitive name, type and IN class, and one EDNS(0) OPT with DO set and
+CD clear. The transaction ID and advertised UDP size may vary. The AD query
+bit is optional. Option payloads are opaque and their declared lengths must fit.
+These are checks of the reference workload. [DNS message and TCP formats](https://www.rfc-editor.org/rfc/rfc1035.html)
+and [EDNS(0)](https://www.rfc-editor.org/rfc/rfc6891.html) define the underlying fields.
+
+Wrong answers and timeouts still carry attempted requests and are checked.
+Unsent slots carry no query bytes. A mismatch reports its slot, exits nonzero
+and withholds the affected interval's completion row and the campaign marker.
+On completion, `query_check` records the corpus digest and number of attempts
+checked. Recorded reply classifications, actual transport and peer identity,
+answer contents, DNSSEC validation and cache provenance still require
+independent evidence.
+
 ## Storage for a candidate run
 
 The maximum record uses 4,625 bytes. Even with whole-record rotation, at least

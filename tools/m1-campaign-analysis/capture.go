@@ -129,14 +129,15 @@ func decode(data []byte) (record, int, error) {
 }
 
 type intervalReport struct {
-	Kind     string `json:"kind"`
-	Interval string `json:"interval"`
-	First    uint32 `json:"first_slot"`
-	End      uint32 `json:"end_slot_exclusive"`
-	Groups   groups `json:"groups"`
-	Chunks   int    `json:"chunks,omitempty"`
-	Bytes    uint64 `json:"capture_bytes,omitempty"`
-	Digest   string `json:"capture_sha256,omitempty"`
+	Kind       string           `json:"kind"`
+	Interval   string           `json:"interval"`
+	First      uint32           `json:"first_slot"`
+	End        uint32           `json:"end_slot_exclusive"`
+	Groups     groups           `json:"groups"`
+	Chunks     int              `json:"chunks,omitempty"`
+	Bytes      uint64           `json:"capture_bytes,omitempty"`
+	QueryCheck *questionReceipt `json:"query_check,omitempty"`
+	Digest     string           `json:"capture_sha256,omitempty"`
 }
 
 type intervalSpec struct {
@@ -148,11 +149,11 @@ func (s intervalSpec) maxChunks() int {
 	return int((s.slots + recordsPerChunk - 1) / recordsPerChunk)
 }
 
-func analyze(m *metrics, s intervalSpec, source chunkSource, emit func(any) error) (groups, error) {
+func analyze(m *metrics, s intervalSpec, source chunkSource, questions *questionSchedule, emit func(any) error) (groups, error) {
 	m.reset()
 	var ring [window]record
 	var occupied [window]bool
-	var next, first uint32
+	var next, first, checked uint32
 	var total uint64
 	chunks := 0
 	digest := sha256.New()
@@ -168,11 +169,18 @@ func analyze(m *metrics, s intervalSpec, source chunkSource, emit func(any) erro
 			if err != nil {
 				return fmt.Errorf("chunk %d: %w", chunks-1, err)
 			}
-			data = data[size:]
 			index := r.slot % window
 			if r.slot < next || r.slot >= s.slots || r.slot-next >= window || occupied[index] {
 				return fmt.Errorf("duplicate, out-of-range or excessively reordered slot %d (next %d)", r.slot, next)
 			}
+			if questions != nil && r.status != unsent {
+				end := headerBytes + int(binary.BigEndian.Uint16(data[13:]))
+				if err := questions.check(r.slot, data[headerBytes:end]); err != nil {
+					return fmt.Errorf("slot %d: %w", r.slot, err)
+				}
+				checked++
+			}
+			data = data[size:]
 			ring[index], occupied[index] = r, true
 			for occupied[next%window] {
 				m.add(ring[next%window])
@@ -195,6 +203,9 @@ func analyze(m *metrics, s intervalSpec, source chunkSource, emit func(any) erro
 		return nil, fmt.Errorf("incomplete interval, first missing slot %d", next)
 	}
 	result := m.finishInterval()
-	err = emit(intervalReport{Kind: "interval_complete", Interval: s.name, End: next, Groups: result, Chunks: chunks, Bytes: total, Digest: hex.EncodeToString(digest.Sum(nil))})
-	return result, err
+	report := intervalReport{Kind: "interval_complete", Interval: s.name, End: next, Groups: result, Chunks: chunks, Bytes: total, Digest: hex.EncodeToString(digest.Sum(nil))}
+	if questions != nil {
+		report.QueryCheck = &questionReceipt{Corpus: corpusDigest, Checked: checked}
+	}
+	return result, emit(report)
 }
