@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"strings"
@@ -17,17 +18,21 @@ import (
 // Synthetic qualification is private to these tests. It projects native
 // identity/profile/parent facts, never creates a real child or touches host fd3.
 type managementQualificationFixture struct {
-	input              *os.File
-	policy             publisherPolicy
-	binding            publisherBinding
-	refused, wrongPair bool
-	admissions, pairs  int
+	input                        *os.File
+	policy                       publisherPolicy
+	binding                      publisherBinding
+	refused, wrongPair           bool
+	admissions, pairs            int
+	afterAdmission, afterPairing func()
 }
 
 func (q *managementQualificationFixture) admission(input *os.File) error {
 	q.admissions++
 	if q.refused || input != q.input {
 		return ErrNativeQualification
+	}
+	if q.afterAdmission != nil {
+		q.afterAdmission()
 	}
 	return nil
 }
@@ -36,7 +41,153 @@ func (q *managementQualificationFixture) pairing(p *publisherPolicy, b publisher
 	if q.wrongPair || p == nil || *p != q.policy || b != q.binding {
 		return ErrNativeQualification
 	}
+	if q.afterPairing != nil {
+		q.afterPairing()
+	}
 	return nil
+}
+
+func TestPairedManagementStartupCancellation(t *testing.T) {
+	for _, point := range []string{"admission", "descriptor", "pairing", "bootstrap"} {
+		for _, closeFailure := range []bool{false, true} {
+			t.Run(point+"/close-failure="+fmt.Sprint(closeFailure), func(t *testing.T) {
+				mf, b, input, q, raw := managementBusyFixture(t, managementFixtureSecret()+reviewCandidate)
+				ctx, cancel := context.WithCancel(context.Background())
+				defer cancel()
+				calls := raw.calls()
+				if point == "admission" {
+					q.afterAdmission = cancel
+				}
+				if point == "pairing" {
+					q.afterPairing = cancel
+				}
+				if point == "descriptor" {
+					original := calls.cloexec
+					calls.cloexec = func(fd int) error { err := original(fd); cancel(); return err }
+				}
+				boots := 0
+				source := publisherManagementSource{target: "openbsd", files: mf, raw: calls, bootstrap: func() (*Bootstrap, error) {
+					boots++
+					if point == "bootstrap" {
+						cancel()
+					}
+					return b, nil
+				}}
+				raw.closeError = closeFailure
+				var startup publisherManagementStartup
+				i, err := startup.prepare(ctx, q, input, source)
+				t.Cleanup(func() {
+					if !i.finished {
+						_ = i.finish("Fixture", ErrUnavailable)
+					}
+				})
+				wantBoots := 0
+				if point == "bootstrap" {
+					wantBoots = 1
+				}
+				if err == nil || boots != wantBoots || raw.closes != 1 || raw.reads+raw.writes != 0 || managementInputOffset(t, input) != 0 || i.owner.attempted || !i.finished || i.uncertain != closeFailure {
+					t.Errorf("canceled startup advanced: err=%v boots=%d closes=%d uncertain=%t", err, boots, raw.closes, i.uncertain)
+				}
+				if closeFailure && err != ErrCLILogoutUnknown {
+					t.Error("uncertain close lost priority", err)
+				}
+			})
+		}
+	}
+}
+
+func TestPairedManagementRunCancellation(t *testing.T) {
+	for _, point := range []string{"admission", "pairing", "hello"} {
+		t.Run(point, func(t *testing.T) {
+			mf, b, input, q, raw := managementBusyFixture(t, managementFixtureSecret()+reviewCandidate)
+			calls := raw.calls()
+			var startup publisherManagementStartup
+			i, err := startup.prepare(context.Background(), q, input, publisherManagementSource{target: "openbsd", files: mf, raw: calls, bootstrap: func() (*Bootstrap, error) { return b, nil }})
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			if point == "admission" {
+				q.afterAdmission = cancel
+			}
+			if point == "pairing" {
+				q.afterPairing = cancel
+			}
+			if point == "hello" {
+				original := calls.read
+				calls.read = func(fd int, p []byte) (int, error) { n, e := original(fd, p); cancel(); return n, e }
+			}
+			err = i.run(ctx)
+			if err == nil || raw.writes != 0 || raw.closes != 1 || managementInputOffset(t, input) != 0 || i.owner.attempted || !i.owner.cleanupKnown() {
+				t.Errorf("canceled run performed command work: err=%v reads=%d writes=%d offset=%d attempted=%t", err, raw.reads, raw.writes, managementInputOffset(t, input), i.owner.attempted)
+			}
+			if point != "hello" && raw.reads != 0 || point == "hello" && raw.reads != 1 {
+				t.Error("continued canceled Hello reads", raw.reads)
+			}
+		})
+	}
+}
+
+func TestPairedRecordInputCancellation(t *testing.T) {
+	for _, point := range []string{"nil-context", "before-input", "secret-fragment", "secret-end", "login", "candidate-fragment", "candidate-end"} {
+		t.Run(point, func(t *testing.T) {
+			mf, b, _, q, raw := managementBusyFixture(t, managementFixtureSecret()+reviewCandidate)
+			m := b.Authentication()
+			serial := m.state.serial
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			input := &cancelCLIInput{reader: strings.NewReader(managementFixtureSecret() + reviewCandidate)}
+			if point == "nil-context" {
+				ctx = nil
+			}
+			if point == "before-input" {
+				cancel()
+			}
+			if strings.HasPrefix(point, "secret-") {
+				input.cancel = cancel
+				input.fragment = point == "secret-fragment"
+			}
+			var candidate *cancelCLIInput
+			if strings.HasPrefix(point, "candidate-") {
+				candidate = &cancelCLIInput{reader: strings.NewReader(reviewCandidate), cancel: cancel, fragment: point == "candidate-fragment"}
+				input.reader = io.MultiReader(strings.NewReader(managementFixtureSecret()), candidate)
+			}
+			if point == "login" {
+				entropy := m.state.entropy
+				m.state.entropy = func(p []byte) error { err := entropy(p); cancel(); return err }
+			}
+			channel := &publisherManagementRaw{calls: raw.calls()}
+			var cell recordOwnerCell
+			creates := mf.calls["create"]
+			err := runPairedRecordStream(ctx, b, &cell, mf, input, channel, q.binding)
+			if err == nil || cell.attempted || mf.calls["create"] != creates || raw.writes != 0 {
+				t.Fatalf("canceled input reached owner/reply: err=%v attempted=%t writes=%d", err, cell.attempted, raw.writes)
+			}
+			wantReads := 1
+			if point == "nil-context" || point == "before-input" {
+				wantReads = 0
+			}
+			if candidate == nil && input.reads != wantReads {
+				t.Error("continued canceled credential reads", input.reads)
+			}
+			if candidate != nil && candidate.reads != 1 {
+				t.Error("continued canceled candidate reads", candidate.reads)
+			}
+			wantSerial := serial
+			if point == "login" || candidate != nil {
+				wantSerial++
+			}
+			if m.state.serial != wantSerial || m.state.authenticated != 0 {
+				t.Fatal("wrong authentication lifecycle")
+			}
+			for _, row := range m.state.rows {
+				if row.serial != 0 {
+					t.Fatal("canceled paired command retained a session")
+				}
+			}
+		})
+	}
 }
 
 type managementRawFixture struct {

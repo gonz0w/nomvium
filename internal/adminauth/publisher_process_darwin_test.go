@@ -248,7 +248,7 @@ func TestPublisherConcreteLauncherConnectedChildStream(t *testing.T) {
 		childStarted = true
 		go func() {
 			defer close(childJoined)
-			err := runPairedRecordStream(b, &cell, mf, spec.input, publisherPipe{ar, bw}, binding)
+			err := runPairedRecordStream(context.Background(), b, &cell, mf, spec.input, publisherPipe{ar, bw}, binding)
 			_ = ar.Close()
 			_ = bw.Close()
 			process.done <- err

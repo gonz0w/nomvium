@@ -97,6 +97,14 @@ send. That is a distinct post-commit handoff authorization point. I/O occurs
 outside locks; revocation before that point leaves Pending/recovery without a
 send. Later expiry cannot retract admitted effects or refund live resources.
 
+The paired command checks caller-context eligibility during startup, Hello and
+credential/candidate input, and before handing the operation to this transaction.
+Observed cancellation stops the next input/startup step and preserves acquired
+cleanup duties. Context checkpoints do not interrupt blocked I/O. After transaction
+handoff, caller cancellation does not interrupt its Pending/handoff/completion
+protocol or manufacture NoApply; the existing post-commit session/owner gate and
+P's physical lifetime/settlement/cleanup proof remain authoritative.
+
 G must equal pair-baseline generation+2 and leave room for completion G+1;
 exhaustion refuses before Pending/native effects. P durably consumes G and its
 next separate uint32 SOA serial before native

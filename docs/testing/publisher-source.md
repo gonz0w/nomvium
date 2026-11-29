@@ -13,6 +13,14 @@ Pending intent before a distinct post-commit session/owner handoff check. It
 sends one canonical bounded private frame. HTTP remains current/review-only.
 The secret/verifier/session never crosses the publication channel.
 
+The paired command now carries caller-context eligibility through preparation,
+Hello, fragmented secret/candidate input and authentication before owner startup.
+Intercepted cancellation fixtures verify that later input/bootstrap work is
+withheld, the owned channel closes once and uncertain closure retains its error.
+Connected fixtures cancel during Pending or native publication after transaction
+handoff and still require the original completion protocol and known cleanup.
+These checkpoints do not interrupt blocked I/O or issue native lifetime proof.
+
 The root transaction core reads a separate protected policy/enrollment/native
 journal and holds its permanent writer lock. Before exposing Busy it exclusively
 reads M's actual Ready frame and durably freezes its generation/hash as the pair
