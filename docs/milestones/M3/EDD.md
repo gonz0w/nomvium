@@ -118,6 +118,9 @@ candidate, not a complete native storage/RAM proof or an increased hard limit.
 
 The connected installation adapter additionally copies bounded native `.next`
 files and retains the exact previously acknowledged catalog/manual/RPZ set.
+Check cancellation between bounded copy and readback operations and between
+the staged file sync and directory sync. Observed cancellation withholds
+further publication and retains Pending with the owned stage for recovery.
 It verifies the old `.previous` set against durable Previous metadata before
 retiring only those superseded product files and rechecks each verified backup
 observation immediately before removal. Sync each staged file and its directory

@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -34,17 +35,43 @@ func (q *filterSettlementFixture) settle(context.Context, filterPlan) ([32]byte,
 	return [32]byte{9}, nil
 }
 
+type filterResolverCopyFixture struct {
+	*filterJobFixture
+	cancel context.CancelFunc
+}
+
+func (j filterResolverCopyFixture) artifacts(c filtering.Candidate) (io.Reader, io.Reader, io.Reader, error) {
+	catalog, rpz, manual, err := j.filterJobFixture.artifacts(c)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	return filterCancelAfterRead{catalog, j.cancel}, rpz, manual, nil
+}
+
+type filterCancelAfterRead struct {
+	io.Reader
+	cancel context.CancelFunc
+}
+
+func (r filterCancelAfterRead) Read(p []byte) (int, error) {
+	n, err := r.Reader.Read(p)
+	r.cancel()
+	return n, err
+}
+
 func TestFilterActualResolverFiles(t *testing.T) {
 	for _, fault := range []string{"none", "rotate-twice", "restrictive-create", "current-drift", "config-drift",
 		"staged-readback", "staged-after-readback", "staged-directory-drift", "settlement",
 		"prior-drift", "late-prior-drift", "late-backup-appearance", "rotation-drift", "rotation-backup-drift", "rotation-directory-drift",
 		"mid-rotation-current", "mid-rotation-stage", "mid-rotation-backup", "mid-rotation-canceled",
+		"resolver-cancel-copy", "resolver-cancel-sync", "resolver-cancel-readback",
 		"settlement-drift", "settlement-backup-drift", "settlement-config-drift", "settlement-config-directory-drift"} {
 		t.Run(fault, func(t *testing.T) {
 			s, disk := newFilterStoreFixture(t)
 			rotationDrift := strings.HasPrefix(fault, "rotation-")
 			midRotation := strings.HasPrefix(fault, "mid-rotation-")
-			beforeRotation := fault == "staged-after-readback" || fault == "late-backup-appearance" || fault == "staged-directory-drift"
+			resolverCanceled := strings.HasPrefix(fault, "resolver-cancel-")
+			beforeRotation := fault == "staged-after-readback" || fault == "late-backup-appearance" || fault == "staged-directory-drift" || resolverCanceled
 			driftCase := strings.HasPrefix(fault, "settlement-") || rotationDrift || beforeRotation || midRotation
 			var base string
 			var e error
@@ -166,8 +193,13 @@ func TestFilterActualResolverFiles(t *testing.T) {
 			const unexpectedCurrent = "unexpected file during rotation"
 			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 			defer cancel()
+			cancelResolver := func() {
+				drifted = true
+				cancel()
+			}
 			armed := false
 			nextObservations := 0
+			fileSyncs, dirSyncs := 0, 0
 			q := &filterSettlementFixture{fail: fault == "settlement"}
 			if fault == "settlement-drift" {
 				q.after = func() error { return disturb(catalogPath) }
@@ -198,9 +230,12 @@ func TestFilterActualResolverFiles(t *testing.T) {
 				return os.Stat(paths[p])
 			}, facts: func(info os.FileInfo) (verifierFacts, error) {
 				facts, err := project(info)
-				if err == nil && fault == "staged-after-readback" && info.Name() == "filter.catalog.next" {
+				if err == nil && (fault == "staged-after-readback" || resolverCanceled) && info.Name() == "filter.catalog.next" {
 					nextObservations++
-					if nextObservations == 4 {
+					if fault == "resolver-cancel-readback" && nextObservations == 2 {
+						cancelResolver()
+					}
+					if fault == "staged-after-readback" && nextObservations == 4 {
 						if e := disturb(catalogPath + ".next"); e != nil {
 							t.Fatal(e)
 						}
@@ -208,6 +243,15 @@ func TestFilterActualResolverFiles(t *testing.T) {
 				}
 				return facts, err
 			}, sync: func(f *os.File) error {
+				if resolverCanceled && strings.HasSuffix(f.Name(), "filter.catalog.next") {
+					fileSyncs++
+					if fault == "resolver-cancel-sync" {
+						cancelResolver()
+					}
+				}
+				if resolverCanceled && filepath.Base(f.Name()) == "." {
+					dirSyncs++
+				}
 				if midRotation && !drifted && filepath.Base(f.Name()) == "." {
 					if _, err := os.Stat(catalogPath + ".previous"); err == nil {
 						if _, err = os.Stat(catalogPath + ".next"); err == nil {
@@ -280,7 +324,11 @@ func TestFilterActualResolverFiles(t *testing.T) {
 				}
 			}
 			j := &filterJobFixture{store: s}
-			e = runFilterRefresh(ctx, s, j, n, 100000)
+			var job filterUpdateIO = j
+			if fault == "resolver-cancel-copy" {
+				job = filterResolverCopyFixture{j, cancelResolver}
+			}
+			e = runFilterRefresh(ctx, s, job, n, 100000)
 			if fault == "none" || fault == "prior-drift" || fault == "late-prior-drift" || fault == "restrictive-create" || fault == "rotate-twice" {
 				if e != nil || s.state.AckGeneration != 8 || s.state.Previous == nil || s.state.Previous.Generation != 7 || q.calls != 1 {
 					t.Fatalf("actual install failed %v", e)
@@ -362,6 +410,26 @@ func TestFilterActualResolverFiles(t *testing.T) {
 						backup, err := os.ReadFile(catalogPath + ".previous")
 						if err != nil || string(backup) != unverifiedBackup {
 							t.Fatal("unexpected backup was overwritten")
+						}
+					}
+				}
+				if resolverCanceled {
+					stage, err := os.Stat(catalogPath + ".next")
+					if err != nil {
+						t.Fatal("canceled resolver stage was not retained", err)
+					}
+					switch fault {
+					case "resolver-cancel-copy":
+						if stage.Size() != 0 || fileSyncs != 0 || dirSyncs != 0 {
+							t.Error("canceled resolver copy wrote or synced staged bytes")
+						}
+					case "resolver-cancel-sync":
+						if fileSyncs != 1 || dirSyncs != 0 || nextObservations != 0 {
+							t.Error("canceled resolver sync advanced to directory sync or readback")
+						}
+					case "resolver-cancel-readback":
+						if nextObservations != 2 {
+							t.Error("canceled resolver readback advanced past its initial observations")
 						}
 					}
 				}

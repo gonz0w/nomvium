@@ -126,14 +126,14 @@ func (n *filterResolverNative) apply(ctx context.Context, p filterPlan) ([32]byt
 		}
 		// Inspect every current/previous input before altering any target. The
 		// settlement capability must prove previous generations fully retired.
-		if _, e = n.read(t.root, t.name, &t.current, t.mode, calls); e != nil {
+		if _, e = n.read(ctx, t.root, t.name, &t.current, t.mode, calls); e != nil {
 			return [32]byte{}, e
 		}
 		if s.state.Previous == nil {
 			if _, e = t.root.Lstat(t.name + ".previous"); !os.IsNotExist(e) {
 				return [32]byte{}, ErrUnavailable
 			}
-		} else if superseded[i], e = n.read(t.root, t.name+".previous", &t.previous, t.mode, calls); e != nil {
+		} else if superseded[i], e = n.read(ctx, t.root, t.name+".previous", &t.previous, t.mode, calls); e != nil {
 			return [32]byte{}, e
 		}
 		if _, e = t.root.Lstat(t.name + ".next"); !os.IsNotExist(e) {
@@ -157,7 +157,7 @@ func (n *filterResolverNative) apply(ctx context.Context, p filterPlan) ([32]byt
 		return [32]byte{}, ErrUnavailable
 	}
 	config := filtering.Artifact{Bytes: -1, SHA256: s.policy.ResolverConfig}
-	configFile, e := n.read(n.configRoot, "unbound.conf", &config, 0, calls)
+	configFile, e := n.read(ctx, n.configRoot, "unbound.conf", &config, 0, calls)
 	if e != nil {
 		return [32]byte{}, e
 	}
@@ -184,6 +184,9 @@ func (n *filterResolverNative) apply(ctx context.Context, p filterPlan) ([32]byt
 				return [32]byte{}, ErrUnavailable
 			}
 		}
+		if ctx.Err() != nil {
+			return [32]byte{}, ErrUnavailable
+		}
 		t.created.file, e = calls.create(t.root, t.name+".next", t.mode)
 		if e != nil {
 			return [32]byte{}, e
@@ -194,22 +197,24 @@ func (n *filterResolverNative) apply(ctx context.Context, p filterPlan) ([32]byt
 			return [32]byte{}, ErrUnavailable
 		}
 		var buffer [32768]byte
-		count, e := io.CopyBuffer(t.created.file, io.LimitReader(t.input, filtering.MaxArtifactBytes), buffer[:])
+		input := filterStageReader{ctx, t.input}
+		output := filterStageWriter{ctx, t.created.file}
+		count, e := io.CopyBuffer(output, io.LimitReader(input, filtering.MaxArtifactBytes), buffer[:])
 		if e != nil || t.next.Bytes >= 0 && count != t.next.Bytes {
 			return [32]byte{}, ErrUnavailable
 		}
 		// Detect overflow without writing even a cap+1 byte to native staging.
 		var tail [1]byte
-		if extra, end := t.input.Read(tail[:]); extra != 0 || end != io.EOF {
+		if extra, end := input.Read(tail[:]); extra != 0 || end != io.EOF {
 			return [32]byte{}, ErrUnavailable
 		}
 		t.next.Bytes = count
-		if calls.sync(t.created.file) != nil || calls.sync(t.dir.file) != nil {
+		if ctx.Err() != nil || calls.sync(t.created.file) != nil || ctx.Err() != nil || calls.sync(t.dir.file) != nil {
 			return [32]byte{}, ErrUnavailable
 		}
 		// Retain the exact observation that was hashed. The original
 		// descriptor must still agree with that observation.
-		t.createdFacts, e = n.read(t.root, t.name+".next", &t.next, t.mode, calls)
+		t.createdFacts, e = n.read(ctx, t.root, t.name+".next", &t.next, t.mode, calls)
 		if e != nil {
 			return [32]byte{}, e
 		}
@@ -228,13 +233,13 @@ func (n *filterResolverNative) apply(ctx context.Context, p filterPlan) ([32]byt
 		if n.admission(s) != nil || ctx.Err() != nil {
 			return [32]byte{}, ErrUnavailable
 		}
-		current, e := n.read(t.root, t.name, &t.current, t.mode, calls)
+		current, e := n.read(ctx, t.root, t.name, &t.current, t.mode, calls)
 		if e != nil {
 			return [32]byte{}, e
 		}
 		previous, next := t.name+".previous", t.name+".next"
 		if _, e = t.root.Lstat(previous); !os.IsNotExist(e) ||
-			!filterResolverNamedMatches(t.root, next, t.createdFacts, calls) || !directoriesMatch() {
+			!filterResolverNamedMatches(t.root, next, t.createdFacts, calls) || !directoriesMatch() || ctx.Err() != nil {
 			return [32]byte{}, ErrUnavailable
 		}
 		if t.root.Rename(t.name, previous) != nil {
@@ -270,12 +275,12 @@ func (n *filterResolverNative) apply(ctx context.Context, p filterPlan) ([32]byt
 			return [32]byte{}, ErrUnavailable
 		}
 		t := &n.targets[i]
-		facts, err := n.read(t.root, t.name, &t.next, t.mode, calls)
+		facts, err := n.read(ctx, t.root, t.name, &t.next, t.mode, calls)
 		if err != nil || !filterIdentity(facts, t.createdFacts) {
 			return [32]byte{}, ErrUnavailable
 		}
 		installed[i] = facts
-		facts, err = n.read(t.root, t.name+".previous", &t.current, t.mode, calls)
+		facts, err = n.read(ctx, t.root, t.name+".previous", &t.current, t.mode, calls)
 		if err != nil || facts != renamedBackups[i] {
 			return [32]byte{}, ErrUnavailable
 		}
@@ -335,7 +340,10 @@ func filterResolverNamedFacts(root *os.Root, name string, calls filterResolverCa
 	return calls.facts(info)
 }
 
-func (n *filterResolverNative) read(root *os.Root, name string, want *filtering.Artifact, mode os.FileMode, calls filterResolverCalls) (observed verifierFacts, result error) {
+func (n *filterResolverNative) read(ctx context.Context, root *os.Root, name string, want *filtering.Artifact, mode os.FileMode, calls filterResolverCalls) (observed verifierFacts, result error) {
+	if err := ctx.Err(); err != nil {
+		return verifierFacts{}, err
+	}
 	f, e := root.OpenFile(name, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	held := &filterHeldFile{file: f}
 	n.reads = append(n.reads, held)
@@ -360,7 +368,7 @@ func (n *filterResolverNative) read(root *os.Root, name string, want *filtering.
 	if want.Bytes < 0 {
 		want.Bytes = hf.size
 	}
-	if hf.size != want.Bytes || filterReadback(io.NewSectionReader(f, 0, hf.size), *want) != nil {
+	if hf.size != want.Bytes || filterReadback(filterStageReader{ctx, io.NewSectionReader(f, 0, hf.size)}, *want) != nil || ctx.Err() != nil {
 		return verifierFacts{}, ErrUnavailable
 	}
 	h, e = f.Stat()
@@ -370,7 +378,7 @@ func (n *filterResolverNative) read(root *os.Root, name string, want *filtering.
 	}
 	end, e := calls.facts(h)
 	named, e2 := calls.facts(namedInfo)
-	if e != nil || e2 != nil || end != hf || named != hf {
+	if e != nil || e2 != nil || end != hf || named != hf || ctx.Err() != nil {
 		return verifierFacts{}, ErrUnavailable
 	}
 	return hf, nil
