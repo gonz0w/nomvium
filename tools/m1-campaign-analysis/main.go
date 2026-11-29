@@ -48,12 +48,12 @@ func compare(without, with groups) map[string]comparison {
 	return out
 }
 
-func runIntervals(specs []intervalSpec, sources []chunkSource, paired bool, out io.Writer) error {
+func runIntervals(specs []intervalSpec, sources []chunkSource, paired bool, questions *questionSchedule, out io.Writer) error {
 	emit := json.NewEncoder(out).Encode
 	m := newMetrics()
 	var firstArm groups
 	for i, s := range specs {
-		result, err := analyze(m, s, sources[i], emit)
+		result, err := analyze(m, s, sources[i], questions, emit)
 		if err != nil {
 			return fmt.Errorf("%s: %w", s.name, err)
 		}
@@ -79,6 +79,15 @@ func runIntervals(specs []intervalSpec, sources []chunkSource, paired bool, out 
 }
 
 func run(args []string, out io.Writer) error {
+	var questions *questionSchedule
+	if len(args) >= 2 && args[0] == "--check-queries" {
+		var err error
+		questions, err = loadQuestions(args[1])
+		if err != nil {
+			return err
+		}
+		args = args[2:]
+	}
 	var specs []intervalSpec
 	paired := len(args) == 8 && args[0] == "campaign"
 	if paired {
@@ -94,7 +103,7 @@ func run(args []string, out io.Writer) error {
 		}
 	}
 	if len(specs) == 0 {
-		return errors.New("usage: m1-campaign-analysis pilot|arm|soak DIR, or campaign WITHOUT1 WITH1 WITH2 WITHOUT2 WITHOUT3 WITH3 SOAK")
+		return errors.New("usage: m1-campaign-analysis [--check-queries CORPUS] pilot|arm|soak DIR, or [--check-queries CORPUS] campaign WITHOUT1 WITH1 WITH2 WITHOUT2 WITHOUT3 WITH3 SOAK")
 	}
 	var dirs []os.FileInfo
 	var sources []chunkSource
@@ -114,7 +123,7 @@ func run(args []string, out io.Writer) error {
 		dirs = append(dirs, info)
 		sources = append(sources, directorySource(path, specs[i].maxChunks()))
 	}
-	return runIntervals(specs, sources, paired, out)
+	return runIntervals(specs, sources, paired, questions, out)
 }
 
 func main() {
