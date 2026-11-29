@@ -30,9 +30,10 @@ added. A contended lock refuses. Commands are source-only and are not executed
 against real configuration/credentials here.
 
 The application also has exact browser/CLI current/review routes. The no-JS
-browser form includes the full current catalog and exact stamp/CSRF. The review
-page shows both revisions, added, removed and updated records with before/after
-fields, and unchanged externally owned records and source IDs. Long values
+current-record page shows assigned zones and intended records in tables, and
+keeps the full canonical JSON editor and exact stamp/CSRF. The review page shows
+both revisions, before/after tables for each change, and unchanged external
+records and source IDs. Operators can also expand the canonical review JSON. Long values
 can wrap on narrow pages. Both browser templates enforce the escaped output
 budget during rendering. CLI JSON
 embeds a bounded candidate; channel/origin/cookie/bearer rules remain distinct.
