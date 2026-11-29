@@ -34,4 +34,5 @@ source-package:
 	set -- /usr/lib/libcrypto.so.*; { test "$$#" = 1 && test -f "$$1" && test ! -L "$$1"; } || exit 77; crypto=$$(basename "$$1" | sed 's/^libcrypto\.so\./crypto./'); \
 	set -- /usr/lib/libssl.so.*; { test "$$#" = 1 && test -f "$$1" && test ! -L "$$1"; } || exit 77; ssl=$$(basename "$$1" | sed 's/^libssl\.so\./ssl./'); \
 	if ! printf '%s\n' "$$c" | grep -Eq '^c\.[0-9]+\.[0-9]+$$' || ! printf '%s\n' "$$crypto" | grep -Eq '^crypto\.[0-9]+\.[0-9]+$$' || ! printf '%s\n' "$$ssl" | grep -Eq '^ssl\.[0-9]+\.[0-9]+$$'; then exit 77; fi; \
+	python3 '${ROOT}/packaging/openbsd/check-stage.py' PLIST '${STAGE}'; \
 	pkg_create -B '${STAGE}' -p /usr/local -d DESCR -f PLIST -W "$$c" -W "$$crypto" -W "$$ssl" -D COMMENT='Nomvium appliance-local NSD completion source' -D FULLPKGPATH=local/nomvium-nsd -D PORTSDIR=/usr/ports '${WORK}/${PACKAGE}'

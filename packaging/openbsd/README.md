@@ -50,6 +50,12 @@ parser avoid a new event-library package. Base libc/crypto/ssl and loader remain
 part of the native resource/security closure. Each recipe resolves a required
 library only from one regular nonsymlink native-base filename, refusing ambiguous
 versions, and supplies the resolved `name.major.minor` to `pkg_create -W`.
+Before invoking `pkg_create`, both recipes check their private staging tree
+against the fixed `PLIST`. Every declared file and directory must exist at the
+declared mode. Files must be regular and single-linked. Extra entries and
+symlinks cause the recipe to refuse and retain the stage for inspection.
+The check uses only Python's standard library at build time.
+
 This is not a substitute for checking actual built ELF, `+CONTENTS`, matching
 authenticated base/syspatch files and all library requirements on the target.
 
