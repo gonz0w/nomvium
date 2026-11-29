@@ -356,6 +356,50 @@ func TestCompileReceiptMinimumBytes(t *testing.T) {
 	}
 }
 
+func TestCompileReconcilesObservedSourceBytes(t *testing.T) {
+	const longName = "long-label.example"
+	tests := []struct {
+		name, format, input string
+		shortBytes          int64
+		split               bool
+	}{
+		{"domain-length", "domains", longName, 3, false},
+		{"hosts-length", "hosts", ":: " + longName, 6, false},
+		{"deduplicated-names", "domains", longName + "\n" + longName, int64(len(longName) + 3), false},
+		{"duplicate-across-runs", "domains", longName + "\n" + longName, int64(2 * len(longName)), true},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			first := Source{"first", test.format}
+			second := Source{"second", "domains"}
+			policy := Policy{Sources: []Source{first, second}}
+			for _, shorten := range []bool{false, true} {
+				manifest, readers := prepareTest(t, []Input{
+					{first, strings.NewReader(test.input)},
+					{second, strings.NewReader("# " + strings.Repeat("x", 100) + "\nz.example")},
+				})
+				if test.split {
+					wire := longName + ".\t0\n"
+					sum := sha256.Sum256([]byte(wire))
+					manifest.Runs = append(manifest.Runs, RunReceipt{int64(len(wire)), hex.EncodeToString(sum[:]), 1})
+					readers = append(readers, strings.NewReader(wire))
+				}
+				if shorten {
+					manifest.Sources[0].Bytes = test.shortBytes
+				}
+				candidate, err := Compile(policy, manifest, readers, strings.NewReader(""), io.Discard, io.Discard, 1)
+				if shorten {
+					if err != ErrInput || candidate != (Candidate{}) {
+						t.Fatalf("source accepted with %d declared bytes: %+v %v", test.shortBytes, candidate, err)
+					}
+				} else if err != nil || candidate.Records != 2 {
+					t.Fatalf("valid source rejected: %+v %v", candidate, err)
+				}
+			}
+		})
+	}
+}
+
 type unexpectedFilterRead struct{ t *testing.T }
 
 func (r unexpectedFilterRead) Read([]byte) (int, error) {
