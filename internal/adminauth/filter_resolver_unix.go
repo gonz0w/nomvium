@@ -162,25 +162,26 @@ func (n *filterResolverNative) apply(ctx context.Context, p filterPlan) ([32]byt
 		return [32]byte{}, e
 	}
 	// A held root still accesses the original directory when the installed
-	// path resolves elsewhere. Verify the route to each root before effects
-	// and across settlement.
-	directoriesMatch := func() bool {
+	// path resolves elsewhere. Recheck the routes and the verified config
+	// before staging and rotation, and across settlement.
+	publicationPathsMatch := func() bool {
 		for i, path := range paths {
 			if !filterResolverDirectoryMatches(path, directoryFacts[i], calls) {
 				return false
 			}
 		}
-		return filterResolverDirectoryMatches(configPath, configFacts, calls)
+		return filterResolverDirectoryMatches(configPath, configFacts, calls) &&
+			filterResolverNamedMatches(n.configRoot, "unbound.conf", configFile, calls)
 	}
 	for i := range n.targets {
 		t := &n.targets[i]
-		if n.admission(s) != nil || ctx.Err() != nil || !directoriesMatch() {
+		if n.admission(s) != nil || ctx.Err() != nil || !publicationPathsMatch() {
 			return [32]byte{}, ErrUnavailable
 		}
 		if s.state.Previous != nil {
 			previous := t.name + ".previous"
 			if !filterResolverNamedMatches(t.root, previous, superseded[i], calls) ||
-				t.root.Remove(previous) != nil || calls.sync(t.dir.file) != nil {
+				t.root.Remove(previous) != nil || calls.sync(t.dir.file) != nil || !publicationPathsMatch() {
 				return [32]byte{}, ErrUnavailable
 			}
 		}
@@ -239,7 +240,7 @@ func (n *filterResolverNative) apply(ctx context.Context, p filterPlan) ([32]byt
 		}
 		previous, next := t.name+".previous", t.name+".next"
 		if _, e = t.root.Lstat(previous); !os.IsNotExist(e) ||
-			!filterResolverNamedMatches(t.root, next, t.createdFacts, calls) || !directoriesMatch() || ctx.Err() != nil {
+			!filterResolverNamedMatches(t.root, next, t.createdFacts, calls) || !publicationPathsMatch() || ctx.Err() != nil {
 			return [32]byte{}, ErrUnavailable
 		}
 		if t.root.Rename(t.name, previous) != nil {
@@ -256,7 +257,7 @@ func (n *filterResolverNative) apply(ctx context.Context, p filterPlan) ([32]byt
 			return [32]byte{}, ErrUnavailable
 		}
 		renamedBackups[i] = renamed
-		if !directoriesMatch() || !filterResolverNamedMatches(t.root, previous, renamed, calls) ||
+		if !publicationPathsMatch() || !filterResolverNamedMatches(t.root, previous, renamed, calls) ||
 			!filterResolverNamedMatches(t.root, next, t.createdFacts, calls) || ctx.Err() != nil {
 			return [32]byte{}, ErrUnavailable
 		}
@@ -294,8 +295,7 @@ func (n *filterResolverNative) apply(ctx context.Context, p filterPlan) ([32]byt
 				return false
 			}
 		}
-		return filterResolverNamedMatches(n.configRoot, "unbound.conf", configFile, calls) &&
-			directoriesMatch() && ctx.Err() == nil
+		return publicationPathsMatch() && ctx.Err() == nil
 	}
 	if n.admission(s) != nil || !unchanged() {
 		return [32]byte{}, ErrUnavailable

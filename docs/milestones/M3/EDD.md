@@ -129,19 +129,21 @@ observation and recheck the named stage and backup absence before rotation.
 Rename each current file to `.previous` and sync its directory. Retain the
 backup observation from immediately after the rename, allowing the rename's
 change time to differ. Before installing the sealed `.next`, confirm the
-backup, staged file and directory observations, require the current name to
-be absent, and honor observed cancellation. Pending spans all three files.
+backup, staged file, enrolled configuration and directory observations. Require
+the current name to be absent and honor observed cancellation. Pending spans
+all three files.
 After all rotations and syncs, verify both the installed set
 and the immediately prior rollback set against their expected digests and file
 identities, including stability of the renamed backups. This reads at most
 three additional bounded artifacts and writes no
 extra copies. Compare those file observations and the enrolled configuration
 observation immediately before and after settlement. The final comparisons use
-metadata without another full-file hash. Before staging and rotation and
-around settlement, also resolve the installed directory paths and compare
-their identities with the held roots for the catalog, manual, RPZ and
-configuration. A partial
-rename, drift, failed readback, unknown native settlement, or failed cleanup
+metadata without another full-file hash. Recheck the enrolled configuration
+observation before staging each artifact and before each rename. At the same
+boundaries and around settlement, resolve the installed directory paths and
+compare their identities with the held roots for the catalog, manual, RPZ and
+configuration. A partial rename, drift, failed readback, unknown native
+settlement, or failed cleanup
 retains Pending and prevents acknowledgement or another normal update.
 Historical development evidence is never in these fixed product paths.
 
