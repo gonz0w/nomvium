@@ -1,15 +1,15 @@
 .PHONY: tools go-toolchain hooks check lint test secrets go-check verify native-lab lab-patches lab-sources lab-bootstrap-inputs lab-bootstrap-construction lab-bootstrap-image-boot lab-bootstrap-installed-inputs
 
-tools:
+tools: storage-preflight
 	python3 tools/bootstrap-tools.py
 
-go-toolchain:
+go-toolchain: storage-preflight
 	python3 tools/bootstrap-go.py
 
 hooks:
 	git config core.hooksPath .githooks
 
-check:
+check: storage-git-check
 	sh tools/check-repo.sh
 
 lint:
@@ -21,7 +21,7 @@ test:
 secrets:
 	.tools/bin/gitleaks dir --redact --no-banner --config .gitleaks.toml .
 
-go-check:
+go-check: storage-preflight
 	@test -z "$$(sh tools/go.sh fmt ./...)"
 	sh tools/go.sh vet ./...
 	sh tools/go.sh test -pgo=off -count=1 ./...
@@ -42,44 +42,44 @@ go-check:
 
 # P role selection is local to this command; never apply it to M or ./....
 .PHONY: publisher-openbsd-compile publisher-linkage-compile
-publisher-openbsd-compile:
+publisher-openbsd-compile: storage-preflight
 	@mkdir -p .tools/build
 	GOOS=openbsd GOARCH=amd64 CGO_ENABLED=0 sh tools/go.sh build -trimpath -tags=nomvium_publisher -o .tools/build/nomvium-publisher-role-openbsd-amd64 ./cmd/nomvium-publisher
 
 # Compile-only analysis images. Tagged init aborts before product operations;
 # loader/runtime initialization is not suppressed. Never execute or install.
-publisher-linkage-compile:
+publisher-linkage-compile: storage-preflight
 	@mkdir -p .tools/build
 	GOOS=openbsd GOARCH=amd64 CGO_ENABLED=0 sh tools/go.sh build -trimpath -tags=nomvium_publisher,nomvium_linksize -o .tools/build/analysis-only-publisher-openbsd-amd64 ./cmd/nomvium-publisher
 	GOOS=openbsd GOARCH=amd64 CGO_ENABLED=0 sh tools/go.sh build -trimpath -tags=nomvium_linksize -o .tools/build/analysis-only-management-openbsd-amd64 ./cmd/nomvium-management
 
 verify: auth-oracle checkpoint-oracle check lint test secrets go-check publisher-openbsd-compile
 
-native-lab:
+native-lab: storage-image-preflight
 	.tools/venv/bin/python3 tools/dns-lab.py
 
-lab-sources:
+lab-sources: storage-preflight
 	python3 tools/openbsd-unbound-source.py fetch
 
-lab-patches:
+lab-patches: storage-preflight
 	.tools/venv/bin/python3 tools/openbsd-patches.py fetch
 
-lab-bootstrap-inputs:
+lab-bootstrap-inputs: storage-preflight
 	.tools/venv/bin/python3 tools/bootstrap-authority-inputs.py fetch
 
-lab-bootstrap-construction:
+lab-bootstrap-construction: storage-image-preflight
 	.tools/venv/bin/python3 tools/bootstrap-construction-lab.py
 
-lab-bootstrap-image-boot:
+lab-bootstrap-image-boot: storage-image-preflight
 	.tools/venv/bin/python3 tools/bootstrap-image-boot-lab.py
 
-lab-bootstrap-installed-inputs:
+lab-bootstrap-installed-inputs: storage-image-preflight
 	.tools/venv/bin/python3 tools/bootstrap-installed-input-lab.py
 
 .PHONY: model-race model-fuzz
-model-race:
+model-race: storage-preflight
 	sh tools/go.sh test -race -count=1 -timeout=60s ./internal/records
-model-fuzz:
+model-fuzz: storage-preflight
 	sh tools/go.sh test ./internal/records -run '^$$' -fuzz '^FuzzModel$$' -fuzztime=3s -parallel=1 -timeout=20s
 	sh tools/go.sh test ./internal/records -run '^$$' -fuzz '^FuzzManualPreview$$' -fuzztime=3s -parallel=1 -timeout=20s
 	sh tools/go.sh test ./internal/records -run '^$$' -fuzz '^FuzzManualAdmission$$' -fuzztime=3s -parallel=1 -timeout=20s
@@ -89,15 +89,15 @@ auth-oracle:
 	.tools/venv/bin/python3 internal/adminauth/testdata/oracle.py --check
 	.tools/venv/bin/python3 internal/adminauth/testdata/bootstrap-oracle.py --check
 	.tools/venv/bin/python3 internal/adminauth/testdata/http-oracle.py --check
-auth-race:
+auth-race: storage-preflight
 	sh tools/go.sh test -race -count=1 -timeout=60s ./internal/adminauth
-auth-fuzz:
+auth-fuzz: storage-preflight
 	sh tools/go.sh test ./internal/adminauth -run '^$$' -fuzz '^FuzzSessionCore$$' -fuzztime=3s -parallel=1 -timeout=20s
 	sh tools/go.sh test ./internal/adminauth -run '^$$' -fuzz '^FuzzBootstrap$$' -fuzztime=3s -parallel=1 -timeout=20s
 	sh tools/go.sh test ./internal/adminauth -run '^$$' -fuzz '^FuzzHTTP$$' -fuzztime=3s -parallel=1 -timeout=20s
 
 .PHONY: auth-openbsd-compile
-auth-openbsd-compile:
+auth-openbsd-compile: storage-preflight
 	@mkdir -p .tools/build
 	GOOS=openbsd GOARCH=amd64 CGO_ENABLED=0 sh tools/go.sh test -c -o .tools/build/adminauth-tests-openbsd-amd64 ./internal/adminauth
 
@@ -105,10 +105,20 @@ auth-openbsd-compile:
 checkpoint-oracle:
 	.tools/venv/bin/python3 internal/ownercheckpoint/testdata/oracle.py --check
 	.tools/venv/bin/python3 internal/ownercheckpoint/testdata/boundary-addendum.py --check
-checkpoint-race:
+checkpoint-race: storage-preflight
 	sh tools/go.sh test -race -count=1 -timeout=60s ./internal/ownercheckpoint
-checkpoint-fuzz:
+checkpoint-fuzz: storage-preflight
 	sh tools/go.sh test ./internal/ownercheckpoint -run '^$$' -fuzz '^FuzzCheckpoint$$' -fuzztime=3s -parallel=1 -timeout=30s
-checkpoint-openbsd-compile:
+checkpoint-openbsd-compile: storage-preflight
 	@mkdir -p .tools/build
 	GOOS=openbsd GOARCH=amd64 CGO_ENABLED=0 sh tools/go.sh test -c -o .tools/build/ownercheckpoint-tests-openbsd-amd64 ./internal/ownercheckpoint
+
+.PHONY: storage-preflight storage-image-preflight storage-git-check
+storage-preflight:
+	python3 tools/storage_preflight.py
+storage-image-preflight:
+	@test -n "$(IMAGE_OUTPUT_BUDGET_BYTES)" -a -n "$(IMAGE_PEAK_BYTES)" || { echo "Reviewed image budget and peak required" >&2; exit 1; }
+	python3 tools/storage_preflight.py --image --image-budget-bytes "$(IMAGE_OUTPUT_BUDGET_BYTES)" --image-peak-bytes "$(IMAGE_PEAK_BYTES)"
+storage-git-check:
+	python3 tools/storage_guard.py staged --repo .
+	python3 tools/storage_guard.py tree --repo .

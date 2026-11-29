@@ -62,6 +62,29 @@
     is genuinely blocked, preserve the work and report the exact blocking action
     and limitation; do not silently replace the requested PR with a branch link.
 
+## Task context
+
+Use the [local task context](docs/engineering/agent-tasks.md) for the compact shared
+packet and repository command/path index. Existing instructions, required reviews
+and source/native execution and acceptance gates remain authoritative.
+
+## Agent Temper routing
+
+Apply the pinned [method](.agent-temper/METHOD.md), the selected
+[Codex profile](.agent-temper/profiles/codex.md) and [project policy](PROJECT.md)
+alongside all existing instructions. Only when delegation is already authorized,
+use the policy's bounded role routing, explicit fallback and default serial limit.
+The lead owns tracker updates and integration and verifies returned evidence;
+final review must be separate from authorship. Routing grants no permissions,
+concurrency or native authority, and source parsing does not prove runtime use.
+
+## Storage prevention
+
+Follow the [artifact lifecycle](.agent-temper/docs/reference/artifact-lifecycle.md)
+and [local storage gates and retention](docs/engineering/storage.md) before
+substantial output. Include external run roots and concurrent demand. Preserve
+source, current work, canonical inputs and backing chains; no broad purge.
+
 ## Backlog delivery
 
 Follow the authoritative [central delivery contract](https://github.com/gonz0w/suite-standards/blob/5b5a36ea63989357c62eba132bec6f59c9e4f1e3/docs/backlog-delivery.md)

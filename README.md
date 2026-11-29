@@ -1,5 +1,8 @@
 # Nomvium
 
+[Agent Temper project policy and routing](PROJECT.md) index the pinned method
+and existing contribution, verification and authority rules.
+
 [Advisory suite standards](docs/standards/README.md) pin shared development guidance;
 existing project review and acceptance gates retain authority.
 
