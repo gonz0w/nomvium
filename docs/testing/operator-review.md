@@ -3,7 +3,7 @@
 [O-OPERATOR/1](../milestones/M2/operator-review-source-contract.md) connects actual
 trusted initial state, durable startup, authentication and submitted-record review.
 It supplies source entrypoints and developer evidence, not an activated service
-or qualified native DNS product. Draft219 remains draft.
+or qualified native DNS product.
 
 The source workflow now supports an explicit root-held canonical **manual-only**
 initial catalog, enrollment into generation1, normal startup into the next
@@ -40,7 +40,10 @@ its submitted catalog or grants later apply authority.
 Focused developer tests exercise enrollment1 → startup2 → private in-memory
 HTTP CLI login → current → private-A creation review → logout, plus the actual
 offline CLI helper's authenticate → startup7→8 → current/review → cleanup path.
-Malformed credentials cause no owner attempt/write. Tests cover permanent-lock
+Malformed credentials or an input error on the complete secret frame cause
+no owner attempt/write. The command refuses pipes, other nonregular inputs and
+out-of-bounds candidate files. An unconfirmed logout reports cleanup uncertainty
+even after an earlier startup refusal. Tests cover permanent-lock
 contention, initial provenance, appeared-state preservation, browser forms/CSRF,
 foreign/released/class-mismatched reservations, fifteen existing shared slots
 plus one HTTP slot, late logout/retirement, stale/oversize bodies and short/panic
