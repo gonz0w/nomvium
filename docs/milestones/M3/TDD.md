@@ -22,6 +22,10 @@ Freeze independent literal expectations before implementation:
 | Input/canonical/RPZ/record/run limit+1 | reject without unbounded allocation |
 | F retired but P sees a forged override digest | no authority; P reads/enforces actual trusted rules |
 | Candidate failure before Pending | last-good state retained; no native call |
+| Cancellation before Updating or during its commit | skip worker launch and retain last-good state and feed health. If Updating committed, durably restore Clean with the generation spent |
+| Clean restore fails after a canceled Updating commit | retain Updating and its owner for recovery with no worker or native effects |
+| Cancellation after known worker retirement | close owned staging through the pre-effect rejection path without compiling |
+| Cancellation during the Pending commit | retain Pending and its owner and withhold the native handoff |
 | Pending commit uncertain | no native call; owner requires recovery |
 | Native failure or settlement/cleanup unknown | Pending retained; next normal update refused |
 | Known clean success | exact candidate/generation acknowledgement only after durable completion |
