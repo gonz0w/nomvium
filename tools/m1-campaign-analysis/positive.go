@@ -13,7 +13,7 @@ import (
 
 const referenceOriginalTTL = 3600
 
-type positiveTrust struct {
+type referenceTrust struct {
 	key        ed25519.PublicKey
 	tag        uint16
 	digest     string
@@ -27,7 +27,7 @@ type positiveReceipt struct {
 	RRsets  uint32    `json:"single_record_rrsets_verified"`
 }
 
-func loadPositiveTrust(path, digest, from, through string) (*positiveTrust, error) {
+func loadReferenceTrust(path, digest, from, through string) (*referenceTrust, error) {
 	body, err := readPinnedFile(path, digest, 512)
 	if err != nil {
 		return nil, err
@@ -59,7 +59,7 @@ func loadPositiveTrust(path, digest, from, through string) (*positiveTrust, erro
 	if !start.Before(end) || end.Unix()-start.Unix() >= 1<<31 {
 		return nil, errors.New("invalid signature verification interval")
 	}
-	return &positiveTrust{key, tag, digest, start, end}, nil
+	return &referenceTrust{key, tag, digest, start, end}, nil
 }
 
 func utcSecond(text string) (time.Time, error) {
@@ -71,7 +71,7 @@ func utcSecond(text string) (time.Time, error) {
 	return t, nil
 }
 
-func (p *positiveTrust) checkWindow(specs []intervalSpec) error {
+func (p *referenceTrust) checkWindow(specs []intervalSpec) error {
 	var minimum time.Duration
 	for _, s := range specs {
 		minimum += time.Duration(s.slots-1)*2*time.Millisecond + deadlineUS*time.Microsecond
@@ -82,10 +82,14 @@ func (p *positiveTrust) checkWindow(specs []intervalSpec) error {
 	return nil
 }
 
+func referenceSignatureEnvelope(data []byte) bool {
+	return len(data) == 18+len(referenceApex)+ed25519.SignatureSize && data[2] == 15 && equalWireFold(data[18:len(data)-ed25519.SignatureSize], []byte(referenceApex))
+}
+
 // verify receives an envelope already checked against the owner, covered type,
 // algorithm, canonical signer and signature size. The answer checker separately
 // requires the received single-record RRset to equal these canonical corpus bytes.
-func (p *positiveTrust) verify(sig []byte, owner string, kind uint16, data string) error {
+func (p *referenceTrust) verify(sig []byte, owner string, kind uint16, data string) error {
 	be := binary.BigEndian
 	labels := 0
 	for i := 0; owner[i] != 0; i += 1 + int(owner[i]) {
@@ -99,7 +103,7 @@ func (p *positiveTrust) verify(sig []byte, owner string, kind uint16, data strin
 		return errors.New("RRSIG does not cover the reviewed UTC window")
 	}
 	msg := append([]byte(nil), sig[:18]...)
-	msg = append(msg, wireName("secure.test.")...)
+	msg = append(msg, referenceApex...)
 	msg = append(msg, owner...)
 	msg = be.AppendUint16(msg, kind)
 	msg = be.AppendUint16(msg, 1)
@@ -107,7 +111,7 @@ func (p *positiveTrust) verify(sig []byte, owner string, kind uint16, data strin
 	msg = be.AppendUint16(msg, uint16(len(data)))
 	msg = append(msg, data...)
 	if !ed25519.Verify(p.key, msg, sig[len(sig)-ed25519.SignatureSize:]) {
-		return errors.New("invalid Ed25519 answer signature")
+		return errors.New("invalid Ed25519 reference signature")
 	}
 	return nil
 }

@@ -129,6 +129,7 @@ func decode(data []byte) (record, int, error) {
 }
 
 type intervalReport struct {
+	SignedDenials            *uint32          `json:"signed_nxdomain_replies_verified,omitempty"`
 	PositiveSignatures       *positiveReceipt `json:"positive_signatures,omitempty"`
 	Kind                     string           `json:"kind"`
 	Interval                 string           `json:"interval"`
@@ -156,7 +157,7 @@ func analyze(m *metrics, s intervalSpec, source chunkSource, questions *question
 	var ring [window]record
 	var occupied [window]bool
 	var next, first, checked, checkedReplies uint32
-	var positives, rrsets uint32
+	var positives, rrsets, denials uint32
 	var total uint64
 	chunks := 0
 	digest := sha256.New()
@@ -186,8 +187,11 @@ func analyze(m *metrics, s intervalSpec, source chunkSource, questions *question
 						return fmt.Errorf("slot %d reply: %w", r.slot, err)
 					}
 					checkedReplies++
-					if questions.positive != nil {
+					if questions.trust != nil {
 						row := questions.row(r.slot)
+						if questions.verifyDenials && row.authenticated && row.negative {
+							denials++
+						}
 						if row.authenticated && !row.negative {
 							positives++
 							rrsets++
@@ -224,8 +228,11 @@ func analyze(m *metrics, s intervalSpec, source chunkSource, questions *question
 	result := m.finishInterval()
 	report := intervalReport{Kind: "interval_complete", Interval: s.name, End: next, Groups: result, Chunks: chunks, Bytes: total, Digest: hex.EncodeToString(digest.Sum(nil))}
 	if questions != nil {
-		if p := questions.positive; p != nil {
+		if p := questions.trust; p != nil {
 			report.PositiveSignatures = &positiveReceipt{p.digest, p.start, p.end, positives, rrsets}
+		}
+		if questions.verifyDenials {
+			report.SignedDenials = &denials
 		}
 		report.QueryCheck = &questionReceipt{Corpus: corpusDigest, Checked: checked}
 		if questions.checkReplies {

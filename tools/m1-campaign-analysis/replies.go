@@ -86,7 +86,7 @@ func readRR(w []byte, at int) (replyRR, error) {
 
 type answerSeen struct{ alias, data, soa, opt, aliasSigned, dataSigned bool }
 
-func (s *answerSeen) answer(w []byte, rr replyRR, want *corpusRow, trust *positiveTrust) error {
+func (s *answerSeen) answer(w []byte, rr replyRR, want *corpusRow, trust *referenceTrust) error {
 	if want.negative || rr.class != 1 {
 		return errors.New("unexpected answer")
 	}
@@ -96,7 +96,7 @@ func (s *answerSeen) answer(w []byte, rr replyRR, want *corpusRow, trust *positi
 	if rr.kind == 46 && want.authenticated {
 		// The reference island uses Ed25519. Check the envelope of any
 		// answer signature; validating its value requires the run's key.
-		if rr.end-rr.start < 18 || w[rr.start+2] != 15 {
+		if !referenceSignatureEnvelope(w[rr.start:rr.end]) {
 			return errors.New("invalid answer RRSIG header")
 		}
 		owner, covered := want.name, want.qtype
@@ -105,9 +105,7 @@ func (s *answerSeen) answer(w []byte, rr replyRR, want *corpusRow, trust *positi
 		} else if want.alias != "" {
 			owner = want.alias
 		}
-		signer := wireName("secure.test.")
-		if rr.name != owner || binary.BigEndian.Uint16(w[rr.start:]) != covered ||
-			rr.end-rr.start != 18+len(signer)+64 || !equalWireFold(w[rr.start+18:rr.end-64], []byte(signer)) {
+		if rr.name != owner || binary.BigEndian.Uint16(w[rr.start:]) != covered {
 			return errors.New("unexpected answer RRSIG owner, covered type, signer or size")
 		}
 		if trust != nil {
@@ -204,6 +202,8 @@ func (s *questionSchedule) checkReply(slot uint32, query, reply []byte) error {
 	}
 	at += 4
 	var seen answerSeen
+	var proof referenceDenial
+	checkDenial := s.verifyDenials && want.authenticated && want.negative
 	for section := 0; section < 3; section++ {
 		count := be.Uint16(w[6+2*section:])
 		for range count {
@@ -222,9 +222,14 @@ func (s *questionSchedule) checkReply(slot uint32, query, reply []byte) error {
 				}
 				seen.opt = true
 			case section == 0:
-				if err := seen.answer(w, rr, want, s.positive); err != nil {
+				if err := seen.answer(w, rr, want, s.trust); err != nil {
 					return err
 				}
+			case section == 1 && checkDenial:
+				if err := proof.record(w, rr, s.trust); err != nil {
+					return err
+				}
+				seen.soa = proof.soa
 			case section == 1 && want.negative && rr.kind == 6:
 				if err := seen.denial(w, rr, want); err != nil {
 					return err
@@ -232,10 +237,13 @@ func (s *questionSchedule) checkReply(slot uint32, query, reply []byte) error {
 			}
 		}
 	}
+	if checkDenial && !proof.complete(want.name) {
+		return errors.New("incomplete reference NXDOMAIN proof")
+	}
 	if at != len(w) || (want.negative && !seen.soa) || (!want.negative && (!seen.data || seen.alias != (want.alias != ""))) {
 		return errors.New("incomplete answer, denial or trailing bytes")
 	}
-	if s.positive != nil && want.authenticated && !want.negative && (!seen.dataSigned || (want.alias != "" && !seen.aliasSigned)) {
+	if s.trust != nil && want.authenticated && !want.negative && (!seen.dataSigned || (want.alias != "" && !seen.aliasSigned)) {
 		return errors.New("missing verified reference answer signature")
 	}
 	return nil
