@@ -45,18 +45,35 @@ func (q *filterQualificationFixture) manualAdmission(*filterStore, *os.File) err
 
 type filterChannelFixture struct {
 	bytes.Buffer
-	consume    func([]byte) error
-	onDeadline func()
-	deadline   time.Time
-	closeCount int
-	fault      string
+	consume     func([]byte) error
+	onDeadline  func()
+	beforeRead  func() error
+	beforeWrite func() error
+	deadline    time.Time
+	closeCount  int
+	writes      int
+	fault       string
 }
 
 func (c *filterChannelFixture) Write(b []byte) (int, error) {
+	c.writes++
+	if c.beforeWrite != nil {
+		if e := c.beforeWrite(); e != nil {
+			return 0, e
+		}
+	}
 	if e := c.consume(b); e != nil {
 		return 0, e
 	}
 	return len(b), nil
+}
+func (c *filterChannelFixture) Read(b []byte) (int, error) {
+	if c.beforeRead != nil {
+		if e := c.beforeRead(); e != nil {
+			return 0, e
+		}
+	}
+	return c.Buffer.Read(b)
 }
 func (c *filterChannelFixture) Close() error {
 	c.closeCount++
@@ -83,6 +100,7 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 	for _, scenario := range []string{"none", "source", "binding", "start", "wait", "release", "close", "sync", "readback", "native",
 		"run-unlisted", "run-length", "run-retired-current", "run-retired-unused",
 		"channel-deadline", "manual-channel-deadline", "setup-cancel", "manual-setup-cancel", "setup-cancel-close",
+		"postlaunch-cancel", "manual-postlaunch-cancel", "exchange-read-cancel", "manual-exchange-write-cancel",
 		"prelaunch-cancel", "manual-prelaunch-cancel", "manual", "manual-binding", "manual-healthy-binding", "manual-wait", "manual-native"} {
 		t.Run(scenario, func(t *testing.T) {
 			fault, manualMode := strings.CutPrefix(scenario, "manual")
@@ -94,6 +112,8 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 			}
 			runFault := strings.HasPrefix(fault, "run-")
 			setupCanceled := strings.HasPrefix(fault, "setup-cancel")
+			exchangeCanceled := strings.HasPrefix(fault, "exchange-")
+			postlaunchCanceled := fault == "postlaunch-cancel"
 			success := fault == "none" || fault == "channel-deadline"
 			s, rootFiles := newFilterStoreFixture(t)
 			var feedFailure string
@@ -101,7 +121,7 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 			// process/socket/wait/signal/limit/security boundaries are intercepted.
 			var base string
 			var e error
-			if runFault || fault == "prelaunch-cancel" || setupCanceled {
+			if runFault || fault == "prelaunch-cancel" || setupCanceled || exchangeCanceled || postlaunchCanceled {
 				base = t.TempDir()
 				if e = os.Chmod(base, 0o700); e != nil {
 					t.Fatal(e)
@@ -236,6 +256,32 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 			if setupCanceled {
 				channel.onDeadline = cancel
 			}
+			interrupted := false
+			if exchangeCanceled {
+				wake := make(chan struct{})
+				deadlines := 0
+				channel.onDeadline = func() {
+					deadlines++
+					if deadlines == 2 {
+						close(wake)
+					}
+				}
+				block := func() error {
+					cancel()
+					select {
+					case <-wake:
+						interrupted = true
+					case <-time.After(time.Second):
+						// Let the regression finish on a parent that never wakes the channel.
+					}
+					return os.ErrDeadlineExceeded
+				}
+				if fault == "exchange-read-cancel" {
+					channel.beforeRead = block
+				} else {
+					channel.beforeWrite = block
+				}
+			}
 			var childFiles []*os.File
 			channel.consume = func(b []byte) error {
 				if manualMode {
@@ -325,6 +371,9 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 					}
 					childFiles = append(childFiles, os.NewFile(uintptr(fd), "fixture-F-writer"))
 				}
+				if postlaunchCanceled {
+					cancel()
+				}
 				return &os.Process{Pid: 321}, nil // No native process is created/adopted.
 			}, wait4: func(pid int, status *syscall.WaitStatus, _ int, _ *syscall.Rusage) (int, error) {
 				waits++
@@ -360,6 +409,19 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 				return nil
 			}}
 			err = inv.run(ctx)
+			if exchangeCanceled || postlaunchCanceled {
+				if postlaunchCanceled && channel.writes != 0 {
+					t.Errorf("postlaunch cancellation sent a worker request")
+				}
+				if exchangeCanceled && (!interrupted || !channel.deadline.Before(callerDeadline)) {
+					t.Errorf("canceled worker exchange stayed blocked at the original deadline")
+				}
+				if err != ErrInput || starts != 1 || waits != 1 || releases != 1 || channel.closeCount != 1 ||
+					native.calls != 0 || !j.closed || rootFiles.lockHeld || j.charged != 0 {
+					t.Fatalf("canceled exchange lost terminal cleanup: err=%v starts=%d waits=%d releases=%d closes=%d",
+						err, starts, waits, releases, channel.closeCount)
+				}
+			}
 			if fault == "channel-deadline" && !channel.deadline.Equal(callerDeadline) {
 				t.Errorf("private channel missed earlier caller deadline: got %v, want %v", channel.deadline, callerDeadline)
 			}
@@ -428,7 +490,8 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 				if err == nil || s.state.AckGeneration != 7 {
 					t.Fatal("failurepublished")
 				}
-				if fault == "source" || fault == "binding" || fault == "readback" || fault == "prelaunch-cancel" || fault == "setup-cancel" || runFault {
+				if fault == "source" || fault == "binding" || fault == "readback" || fault == "prelaunch-cancel" ||
+					fault == "setup-cancel" || runFault || exchangeCanceled || postlaunchCanceled {
 					if s.state.Phase != "Clean" || rootFiles.lockHeld || native.calls != 0 {
 						t.Fatal("knownrejectionlostlastgood")
 					}

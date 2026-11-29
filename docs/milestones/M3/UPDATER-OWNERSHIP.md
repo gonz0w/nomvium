@@ -30,6 +30,11 @@ and the caller deadline. Recheck cancellation at the end of channel setup,
 before process launch. If launch is suppressed and all temporary endpoints
 close successfully, dispose of the verified workspace through the same
 rejection path. An uncertain endpoint close retains the owner and the stage.
+If cancellation is already visible after launch, withhold the worker request.
+During the exchange, cancellation advances the channel deadline to wake a
+blocked read or write. If the update fails, the initial deadline still
+applies. Join the deadline callback before the original owner waits, releases
+or closes the channel.
 F receives only bounded enrolled source/binding data through the private channel,
 not an administrator verifier/manual/private-zone catalog or native operation.
 Its result is a bounded manifest, never retirement/publication authority. P

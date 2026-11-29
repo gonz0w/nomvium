@@ -29,6 +29,8 @@ Freeze independent literal expectations before implementation:
 | Cancellation during successful workspace preparation before process setup | restore Clean through the rejection path after verified stage disposal, with no child launch or native handoff |
 | Earlier caller deadline during feed or manual handoff | the private channel uses the earlier deadline |
 | Cancellation during channel setup before launch | skip process launch, attempt each endpoint close once, and retain the owner if closure is uncertain |
+| Cancellation already visible after launch | send no worker request and require original-child retirement before cleanup |
+| Cancellation during a blocked private-channel read or write | advance the deadline, join the callback, and retain the normal wait, release and cleanup gates |
 | Cancellation during the Pending commit | retain Pending and its owner and withhold the native handoff |
 | Pending commit uncertain | no native call; owner requires recovery |
 | Native failure or settlement/cleanup unknown | Pending retained; next normal update refused |
