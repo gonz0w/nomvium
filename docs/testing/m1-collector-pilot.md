@@ -70,3 +70,39 @@ selected host and volume. A blocked write or unsent slot must remain visible
 even when the DUT is healthy. The runner design must also account for those
 observations, fault windows and the independent oracle before native admission
 under the [M1 profile](../milestones/M1/QUALIFICATION-PROFILE.md).
+
+## OpenBSD collector preflight
+
+After assignment, use the dedicated collector host and volume identified in the
+reviewed handoff. Run the development binary built by `make go-check` as the
+collector account on the matching OpenBSD/amd64 host. Keep the source revision,
+binary hash, host OS/architecture, volume identity and capture time with the
+two JSON receipts in the private run record.
+
+```sh
+./m1-collector-check-openbsd-amd64 capacity "$collector_mount" "$required_bytes" "$required_files"
+./m1-collector-check-openbsd-amd64 pace
+```
+
+For the capacity command, choose the interval or retained campaign from the
+table. Set `required_bytes` to its proposed capture reservation plus the
+reviewed allowance for telemetry, indexes, directories, failures and recovery.
+Set `required_files` to the possible file count plus the corresponding extra
+file nodes. Supply the exact absolute mount point. The probe opens the directory
+read-only and checks the mount name on the held descriptor so a missing mount
+cannot silently substitute its parent. It compares the two supplied totals with
+non-root available blocks (in filesystem block-size units) and file nodes.
+A read-only mount or a shortfall yields a receipt and a nonzero exit. An unusable
+counter or ambiguous mount yields an error. Check collector-account access,
+applicable quota headroom and competing allocations separately. A snapshot
+reserves no space. See [OpenBSD fstatfs(2)](https://man.openbsd.org/OpenBSD-8.0/statfs.2).
+
+The pacing command observes 2,048 absolute monotonic deadlines spaced 2 ms
+apart. Each array entry covers 256 slots in reference stream order (cached,
+private for each of UDP4, UDP6, TCP4 and TCP6). Each reports the maximum
+observation lag in nanoseconds and how many slots had already expired when
+observed (lag at least 2 ms). A stall preserves all original deadlines. The
+probe performs no network or capture I/O during that interval. Its exit status
+indicates receipt completion. Use the counts to investigate scheduling stalls.
+Measuring sustained offered traffic, write/sync throughput and lag together
+on the selected collector still requires the native runner pilot.
