@@ -212,15 +212,32 @@ func (w *filterWork) markRetired() error {
 		if e != nil || e2 != nil || ff != nf || !filterIdentity(ff, w.runFacts[i]) || !filterRunFacts(ff, false) {
 			return ErrUnavailable
 		}
+		w.runFacts[i] = ff
 	}
 	w.retired = true
 	return nil
 }
-func (w *filterWork) runs(n int) []io.Reader {
-	if !w.retired || w.guard() != nil || n < 1 || n > filtering.MaxSources {
+func (w *filterWork) runs(receipts []filtering.RunReceipt) []io.Reader {
+	if !w.retired || w.closed || w.guard() != nil || len(receipts) == 0 || len(receipts) > len(w.readers) {
 		return nil
 	}
-	out := make([]io.Reader, n)
+	// F fills a contiguous prefix of the fixed endpoints. Verify all
+	// observations made at retirement before releasing any reader.
+	for i, observed := range w.runFacts {
+		var size int64
+		if i < len(receipts) {
+			size = receipts[i].Bytes
+			if size <= 0 {
+				return nil
+			}
+		}
+		name := "run" + strconv.Itoa(i)
+		if observed.size != size ||
+			!w.stableInput(w.readers[i].file, func() (os.FileInfo, error) { return w.dir.Lstat(name) }, observed) {
+			return nil
+		}
+	}
+	out := make([]io.Reader, len(receipts))
 	for i := range out {
 		out[i] = io.NewSectionReader(w.readers[i].file, 0, filtering.MaxRunBytes+1)
 	}

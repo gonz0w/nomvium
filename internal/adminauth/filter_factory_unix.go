@@ -364,7 +364,7 @@ func (j *filterUpdaterJob) runs() []io.Reader {
 	if !j.terminal || !j.success {
 		return nil
 	}
-	return j.work.runs(len(j.manifest.Runs))
+	return j.work.runs(j.manifest.Runs)
 }
 func (j *filterUpdaterJob) manual() (io.Reader, error) {
 	if !j.terminal || !j.success {

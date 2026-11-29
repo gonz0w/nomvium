@@ -15,6 +15,7 @@ Freeze independent literal expectations before implementation:
 | Missing enrolled source or excess rows attributed to one source | reject even when aggregate counts and run digests match |
 | Duplicate names within a source and across valid runs | accept bounded counts and merge exact provenance |
 | Invalid later run declaration or overlarge chunk | refuse before reading any run |
+| Retired endpoint changes before reader handoff, a declared size differs, or an unused endpoint contains data | reject before opening manual rules or creating compiler artifacts |
 | Source name count or run row count exceeds the declared byte capacity | refuse before reading any run or writing candidate artifacts |
 | Shortest domain names or hosts aliases without a final newline | accept exact source and canonical run byte bounds |
 | Observed names exceed one source's declared bytes, including repeat rows across runs and the minimum reserve for deduplicated names | reject the candidate even when other sources have spare bytes and all run digests match |
