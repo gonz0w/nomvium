@@ -46,6 +46,8 @@ Freeze independent literal expectations before implementation:
 | Drift after sealing before Pending | refuse the update and preserve the acknowledged generation |
 | Drift at reader handoff after Pending | release no readers, retain Pending and the owner for recovery |
 | Current/config drift or native staged readback mismatch | Pending retained, no settlement callback |
+| Owned native stage changes just after readback | keep the current file and retain Pending without settlement |
+| Superseded backup changes after verification or an unexpected backup appears before rotation | preserve the file at that backup path and retain Pending without settlement |
 | Earlier installed file changes during a later rotation | retain Pending and withhold settlement |
 | Rotated rollback copy changes during a later rotation | retain Pending and withhold settlement |
 | Installed file, rollback copy or enrolled config changes during settlement | withhold acknowledgement and retain Pending and the owner |
