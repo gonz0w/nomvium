@@ -13,10 +13,7 @@ all:
 # Fresh retained staging only; no install, signing, service, account, credential,
 # resource-setting, overwrite or cleanup target. Dependencies are supplied locally.
 source-package:
-	@test "$$(uname -s)" = OpenBSD && test "$$(uname -r)" = 8.0
-	@test "$$(id -u)" != 0
-	@case "$$(uname -m)" in amd64|arm64) ;; *) exit 77 ;; esac
-	@test "$$(cd '${ROOT}' && .tools/go/bin/go version | cut -d ' ' -f 3)" = "go$$(cat '${ROOT}/.go-version')"
+	sh ./build-go.sh preflight
 	@test ! -e '${WORK}'
 	@umask 077; mkdir '${WORK}'
 	install -d -m 0755 '${STAGE}/usr/local/libexec' '${STAGE}/usr/local/sbin' '${STAGE}/usr/local/share/nomvium' '${STAGE}/usr/local/share/doc/nomvium'

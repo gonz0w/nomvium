@@ -8,15 +8,31 @@ cd "$root"
 
 mode=${1:-}
 [ "$#" -eq 1 ] || exit 64
+case "$mode" in
+    preflight|stage)
+        [ "$(uname -s)" = OpenBSD ] && [ "$(uname -r)" = 8.0 ] && [ "$(id -u)" != 0 ] || exit 77
+        GOARCH=$(uname -m)
+        case "$GOARCH" in amd64|arm64) ;; *) exit 77 ;; esac
+        export GOARCH
+        ;;
+    check) ;;
+    *) exit 64 ;;
+esac
 
 export GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off GOENV=off GOWORK=off
 export GOVCS=off CGO_ENABLED=0 GOFLAGS='' GOMAXPROCS=2 GOOS=openbsd
 go="$root/.tools/go/bin/go"
 version=$(cat "$root/.go-version")
-case $("$go" version) in
-    "go version go$version "*) ;;
-    *) printf 'Package Go toolchain must match .go-version.\n' >&2; exit 1 ;;
-esac
+sdk=$("$go" version)
+if [ "$mode" = check ]; then
+    case "$sdk" in
+        "go version go$version "*) ;;
+        *) printf 'Package Go toolchain must match .go-version.\n' >&2; exit 1 ;;
+    esac
+elif [ "$sdk" != "go version go$version openbsd/$GOARCH" ]; then
+    printf 'Native package SDK must match .go-version and the OpenBSD host architecture.\n' >&2
+    exit 77
+fi
 
 build_role() {
     member=$1
@@ -55,15 +71,9 @@ case "$mode" in
         done
         ;;
     stage)
-        [ "$(uname -s)" = OpenBSD ] && [ "$(uname -r)" = 8.0 ] && [ "$(id -u)" != 0 ] || exit 77
-        GOARCH=$(uname -m)
-        case "$GOARCH" in amd64|arm64) ;; *) exit 77 ;; esac
-        export GOARCH
         stage="$package_dir/.source-package/root/usr/local"
         [ -d "$stage/libexec" ] && [ -d "$stage/sbin" ] || exit 77
         build_roles
         ;;
-    *)
-        exit 64
-        ;;
+    preflight) ;;
 esac

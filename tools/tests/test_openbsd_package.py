@@ -1,8 +1,11 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Pure source-bound package/commission consistency; no build or package tools."""
 import json
+import os
 from pathlib import Path
 import re
+import subprocess
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -65,6 +68,64 @@ class OpenBSDPackageTests(unittest.TestCase):
             "libexec/nomvium-publication-enroll": "nomvium_publisher",
             "libexec/nomvium-feed-updater": "nomvium_filter_source",
         })
+
+    def test_native_recipe_architectures_have_pinned_go_archives(self):
+        pins = json.loads((ROOT / "tools/go-artifacts.json").read_text())
+        for arch in ("amd64", "arm64"):
+            with self.subTest(arch=arch):
+                pin = pins["artifacts"]["openbsd_" + arch]
+                self.assertEqual(pin["url"], f"https://go.dev/dl/{pins['version']}.openbsd-{arch}.tar.gz")
+                self.assertRegex(pin["sha256"], r"^[0-9a-f]{64}$")
+
+    def test_native_package_go_preflight_checks_host_and_toolchain_before_staging(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            package = root / "packaging/openbsd"
+            package.mkdir(parents=True)
+            script = package / "build-go.sh"
+            script.write_bytes((PACK / script.name).read_bytes())
+            (root / ".go-version").write_text("1.27.4\n")
+            tools = root / "bin"
+            tools.mkdir()
+            go = root / ".tools/go/bin/go"
+            go.parent.mkdir(parents=True)
+            for path, content in (
+                (tools / "uname", 'case "$1" in -s) echo "$HOST_OS";; -r) echo 8.0;; -m) echo "$HOST_ARCH";; *) exit 99;; esac'),
+                (tools / "id", 'test "$1" = -u && echo "$HOST_UID"'),
+                (go, 'test "$1" = version && test "$GOTOOLCHAIN" = local && '
+                     'test "$GOENV" = off && test "$GOWORK" = off && test "$GOPROXY" = off '
+                     '&& printf "%s\\n" "$SDK_VERSION"'),
+            ):
+                path.write_text("#!/bin/sh\n" + content + "\n")
+                path.chmod(0o755)
+
+            def run(host, arch, uid, sdk, mode="preflight"):
+                return subprocess.run(
+                    ["sh", str(script), mode],
+                    env={**os.environ, "PATH": str(tools) + os.pathsep + os.defpath,
+                         "HOST_OS": host, "HOST_ARCH": arch, "HOST_UID": uid, "SDK_VERSION": sdk,
+                         "GOTOOLCHAIN": "auto", "GOENV": "inherited", "GOWORK": "inherited"},
+                    capture_output=True, text=True, check=False,
+                )
+
+            cases = [
+                ("OpenBSD", "amd64", "1000", "go version go1.27.4 openbsd/amd64", 0),
+                ("OpenBSD", "arm64", "1000", "go version go1.27.4 openbsd/arm64", 0),
+                ("OpenBSD", "arm64", "1000", "go version go1.27.4 openbsd/amd64", 77),
+                ("OpenBSD", "arm64", "1000", "go version go1.27.3 openbsd/arm64", 77),
+                ("OpenBSD", "arm64", "0", "go version go1.27.4 openbsd/arm64", 77),
+                ("Darwin", "arm64", "1000", "go version go1.27.4 darwin/arm64", 77),
+            ]
+            for *host, expected in cases:
+                with self.subTest(host=host):
+                    result = run(*host)
+                    self.assertEqual(result.returncode, expected, result.stderr)
+            result = run("OpenBSD", "arm64", "1000", "go version go1.27.4 openbsd/amd64", "stage")
+            self.assertEqual(result.returncode, 77, result.stderr)
+            self.assertFalse((package / ".source-package").exists())
+
+        recipe = (PACK / "Makefile").read_text()
+        self.assertLess(recipe.index("sh ./build-go.sh preflight"), recipe.index('mkdir '))
 
     def test_commission_prepared_is_not_dns_or_filter_acknowledgement(self):
         contract = json.loads((PACK / "commissioning.json").read_text())

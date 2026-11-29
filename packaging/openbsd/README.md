@@ -1,7 +1,8 @@
 # OpenBSD 8.0 product package and commissioning source
 
 Refs [#80](https://github.com/gonz0w/nomvium/issues/80), #65/#66 and #70/#71/#73;
-source preparation in Draft219, not release/native acceptance. Nomvium owns
+source preparation began in [PR #219](https://github.com/gonz0w/nomvium/pull/219).
+Native and release qualification remain open. Nomvium owns
 these recipes, commissioning entries, appliance configuration and instructions.
 Bootweave is an external general-purpose installer, consuming product-owned
 configuration through its generic schema; it must not contain Nomvium dispatch,
@@ -19,8 +20,12 @@ The explicit `source-package` target requires a nonroot native8.0 build and a
 new private retained work directory. The default target refuses. There is no
 fetch, install, overwrite, signing or cleanup target. Partial builds remain.
 The initial recipe targets native amd64/arm64 and explicitly fixes the Go OS,
-architecture, worker count and empty inherited GOFLAGS; shell target overrides
-cannot silently produce a different package. This is not a broader board/media
+architecture, worker count and empty inherited GOFLAGS. The package preflight
+requires the pinned SDK to report OpenBSD and the host architecture before
+the recipe creates its staging directory. Native amd64 and arm64 developers
+can bootstrap the SDK with `make go-toolchain`. The archive pins come from
+the [Go release metadata](https://go.dev/dl/?mode=json&include=all).
+The package recipe itself stays offline. This is not a broader board/media
 support claim: each supported device still needs its exact native qualification.
 
 - `nomvium-0.0.0.tgz`: fixed C entry and eight Go command images, plus this
