@@ -205,12 +205,14 @@ func (n *filterResolverNative) apply(ctx context.Context, p filterPlan) ([32]byt
 			return [32]byte{}, ErrUnavailable
 		}
 	}
+	var rollbackSource [3]verifierFacts
 	for i := range n.targets {
 		t := &n.targets[i]
 		if n.admission(s) != nil || ctx.Err() != nil {
 			return [32]byte{}, ErrUnavailable
 		}
-		if _, e = n.read(t.root, t.name, &t.current, t.mode, calls); e != nil {
+		rollbackSource[i], e = n.read(t.root, t.name, &t.current, t.mode, calls)
+		if e != nil {
 			return [32]byte{}, e
 		}
 		info, e := t.root.Lstat(t.name + ".next")
@@ -227,9 +229,9 @@ func (n *filterResolverNative) apply(ctx context.Context, p filterPlan) ([32]byt
 	}
 
 	// This is a postcondition on the complete installed set. Hash each
-	// current file after all renames and syncs, then retain its observation
-	// across settlement. Earlier per-file checks could not cover later syncs.
-	var installed [3]verifierFacts
+	// current file and its rollback copy after all renames and syncs. Retain
+	// the observations across settlement to detect drift after readback.
+	var installed, rollback [3]verifierFacts
 	for i := range n.targets {
 		if ctx.Err() != nil {
 			return [32]byte{}, ErrUnavailable
@@ -240,11 +242,17 @@ func (n *filterResolverNative) apply(ctx context.Context, p filterPlan) ([32]byt
 			return [32]byte{}, ErrUnavailable
 		}
 		installed[i] = facts
+		facts, err = n.read(t.root, t.name+".previous", &t.current, t.mode, calls)
+		if err != nil || !filterIdentity(facts, rollbackSource[i]) {
+			return [32]byte{}, ErrUnavailable
+		}
+		rollback[i] = facts
 	}
 	unchanged := func() bool {
 		for i := range n.targets {
 			t := &n.targets[i]
-			if !filterResolverNamedMatches(t.root, t.name, installed[i], calls) {
+			if !filterResolverNamedMatches(t.root, t.name, installed[i], calls) ||
+				!filterResolverNamedMatches(t.root, t.name+".previous", rollback[i], calls) {
 				return false
 			}
 		}

@@ -36,7 +36,8 @@ Freeze independent literal expectations before implementation:
 | Drift at reader handoff after Pending | release no readers, retain Pending and the owner for recovery |
 | Current/config drift or native staged readback mismatch | Pending retained, no settlement callback |
 | Earlier installed file changes during a later rotation | retain Pending and withhold settlement |
-| Installed file or enrolled config changes during settlement | withhold acknowledgement and retain Pending and the owner |
+| Rotated rollback copy changes during a later rotation | retain Pending and withhold settlement |
+| Installed file, rollback copy or enrolled config changes during settlement | withhold acknowledgement and retain Pending and the owner |
 | Restrictive new-file creation | set only the owned descriptor's exact mode, never global umask |
 | Second successful native-file rotation | only immediately prior generation retained; no unbounded backup set |
 

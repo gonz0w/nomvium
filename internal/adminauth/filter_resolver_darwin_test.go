@@ -35,10 +35,11 @@ func (q *filterSettlementFixture) settle(context.Context, filterPlan) ([32]byte,
 }
 
 func TestFilterActualResolverFiles(t *testing.T) {
-	for _, fault := range []string{"none", "rotate-twice", "restrictive-create", "current-drift", "config-drift", "staged-readback", "settlement", "prior-drift", "rotation-drift", "settlement-drift", "settlement-config-drift"} {
+	for _, fault := range []string{"none", "rotate-twice", "restrictive-create", "current-drift", "config-drift", "staged-readback", "settlement", "prior-drift", "rotation-drift", "rotation-backup-drift", "settlement-drift", "settlement-backup-drift", "settlement-config-drift"} {
 		t.Run(fault, func(t *testing.T) {
 			s, disk := newFilterStoreFixture(t)
-			driftCase := strings.HasPrefix(fault, "settlement-") || fault == "rotation-drift"
+			rotationDrift := strings.HasPrefix(fault, "rotation-")
+			driftCase := strings.HasPrefix(fault, "settlement-") || rotationDrift
 			var base string
 			var e error
 			if driftCase {
@@ -136,6 +137,9 @@ func TestFilterActualResolverFiles(t *testing.T) {
 			if fault == "settlement-drift" {
 				q.after = func() error { return disturb(catalogPath) }
 			}
+			if fault == "settlement-backup-drift" {
+				q.after = func() error { return disturb(catalogPath + ".previous") }
+			}
 			if fault == "settlement-config-drift" {
 				q.after = func() error { return disturb(filepath.Join(paths["/var/unbound/etc"], "unbound.conf")) }
 			}
@@ -148,11 +152,14 @@ func TestFilterActualResolverFiles(t *testing.T) {
 				if fault == "staged-readback" && strings.HasSuffix(f.Name(), "filter.rpz.next") {
 					_, _ = f.WriteAt([]byte("!"), 0)
 				}
-				if fault == "rotation-drift" && !drifted && filepath.Base(f.Name()) == "." {
+				if rotationDrift && !drifted && filepath.Base(f.Name()) == "." {
 					rpzDir := paths["/var/unbound/nomvium"]
 					_, previous := os.Stat(filepath.Join(rpzDir, "filter.rpz.previous"))
 					_, next := os.Stat(filepath.Join(rpzDir, "filter.rpz.next"))
 					if previous == nil && os.IsNotExist(next) {
+						if fault == "rotation-backup-drift" {
+							return disturb(catalogPath + ".previous")
+						}
 						return disturb(catalogPath)
 					}
 				}
@@ -215,7 +222,7 @@ func TestFilterActualResolverFiles(t *testing.T) {
 			}
 			if driftCase {
 				wantCalls := 1
-				if fault == "rotation-drift" {
+				if rotationDrift {
 					wantCalls = 0
 				}
 				if !drifted || q.calls != wantCalls || strings.Join(disk.trace, ",") != "Updating,Pending" {
