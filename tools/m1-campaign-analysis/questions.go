@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/netip"
 	"os"
 	"strings"
 	"syscall"
@@ -16,9 +17,31 @@ import (
 
 const corpusDigest = "fa2d409e6660406efc2283236a79595d09cb5915704bdcb34ad9c945946a8347"
 
+type corpusRow struct {
+	question                []byte
+	name, alias, data       string // canonical wire bytes
+	qtype                   uint16
+	authenticated, negative bool
+}
+
 type questionSchedule struct {
-	// Uncompressed QNAME, QTYPE and QCLASS for each row in its class.
-	questions [2][64][]byte
+	rows         [2][64]corpusRow
+	checkReplies bool
+}
+
+func wireName(name string) string {
+	var b strings.Builder
+	for _, label := range strings.Split(strings.TrimSuffix(name, "."), ".") {
+		b.WriteByte(byte(len(label)))
+		b.WriteString(label)
+	}
+	b.WriteByte(0)
+	return b.String()
+}
+
+func (s *questionSchedule) row(slot uint32) *corpusRow {
+	stream := slot % streams
+	return &s.rows[stream%2][(slot/streams+16*(stream/2))%64]
 }
 
 func loadQuestions(path string) (*questionSchedule, error) {
@@ -53,28 +76,34 @@ func loadQuestions(path string) (*questionSchedule, error) {
 		if row[0] == "private" {
 			class = 1
 		}
-		var question []byte
-		for _, label := range strings.Split(strings.TrimSuffix(row[1], "."), ".") {
-			question = append(question, byte(len(label)))
-			question = append(question, label...)
+		want := corpusRow{name: wireName(row[1]), qtype: uint16(types[row[2]]), authenticated: row[4] == "1", negative: row[3] == "NXDOMAIN"}
+		want.question = append([]byte(want.name), 0, types[row[2]], 0, 1)
+		if row[5] != "" {
+			want.alias = wireName(row[5])
 		}
-		question = append(question, 0, 0, types[row[2]], 0, 1)
-		result.questions[class][counts[class]] = question
+		if !want.negative {
+			if want.qtype == 12 {
+				want.data = wireName(row[6])
+			} else {
+				ip, err := netip.ParseAddr(row[6])
+				if err != nil {
+					return nil, err
+				}
+				want.data = string(ip.AsSlice())
+			}
+		}
+		result.rows[class][counts[class]] = want
 		counts[class]++
 	}
 	return &result, nil
 }
 
 func (s *questionSchedule) check(slot uint32, wire []byte) error {
-	stream := slot % streams
-	transport := stream / 2
-	want := s.questions[stream%2][(slot/streams+16*transport)%64]
+	want := s.row(slot).question
 	be := binary.BigEndian
-	if transport >= 2 {
-		if len(wire) < 2 || int(be.Uint16(wire)) != len(wire)-2 {
-			return errors.New("TCP query length mismatch")
-		}
-		wire = wire[2:]
+	wire, err := dnsMessage(slot, wire)
+	if err != nil {
+		return err
 	}
 	const header = 12
 	end := header + len(want)
@@ -90,14 +119,8 @@ func (s *questionSchedule) check(slot uint32, wire []byte) error {
 	}
 	// Fold only ASCII label case. Length octets are below 'A'; type/class
 	// values used by this corpus also fall below 'A'.
-	for i, expected := range want {
-		got := wire[header+i]
-		if got >= 'A' && got <= 'Z' {
-			got += 'a' - 'A'
-		}
-		if got != expected {
-			return errors.New("scheduled question name, type or class mismatch")
-		}
+	if !equalWireFold(wire[header:end], want) {
+		return errors.New("scheduled question name, type or class mismatch")
 	}
 	opt := wire[end:]
 	// Root owner, OPT type, version zero and DO set. The advertised UDP
@@ -105,11 +128,30 @@ func (s *questionSchedule) check(slot uint32, wire []byte) error {
 	if opt[0] != 0 || be.Uint16(opt[1:]) != 41 || be.Uint32(opt[5:]) != 0x8000 || int(be.Uint16(opt[9:])) != len(opt)-11 {
 		return errors.New("invalid EDNS(0) OPT or DNSSEC flags")
 	}
-	for opts := opt[11:]; len(opts) > 0; {
+	return checkOptions(opt[11:])
+}
+
+func equalWireFold(got, want []byte) bool {
+	if len(got) != len(want) {
+		return false
+	}
+	for i, b := range got {
+		if b >= 'A' && b <= 'Z' {
+			b += 'a' - 'A'
+		}
+		if b != want[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func checkOptions(opts []byte) error {
+	for len(opts) > 0 {
 		if len(opts) < 4 {
 			return errors.New("partial EDNS option header")
 		}
-		n := int(be.Uint16(opts[2:]))
+		n := int(binary.BigEndian.Uint16(opts[2:]))
 		if n > len(opts)-4 {
 			return errors.New("partial EDNS option data")
 		}

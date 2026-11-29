@@ -129,15 +129,16 @@ func decode(data []byte) (record, int, error) {
 }
 
 type intervalReport struct {
-	Kind       string           `json:"kind"`
-	Interval   string           `json:"interval"`
-	First      uint32           `json:"first_slot"`
-	End        uint32           `json:"end_slot_exclusive"`
-	Groups     groups           `json:"groups"`
-	Chunks     int              `json:"chunks,omitempty"`
-	Bytes      uint64           `json:"capture_bytes,omitempty"`
-	QueryCheck *questionReceipt `json:"query_check,omitempty"`
-	Digest     string           `json:"capture_sha256,omitempty"`
+	Kind                     string           `json:"kind"`
+	Interval                 string           `json:"interval"`
+	First                    uint32           `json:"first_slot"`
+	End                      uint32           `json:"end_slot_exclusive"`
+	Groups                   groups           `json:"groups"`
+	Chunks                   int              `json:"chunks,omitempty"`
+	Bytes                    uint64           `json:"capture_bytes,omitempty"`
+	SuccessfulRepliesChecked *uint32          `json:"successful_replies_checked,omitempty"`
+	QueryCheck               *questionReceipt `json:"query_check,omitempty"`
+	Digest                   string           `json:"capture_sha256,omitempty"`
 }
 
 type intervalSpec struct {
@@ -153,7 +154,7 @@ func analyze(m *metrics, s intervalSpec, source chunkSource, questions *question
 	m.reset()
 	var ring [window]record
 	var occupied [window]bool
-	var next, first, checked uint32
+	var next, first, checked, checkedReplies uint32
 	var total uint64
 	chunks := 0
 	digest := sha256.New()
@@ -177,6 +178,12 @@ func analyze(m *metrics, s intervalSpec, source chunkSource, questions *question
 				end := headerBytes + int(binary.BigEndian.Uint16(data[13:]))
 				if err := questions.check(r.slot, data[headerBytes:end]); err != nil {
 					return fmt.Errorf("slot %d: %w", r.slot, err)
+				}
+				if questions.checkReplies && r.status == okReply {
+					if err := questions.checkReply(r.slot, data[headerBytes:end], data[end:size]); err != nil {
+						return fmt.Errorf("slot %d reply: %w", r.slot, err)
+					}
+					checkedReplies++
 				}
 				checked++
 			}
@@ -206,6 +213,9 @@ func analyze(m *metrics, s intervalSpec, source chunkSource, questions *question
 	report := intervalReport{Kind: "interval_complete", Interval: s.name, End: next, Groups: result, Chunks: chunks, Bytes: total, Digest: hex.EncodeToString(digest.Sum(nil))}
 	if questions != nil {
 		report.QueryCheck = &questionReceipt{Corpus: corpusDigest, Checked: checked}
+		if questions.checkReplies {
+			report.SuccessfulRepliesChecked = &checkedReplies
+		}
 	}
 	return result, emit(report)
 }
