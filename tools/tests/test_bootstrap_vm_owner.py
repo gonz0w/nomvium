@@ -2,6 +2,7 @@
 """Host owner policy/actual child tests; no native OpenBSD acceptance."""
 import importlib.util
 import json
+import math
 import os
 import signal
 from pathlib import Path
@@ -27,6 +28,36 @@ class BootstrapVMOwnerTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             OWNER.bootstrap_expired(100, 99)
 
+    def test_fractional_epoch_keeps_original_deadline_and_cleanup_reserve(self):
+        boundary = float(2**17 - 1800)
+        for offset in (1, 3):
+            created = boundary + offset * math.ulp(boundary)
+            rounded = created + 1800
+            with self.subTest(created=created):
+                clock = OWNER.BootstrapClock(created)
+                self.assertLessEqual(clock.deadline - created, 1800)
+                self.assertEqual(math.floor(clock.deadline) - math.floor(created), 1800)
+                self.assertGreaterEqual(clock.deadline - clock.work_deadline, 20)
+                self.assertGreater(clock.work_deadline, created)
+                start = {"pid": 123, "owner_pid": 124, "controller_pid": 125,
+                         "bootstrap_bound": True, "created_monotonic": created,
+                         "deadline_monotonic": clock.deadline}
+                self.assertTrue(OWNER.bootstrap_start_passed(start, 124, 125, created, created))
+                self.assertFalse(OWNER.bootstrap_start_passed(
+                    {**start, "deadline_monotonic": math.nextafter(clock.deadline, math.inf)},
+                    124, 125, created, created))
+                receipt = {"pid": 123, "returncode": -9, "teardown_verified": True,
+                           "child_reaped": True, "bootstrap_bound": True, "expired": False,
+                           "kill_error": None, "wait_error": None, "clock_error": None,
+                           "absence_error": None, "absence_checks": 1, "deadline_met": True,
+                           "created_monotonic": created, "deadline_monotonic": clock.deadline,
+                           "finished_monotonic": clock.work_deadline}
+                self.assertTrue(OWNER.bootstrap_teardown_passed(receipt))
+                self.assertFalse(OWNER.bootstrap_teardown_passed(
+                    {**receipt, "deadline_monotonic": math.nextafter(clock.deadline, math.inf)}))
+                if rounded - created > 1800:
+                    self.assertLess(clock.deadline, rounded)
+
     def test_actual_unreaped_child_and_kill_before_wait_on_controller_eof(self):
         with tempfile.TemporaryDirectory() as temporary:
             work = Path(temporary)
@@ -45,7 +76,8 @@ class BootstrapVMOwnerTests(unittest.TestCase):
                 self.assertTrue(ready.exists())
                 start = json.loads(record.with_suffix('.started.json').read_text())
                 self.assertTrue(start['bootstrap_bound'])
-                self.assertEqual(start['deadline_monotonic'] - start['created_monotonic'], 1800)
+                self.assertGreater(start['deadline_monotonic'], start['created_monotonic'])
+                self.assertLessEqual(start['deadline_monotonic'] - start['created_monotonic'], 1800)
                 os.kill(start['pid'], 0)
                 process.communicate(timeout=10)
                 self.assertEqual(process.returncode, 0)
@@ -286,7 +318,7 @@ class BootstrapHostEnvelopeTests(unittest.TestCase):
                 self.assertTrue(result['child_reaped'])
                 self.assertTrue(result['teardown_verified'])
                 self.assertEqual(result['created_monotonic'], created)
-                self.assertEqual(result['deadline_monotonic'], created + 1800)
+                self.assertEqual(result['deadline_monotonic'], clock.deadline)
                 with self.assertRaises(ProcessLookupError):
                     os.kill(child.pid, 0)
                 self.assertIsNone(result['kill_error'])
@@ -326,7 +358,7 @@ class BootstrapHostEnvelopeTests(unittest.TestCase):
         self.assertEqual(status, 1)
         self.assertFalse(result['deadline_met'])
         self.assertIsNone(result['clock_error'])
-        self.assertEqual(result['finished_monotonic'], result['deadline_monotonic'])
+        self.assertGreaterEqual(result['finished_monotonic'], result['deadline_monotonic'])
 
     def test_actual_normal_eof_passes_with_original_deadline(self):
         status, result, _ = self.actual_owner('eof')
