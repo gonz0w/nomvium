@@ -48,6 +48,7 @@ Freeze independent literal expectations before implementation:
 | Current/config drift or native staged readback mismatch | Pending retained, no settlement callback |
 | Owned native stage changes just after readback | keep the current file and retain Pending without settlement |
 | Superseded backup changes after verification or an unexpected backup appears before rotation | preserve the file at that backup path and retain Pending without settlement |
+| Staged or backup file changes, current name reappears, or cancellation is observed during the backup rename sync | keep the staged file and retain Pending without installing it or calling settlement |
 | Earlier installed file changes during a later rotation | retain Pending and withhold settlement |
 | Rotated rollback copy changes during a later rotation | retain Pending and withhold settlement |
 | Installed file, rollback copy or enrolled config changes during settlement | withhold acknowledgement and retain Pending and the owner |
