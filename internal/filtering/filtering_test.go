@@ -292,8 +292,10 @@ func TestCompileReconcilesRunProvenance(t *testing.T) {
 			case "source-overclaim":
 				// The aggregate still fits, but the first source declares only one row.
 				manifest.Sources[0].Names, manifest.Sources[1].Names = 1, 3
+				manifest.Sources[1].Bytes = 20
 			case "oversized-chunk":
 				manifest.Sources[0].Names = chunkRecords + 1
+				manifest.Sources[0].Bytes = MaxSourceBytes
 				manifest.Runs[0].Rows = chunkRecords + 1
 				readers[0] = unexpectedFilterRead{t}
 			case "short-declaration":
@@ -312,6 +314,43 @@ func TestCompileReconcilesRunProvenance(t *testing.T) {
 				}
 			} else if err == nil || candidate != (Candidate{}) {
 				t.Fatalf("inconsistent run admitted: %+v %v", candidate, err)
+			}
+		})
+	}
+}
+
+func TestCompileReceiptMinimumBytes(t *testing.T) {
+	for _, test := range []struct {
+		format, input string
+	}{
+		{"domains", "a.b\nc.d"},
+		{"hosts", ":: a.b c.d"},
+	} {
+		t.Run(test.format, func(t *testing.T) {
+			for _, field := range []string{"exact", "source", "run"} {
+				t.Run(field, func(t *testing.T) {
+					source := Source{"first", test.format}
+					policy := Policy{Sources: []Source{source}}
+					manifest, readers := prepareTest(t, []Input{{source, strings.NewReader(test.input)}})
+					switch field {
+					case "source":
+						manifest.Sources[0].Bytes--
+					case "run":
+						manifest.Runs[0].Bytes--
+					}
+					if field != "exact" {
+						readers[0] = unexpectedFilterRead{t}
+					}
+					var catalog, rpz bytes.Buffer
+					candidate, err := Compile(policy, manifest, readers, strings.NewReader(""), &catalog, &rpz, 1)
+					if field == "exact" {
+						if err != nil || candidate.Records != 2 {
+							t.Fatalf("minimum-length input refused: %+v %v", candidate, err)
+						}
+					} else if err != ErrInput || candidate != (Candidate{}) || catalog.Len()+rpz.Len() != 0 {
+						t.Fatalf("inconsistent declaration was not refused before staging: %+v %v", candidate, err)
+					}
+				})
 			}
 		})
 	}
