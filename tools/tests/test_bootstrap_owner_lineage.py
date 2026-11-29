@@ -209,7 +209,7 @@ class BootstrapLineageTests(unittest.TestCase):
                     if OWNER.bootstrap_start_passed(value, 124, 125, 99, 101):
                         self.assertEqual(value['owner_pid'], 124)
                         self.assertEqual(value['controller_pid'], 125)
-                        self.assertEqual(value['deadline_monotonic'] - value['created_monotonic'], 1800)
+                        self.assertLessEqual(value['deadline_monotonic'] - value['created_monotonic'], 1800)
                 self.assertEqual(path.read_bytes(), data)
 
     def test_capture_rejects_dead_late_rollback_and_partial_without_retry(self):

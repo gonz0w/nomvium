@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Own a disposable process group; controller EOF always initiates teardown."""
 import errno
+from fractions import Fraction
 import json
 import math
 import os
@@ -23,16 +24,29 @@ def bootstrap_expired(created, now):
     return now - created >= BOOTSTRAP_VM_SECONDS - BOOTSTRAP_TEARDOWN_SECONDS
 
 
+def bootstrap_deadline(start, seconds):
+    """Compute a canonical endpoint without rounding the allowance up."""
+    deadline = start + seconds
+    if not math.isfinite(deadline):
+        raise ValueError('unrepresentable host monotonic deadline')
+    # Subtracting the endpoints as floats can hide upward rounding when
+    # the start is small compared with the allowance.
+    exact = Fraction(start) + seconds
+    if deadline > exact:
+        deadline = math.nextafter(deadline, -math.inf)
+    if deadline > exact or math.floor(deadline) - math.floor(start) != seconds:
+        raise ValueError('unrepresentable host monotonic deadline')
+    return deadline
+
+
 class BootstrapClock:
     """One host epoch, sticky failure and checked cleanup allowances; no permit."""
 
     def __init__(self, created):
         bootstrap_expired(created, created)
         self.created = self.last = created
-        self.deadline = created + BOOTSTRAP_VM_SECONDS
-        self.work_deadline = self.deadline - BOOTSTRAP_TEARDOWN_SECONDS
-        if self.deadline - created != BOOTSTRAP_VM_SECONDS:
-            raise ValueError('unrepresentable host monotonic deadline')
+        self.deadline = bootstrap_deadline(created, BOOTSTRAP_VM_SECONDS)
+        self.work_deadline = bootstrap_deadline(self.deadline, -BOOTSTRAP_TEARDOWN_SECONDS)
         self.error = None
 
     def read(self):
@@ -70,8 +84,8 @@ def bootstrap_teardown_passed(receipt):
     try:
         bounded = (all(math.isfinite(v) for v in (created, deadline, finished))
                    and 0 <= created <= finished < deadline
-                   and deadline - created == BOOTSTRAP_VM_SECONDS)
-    except OverflowError:
+                   and deadline == bootstrap_deadline(created, BOOTSTRAP_VM_SECONDS))
+    except (OverflowError, ValueError):
         return False
     return (bounded and type(receipt['pid']) is int and receipt['pid'] > 0
             and type(receipt['returncode']) is int and receipt['returncode'] == -9
@@ -156,9 +170,10 @@ def bootstrap_start_passed(start, owner_pid, controller_pid, launched, observed)
         return False
     try:
         return (all(math.isfinite(v) for v in (created, deadline, launched, observed))
-                and 0 <= launched <= created <= observed < deadline - BOOTSTRAP_TEARDOWN_SECONDS
-                and deadline - created == BOOTSTRAP_VM_SECONDS)
-    except OverflowError:
+                and 0 <= launched <= created <= observed
+                and deadline == bootstrap_deadline(created, BOOTSTRAP_VM_SECONDS)
+                and observed < bootstrap_deadline(deadline, -BOOTSTRAP_TEARDOWN_SECONDS))
+    except (OverflowError, ValueError):
         return False
 
 
