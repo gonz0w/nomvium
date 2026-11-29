@@ -218,7 +218,8 @@ acceptance is assumed. TCP raw probe results remain separate from UDP capture.
 LOAD-01 and SOAK-01 use the [frozen qualification profile](QUALIFICATION-PROFILE.md)
 and its [reference corpus and offline schedule](../../testing/m1-reference-corpus.md)
 for the fixed questions, healthy answer oracle, offered-load accounting, matched
-comparisons and fault-window rules. Its concrete environment and bounded runner
+comparisons and fault-window rules. The [collector pilot](../../testing/m1-collector-pilot.md)
+exercises offline bounds and estimates capture volume. The concrete environment and bounded runner
 design require review before admission; neither profile documentation nor shorter
 functional experiments pass these IDs.
 
