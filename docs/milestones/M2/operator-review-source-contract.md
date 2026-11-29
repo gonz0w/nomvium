@@ -82,8 +82,11 @@ preserve no-transfer/trailer/forwarded/raw-framing caveats from A-HTTP.
 The review page labels additions, removals and updates, shows complete existing
 snapshots and distinguishes a no-change candidate. It has no apply control.
 Current JSON ≤66560; complete review JSON ≤262144; escaped full browser page
-≤2097152. Fixed errors remain bounded, with stale stamp 409 and prohibited record
-change 403. Before any protected result/error leaves the private response, after
+≤2097152. The browser preview checks the prepared JSON limit before decoding.
+Both browser templates count escaped bytes as they render and discard any
+overflow before response output. Long names, record values, and revisions offer
+wrap points in markup while preserving their text. Fixed errors remain bounded,
+with stale stamp 409 and prohibited record change 403. Before any protected result/error leaves the private response, after
 rendering and transport-time check, jointly check active owner and exact Manager
 Admit(context,false). Late auth loss overrides computed policy errors. No idle
 renewal or apply capability. Never hold owner/auth locks across I/O/rendering.
