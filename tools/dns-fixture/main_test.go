@@ -36,7 +36,7 @@ func TestCorruptDataCannotVerifySignature(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, payload := signedPayload(rr, keyTag(keyData(public)), now.Add(-48*time.Hour), now.Add(24*time.Hour))
+	_, payload := signedPayload(rr, ttl, keyTag(keyData(public)), now.Add(-48*time.Hour), now.Add(24*time.Hour))
 	if !ed25519.Verify(public, payload, sig) {
 		t.Fatal("fixture signature invalid")
 	}

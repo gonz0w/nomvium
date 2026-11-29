@@ -793,7 +793,7 @@ def source_input_paths():
                'openbsd-patches.py', 'openbsd-patches.json', 'native/patch-openbsd.sh',
                'native/unbound-smoke.sh', 'native/dns-security.sh',
                'native/dns-unsigned-diagnostic.sh', 'unsigned-diagnostic-report.py',
-               'dns-fixture/main.go', 'native/dns-continuity.sh',
+               'dns-fixture/main.go', 'dns-fixture/reference.go', 'native/dns-continuity.sh',
                'dns-probe/main.go', 'dns-probe/flight.go', 'dns-probe/nsd_held.go',
                'native/dns-nsd-held.sh', 'nsd-held-report.py',
                'dns-probe/nsd_cap.go', 'native/dns-nsd-cap.sh', 'nsd-cap-report.py',
