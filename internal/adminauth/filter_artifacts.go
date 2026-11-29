@@ -2,12 +2,44 @@
 package adminauth
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"io"
 
 	"github.com/gonz0w/nomvium/internal/filtering"
 )
+
+type filterStageReader struct {
+	ctx context.Context
+	r   io.Reader
+}
+
+func (r filterStageReader) Read(p []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.r.Read(p)
+}
+
+type filterStageWriter struct {
+	ctx context.Context
+	w   io.Writer
+}
+
+func (w filterStageWriter) Write(p []byte) (int, error) {
+	if err := w.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return w.w.Write(p)
+}
+
+func (w filterStageWriter) WriteString(s string) (int, error) {
+	if err := w.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return io.WriteString(w.w, s)
+}
 
 func filterReadback(r io.Reader, want filtering.Artifact) error {
 	if r == nil || !validFilterArtifact(want) {

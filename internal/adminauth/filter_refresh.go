@@ -30,7 +30,7 @@ type filterUpdateIO interface {
 	runs() []io.Reader          // P's own retained precreated files; no caller-selected paths
 	manual() (io.Reader, error) // actual root-protected current manual snapshot
 	outputs() (io.Writer, io.Writer, error)
-	seal(filtering.Candidate) error // exact readback, file+directory durability
+	seal(context.Context, filtering.Candidate) error // exact readback, file+directory durability
 	verifySeal(filtering.Candidate) error
 	artifacts(filtering.Candidate) (io.Reader, io.Reader, io.Reader, error)
 	close() error // one close per remaining owned descriptor, no file disposal
@@ -140,35 +140,42 @@ func runFilterUpdate(ctx context.Context, s *filterStore, job filterUpdateIO, na
 	var manualHash string
 	if manualEdit {
 		compiler, ok := job.(interface {
-			compileManual(*filterStore) (filtering.Candidate, filtering.Artifact, error)
+			compileManual(context.Context, *filterStore) (filtering.Candidate, filtering.Artifact, error)
 		})
 		if !ok {
 			return reject()
 		}
 		var m filtering.Artifact
-		candidate, m, e = compiler.compileManual(s)
+		candidate, m, e = compiler.compileManual(ctx, s)
 		manualHash = m.SHA256
 	} else {
 		runs := job.runs()
-		if len(runs) == 0 || len(runs) != len(manifest.Runs) {
+		if len(runs) == 0 || len(runs) != len(manifest.Runs) || ctx.Err() != nil {
 			return reject()
 		}
 		manual, err := job.manual()
-		if err != nil || manual == nil {
+		if err != nil || manual == nil || ctx.Err() != nil {
 			return reject()
 		}
 		catalog, rpz, err := job.outputs()
-		if err != nil {
+		if err != nil || catalog == nil || rpz == nil {
 			return reject()
 		}
+		for i, run := range runs {
+			if run == nil {
+				return reject()
+			}
+			runs[i] = filterStageReader{ctx, run}
+		}
 		sum := sha256.New()
-		candidate, e = filtering.Compile(policy, manifest, runs, io.TeeReader(manual, sum), catalog, rpz, s.state.MaxGeneration)
+		candidate, e = filtering.Compile(policy, manifest, runs, filterStageReader{ctx, io.TeeReader(manual, sum)},
+			filterStageWriter{ctx, catalog}, filterStageWriter{ctx, rpz}, s.state.MaxGeneration)
 		manualHash = hex.EncodeToString(sum.Sum(nil))
 		if manualHash != s.state.AckManual {
 			return reject()
 		}
-		if e == nil {
-			e = job.seal(candidate)
+		if e == nil && ctx.Err() == nil {
+			e = job.seal(ctx, candidate)
 		}
 	}
 	if e != nil || !digestText(manualHash) {

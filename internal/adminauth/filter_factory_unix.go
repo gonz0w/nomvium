@@ -358,13 +358,13 @@ func (j *filterUpdaterJob) start(ctx context.Context) error {
 	}
 	return nil
 }
-func (j *filterUpdaterJob) compileManual(s *filterStore) (filtering.Candidate, filtering.Artifact, error) {
+func (j *filterUpdaterJob) compileManual(ctx context.Context, s *filterStore) (filtering.Candidate, filtering.Artifact, error) {
 	if !j.manualMode || j.edit == nil || !j.terminal || !j.success || j.admission(s) != nil {
 		return filtering.Candidate{}, filtering.Artifact{}, ErrNativeQualification
 	}
 	b := j.hello.Binding
 	expected := filterManualRevision{b.Binding.Policy, b.Binding.Incarnation, b.Manual, b.Base, b.Catalog}
-	return j.work.compileManual(s, expected, *j.edit)
+	return j.work.compileManual(ctx, s, expected, *j.edit)
 }
 
 type filterFLease struct{ job *filterUpdaterJob }
@@ -431,11 +431,11 @@ func (j *filterUpdaterJob) outputs() (io.Writer, io.Writer, error) {
 	}
 	return j.work.outputs()
 }
-func (j *filterUpdaterJob) seal(c filtering.Candidate) error {
+func (j *filterUpdaterJob) seal(ctx context.Context, c filtering.Candidate) error {
 	if j.admission(j.root) != nil || !j.terminal {
 		return ErrUnavailable
 	}
-	return j.work.seal(c)
+	return j.work.seal(ctx, c)
 }
 func (j *filterUpdaterJob) verifySeal(c filtering.Candidate) error {
 	if !j.terminal || j.closed {

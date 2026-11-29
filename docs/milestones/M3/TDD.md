@@ -26,6 +26,7 @@ Freeze independent literal expectations before implementation:
 | Cancellation before Updating or during its commit | skip worker launch and retain last-good state and feed health. If Updating committed, durably restore Clean with the generation spent |
 | Clean restore fails after a canceled Updating commit | retain Updating and its owner for recovery with no worker or native effects |
 | Cancellation after known worker retirement | close owned staging through the pre-effect rejection path without compiling |
+| Cancellation during feed or manual compilation, a staged file sync or seal readback | stop further compilation or sync work at the next file operation and reclaim verified staging before Pending |
 | Cancellation during successful workspace preparation before process setup | restore Clean through the rejection path after verified stage disposal, with no child launch or native handoff |
 | Earlier caller deadline during feed or manual handoff | the private channel uses the earlier deadline |
 | Cancellation during channel setup before launch | skip process launch, attempt each endpoint close once, and retain the owner if closure is uncertain |

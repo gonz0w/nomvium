@@ -4,6 +4,7 @@
 package adminauth
 
 import (
+	"context"
 	"io"
 	"os"
 	"syscall"
@@ -27,7 +28,7 @@ func (s *filterStore) manualRevision() filterManualRevision {
 // compileManual uses the actual held current files and the same production RPZ
 // compiler as feed refresh. Call only after actual original M retirement, while
 // retaining the root Updating reservation. No F is launched or feed fetched.
-func (w *filterWork) compileManual(s *filterStore, expected filterManualRevision, edit filtering.ManualEdit) (filtering.Candidate, filtering.Artifact, error) {
+func (w *filterWork) compileManual(ctx context.Context, s *filterStore, expected filterManualRevision, edit filtering.ManualEdit) (filtering.Candidate, filtering.Artifact, error) {
 	var empty filtering.Candidate
 	if w == nil || s == nil || s.policy == nil || s.state == nil || s.disk == nil || s.disk.uncertain || s.disk.held[7] < 0 || s.state.Phase != "Updating" || s.state.MaxGeneration <= s.state.AckGeneration || expected != s.manualRevision() || !w.retired || w.guard() != nil || w.currentCatalog.file != nil || w.manualNext.file != nil {
 		return empty, filtering.Artifact{}, ErrUnavailable
@@ -36,8 +37,14 @@ func (w *filterWork) compileManual(s *filterStore, expected filterManualRevision
 	if e != nil {
 		return empty, filtering.Artifact{}, e
 	}
+	if e = ctx.Err(); e != nil {
+		return empty, filtering.Artifact{}, e
+	}
 	manual, e := w.openManual()
 	if e != nil {
+		return empty, filtering.Artifact{}, e
+	}
+	if e = ctx.Err(); e != nil {
 		return empty, filtering.Artifact{}, e
 	}
 	w.manualNext.file, e = w.dir.OpenFile("manual-next", os.O_RDWR|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, 0o600)
@@ -53,11 +60,12 @@ func (w *filterWork) compileManual(s *filterStore, expected filterManualRevision
 		return empty, filtering.Artifact{}, ErrUnavailable
 	}
 	w.created["manual-next"] = facts
-	w.manualArtifact, e = filtering.EditManual(manual, s.state.AckManual, edit, w.manualNext.file)
+	w.manualArtifact, e = filtering.EditManual(filterStageReader{ctx, manual}, s.state.AckManual, edit,
+		filterStageWriter{ctx, w.manualNext.file})
 	if e != nil {
 		return empty, filtering.Artifact{}, e
 	}
-	if w.calls.sync(w.manualNext.file) != nil {
+	if ctx.Err() != nil || w.calls.sync(w.manualNext.file) != nil || ctx.Err() != nil {
 		return empty, filtering.Artifact{}, ErrUnavailable
 	}
 	// Only the fixed current catalog name inside the protected resolver owner
@@ -75,16 +83,22 @@ func (w *filterWork) compileManual(s *filterStore, expected filterManualRevision
 	if e != nil || f.uid != 0 || f.mode&0o177777 != 0o100600 || f.links != 1 || f.size != expected.catalog.Bytes {
 		return empty, filtering.Artifact{}, ErrUnavailable
 	}
+	if e = ctx.Err(); e != nil {
+		return empty, filtering.Artifact{}, e
+	}
 	cat, rpz, e := w.outputs()
 	if e != nil {
 		return empty, filtering.Artifact{}, e
 	}
-	candidate, e := filtering.CompileRetained(policy, expected.catalog, io.NewSectionReader(w.currentCatalog.file, 0, f.size), io.NewSectionReader(w.manualNext.file, 0, w.manualArtifact.Bytes), cat, rpz, s.state.MaxGeneration)
+	candidate, e := filtering.CompileRetained(policy, expected.catalog,
+		filterStageReader{ctx, io.NewSectionReader(w.currentCatalog.file, 0, f.size)},
+		filterStageReader{ctx, io.NewSectionReader(w.manualNext.file, 0, w.manualArtifact.Bytes)},
+		filterStageWriter{ctx, cat}, filterStageWriter{ctx, rpz}, s.state.MaxGeneration)
 	if e != nil {
 		return empty, filtering.Artifact{}, e
 	}
 	// Seal checks the protected inputs and staged candidate after final sync.
-	if e = w.seal(candidate); e != nil {
+	if e = w.seal(ctx, candidate); e != nil {
 		return empty, filtering.Artifact{}, e
 	}
 	return candidate, w.manualArtifact, nil
