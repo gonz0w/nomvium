@@ -389,23 +389,29 @@ func (l filterFLease) terminal(status publisherProcessStatus) error {
 	j.charged = 0
 	return nil
 }
-func (j *filterUpdaterJob) retire() error {
+func (j *filterUpdaterJob) retire(ctx context.Context) (bool, error) {
 	if !j.workspacePrepared {
-		return ErrUnavailable
+		return false, ErrUnavailable
 	}
 	if j.osChild == nil || j.startSuppressed {
 		// No child was created and no writer was handed off. Dispose of
 		// the workspace through the same owned-file checks.
 		if j.unlaunched || j.uncertain || j.profile.admission(j.root) != nil || j.work.closeWriters() != nil || j.work.markRetired() != nil {
-			return ErrUnavailable
+			return false, ErrUnavailable
 		}
 		j.unlaunched = true
 		j.charged = 0
-		return nil
+		return false, nil
 	}
 	// Setup uncertainty still permits one safe retained-original-child wait;
 	// the lease stays poisoned and cannot refund from its result.
-	return j.child.finishBefore(true, j.until, publisherTerminalGrace)
+	err := j.child.finishBeforeContext(ctx, true, j.until, publisherTerminalGrace)
+	if err != nil && j.terminal {
+		// All terminal checks passed, but the worker exceeded its time
+		// limit. The caller must discard its output and dispose of staging.
+		return true, nil
+	}
+	return false, err
 }
 func (j *filterUpdaterJob) runs() []io.Reader {
 	if !j.terminal || !j.success {

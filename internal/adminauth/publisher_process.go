@@ -3,6 +3,7 @@ package adminauth
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"io"
@@ -109,8 +110,15 @@ const publisherPollInterval = 10 * time.Millisecond
 // waiter/goroutine escapes a timeout. The exact child and lease stay retained if
 // reaping or any later cleanup proof is unknown. Tests use shorter private bounds.
 func (c *publisherOwnedChild) finishBefore(noApply bool, until time.Time, reapFor time.Duration) error {
+	return c.finishBeforeContext(context.Background(), noApply, until, reapFor)
+}
+
+func (c *publisherOwnedChild) finishBeforeContext(ctx context.Context, noApply bool, until time.Time, reapFor time.Duration) error {
 	if until.IsZero() || reapFor <= 0 || reapFor > publisherTerminalGrace {
 		return ErrUnavailable
+	}
+	if deadline, ok := ctx.Deadline(); ok && deadline.Before(until) {
+		until = deadline
 	}
 	if cap := time.Now().Add(publisherTerminalGrace); cap.Before(until) {
 		until = cap
@@ -128,11 +136,11 @@ func (c *publisherOwnedChild) finishBefore(noApply bool, until time.Time, reapFo
 	var done, expired, escalated bool
 	end := until
 	for {
-		if !escalated && !time.Now().Before(until) {
+		if !escalated && (ctx.Err() != nil || !time.Now().Before(until)) {
 			expired = true
 		}
 		status, done, err = p.poll() // WNOHANG; exact terminal consumption at most once.
-		if !time.Now().Before(until) {
+		if ctx.Err() != nil || !time.Now().Before(until) {
 			expired = true
 		}
 		if done || err != nil {

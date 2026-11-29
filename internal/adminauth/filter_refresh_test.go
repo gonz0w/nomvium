@@ -201,15 +201,15 @@ func (j *filterJobFixture) produce(context.Context) (filtering.Manifest, error) 
 	j.manifest = m
 	return m, e
 }
-func (j *filterJobFixture) retire() error {
+func (j *filterJobFixture) retire(context.Context) (bool, error) {
 	j.trace = append(j.trace, "retire")
 	if j.afterRetire != nil {
 		j.afterRetire()
 	}
 	if j.fault == "retire" {
-		return ErrUnavailable
+		return false, ErrUnavailable
 	}
-	return nil
+	return false, nil
 }
 func (j *filterJobFixture) runs() []io.Reader {
 	r := make([]io.Reader, len(j.manifest.Runs))

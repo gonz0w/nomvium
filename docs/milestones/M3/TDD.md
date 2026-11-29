@@ -31,6 +31,8 @@ Freeze independent literal expectations before implementation:
 | Cancellation during channel setup before launch | skip process launch, attempt each endpoint close once, and retain the owner if closure is uncertain |
 | Cancellation already visible after launch | send no worker request and require original-child retirement before cleanup |
 | Cancellation during a blocked private-channel read or write | advance the deadline, join the callback, and retain the normal wait, release and cleanup gates |
+| Cancellation or expiry during worker retirement with known cleanup | discard even a successful frame, reclaim verified staging and preserve the acknowledged generation |
+| Cancellation during retirement with unknown wait or cleanup | keep the owner, workspace and charge for recovery |
 | Cancellation during the Pending commit | retain Pending and its owner and withhold the native handoff |
 | Pending commit uncertain | no native call; owner requires recovery |
 | Native failure or settlement/cleanup unknown | Pending retained; next normal update refused |

@@ -24,7 +24,9 @@ func RunManualFilterPublisher(context.Context, io.Reader, io.Writer) error {
 type filterUpdateIO interface {
 	admission(*filterStore) error
 	produce(context.Context) (filtering.Manifest, error)
-	retire() error              // actual original F wait + proved leaf/endpoint-writer retirement
+	// A nil error proves that staging can be reclaimed. Discard is true
+	// when the worker retired after cancellation or expiry.
+	retire(context.Context) (discard bool, err error)
 	runs() []io.Reader          // P's own retained precreated files; no caller-selected paths
 	manual() (io.Reader, error) // actual root-protected current manual snapshot
 	outputs() (io.Writer, io.Writer, error)
@@ -108,7 +110,8 @@ func runFilterUpdate(ctx context.Context, s *filterStore, job filterUpdateIO, na
 		return ErrUnavailable
 	}
 	manifest, produceErr := job.produce(ctx)
-	if e = job.retire(); e != nil {
+	discard, e := job.retire(ctx)
+	if e != nil {
 		return ErrUnavailable
 	}
 	reject := func() error {
@@ -130,7 +133,7 @@ func runFilterUpdate(ctx context.Context, s *filterStore, job filterUpdateIO, na
 		}
 		return ErrInput
 	}
-	if produceErr != nil || ctx.Err() != nil {
+	if produceErr != nil || discard || ctx.Err() != nil {
 		return reject()
 	}
 	var candidate filtering.Candidate

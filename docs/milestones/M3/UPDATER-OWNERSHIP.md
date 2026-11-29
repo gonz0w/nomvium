@@ -40,6 +40,11 @@ not an administrator verifier/manual/private-zone catalog or native operation.
 Its result is a bounded manifest, never retirement/publication authority. P
 waits for its original child and checks the qualified leaf premise, actual wait,
 Release and once-only temporary/control/writer cleanup before reading any run.
+While waiting for the worker, cancellation or expiry permits the existing
+once-only stop request for that original child and the bounded reap window.
+If all retirement checks pass after the limit, discard the result and retire
+staging through the rejection path. An unknown wait, release or cleanup
+keeps the original owner.
 The actual invocation strongly retains child, installation/resource owner, root
 writer and staging on uncertain return. No PID lookup or reconstructed receipt
 is permitted. P exit itself cannot prove F cleanup; durable uncertainty requires

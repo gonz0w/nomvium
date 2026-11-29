@@ -101,6 +101,7 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 		"run-unlisted", "run-length", "run-retired-current", "run-retired-unused",
 		"channel-deadline", "manual-channel-deadline", "setup-cancel", "manual-setup-cancel", "setup-cancel-close",
 		"postlaunch-cancel", "manual-postlaunch-cancel", "exchange-read-cancel", "manual-exchange-write-cancel",
+		"retire-cancel", "manual-retire-cancel", "retire-timeout", "retire-unknown",
 		"prelaunch-cancel", "manual-prelaunch-cancel", "manual", "manual-binding", "manual-healthy-binding", "manual-wait", "manual-native"} {
 		t.Run(scenario, func(t *testing.T) {
 			fault, manualMode := strings.CutPrefix(scenario, "manual")
@@ -114,6 +115,7 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 			setupCanceled := strings.HasPrefix(fault, "setup-cancel")
 			exchangeCanceled := strings.HasPrefix(fault, "exchange-")
 			postlaunchCanceled := fault == "postlaunch-cancel"
+			retireFault := strings.HasPrefix(fault, "retire-")
 			success := fault == "none" || fault == "channel-deadline"
 			s, rootFiles := newFilterStoreFixture(t)
 			var feedFailure string
@@ -121,7 +123,7 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 			// process/socket/wait/signal/limit/security boundaries are intercepted.
 			var base string
 			var e error
-			if runFault || fault == "prelaunch-cancel" || setupCanceled || exchangeCanceled || postlaunchCanceled {
+			if runFault || fault == "prelaunch-cancel" || setupCanceled || exchangeCanceled || postlaunchCanceled || retireFault {
 				base = t.TempDir()
 				if e = os.Chmod(base, 0o700); e != nil {
 					t.Fatal(e)
@@ -383,6 +385,20 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 				if fault == "wait" {
 					return 0, ErrUnavailable
 				}
+				if retireFault {
+					if fault != "retire-timeout" && waits == 1 {
+						cancel()
+					}
+					if kills == 0 {
+						if waits > 1 && fault != "retire-timeout" {
+							return 0, ErrUnavailable
+						}
+						return 0, nil
+					}
+					if fault == "retire-unknown" {
+						return 0, ErrUnavailable
+					}
+				}
 				for _, f := range childFiles {
 					if e := f.Close(); e != nil {
 						t.Fatal(e)
@@ -409,6 +425,23 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 				return nil
 			}}
 			err = inv.run(ctx)
+			if retireFault {
+				_, stageErr := os.Stat(filepath.Join(base, "work-8"))
+				if kills != 1 || channel.closeCount != 1 || native.calls != 0 || manualOpens != 0 {
+					t.Errorf("retirement limits were not honored: stops=%d closes=%d native=%d manual=%d",
+						kills, channel.closeCount, native.calls, manualOpens)
+				}
+				if fault == "retire-unknown" {
+					if err != ErrUnavailable || releases != 0 || j.closed || j.charged == 0 ||
+						!rootFiles.lockHeld || s.state.Phase != "Updating" || stageErr != nil {
+						t.Fatal("unknown retirement lost its owner or stage")
+					}
+				} else if err != ErrInput || releases != 1 || !j.closed || j.charged != 0 ||
+					rootFiles.lockHeld || s.state.Phase != "Clean" || !os.IsNotExist(stageErr) {
+					t.Errorf("known expired retirement retained its stage or accepted output: err=%v phase=%s releases=%d closed=%t stage=%v",
+						err, s.state.Phase, releases, j.closed, stageErr)
+				}
+			}
 			if exchangeCanceled || postlaunchCanceled {
 				if postlaunchCanceled && channel.writes != 0 {
 					t.Errorf("postlaunch cancellation sent a worker request")
@@ -476,7 +509,7 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 			if _, e := cell.start(s, install, q, native, time.Now().Add(time.Minute), 100001); !errors.Is(e, ErrUnavailable) {
 				t.Fatal("invocationcellreused")
 			}
-			if kills != 0 || starts > 1 || waits > 1 || releases > 1 {
+			if kills > 1 || starts > 1 || releases > 1 || !retireFault && (kills != 0 || waits > 1) {
 				t.Fatal("duplicate/foreignprocessaction")
 			}
 			if success {
@@ -491,7 +524,7 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 					t.Fatal("failurepublished")
 				}
 				if fault == "source" || fault == "binding" || fault == "readback" || fault == "prelaunch-cancel" ||
-					fault == "setup-cancel" || runFault || exchangeCanceled || postlaunchCanceled {
+					fault == "setup-cancel" || runFault || exchangeCanceled || postlaunchCanceled || retireFault && fault != "retire-unknown" {
 					if s.state.Phase != "Clean" || rootFiles.lockHeld || native.calls != 0 {
 						t.Fatal("knownrejectionlostlastgood")
 					}
