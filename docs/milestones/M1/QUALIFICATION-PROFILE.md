@@ -1,6 +1,6 @@
 # Native qualification profile
 
-Status: Proposed review candidate; not frozen, executed or accepted.
+Status: Specification frozen by Cam on 2026-11-29. Native load and soak are pending.
 Owner: Cam. Tracking: [#53](https://github.com/gonz0w/nomvium/issues/53).
 Refs [M1 gate #22](https://github.com/gonz0w/nomvium/issues/22) and
 [load/soak #61](https://github.com/gonz0w/nomvium/issues/61).
@@ -9,16 +9,15 @@ Authority: [PRD](PRD.md), [EDD](EDD.md), [Test Design](TDD.md),
 [scope ADR](../../adr/0001-private-scope-and-stability.md) and
 [personal-use gate](../../testing/stability-gate.md).
 
-This document makes the existing proposed budgets reviewable and defines how a
-future run must instantiate them. It does not approve those budgets, select a
-production backend or qualify a release. Git holds the profile and run receipts;
-GitHub holds review status and blockers. Maintainer review freezes the profile specification. A later concrete environment
-and bounded runner admission are also required before a qualifying run. Profile
-review can finish before that runner exists; it does not depend on executing #61.
+Cam approved the [profile from PR #87](https://github.com/gonz0w/nomvium/blob/8d85a7405c04bf2cf45369f8631aec1cd0fd3b9f/docs/milestones/M1/QUALIFICATION-PROFILE.md)
+for OpenBSD 8.0/amd64. The decision covers the target class, isolated topology,
+corpus, connection policy, matched comparisons, budgets, soak and exclusions
+below. Issue #61 owns the concrete host, authenticated runtime and corpus
+identities, bounded runner and admission for a future measurement.
 
 ## Target and topology
 
-The proposed reference target is an AMD64 OpenBSD VM with two reserved vCPUs and
+The reference target is an OpenBSD 8.0/amd64 VM with two reserved vCPUs and
 2 GiB fixed RAM, hardware acceleration, no memory ballooning/CPU oversubscription,
 and separate synthetic client and authority peers. A physical AMD64 alternative
 needs its own reviewed profile and comparison; results cannot be pooled with VM
@@ -66,7 +65,7 @@ affected qualification. Preserve prior failures and receipts.
 
 ## Reference corpus and offered load
 
-Proposed corpus: 128 fixed request definitions, half intended cached and half
+The corpus contains 128 fixed request definitions, half intended cached and half
 private-authority, rotated deterministically within each class. Cached definitions
 include 16 each of signed A, signed AAAA, alias and signed NXDOMAIN; private
 definitions include 16 each of A, AAAA, PTR and NXDOMAIN. Private forward names use
@@ -78,7 +77,7 @@ remain separate functional cases; this corpus does not replace those tests.
 
 Use a fixed 50/50 class mix and equal IPv4 UDP, IPv6 UDP, IPv4 TCP and IPv6 TCP
 shares: eight class/transport streams, 62.5 scheduled queries/second each, 500
-aggregate QPS. The proposed TCP baseline reuses one established connection per
+aggregate QPS. The TCP baseline reuses one established connection per
 stream; connection setup/churn is measured separately and cannot borrow its
 latency result. Each request has one attempt and a two-second deadline, including
 connection/reconnection time when incurred. Preserve every error without retries.
@@ -108,10 +107,9 @@ stream and aggregate, plus per-minute counts/quantiles and maximum latency.
 
 ## Budgets and matched comparison
 
-The original numeric proposals are retained unchanged. New workload details in
-this document are also proposals for review, not measured capabilities.
+Apply these criteria to each qualifying run. Measurements are pending.
 
-| Measure | Proposed criterion | Accounting boundary |
+| Measure | Frozen criterion | Accounting boundary |
 |---|---|---|
 | Reference load | 500 QPS for 30 continuous minutes per arm; 900,000 scheduled requests. | Same corpus/mix/target across matched arms; all eight streams present. |
 | Latency | Intended cached and private/local p95 <=20 ms; <=10% regression against matched baseline. | Require both limits for each stream and aggregate; misses/errors cannot be hidden by reclassification. Compare with-management p95 divided by without-management p95; retain raw durations. |
@@ -120,14 +118,14 @@ this document are also proposals for review, not measured capabilities.
 | Other resources | Record CPU, FDs/limits, cache/log/disk use, controller/authority RSS and peak reload observations. | No invented CPU/FD numeric pass threshold. Exhaustion affecting healthy DNS fails RESOURCE-01; unmeasured peaks remain unavailable. |
 | Baseline soak | 24 continuous hours at the declared 500 QPS mix; 43,200,000 scheduled requests. | Retain all healthy/fault/repair intervals and resource observations; no unexplained attributable errors or unbounded growth. |
 
-Proposed load comparison: three independently fresh pairs, alternating
+Run three independently fresh pairs, alternating
 without/with, with/without, without/with controller order. Each arm measures a
 full 30 minutes after the same bounded warm-up; retain every pair individually,
 with no best-run selection or averaging away a failed arm. Both arms use the same
 source/runtime/configuration/corpus and equivalent initial cache/process state.
 Record client/authority/host resources alongside DUT data.
 
-The with-controller research workload proposes one bounded native status read per
+The with-controller research workload uses one bounded native status read per
 second and one validated synthetic record publication per minute using the exact
 method under review; record every operation and postcondition. No command output
 may grow without a declared cap. Compare with no controller work in the paired arm.
@@ -182,7 +180,7 @@ new database, runtime dependency or synchronization service is approved here.
 
 | Capability | Boundary for this profile |
 |---|---|
-| Native runtime | Exact reviewed OpenBSD AMD64 target and stock native binaries only. Other architectures, physical hardware and versions need separate receipts. |
+| Native runtime | Exact reviewed OpenBSD 8.0/amd64 target and stock native binaries only. Other architectures, physical hardware and versions need separate receipts. |
 | DNS transports | Independent IPv4/IPv6 UDP/TCP, functional fallback and declared TCP baseline; no DoH/DoQ listener acceptance. |
 | DNSSEC | Synthetic private validation island plus complete VALIDATE-01 cases. No root/public chain, live Internet latency, public signing/key rollover or global bypass acceptance. |
 | Private namespaces | Deterministic forward/reverse data and observing-upstream containment. NSD as test peer does not adopt an authority/update backend or M2 ownership semantics. |
@@ -191,20 +189,10 @@ new database, runtime dependency or synchronization service is approved here.
 | Filtering/DHCP | No blocklists, scoped policy, real leases, EdgeWall mutation or generic DHCP-provider acceptance in M1. |
 | Release/operations | No installer, public listener, production configuration, redundancy/HA, live cutover or personal-use permission. |
 
-## Review and freeze procedure
+## Run admission and amendments
 
-For #53, maintainer review must identify the exact document revision, selected
-target class/runtime policy, topology, corpus/mix/connection policy, unchanged
-original budgets, new comparison details and exact scope exclusions. Record this
-specific profile decision in a reviewed Git change linked from #53. Until that
-decision, this document remains proposed and #53 remains open; no label, general
-"continue", unrelated component merge or short sample is profile acceptance.
-
-Concrete host/runtime/corpus hashes and bounded runner design are later run-admission
-conditions owned by #61. They do not block review/freezing of this specification or
-create a reverse dependency on #61. A frozen profile alone cannot admit a run with
-missing environment/collector bounds, and approving those bounds never weakens
-this specification. A material change to the target class, workload or budgets
+Before admitting a #61 run, review the concrete host/runtime/corpus hashes,
+collector bounds and runner design against this profile. A material change to the target class, workload or budgets
 needs a reviewed profile amendment before execution. A later amendment records
 rationale and affected requalification, never retroactively changes an old run's
 oracle or budget. GitHub remains the live acceptance tracker.

@@ -282,7 +282,7 @@ is made by a cross-build or read of a manual.
 
 ## Load and evidence
 
-Run the [proposed profile](PRD.md) against controlled answers. Preserve comparable
+Run the [frozen qualification profile](QUALIFICATION-PROFILE.md) against controlled answers. Preserve comparable
 baseline/candidate corpus, arrival schedule, durations and client counts. Record
 timeouts/RCODEs, p50/p95/p99, CPU/RSS/FDs, cache state, restart/reload timestamps and
 resource recovery. Keep errors visible; do not discard failing samples or infer

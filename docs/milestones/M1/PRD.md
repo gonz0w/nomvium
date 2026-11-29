@@ -22,19 +22,15 @@ implementation decisions, not an operator appliance or personal-use approval.
 | M1-08 | Exercise reboot, full disk/blocked logs, resource pressure and listener/control protections in disposable fixtures. | DNS-07, DNS-09 |
 | M1-09 | Retain repeatable source-bound evidence and verify fixture teardown; mark missing capabilities and failed cases honestly. | DNS-11 |
 
-## Proposed profile and budgets
+## Qualification profile and budgets
 
-The [qualification profile](QUALIFICATION-PROFILE.md) makes these unchanged
-proposals reviewable with explicit topology, workload, measurement and admission
-boundaries. It is not frozen or executed; [#53](https://github.com/gonz0w/nomvium/issues/53)
-tracks the maintainer decision. Historical TCG fixtures do not qualify its performance.
+The [frozen M1 specification](QUALIFICATION-PROFILE.md) selects a disposable,
+hardware-accelerated OpenBSD 8.0/amd64 VM with two reserved vCPUs, 2 GiB fixed
+RAM and independent synthetic peers. The 7.9 TCG lab supplies historical
+functional observations. Selecting a concrete target and admitting the bounded
+runner belong to [#61](https://github.com/gonz0w/nomvium/issues/61).
 
-Initial functional profile: disposable patched OpenBSD 7.9 AMD64, 2 vCPU and
-2 GiB RAM, separate synthetic client and authoritative peers, isolated test
-networks and a separate management path. Refresh the release at entry. This is
-a lab profile, not a hardware/support promise.
-
-Proposed baseline load: 500 queries/second for 30 minutes using a fixed corpus
+The baseline offers 500 queries/second for 30 minutes using a fixed corpus
 of cached and deterministic private-authority answers, with TCP/IPv6 cases retained.
 Compare against the same native fixture without management load. Target cached/
 local p95 <=20 ms and <=10% latency regression; allow no management-attributable
@@ -42,8 +38,7 @@ timeouts, corrupt answers or unexpected SERVFAIL. External Internet latency is
 not a pass/fail input. Record cache misses and designed refusals separately.
 
 Initial resolver RSS target <=256 MiB at this baseline; record peak reload memory,
-CPU, FDs and observed limits. These are proposed budgets to validate/review, not
-measured results. Saturation experiments report the limit and recovery rather than
+CPU, FDs and observed limits. Native measurements are pending. Saturation experiments report the limit and recovery rather than
 claiming unlimited QPS. M1 includes a 24-hour baseline soak; M5 requires a longer
 combined candidate soak including feeds and DHCP. Do not silently weaken budgets.
 
