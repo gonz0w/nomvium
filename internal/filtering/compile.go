@@ -182,7 +182,7 @@ func Compile(p Policy, m Manifest, runs []io.Reader, manual io.Reader, catalog, 
 	}
 	var raw int64
 	var names uint64
-	var sourceRows [MaxSources]uint64
+	feeds := runFeeds{sourceCount: len(p.Sources)}
 	for i, s := range m.Sources {
 		b, e := hex.DecodeString(s.SHA256)
 		if s.Source != p.Sources[i] || s.Bytes < 1 || s.Bytes > MaxSourceBytes || e != nil || len(b) != 32 || hex.EncodeToString(b) != s.SHA256 || s.Names < 1 {
@@ -194,12 +194,15 @@ func Compile(p Policy, m Manifest, runs []io.Reader, manual io.Reader, catalog, 
 		if s.Source.Format == "hosts" {
 			nameBytes -= int64(len(":: "))
 		}
-		if nameBytes < 0 || s.Names > uint64(nameBytes/int64(len("a.b "))) {
+		if nameBytes < 0 || s.Names > uint64(nameBytes/minFeedNameBytes) {
 			return empty, ErrInput
 		}
 		raw += s.Bytes
 		names += s.Names
-		sourceRows[i] = s.Names
+		feeds.budgets[i] = sourceRunBudget{
+			names:      s.Names,
+			extraBytes: nameBytes - int64(s.Names)*minFeedNameBytes,
+		}
 	}
 	if raw > MaxInputBytes {
 		return empty, ErrLimit
@@ -227,7 +230,6 @@ func Compile(p Policy, m Manifest, runs []io.Reader, manual io.Reader, catalog, 
 		return empty, ErrLimit
 	}
 
-	feeds := runFeeds{remaining: sourceRows, sourceCount: len(p.Sources)}
 	for i, input := range runs {
 		r := m.Runs[i]
 		rr := &runReader{lines: newLines(input, r.Bytes), receipt: r, sources: len(p.Sources)}
@@ -245,9 +247,16 @@ func Compile(p Policy, m Manifest, runs []io.Reader, manual io.Reader, catalog, 
 
 type feedStream interface{ next() (string, uint8, error) }
 
+const minFeedNameBytes = int64(len("a.b "))
+
+type sourceRunBudget struct {
+	names      uint64
+	extraBytes int64
+}
+
 type runFeeds struct {
 	heap        runHeap
-	remaining   [MaxSources]uint64
+	budgets     [MaxSources]sourceRunBudget
 	sourceCount int
 	seen        uint8
 }
@@ -262,12 +271,16 @@ func (f *runFeeds) next() (string, uint8, error) {
 	name, mask := f.heap[0].name, uint8(0)
 	for f.heap.Len() > 0 && f.heap[0].name == name {
 		r := heap.Pop(&f.heap).(*runReader)
-		// Count each run row before merging provenance. The raw name
-		// count can be larger after deduplication, never smaller.
-		if f.remaining[r.source] == 0 {
+		// Charge each run row to its source before merging provenance.
+		// The canonical final dot stands in for the raw field separator.
+		// Unobserved names removed by deduplication retain the base charge.
+		budget := &f.budgets[r.source]
+		extraBytes := int64(len(name)) - minFeedNameBytes
+		if budget.names == 0 || extraBytes > budget.extraBytes {
 			return "", 0, ErrInput
 		}
-		f.remaining[r.source]--
+		budget.names--
+		budget.extraBytes -= extraBytes
 		mask |= 1 << r.source
 		ok, e := r.next()
 		if e != nil {

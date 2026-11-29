@@ -17,6 +17,7 @@ Freeze independent literal expectations before implementation:
 | Invalid later run declaration or overlarge chunk | refuse before reading any run |
 | Source name count or run row count exceeds the declared byte capacity | refuse before reading any run or writing candidate artifacts |
 | Shortest domain names or hosts aliases without a final newline | accept exact source and canonical run byte bounds |
+| Observed names exceed one source's declared bytes, including repeat rows across runs and the minimum reserve for deduplicated names | reject the candidate even when other sources have spare bytes and all run digests match |
 | Source failure after earlier runs | no accepted result; existing native policy untouched |
 | Input/canonical/RPZ/record/run limit+1 | reject without unbounded allocation |
 | F retired but P sees a forged override digest | no authority; P reads/enforces actual trusted rules |

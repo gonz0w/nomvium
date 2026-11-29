@@ -36,8 +36,11 @@ run row needs at least seven bytes, including the terminal dot, tab, source
 index and newline. Impossible declarations refuse before any run is read.
 Each enrolled source must appear in the merged input. Count every run row against
 its own source's declared raw name count, including duplicates across runs.
-Within-run deduplication can reduce the count. Source
-receipts and hashes are data, never a process/caller/publication capability.
+Charge each observed name's minimum raw length and separator to the same
+source's byte allowance. A canonical final dot accounts for that separator.
+Reserve the minimum byte charge for declared names missing after within-run
+deduplication. These bounds check consistency with the observed runs. The
+raw-byte receipt and hash come from F and confer no publication authority.
 
 Trusted manual rules use sorted unique `name. TAB block|except LF` records. Both
 input bytes and resulting catalog/RPZ are bounded64MiB and1M records. Protected
