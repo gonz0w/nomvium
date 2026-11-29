@@ -63,6 +63,14 @@ This source correction neither changes the resolver profile nor proves its
 readiness. F's HTTPS implementation is a separate Go package so P does not link its
 HTTP/TLS initialization or gain feed-fetch operations.
 
+The staging owner finishes file and directory sync before the final readback of
+the candidate catalog, RPZ, and any new manual rules. It then rechecks the held
+and named staged files against their original identities and the readback
+observations. Recheck the acknowledged manual input and, for a manual edit, the
+acknowledged catalog against the metadata captured before compilation. Observed
+drift refuses sealing before Pending. These checks assume the existing exclusive
+owner and leave native settlement and recovery as separate gates.
+
 The resolver owner uses separate protected policy/enrollment/state/lock paths.
 Commit Pending after trusted candidate compilation and before any native effect;
 readback, exact policy identity, current revision, exclusive lifetime and native

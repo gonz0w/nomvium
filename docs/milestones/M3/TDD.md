@@ -31,6 +31,7 @@ Freeze independent literal expectations before implementation:
 | M authentication/wrong principal/reference/stale tuple/invalid edit | no positive edit; session logged out, no credential sent to P |
 | Manual response suffix/replay/feed-role magic | refuse before compilation/publication |
 | Manual job original wait/Release or resolver settlement failure | no acknowledgement; retain writer and charges on uncertainty |
+| Staged output or acknowledged input changes during final directory sync | refuse sealing and keep the owner before Pending |
 | Current/config drift or native staged readback mismatch | Pending retained, no settlement callback |
 | Restrictive new-file creation | set only the owned descriptor's exact mode, never global umask |
 | Second successful native-file rotation | only immediately prior generation retained; no unbounded backup set |

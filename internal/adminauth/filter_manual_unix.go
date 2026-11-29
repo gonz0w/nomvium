@@ -83,33 +83,9 @@ func (w *filterWork) compileManual(s *filterStore, expected filterManualRevision
 	if e != nil {
 		return empty, filtering.Artifact{}, e
 	}
-	// Recheck the current path AND held descriptor after consuming every byte.
-	held, he := w.currentCatalog.file.Stat()
-	named, ne := w.base.Lstat("filter.catalog")
-	if he != nil || ne != nil {
-		return empty, filtering.Artifact{}, ErrUnavailable
-	}
-	hf, he := w.calls.facts(held)
-	nf, ne := w.calls.facts(named)
-	if he != nil || ne != nil || hf != f || nf != f || w.verifyManualNext() != nil || w.seal(candidate) != nil {
-		return empty, filtering.Artifact{}, ErrUnavailable
+	// Seal checks the protected inputs and staged candidate after final sync.
+	if e = w.seal(candidate); e != nil {
+		return empty, filtering.Artifact{}, e
 	}
 	return candidate, w.manualArtifact, nil
-}
-
-func (w *filterWork) verifyManualNext() error {
-	if w.manualNext.file == nil {
-		return ErrUnavailable
-	}
-	h, e := w.manualNext.file.Stat()
-	n, e2 := w.dir.Lstat("manual-next")
-	if e != nil || e2 != nil {
-		return ErrUnavailable
-	}
-	hf, e := w.calls.facts(h)
-	nf, e2 := w.calls.facts(n)
-	if e != nil || e2 != nil || hf != nf || !filterIdentity(hf, w.created["manual-next"]) || hf.size != w.manualArtifact.Bytes {
-		return ErrUnavailable
-	}
-	return filterReadback(io.NewSectionReader(w.manualNext.file, 0, hf.size), w.manualArtifact)
 }

@@ -4,8 +4,6 @@
 package adminauth
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"io"
 	"os"
 	"strconv"
@@ -287,49 +285,89 @@ func (w *filterWork) outputs() (io.Writer, io.Writer, error) {
 	w.created["rpz"] = facts
 	return w.catalog.file, w.rpz.file, nil
 }
+
+// stagedFacts requires both views to still designate the original work file.
+func (w *filterWork) stagedFacts(name string, file *os.File, size int64) (verifierFacts, error) {
+	original, owned := w.created[name]
+	if !owned || file == nil {
+		return verifierFacts{}, ErrUnavailable
+	}
+	info, heldErr := file.Stat()
+	named, routeErr := w.dir.Lstat(name)
+	if heldErr != nil || routeErr != nil {
+		return verifierFacts{}, ErrUnavailable
+	}
+	held, heldErr := w.calls.facts(info)
+	route, routeErr := w.calls.facts(named)
+	if heldErr != nil || routeErr != nil || held != route ||
+		!filterIdentity(held, original) || held.size != size {
+		return verifierFacts{}, ErrUnavailable
+	}
+	return held, nil
+}
+
 func (w *filterWork) seal(c filtering.Candidate) error {
-	if !w.retired || w.guard() != nil || w.manual.file == nil {
+	if !w.retired || w.guard() != nil || w.manual.file == nil || w.catalog.file == nil || w.rpz.file == nil {
 		return ErrUnavailable
 	}
-	for _, item := range []struct {
-		name string
-		f    *os.File
-		want filtering.Artifact
-	}{{"catalog", w.catalog.file, c.Catalog}, {"rpz", w.rpz.file, c.RPZ}} {
-		if item.f == nil || w.calls.sync(item.f) != nil {
-			return ErrUnavailable
-		}
-		a, e := item.f.Stat()
-		n, e2 := w.dir.Lstat(item.name)
-		if e != nil || e2 != nil {
-			return ErrUnavailable
-		}
-		af, e := w.calls.facts(a)
-		nf, e2 := w.calls.facts(n)
-		if e != nil || e2 != nil || af != nf || af.uid != 0 || af.mode&0o177777 != 0o100600 || af.links != 1 || af.size != item.want.Bytes || af.size > filtering.MaxArtifactBytes {
-			return ErrUnavailable
-		}
-		h := sha256.New()
-		r := io.NewSectionReader(item.f, 0, filtering.MaxArtifactBytes+1)
-		if count, e := io.Copy(h, r); e != nil || count != item.want.Bytes || hex.EncodeToString(h.Sum(nil)) != item.want.SHA256 {
-			return ErrUnavailable
-		}
+	type stagedArtifact struct {
+		name     string
+		file     *os.File
+		want     filtering.Artifact
+		observed verifierFacts
 	}
-	a, e := w.manual.file.Stat()
-	n, e2 := w.calls.manualStat()
-	if e != nil || e2 != nil {
+	staged := []stagedArtifact{
+		{name: "catalog", file: w.catalog.file, want: c.Catalog},
+		{name: "rpz", file: w.rpz.file, want: c.RPZ},
+	}
+	if w.manualNext.file != nil {
+		staged = append(staged, stagedArtifact{name: "manual-next", file: w.manualNext.file, want: w.manualArtifact})
+	}
+
+	// Complete durable writes before observing the whole candidate. Manual-next
+	// was synced when it was written, before it was consumed by the compiler.
+	if w.calls.sync(w.catalog.file) != nil || w.calls.sync(w.rpz.file) != nil ||
+		w.calls.sync(w.dirSync.file) != nil || w.guard() != nil {
 		return ErrUnavailable
 	}
-	af, e := w.calls.facts(a)
-	nf, e2 := w.calls.facts(n)
-	if e != nil || e2 != nil || af != w.manualFacts || nf != af || w.calls.sync(w.dirSync.file) != nil {
+	for i := range staged {
+		item := &staged[i]
+		facts, err := w.stagedFacts(item.name, item.file, item.want.Bytes)
+		if err != nil || filterReadback(io.NewSectionReader(item.file, 0, filtering.MaxArtifactBytes+1), item.want) != nil {
+			return ErrUnavailable
+		}
+		item.observed = facts
+	}
+
+	if !w.stableInput(w.manual.file, w.calls.manualStat, w.manualFacts) {
 		return ErrUnavailable
+	}
+	if w.currentCatalog.file != nil &&
+		!w.stableInput(w.currentCatalog.file, func() (os.FileInfo, error) { return w.base.Lstat("filter.catalog") }, w.currentCatalogFacts) {
+		return ErrUnavailable
+	}
+	for _, item := range staged {
+		facts, err := w.stagedFacts(item.name, item.file, item.want.Bytes)
+		if err != nil || facts != item.observed {
+			return ErrUnavailable
+		}
 	}
 	if w.guard() != nil {
 		return ErrUnavailable
 	}
 	w.sealed = &c
 	return nil
+}
+
+func (w *filterWork) stableInput(file *os.File, stat func() (os.FileInfo, error), original verifierFacts) bool {
+	info, heldErr := file.Stat()
+	named, routeErr := stat()
+	if heldErr != nil || routeErr != nil {
+		return false
+	}
+	held, heldErr := w.calls.facts(info)
+	route, routeErr := w.calls.facts(named)
+	return heldErr == nil && routeErr == nil && held == original && route == original
 }
 
 // artifacts transfers readers of the actual sealed, still-owned files to the

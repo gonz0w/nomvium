@@ -4,6 +4,7 @@ package adminauth
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -14,7 +15,7 @@ import (
 )
 
 func TestFilterManualHeldFiles(t *testing.T) {
-	for _, fault := range []string{"none", "stale", "catalog-hash", "manual-drift", "legacy", "manual-readback", "missing-catalog-source"} {
+	for _, fault := range []string{"none", "stale", "catalog-hash", "manual-drift", "legacy", "manual-readback", "missing-catalog-source", "late-catalog", "late-rpz", "late-manual-next", "late-current", "late-manual"} {
 		t.Run(fault, func(t *testing.T) {
 			s, disk := newFilterStoreFixture(t)
 			base, e := os.MkdirTemp(filepath.Join("..", "..", ".tools"), "filter-manual-")
@@ -71,13 +72,33 @@ func TestFilterManualHeldFiles(t *testing.T) {
 			if e = s.put(next); e != nil {
 				t.Fatal(e)
 			}
+			var w *filterWork
+			injected := false
 			calls := filterWorkCalls{openBase: func() (*os.Root, error) { return os.OpenRoot(base) }, openManual: func() (*os.File, error) { return os.OpenFile(manualPath, os.O_RDONLY, 0) }, manualStat: func() (os.FileInfo, error) { return os.Lstat(manualPath) }, facts: project, sync: func(f *os.File) error {
 				if fault == "manual-readback" && filepath.Base(f.Name()) == "manual-next" {
 					_, _ = f.WriteAt([]byte("!"), 0)
 				}
+				if w != nil && f == w.dirSync.file && strings.HasPrefix(fault, "late-") && !injected {
+					injected = true
+					switch fault {
+					case "late-manual":
+						return os.WriteFile(manualPath, []byte("alias.ads.example.\tblock\n"), 0o600)
+					case "late-current":
+						return os.WriteFile(filepath.Join(base, "filter.catalog"), []byte("changed after catalog readback"), 0o600)
+					default:
+						member := strings.TrimPrefix(fault, "late-")
+						path := filepath.Join(base, w.name, member)
+						file, err := os.OpenFile(path, os.O_WRONLY, 0)
+						if err != nil {
+							return err
+						}
+						_, err = file.WriteAt([]byte("!"), 0)
+						return errors.Join(err, file.Close())
+					}
+				}
 				return nil
 			}}
-			w, e := newFilterWork(s, &calls)
+			w, e = newFilterWork(s, &calls)
 			if e != nil {
 				t.Fatal(e)
 			}
@@ -95,6 +116,9 @@ func TestFilterManualHeldFiles(t *testing.T) {
 			}
 			c, m, e := w.compileManual(s, expected, filtering.ManualEdit{Name: "alias.ads.example.", Action: "remove"})
 			if fault != "none" {
+				if strings.HasPrefix(fault, "late-") && !injected {
+					t.Fatal("final directory sync fault was not exercised")
+				}
 				if e == nil || w.sealed != nil {
 					t.Fatal("bad current state sealed")
 				}
@@ -105,6 +129,11 @@ func TestFilterManualHeldFiles(t *testing.T) {
 						s.state.Phase != "Updating" || catalogErr != nil || manualErr != nil ||
 						string(gotCatalog) != catalog || string(gotManual) != manual {
 						t.Fatal("incomplete catalog changed the acknowledged files or produced a candidate")
+					}
+				}
+				if fault == "missing-catalog-source" || strings.HasPrefix(fault, "late-") {
+					if c != (filtering.Candidate{}) || m != (filtering.Artifact{}) || s.state.Phase != "Updating" {
+						t.Fatal("failed seal returned a candidate or moved the owner past Updating")
 					}
 					if err := w.close(); err != nil {
 						t.Fatal(err)
