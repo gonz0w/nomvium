@@ -80,14 +80,25 @@ func runIntervals(specs []intervalSpec, sources []chunkSource, paired bool, ques
 
 func run(args []string, out io.Writer) error {
 	var questions *questionSchedule
-	if len(args) >= 2 && (args[0] == "--check-queries" || args[0] == "--check-replies") {
+	if len(args) >= 2 && (args[0] == "--check-queries" || args[0] == "--check-replies" || args[0] == "--verify-positive-rrsigs") {
 		var err error
 		questions, err = loadQuestions(args[1])
 		if err != nil {
 			return err
 		}
-		questions.checkReplies = args[0] == "--check-replies"
-		args = args[2:]
+		questions.checkReplies = args[0] != "--check-queries"
+		if args[0] == "--verify-positive-rrsigs" {
+			if len(args) < 7 {
+				return errors.New("expected CORPUS ANCHOR ANCHOR_SHA256 START_UTC END_UTC and analysis mode")
+			}
+			questions.positive, err = loadPositiveTrust(args[2], args[3], args[4], args[5])
+			if err != nil {
+				return err
+			}
+			args = args[6:]
+		} else {
+			args = args[2:]
+		}
 	}
 	var specs []intervalSpec
 	paired := len(args) == 8 && args[0] == "campaign"
@@ -104,7 +115,12 @@ func run(args []string, out io.Writer) error {
 		}
 	}
 	if len(specs) == 0 {
-		return errors.New("usage: m1-campaign-analysis [--check-queries|--check-replies CORPUS] pilot|arm|soak DIR, or [--check-queries|--check-replies CORPUS] campaign WITHOUT1 WITH1 WITH2 WITHOUT2 WITHOUT3 WITH3 SOAK")
+		return errors.New("usage: m1-campaign-analysis [--check-queries CORPUS | --check-replies CORPUS | --verify-positive-rrsigs CORPUS ANCHOR ANCHOR_SHA256 START_UTC END_UTC] {pilot|arm|soak DIR | campaign WITHOUT1 WITH1 WITH2 WITHOUT2 WITHOUT3 WITH3 SOAK}")
+	}
+	if questions != nil && questions.positive != nil {
+		if err := questions.positive.checkWindow(specs); err != nil {
+			return err
+		}
 	}
 	var dirs []os.FileInfo
 	var sources []chunkSource
