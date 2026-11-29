@@ -168,6 +168,7 @@ type filterUpdaterJob struct {
 	input                                                     *os.File // Borrowed operator stdin, handed only to the original M.
 	hello                                                     filtering.ManualHello
 	edit                                                      *filtering.ManualEdit
+	workspacePrepared, unlaunched                             bool
 }
 
 func (j *filterUpdaterJob) admission(s *filterStore) error {
@@ -186,7 +187,8 @@ func (j *filterUpdaterJob) admission(s *filterStore) error {
 	return nil
 }
 func (j *filterUpdaterJob) produce(ctx context.Context) (filtering.Manifest, error) {
-	if j.started || j.admission(j.root) != nil || j.root.state.Phase != "Updating" {
+	if j.started || j.admission(j.root) != nil || j.root.state.Phase != "Updating" ||
+		j.manualMode != (j.root.state.Operation == "Manual") {
 		return filtering.Manifest{}, ErrNativeQualification
 	}
 	j.started = true
@@ -195,12 +197,13 @@ func (j *filterUpdaterJob) produce(ctx context.Context) (filtering.Manifest, err
 	if e != nil {
 		return filtering.Manifest{}, e
 	}
+	j.workspacePrepared = true
 	_, charge, ok := j.profile.envelope.charge()
 	if !ok {
 		return filtering.Manifest{}, ErrNativeQualification
 	}
 	j.charged = charge
-	if e = j.start(); e != nil {
+	if e = j.start(ctx); e != nil {
 		return filtering.Manifest{}, e
 	}
 	if j.manualMode {
@@ -228,7 +231,10 @@ func (j *filterUpdaterJob) produce(ctx context.Context) (filtering.Manifest, err
 	j.manifest = *response.Manifest
 	return j.manifest, nil
 }
-func (j *filterUpdaterJob) start() error {
+func (j *filterUpdaterJob) start(ctx context.Context) error {
+	if ctx.Err() != nil {
+		return ErrUnavailable
+	}
 	target, want, role, uid, gid := filterUpdaterPath, j.root.policy.UpdaterSHA256, "feed-updater", j.root.policy.UpdaterUID, j.root.policy.UpdaterGID
 	if j.manualMode {
 		target, want, role, uid, gid = filterManagementPath, j.root.policy.ManagementSHA256, "filter-management", j.root.policy.ManagementUID, j.root.policy.ManagementGID
@@ -236,6 +242,9 @@ func (j *filterUpdaterJob) start() error {
 	digest, e := j.profile.base.executableDigest(target)
 	if e != nil || digest != want || j.admission(j.root) != nil || j.manualMode && (j.input == nil || uid == 0 || gid == 0 || !identifier(j.root.policy.Principal) || j.profile.envelope.management == (publisherRoleBound{})) {
 		return ErrNativeQualification
+	}
+	if ctx.Err() != nil {
+		return ErrUnavailable
 	}
 	openNull := func() (*os.File, error) { return os.OpenFile("/dev/null", os.O_RDWR, 0) }
 	pair := publisherManagementPair
@@ -353,8 +362,18 @@ func (l filterFLease) terminal(status publisherProcessStatus) error {
 	return nil
 }
 func (j *filterUpdaterJob) retire() error {
-	if j.work == nil || j.osChild == nil {
+	if !j.workspacePrepared {
 		return ErrUnavailable
+	}
+	if j.osChild == nil {
+		// No child was created and no writer was handed off. Dispose of
+		// the workspace through the same owned-file checks.
+		if j.unlaunched || j.profile.admission(j.root) != nil || j.work.closeWriters() != nil || j.work.markRetired() != nil {
+			return ErrUnavailable
+		}
+		j.unlaunched = true
+		j.charged = 0
+		return nil
 	}
 	// Setup uncertainty still permits one safe retained-original-child wait;
 	// the lease stays poisoned and cannot refund from its result.
@@ -397,7 +416,7 @@ func (j *filterUpdaterJob) artifacts(c filtering.Candidate) (io.Reader, io.Reade
 	return j.work.artifacts(c)
 }
 func (j *filterUpdaterJob) close() error {
-	if j == nil || j.closed || !j.terminal || j.uncertain {
+	if j == nil || j.closed || !(j.terminal || j.unlaunched) || j.uncertain {
 		return ErrUnavailable
 	}
 	j.closed = true

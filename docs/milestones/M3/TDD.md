@@ -26,6 +26,7 @@ Freeze independent literal expectations before implementation:
 | Cancellation before Updating or during its commit | skip worker launch and retain last-good state and feed health. If Updating committed, durably restore Clean with the generation spent |
 | Clean restore fails after a canceled Updating commit | retain Updating and its owner for recovery with no worker or native effects |
 | Cancellation after known worker retirement | close owned staging through the pre-effect rejection path without compiling |
+| Cancellation during successful workspace preparation before process setup | restore Clean through the rejection path after verified stage disposal, with no child launch or native handoff |
 | Cancellation during the Pending commit | retain Pending and its owner and withhold the native handoff |
 | Pending commit uncertain | no native call; owner requires recovery |
 | Native failure or settlement/cleanup unknown | Pending retained; next normal update refused |
@@ -40,6 +41,7 @@ Freeze independent literal expectations before implementation:
 | Sealed artifact handoff | consume actual still-owned readers, reject after close; no digest-selected input |
 | M authentication/wrong principal/reference/stale tuple/invalid edit | no positive edit; session logged out, no credential sent to P |
 | Manual success, rejection or uncertain retirement/settlement | the durable feed attempt, success and rejection fields retain their prior values |
+| Manual workspace | prepare no feed run files or feed endpoint descriptors |
 | Feed refresh succeeds after a recorded source rejection | acknowledge the new feed generation and clear its previous source rejection |
 | Manual response suffix/replay/feed-role magic | refuse before compilation/publication |
 | Manual job original wait/Release or resolver settlement failure | no acknowledgement; retain writer and charges on uncertainty |
