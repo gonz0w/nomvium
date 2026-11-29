@@ -89,7 +89,15 @@ Only feed updates create or open feed run files. Manual edits use their existing
 acknowledged catalog and rule files.
 The actual M handler authenticates and sends one revision-bound edit; P alone
 streams protected current files and reserves native intent. Default P/M entries
-remain refusing. The fixed resolver adapter is constructed after the actual root
+remain refusing. M carries its invocation context into that handler, checks it
+before secret access and between secret/edit reads, and withholds replies after
+observed cancellation. A session created during cancellation is still logged out;
+an uncertain logout remains a cleanup failure. Cancellation during a reply write
+withholds successful child completion but cannot retract bytes already sent.
+The installed preparation also rechecks cancellation after hello/pairing and
+bootstrap, without supplying a native qualification issuer. Blocking input and
+original-child retirement retain their existing bounds and gates. The fixed
+resolver adapter is constructed after the actual root
 opens, consumes still-owned sealed artifacts, checks root config identity, and
 retains exact current/previous product files across atomic replacements.
 

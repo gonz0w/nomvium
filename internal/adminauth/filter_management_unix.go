@@ -45,12 +45,12 @@ func prepareInstalledFilterManagement(ctx context.Context, q filterManagementQua
 		return fail()
 	}
 	h, e := filtering.ReadManualHello(i.channel)
-	if e != nil || q.pairing(h) != nil {
+	if e != nil || ctx.Err() != nil || q.pairing(h) != nil || ctx.Err() != nil {
 		return fail()
 	}
 	i.hello = h
 	i.bootstrap, e = StartBootstrap()
-	if e != nil {
+	if e != nil || ctx.Err() != nil {
 		return fail()
 	}
 	return i, nil
@@ -64,5 +64,5 @@ func (i *filterManagementInvocation) run(ctx context.Context) (result error) {
 			result = ErrUnavailable
 		}
 	}()
-	return runFilterManualCLI(i.bootstrap, i.input, i.channel, i.hello)
+	return runFilterManualCLI(ctx, i.bootstrap, i.input, i.channel, i.hello)
 }
