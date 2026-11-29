@@ -61,9 +61,9 @@ func (r filterCancelAfterRead) Read(p []byte) (int, error) {
 
 func TestFilterActualResolverFiles(t *testing.T) {
 	for _, fault := range []string{"none", "rotate-twice", "restrictive-create", "current-drift", "config-drift",
-		"staged-readback", "staged-after-readback", "staged-directory-drift", "settlement",
+		"staged-readback", "staged-after-readback", "staged-directory-drift", "staged-config-drift", "settlement",
 		"prior-drift", "late-prior-drift", "late-backup-appearance", "rotation-drift", "rotation-backup-drift", "rotation-directory-drift",
-		"mid-rotation-current", "mid-rotation-stage", "mid-rotation-backup", "mid-rotation-canceled",
+		"mid-rotation-current", "mid-rotation-stage", "mid-rotation-backup", "mid-rotation-config", "mid-rotation-canceled",
 		"resolver-cancel-copy", "resolver-cancel-sync", "resolver-cancel-readback",
 		"settlement-drift", "settlement-backup-drift", "settlement-config-drift", "settlement-config-directory-drift"} {
 		t.Run(fault, func(t *testing.T) {
@@ -71,7 +71,7 @@ func TestFilterActualResolverFiles(t *testing.T) {
 			rotationDrift := strings.HasPrefix(fault, "rotation-")
 			midRotation := strings.HasPrefix(fault, "mid-rotation-")
 			resolverCanceled := strings.HasPrefix(fault, "resolver-cancel-")
-			beforeRotation := fault == "staged-after-readback" || fault == "late-backup-appearance" || fault == "staged-directory-drift" || resolverCanceled
+			beforeRotation := fault == "staged-after-readback" || fault == "late-backup-appearance" || fault == "staged-directory-drift" || fault == "staged-config-drift" || resolverCanceled
 			driftCase := strings.HasPrefix(fault, "settlement-") || rotationDrift || beforeRotation || midRotation
 			var base string
 			var e error
@@ -165,6 +165,7 @@ func TestFilterActualResolverFiles(t *testing.T) {
 				drifted = true
 				return nil
 			}
+			configPath := filepath.Join(paths["/var/unbound/etc"], "unbound.conf")
 			catalogPath := filepath.Join(paths[filterNames()[6]], "filter.catalog")
 			replaceDirectory := func(path, name string) error {
 				// Keep the original fixture directory held, then put the
@@ -208,7 +209,7 @@ func TestFilterActualResolverFiles(t *testing.T) {
 				q.after = func() error { return disturb(catalogPath + ".previous") }
 			}
 			if fault == "settlement-config-drift" {
-				q.after = func() error { return disturb(filepath.Join(paths["/var/unbound/etc"], "unbound.conf")) }
+				q.after = func() error { return disturb(configPath) }
 			}
 			if fault == "settlement-config-directory-drift" {
 				q.after = func() error { return replaceDirectory(paths["/var/unbound/etc"], "unbound.conf") }
@@ -263,6 +264,8 @@ func TestFilterActualResolverFiles(t *testing.T) {
 								return disturb(catalogPath + ".next")
 							case "mid-rotation-backup":
 								return disturb(catalogPath + ".previous")
+							case "mid-rotation-config":
+								return disturb(configPath)
 							case "mid-rotation-canceled":
 								cancel()
 							}
@@ -271,6 +274,9 @@ func TestFilterActualResolverFiles(t *testing.T) {
 				}
 				if fault == "staged-directory-drift" && strings.HasSuffix(f.Name(), "filter.catalog.next") {
 					return replaceDirectory(paths["/var/unbound/nomvium"], "filter.rpz")
+				}
+				if fault == "staged-config-drift" && strings.HasSuffix(f.Name(), "filter.catalog.next") {
+					return disturb(configPath)
 				}
 				if fault == "staged-readback" && strings.HasSuffix(f.Name(), "filter.rpz.next") {
 					_, _ = f.WriteAt([]byte("!"), 0)
@@ -404,13 +410,21 @@ func TestFilterActualResolverFiles(t *testing.T) {
 				if beforeRotation {
 					current, err := os.ReadFile(catalogPath)
 					if err != nil || string(current) != currentCatalog {
-						t.Fatal("catalog rotated after detecting drift in its staged file or backup path")
+						t.Fatal("catalog rotated after detecting drift before rotation")
 					}
 					if fault == "late-backup-appearance" {
 						backup, err := os.ReadFile(catalogPath + ".previous")
 						if err != nil || string(backup) != unverifiedBackup {
 							t.Fatal("unexpected backup was overwritten")
 						}
+					}
+				}
+				if fault == "staged-config-drift" {
+					if _, err := os.Stat(catalogPath + ".next"); err != nil {
+						t.Fatal("owned stage was not retained", err)
+					}
+					if _, err := os.Lstat(filepath.Join(paths[filterNames()[2]], "filter.manual.next")); !os.IsNotExist(err) {
+						t.Fatal("staging continued after configuration drift", err)
 					}
 				}
 				if resolverCanceled {
