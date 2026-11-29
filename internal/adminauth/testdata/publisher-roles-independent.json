@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "maximum_bytes": 134217727,
+  "claims": {"management": 1, "checkzone": 1, "begin": 1, "status": 64, "flush": 1, "total": 68},
+  "simultaneous_management": 1,
+  "simultaneous_helpers": 1,
+  "release_requires": ["exact-retained-child", "immutable-start-pid", "unique-ordinal", "child-owned-receipt-pointer", "terminal-wait4", "successful-release", "once-only-owned-descriptor-close", "current-authority", "qualified-leaf"],
+  "uncertainty_retains": ["setup", "start", "close", "wait", "release", "profile-change"],
+  "forbidden_evidence": ["stop-request", "pid-absence", "eof", "rusage-only", "copied-receipt", "stale-receipt"],
+  "positive_native_profile_issued": false,
+  "subsequent_review_minimum_child_charge": "max(qualified-P-peak, child-entry-peak, child-target-peak)",
+  "shared_inherited_mappings": "fully-counted-per-process"
+}

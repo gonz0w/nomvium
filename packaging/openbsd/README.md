@@ -1,0 +1,146 @@
+# OpenBSD 8.0 product package and commissioning source
+
+Refs [#80](https://github.com/gonz0w/nomvium/issues/80), #65/#66 and #70/#71/#73;
+source preparation in Draft219, not release/native acceptance. Nomvium owns
+these recipes, commissioning entries, appliance configuration and instructions.
+Bootweave is an external general-purpose installer, consuming product-owned
+configuration through its generic schema; it must not contain Nomvium dispatch,
+roles or paths. No concrete new profile syntax is invented while that generic
+schema is being finalized. Another qualified installer can use the same fixed
+product interface; this package also stands alone.
+Neither a package nor this ABI requires another suite product at runtime.
+
+## Fixed package closure
+
+The two `Makefile`/`PLIST`/`DESCR` recipes use stock
+[pkg_create(1)](https://man.openbsd.org/OpenBSD-8.0/pkg_create.1), with no custom
+package format, install script, account/credential operation or service hook.
+The explicit `source-package` target requires a nonroot native8.0 build and a
+new private retained work directory. The default target refuses. There is no
+fetch, install, overwrite, signing or cleanup target. Partial builds remain.
+The initial recipe targets native amd64/arm64 and explicitly fixes the Go OS,
+architecture, worker count and empty inherited GOFLAGS; shell target overrides
+cannot silently produce a different package. This is not a broader board/media
+support claim: each supported device still needs its exact native qualification.
+
+- `nomvium-0.0.0.tgz`: fixed C entry and eight Go command images, plus this
+  versioned commissioning contract and Nomvium/Go notices (including Go's bundled
+  x/crypto, x/net, x/sys and x/text notices from the same build tool's GOROOT).
+  Builds are offline with the pinned local
+  Go1.27.4, readonly module graph and two workers. Every entry retains its own
+  qualification refusal; source packaging is not a way to open those gates.
+- `nomvium-nsd-4.15.2p0.tgz`: four fixed NSD command images and upstream license/
+  source manifest. Its local input is exactly
+  `nsd/inputs/nsd-4.15.2.tar.gz`; the existing preparation tool verifies the
+  authenticated archive digest and all patch pre/postimages before a new source
+  tree is built. It uses the approved appliance-local completion patch, not an
+  upstream submission. It conflicts with ports `nsd-*` at the same executable
+  paths. It neither replaces base NSD nor asserts a running backend is qualified.
+
+The product package pins that exact NSD package dependency: the documented
+`pkg_create -P` special specification `=` matches the supplied default version
+exactly. Go/CC/Python are
+build inputs, not new runtime package dependencies. NSD's bundled mini_event and
+parser avoid a new event-library package. Base libc/crypto/ssl and loader remain
+part of the native resource/security closure. Each recipe resolves a required
+library only from one regular nonsymlink native-base filename, refusing ambiguous
+versions, and supplies the resolved `name.major.minor` to `pkg_create -W`.
+This is not a substitute for checking actual built ELF, `+CONTENTS`, matching
+authenticated base/syspatch files and all library requirements on the target.
+
+OpenBSD8.0 base Unbound is deliberately not repackaged or patched. Its retained
+release wrapper1.20 installs the tools in `/usr/sbin`; current fixed Go/C command
+admission now consistently binds `/usr/sbin/unbound-control`. Old7.9 research and
+failed/source receipts keep their original paths and meaning. No alternate-path
+fallback was added. This path correction does not select the proposed two-slot,
+root-refuse, one-worker or allocator profile; that separate decision remains open.
+
+Run `make package-openbsd-go-check` for the compile-only check included in
+`make verify`. It builds the eight Go commands for amd64 and arm64 with the
+same role list, tags and compiler options as the package recipe. The check uses
+the pinned local Go toolchain offline and discards its temporary output. Native
+C compilation, packaging, and installed behavior require separate evidence.
+
+The candidate version names are development inputs, not a released version or
+positive dependency closure. Package bytes and bit reproducibility have not been
+produced/verified. No package tool, native configure/build/probe or role image has
+been executed. A future native build effects packet must cover actual compiler/
+configure probes, owned process cleanup and library/package observation.
+
+## Production commissioning ABI1, bounded initial stage
+
+The exact [contract](commissioning.json) is
+`/usr/local/libexec/nomvium-commission` with no arguments or input stream, invoked
+as the already configured dedicated nonroot management role. It accepts no root
+path, supplied FD, fixture switch, identity, secret or serialized freshness proof.
+Root invocation fails the existing Bootstrap admission. The command's immutable
+native qualification gate currently refuses before every file/credential call.
+
+The real body calls the existing protected Bootstrap, then `EnrollReviewState`.
+Trusted setup must first place the fixed root-owned policy/manual catalog and
+management-owned verifier,0700 directory and empty permanent lock with their
+existing modes. Those are per-instance private inputs, never package defaults.
+The original installer must retain its actual never-started target and validate
+account/namespace/input custody through this one operation and terminal cleanup.
+No pathname, empty directory, hash or this contract grants that authority.
+
+The existing exclusive owner validates principal/reference/incarnation and exact
+assigned zones/manual provenance, then commits generation1 using the existing
+next/write/readback/file+directory sync/lock-last path. It has **no native
+acknowledgement or pending attempt**. Existing state/next refuses; uncertain or
+partial output is retained, with no reset, automatic retry or repair.
+
+The sole success line is `NOMVIUM-COMMISSION/1 PREPARED` plus LF. It means intended
+review state prepared, not published DNS/filter state, serving readiness, a
+transferable capability or finished appliance setup. No issuer fabricates
+`native.state`, `filter.state`, filter receipts, zone settlement or a Ready DNS
+result. Required initial publisher/filter enrollment, actual protected DNS policy
+and service configuration, startup/readback, redacted logging/health and restart
+composition remain implementation/qualification work. They must use their own
+approved authority, not infer it from PREPARED.
+
+Required acceptance still includes exact8.0 packages/base/loader, fresh target,
+root/dedicated role separation, native durable-state failure, NSD queued reload,
+resolver complete-load/cache/in-flight/output settlement, full-feed memory/disk/
+CPU/FD, continuity/crash/recovery and observed install→protect/serve→restart.
+Runtime ceiling805306367 bytes and evidence/export134217727 bytes are unchanged.
+No live package, image, credential, security, DNS or deployment effect is allowed
+by these source checks. No resolver fork or weaker guarantee is adopted.
+
+## Initial publication ledger source: #65/#80
+
+The next fixed root commissioning stage uses the already specified protected
+`publisher.policy` and `publisher.enrollment`, existing root directory/permanent
+lock, and the actual exclusively locked management checkpoint. It requires the
+fresh generation1 Ready frame with no acknowledgement/pending attempt, exact
+manual baseline, policy/incarnation/profile and explicit enrollment SOA serial.
+Epoch1 is only a fresh-instance starting value; this stage is never restore,
+reset, serial guessing or a substitute for original-target custody.
+
+Source acceptance is exclusive durable creation of existing `native.state` in
+**Recovery**, preserving the exact management generation/hash floor and no ACK.
+Clean would incorrectly imply native baseline acceptance. Existing state/next,
+wrong role/catalog/frame, partial write/rename/readback and unknown cleanup refuse
+and retain the original state/ownership. The native fresh-target gate stays false
+before every effect. Reuse the actual recordStore transaction, not another state
+codec or proof provider. No zone file, daemon/config, DNS query, listener, timer,
+credential or publication acknowledgement is created. Ordinary M/P startup must
+remain blocked by Recovery until separate native baseline verification/cleanup.
+
+Use focused pure/synthetic owned-file failure checks, scoped vet/cross-compilation
+and required static hooks with independent source review. No native run or new
+resolver authority follows; the two-slot/guard profile remains unadopted.
+
+The fixed entry is `/usr/local/libexec/nomvium-publication-enroll` with no argv
+or stdin input, invoked only by the actual qualified original offline installer.
+It requires root, existing `/var/db/nomvium-publication`0750/read-GID and permanent
+empty root0600 `native.lock`, root0644 `publisher.policy` and root0640/read-GID
+`publisher.enrollment`. It creates only `native.next` then `native.state`, both
+root0640/read-GID, using the existing publisher layout. Management enrollment must
+already have committed its actual generation1 Ready frame; both permanent locks
+remain held through the state commit. Known input closure precedes lock release;
+uncertain management cleanup also retains the root lock. Failure never creates a
+clean or acknowledged baseline. The sole success line is
+`NOMVIUM-PUBLICATION/1 RECOVERY` plus LF; it reports ledger preparation only.
+The old nonroot `nomvium-commission` ABI remains unchanged. Neither command
+enables native publication, starts a daemon or selects a resolver profile.

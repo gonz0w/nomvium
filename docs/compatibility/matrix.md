@@ -1,5 +1,70 @@
 # Compatibility and evidence
 
+## Runtime resource policy rebaseline —2026-10-22
+
+The [adopted runtime contract](../milestones/M2/publisher-runtime-rebaseline.md)
+sets the complete planning ceiling below768MiB with distinct P/M/helper, resolver,
+authority-generation and owner/setup caps. The maximum allocated groups sum to
+704MiB; remaining bytes are unallocated. This supersedes earlier128MiB runtime
+statements, while historical evidence and logical/export ceilings remain intact.
+No positive numeric native profile, native memory/continuity/cleanup acceptance
+or activation is established. Installed entrypoints keep refusing.
+
+## Publisher concrete role ownership source — 2026-10-21
+
+The [fixed reservation and cleanup contract](../milestones/M2/publisher-role-reservations.md)
+is connected to the installed factory, actual entry process backend, exact
+Wait4/Release receipt and once-only parent channel/capture cleanup. Synthetic
+OS-boundary tests preserve real stores/authentication/protocol. Checked aggregate
+arithmetic charges inherited P fork memory fully per child. This implements
+runtime accounting without issuing numeric native bounds or qualification.
+Native leaf/loader/kernel/complete-memory, crash/update cleanup and NSD/DNS
+acceptance remain open. Disabled installed entrypoints and134217727-byte cap
+remain unchanged; previous full checks cover their historical heads only.
+
+## Explicit enrollment and operator review source — 2026-10-21
+
+[O-OPERATOR/1](../testing/operator-review.md) adds root-held canonical manual-only
+initial input, explicit enrollment, fixed startup/application source, offline
+management-role CLI and authenticated browser/CLI current/review routes. Requests
+borrow one existing Manager reservation through output and add one owner worker.
+The full developer flow uses real retained Mac file operations with explicitly
+projected root/directory-link metadata. An unprojected APFS initial enrollment
+remains honestly refused as commit-unknown when directory links change. No
+production checker was weakened. Native filesystem/RSS/browser/activation and
+management endpoint identity stay unqualified. No default network CLI, listener,
+TLS/key custody, publisher authority or DNS apply/query effect is added.
+
+## Connected intended-state review source — 2026-10-21
+
+The [private file-backed owner integration](../testing/owner-review.md) connects
+protected policy/checkpoint binding, permanent flock lifetime, atomic startup
+generation persistence and shared-Manager authenticated current/candidate review.
+Mac retained synthetic-file checks exercise actual file operations with projected
+root-role metadata; OpenBSD compile is separate. No positive public production
+constructor, service/CLI wiring, seed provenance, native durability/RSS proof or
+publisher/backend authority is supplied. Native qualification and complete DNS
+apply/query/recovery/stability acceptance remain open; Draft219 remains draft.
+
+## Go 1.27.3 source repair — 2026-10-21
+
+The [security repair](../engineering/go-1.27.3-security-review.md) updates the
+development compiler pins and current source profile for GO-2026-6809. Nomvium
+authenticates its own official archive/signatures and source-check results in an
+isolated worktree SDK; shared tools and historical evidence stay unchanged.
+Current-source qualification and all native/product acceptance remain separate.
+
+## Pure owner-checkpoint source — 2026-10-21
+
+The [O-CP/1 codec and staged-startup slice](../testing/owner-checkpoint.md)
+preserves immutable unbound intended/pending/historical data under the adopted
+checkpoint/cold-recovery direction. Its independent80-case contract/literals
+were signed before Go. Portable tests and OpenBSD compile-only checks remain
+distinct from actual storage/lifetime, joint authentication/owner admission,
+restore, native publication and strict134217727-byte qualification. No real
+store/current-owner provider or native effect is introduced. Unannounced VM
+rollback/live cloning remain unsupported; Draft219 stays draft.
+
 ## Adopted COMMAND/v2 transport — implementation in progress
 
 The maintainer explicitly adopted the bounded completion transport for disposable
@@ -135,7 +200,7 @@ paths, requirement IDs and source identities retain their recorded names.
 | NSD processed queries / unfinished TCP answers | [Release-pinned upstream 4.15.2 source review](../research/nsd-tcp-drain.md) and [status-only owned-worker evidence](../testing/native-lab.md#owned-nsd-tcp-capability-findings) | Two native TCP trials completed both 2,000-record answers. Separate host-only analysis verifies complete request reads with 32,744/56,034 response bytes written before each barrier, then completed answers. Four original failed reports remain; unsupported TCP sysctls stay unavailable, server buffers unobserved. Narrow instrumentation/admission coverage only; held-answer publication continuity remains unqualified and prior failures unchanged. Version match does not establish binary/source equivalence; no backend/M1 or personal-use acceptance. |
 | NSD processed-query publication / draining | [48-trial native matrix and separate host analysis](../testing/native-lab.md#nsd-publication-and-drain-research), prompt/five-second delayed reads | All 48 complete queries have unfinished response progress at the control barrier; zero held/fresh query errors, complete old-generation answers and correct new-generation publication recovery. Original overall report remains FAILED for rejected-zone diagnostic wording; signed host-only correction and separate source-bound analysis validate the collected evidence. All eight delayed publication responses finish server writes 2.387–2.619 seconds before read release: no sustained blocked-write/drain-deadline claim. Fresh owned NSD per trial, 15-second configured timeout, sequential loopback scope; server buffers unobserved. Prior failures, load/soak, backend/M1/personal-use acceptance remain pending. |
 | Native record collisions / replacement recovery | NSD 4.15.2, fixed Unbound stub and explicit namespace flush | All 21 phases, 3,851 continuous queries/zero errors and 432 typed observations passed. Three publisher cuts reconciled disk/served drift and address/CNAME/wildcard transitions. Native checker rejected nine candidates and accepted duplicates, mixed TTLs with warning and a CNAME cycle without warning; none were published. Semantic policy, concurrency/durable recovery and backend adoption remain pending; earlier EOF/SERVFAIL evidence remains. |
-| Filtering / RPZ / scoped policy | Unbound target build | M3 design and native evidence pending. |
+| Filtering / RPZ / scoped policy | [M3 filtering contract](../milestones/M3/EDD.md) and portable filtering fixtures | Feed merge and manual recompilation validate enrolled-source coverage, including suppressed and protected provenance. Portable fault tests reject changed staged files and acknowledged inputs during final sync and after sealing. The owner rechecks observations before Pending and at reader handoff. Intercepted settlement tests cover installed artifact, rollback copy and config drift across rotation and settlement. Native OpenBSD resolver settlement, cache behavior, and installed recovery remain pending. |
 | EdgeWall DHCP synchronization | Versioned source/consumer contract | M4 contract and provider evidence pending. |
 | OpenBSD dhcpd export | Adapter candidate | Not implemented or qualified. |
 | Other DHCP providers / DHCPv6 facts | Per-adapter capability | Deferred qualification; no generic support claim. |
@@ -323,3 +388,98 @@ for source acceptance. This does not verify credentials, prove live freshness,
 serialize or persist publication, allocate generations, or grant an apply token.
 No serving, publication, live namespace authority or lease lifecycle is qualified.
 Native ownership/lifetime/memory gates retain their original bounds.
+
+### Administrator verifier/session core (portable source)
+
+[A-CORE/1](../milestones/M2/admin-core-contract.md) implements selected model A:
+a fixed configured verifier/principal, epoch/class-bound browser/CLI sessions,
+64-row capacity, global per-instance login budget, exact-row final admission and
+logout/replacement/clock invalidation. Manager copies share one private state.
+The original independent3-verifier/24-derivation/59-scenario/505-transition
+literal vectors were signed before Go. A later independently authored10-step
+precedence regression extends coverage to60scenarios/515transitions after source
+implementation; it does not reclassify the original pre-Go freeze. Candidate-specific verify/race/bounded-fuzz/static/advisory
+and independent source/evidence review are reported in PR219; old failed secret
+scans remain retained, with public fixture bytes represented without weakening
+controls. Every valid fixture uses deterministic private entropy.
+
+The core alone has no credential-file/HTTP/browser/native adapter, provisioning,
+listener or active-owner/publication authority. The default OS RNG fatal/block
+behavior and actual restart recovery are unqualified. Future trusted bootstrap
+must share one state across adapters and actually stop the old management process
+for replacement. Strict134217727bytes and M1 ownership/lifetime/positive-admission
+proof remain unchanged; portable source caps are not native RSS acceptance.
+
+### Protected administrator verifier bootstrap (portable source)
+
+[A-BOOT/1](../milestones/M2/admin-bootstrap-contract.md) implements a fixed
+OpenBSD-path verifier loader under explicit root-protected ancestry assumptions,
+two capped held-FD reads, before/after metadata comparisons and one reverse close
+attempt per acquired descriptor. A sticky process-global startup publishes one
+shared Manager and opaque policy label; concurrent getters refuse during blocked
+startup, and failed startup cannot reset/retry. Later file changes do not reload it.
+The51configuration/205loader/9script58transition independent expectations were
+signed before bootstrap Go. Candidate-specific verify, explicit OpenBSD/amd64
+package/test compile, race, static/advisory and bounded bootstrap fuzz results
+belong to the new exact-candidate evidence in PR219, separate from old5f checks.
+
+Darwin public-pattern temporary files exercise only backend reads/metadata and
+final symlink refusal. Full-path O_NOFOLLOW relies on the protected ancestry;
+there is no descriptor-relative, malicious sameUID/root atomic snapshot, ACL,
+filesystem deadline, native closure/RSS or default entropy recovery guarantee.
+The later authentication-only A-HTTP handlers are scoped separately below. There
+is still no real provisioning, service entrypoint/listener, CLI executable,
+active-owner bridge, durable publisher or native publication qualification.
+The strict134217727-byte maximum and M1 positive-admission/ownership/lifetime
+gates remain unchanged. The old5f source and failed/successful evidence remain
+historical; new checked source does not retroactively change those receipts.
+
+
+### Authentication protocol handlers (portable in-memory source)
+
+[A-HTTP/1](../milestones/M2/admin-http-contract.md) implements six fixed paths
+and seven browser/CLI-class authentication operations on the same bootstrap
+Manager. One numeric authority binding, shared two-login/sixteen-authenticated
+prebody slots, exact parsed envelopes and closed body grammars, bounded stateless
+prelogin MAC/CSRF, same-row nonrenewing final admission and failed-delivery cleanup
+are source behavior. Full literal response bytes/provider/I/O counts and state
+are replayed against the signed pre-Go26/12/219/8script52step freeze. Model phase,
+slot and absent-owner labels are not production telemetry; separate public
+concurrency/copy tests and source review establish actual shared ownership.
+Later ASCII-header and clock-panic regressions preserve the original literals.
+
+Candidate-specific verify, OpenBSD/amd64 package/test compile without execution,
+race, static/advisory and bounded HTTP fuzz evidence belongs to this exact source
+candidate in PR219. Earlier successful/failed receipts remain historical.
+No production entropy is invoked by valid fixtures; all patterns are public and
+non-authorizing. In-memory Handler Read/Close counts do not qualify net/http's
+own drain/close behavior, raw framing, actual I/O deadlines, listener admission,
+service startup or remote delivery. No current-owner provider, policy resolution,
+record/publication bridge, durable generation architecture or native authority is
+introduced. Strict134217727bytes and native M1 ownership/lifetime/RSS/positive
+admission and real provisioning/publication gates remain unqualified.
+
+## Connected publisher transaction source
+
+The [P-SOURCE/1 transaction core](../testing/publisher-source.md) uses real retained
+synthetic Mac files and explicitly projected root UID/target link metadata.
+Authentication, intent/journal replacement, private protocol, renderer, raw query
+checks and completion sealing are portable source evidence only. The compiled
+`nomvium-publisher` entrypoint refuses before effects. Fixed inherited launch, zone installation and owned command/query adapter source
+now compile; tests execute only retained synthetic file kernels and fake process/
+socket I/O. Positive installed parent/resource/profile qualification and NSD
+settlement remain unavailable, as do memory, crash, continuity and cleanup
+acceptance. The terminal controller now serializes exact-child nonblocking
+reaping with one stop escalation, retaining ownership on timeout/uncertainty;
+its syscall/signal/release tests are synthetic and do not qualify native timing.
+Stock NSD settlement requires a separate backend decision described in the
+[retained-source review](../milestones/M2/publisher-settlement-and-wait.md).
+No DNS serving or
+OpenBSD runtime support follows from source tests/cross-builds.
+
+The [publisher-only linkage build](../milestones/M2/publisher-linkage.md) excludes
+management HTTP/authentication initialization from P, preserving the same private
+transaction/store source and default M behavior. OpenBSD analysis-only artifacts
+retain operational bodies but always abort before product operations; none ran.
+Retained mapped-image accounting still exceeds the unchanged aggregate cap. No
+native memory/resource, publication, cleanup or runtime acceptance is established.

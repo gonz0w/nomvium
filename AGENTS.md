@@ -84,3 +84,24 @@ Follow the [artifact lifecycle](.agent-temper/docs/reference/artifact-lifecycle.
 and [local storage gates and retention](docs/engineering/storage.md) before
 substantial output. Include external run roots and concurrent demand. Preserve
 source, current work, canonical inputs and backing chains; no broad purge.
+
+## Backlog delivery
+
+Follow the authoritative [central delivery contract](https://github.com/gonz0w/suite-standards/blob/5b5a36ea63989357c62eba132bec6f59c9e4f1e3/docs/backlog-delivery.md)
+and [rollout](https://github.com/gonz0w/suite-standards/blob/5b5a36ea63989357c62eba132bec6f59c9e4f1e3/docs/backlog-delivery-rollout.md)
+at Suite-Standards `5b5a36ea63989357c62eba132bec6f59c9e4f1e3`.
+Product independence and installer ownership follow the [central boundary](https://github.com/gonz0w/suite-standards/blob/5b5a36ea63989357c62eba132bec6f59c9e4f1e3/docs/standards.md#product-independence-and-bootweave-boundary). Product profiles, setup/commissioning code and Bootweave usage instructions stay in this repository; Bootweave is an external generic installer with no product dispatch or runtime dependency. Existing execution/authority and qualification holds remain.
+
+Adoption owner: delegated LAB product lane; [issue #221](https://github.com/gonz0w/nomvium/issues/221).
+
+Next outcome/queue: Private A-record apply/resolve and maintained DNS filtering: #65/#66/#70/#71; existing Draft219.
+WIP:2 active batches per repo,1 per implementer; Blocked/Review count.
+Draft219 is one inherited source batch, blocked on native/resource/settlement and the pending MVP guarantee decision. Closed fixture grants are not reusable; installed P/M/F still refuse.
+Checks/holds: make check lint secrets; focused pure/intercepted Go tests, scoped vet and OpenBSD cross-builds as applicable. Full/native acceptance remains required and held; Actions stay disabled.
+
+Local mapping: legacy Validation means source awaiting acceptance; issue text names
+Blocked reasons and it still counts as WIP. Inherited-WIP exception permits only
+this instruction/backlog maintenance within existing batches; no new custom
+architecture batch. Owner: delegated LAB lane; review at2026-10-24 handoff.
+Existing safety, independent review, signatures, evidence and acceptance rules
+remain; this pointer does not enforce unrelated advisory profiles or grant effects.

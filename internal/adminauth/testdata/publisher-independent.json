@@ -1,0 +1,105 @@
+{
+  "source": "independently authored supplied-content expectations before publisher Go; no reviewer execution/file verification",
+  "cases": [
+    {
+      "id": "native-unqualified",
+      "input": "admission absent",
+      "expected": "refuse before journal mutation/launch/effect"
+    },
+    {
+      "id": "bad-frame",
+      "input": "oversize/duplicate/noncanonical/wrong binding",
+      "expected": "refuse without consuming attempt or serial"
+    },
+    {
+      "id": "one-a-success",
+      "input": "clean epoch3; Mgen7; watermark7; serial41; add A",
+      "expected": "pair4 Busy; startup8; Pending9; reserve9/42; Observed; MReady10 ack9; exclusive reread; Clean; terminal proof required"
+    },
+    {
+      "id": "bad-enrollment",
+      "input": "profile/catalog mismatch, unsupported baseline type or exhausted counter",
+      "expected": "refuse; no fabricated ack/wrap/reset"
+    },
+    {
+      "id": "bad-secret",
+      "input": "invalid secret then verified NoApply",
+      "expected": "no owner startup/write/effect; terminal plus exclusive M reread before Clean"
+    },
+    {
+      "id": "pre-handoff-revoke",
+      "input": "revoke after Pending9 before handoff",
+      "expected": "preserve Pending9; zero send; recovery"
+    },
+    {
+      "id": "post-handoff-revoke",
+      "input": "revoke after immutable send admission",
+      "expected": "one admitted operation may complete; no retry or second reservation"
+    },
+    {
+      "id": "bad-pending-binding",
+      "input": "wrong epoch/G/base/target or actual M frame mismatch",
+      "expected": "no native effect"
+    },
+    {
+      "id": "reserve-uncertain",
+      "input": "root reservation durability error",
+      "expected": "no native effect; consumed-or-unknown retained; no retry"
+    },
+    {
+      "id": "zone-refusal",
+      "input": "short write/validation failure/unknown close",
+      "expected": "no reload; retain evidence/recovery; no rollback/close retry"
+    },
+    {
+      "id": "settlement-failure",
+      "input": "reload issued but settlement fails",
+      "expected": "no Observed/success; possible effects remain uncertain"
+    },
+    {
+      "id": "query-failure",
+      "input": "wrong ID/question/RRset/serial/AA/framing/trailing",
+      "expected": "no success receipt; resolver need not AA"
+    },
+    {
+      "id": "completion-failure",
+      "input": "Observed durable; M completion/cleanup fails",
+      "expected": "root non-Clean; actual Pending9 or Ready10 retained; no replay"
+    },
+    {
+      "id": "seal-unproved",
+      "input": "MReady10 but missing child/helper terminal/exclusive lock/reread",
+      "expected": "no Clean/success/replacement"
+    },
+    {
+      "id": "lost-delivery",
+      "input": "Clean sealed then P dies before user receives",
+      "expected": "delivery uncertain; confirm current, never replay9; P cleanup proof still required"
+    }
+  ],
+  "dns": {
+    "id_a": 4660,
+    "name": "host.home.arpa.",
+    "address": "192.0.2.7",
+    "ttl": 60,
+    "direct_hex": "12348400000100010000000004686f737404686f6d6504617270610000010001c00c000100010000003c0004c0000207",
+    "resolver_hex": "12348180000100010000000004686f737404686f6d6504617270610000010001c00c000100010000003c0004c0000207",
+    "tcp_prefix_hex": "0030",
+    "soa_id": 4661,
+    "soa_zone": "home.arpa.",
+    "soa_serial": 42,
+    "soa_ns": "ns.home.arpa.",
+    "soa_rname": "hostmaster.home.arpa.",
+    "soa_hex": "12358400000100010000000004686f6d6504617270610000060001c00c000600010000003c0026026e73c00c0a686f73746d6173746572c00c0000002a00000e1000000258000151800000003c",
+    "soa_tcp_prefix_hex": "004d",
+    "refuse": [
+      "appended byte",
+      "TCP length002f",
+      "wrong address",
+      "direct AA clear",
+      "TC set",
+      "answer self pointerc020",
+      "SOA serial43"
+    ]
+  }
+}

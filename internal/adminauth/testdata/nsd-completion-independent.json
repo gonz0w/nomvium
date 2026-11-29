@@ -1,0 +1,17 @@
+{
+  "source": "Independent supplied-content review, before appliance-local NSD implementation; no executor, file or native verification",
+  "reviewer": "/root/nomvium_publication_review/admin_access_design_review",
+  "tuple": "home.arpa., attempt7, SOA42, expected file hash; old worker111, old main222, new worker333",
+  "cases": [
+    {"id":"idle","input":"idle send gates and empty task queue","expected":"one bound task, no completion"},
+    {"id":"busy","input":"any gate false or previous task pending","expected":"refuse; enqueue nothing"},
+    {"id":"parser-input","input":"actual bytes/hash/SOA mismatch, parse failure or include","expected":"FAILED; no new serving-worker admission or DONE"},
+    {"id":"retirement-pending","input":"parse and worker333 ready; receipts incomplete","expected":"pending; DNS answers cannot complete"},
+    {"id":"complete","input":"exact terminal111+222, worker333 ready, no queued/replacement work","expected":"DONE only for exact tuple"},
+    {"id":"new-exit","input":"worker333 exits","expected":"FAILED; cannot retire111 or222"},
+    {"id":"false-terminal","input":"zero/stopped status, EOF or PID absence","expected":"no retirement bits; EOF/read failure FAILED"},
+    {"id":"timeout","input":"retirement deadline expires","expected":"sticky FAILED; no worker kill/rollback; late receipt cannot revive"},
+    {"id":"unexpected-work","input":"unexpected reload/task after mode entry","expected":"poison; no success or silent ordinary mutation"},
+    {"id":"stale-snapshot","input":"wrong/stale tuple or incoherent shared snapshot","expected":"no matching DONE; no stale fork completion"}
+  ]
+}

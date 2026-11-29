@@ -1,0 +1,90 @@
+# Operator record-review source milestone
+
+[O-OPERATOR/1](../milestones/M2/operator-review-source-contract.md) connects actual
+trusted initial state, durable startup, authentication and submitted-record review.
+It supplies source entrypoints and developer evidence, not an activated service
+or qualified native DNS product. Draft219 remains draft.
+
+The source workflow now supports an explicit root-held canonical **manual-only**
+initial catalog, enrollment into generation1, normal startup into the next
+generation, current-record retrieval and complete candidate review. Normal
+startup never creates a missing checkpoint. In this immutable review profile,
+every startup binds persisted intended bytes to that initial file; future durable
+record changes need the independently authorized publisher contract.
+
+The fixed source interfaces are `EnrollReviewState`, `StartRecordOwner` and
+`StartReviewManagement`. The last composes the same protected Bootstrap/owner and
+HTTP application; it binds no listener and provisions no account/credential.
+Enrollment requires pre-existing protected policy/input/verifier/private directory
+and permanent lock. Existing state/next, unknown cleanup or provenance mismatch
+refuses; evidence is preserved. An absence check under the honest-writer lock is
+not atomic no-replace defense against an excluded malicious namespace actor.
+
+The source command `nomvium-admin current` or `nomvium-admin review CANDIDATE.json`
+is **offline and local to the configured unprivileged management role**. It reads
+one43-character administrator-secret frame plus LF on stdin, authenticates before
+owner startup, then uses the same real owner for current/review. It logs out and
+retires known ownership before printing admitted JSON. No token, transport,
+privilege switching, OS-account helper, daemon stopping, apply or DNS effect is
+added. A contended lock refuses. Commands are source-only and are not executed
+against real configuration/credentials here.
+
+The application also has exact browser/CLI current/review routes. The no-JS
+browser form includes the full current catalog and exact stamp/CSRF. CLI JSON
+embeds a bounded candidate; channel/origin/cookie/bearer rules remain distinct.
+HTTP owns one shared Manager reservation through output and borrows it into the
+one-worker owner boundary. Final post-render admission rechecks that exact live
+owner and session, including on policy errors. Candidate review never persists
+its submitted catalog or grants later apply authority.
+
+Focused developer tests exercise enrollment1 → startup2 → private in-memory
+HTTP CLI login → current → private-A creation review → logout, plus the actual
+offline CLI helper's authenticate → startup7→8 → current/review → cleanup path.
+Malformed credentials cause no owner attempt/write. Tests cover permanent-lock
+contention, initial provenance, appeared-state preservation, browser forms/CSRF,
+foreign/released/class-mismatched reservations, fifteen existing shared slots
+plus one HTTP slot, late logout/retirement, stale/oversize bodies and short/panic
+output. Existing independent literal files stay unchanged. Product Preview
+comparison is differential coverage, not a new independent oracle.
+
+The independent twelve-case contract was frozen before this increment's Go in
+`6eb32d7`; the separately reviewed offline-CLI/endpoint boundary and four additional
+conditions precede local CLI Go in `ef46979`. Review is supplied-content only:
+the reviewer has no executor and verifies no files/hashes/check execution.
+
+The 25-second invocation context supplies checkpoints; it does not prove blocking
+stdin/filesystem/entropy/stdout calls finish in25 seconds. Uncertain I/O is never
+abandoned or refunded on deadline.
+
+All real files are newly created retained synthetic Mac fixtures. Full enrollment
+success explicitly projects UID-0 root facts **and stable target directory-link
+facts**. Actual Mac no-follow/flock/write/fsync/rename/readback operations are
+exercised. APFS's unprojected link-count change is retained as a separate honest
+commit-unknown refusal; no production check is weakened. This qualifies neither
+APFS/OpenBSD durability, protected native ancestry, native link-count semantics,
+crash/power-loss behavior nor the strict **134217727-byte** process maximum.
+
+Default network CLI and an operational listener remain withheld: numeric loopback
+does not authenticate a server, and optional appliance-peer HTTPS ADR0003 does
+not select management TLS/SSH/IPC identity or key custody. The HTTP protocol
+client exists only in a private Darwin in-memory test file; missing transport
+refuses without default/proxy/socket fallback. An unexecuted HTTPS prototype is
+preserved outside Git as unadopted evidence, not a selected architecture.
+
+The next qualification fixture must be a separately authorized disposable
+OpenBSD instance with the exact protected UID/paths/lock/policy/manual catalog,
+public synthetic administrator pattern and retained I/O/cleanup evidence. No
+root-store changes, real credentials, daemon/DNS changes or network exposure are
+needed for the current developer checks. A future verified-listener fixture must
+first pin server identity, credential ownership and bounded connection cleanup;
+it cannot imply production trust from an in-memory exchange.
+
+The one-shot inherited-channel publisher architecture is now approved for
+source implementation. The [connected transaction core](publisher-source.md)
+uses these real management stores and shared authentication; the positive native
+launch/command/query adapters and qualification remain incomplete. Remaining
+before a record can resolve: native storage/RSS, installed caller/profile,
+reload settlement, apply/query, recovery and stability acceptance. Browser
+listener/server identity remains separately unavailable. Unannounced
+VM rollback/live cloning remain unsupported. No actual recovery/fencing, live
+credential/security operation, native DNS or deployment occurs.

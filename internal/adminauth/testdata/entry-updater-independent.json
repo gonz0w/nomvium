@@ -1,0 +1,22 @@
+{
+  "frozen_before_implementation": true,
+  "reviewer": "independent entry_updater_review",
+  "entry": [
+    "unknown role, unqualified profile, malformed bounded argv or mismatched real/effective IDs refuse before effects",
+    "publisher shared permanent lease precedes target inspection and survives exec on fd3",
+    "management and helper never inherit or unlock publisher lease",
+    "both DATA and STACK soft and hard limits are lowered and reread exactly before exec",
+    "unknown, zero, nonfinite, over-ceiling or raising limits refuse",
+    "lease, identity, limit read/set/recheck, close and exec failure never falls back to direct target",
+    "publisher marks inherited lease CLOEXEC before any child and keeps it through kernel exit"
+  ],
+  "updater": [
+    "exclusive same-inode lease alone cannot authorize mutation",
+    "missing, stale, replayed or P-only cleanup authority refuses",
+    "complete nested cleanup and new-invocation exclusion bind exact old generation and owner lifetime",
+    "entry bootstrap is excluded from ordinary update closure",
+    "uncertain mutation or close never reports success"
+  ],
+  "installed": "publisher, management and native entry remain unconditionally unqualified",
+  "native_peak_maximum_bytes": 134217727
+}

@@ -1,0 +1,62 @@
+{
+  "archive_sha256": "bb4d57753c2cc2a641c92dab1021016d25fb4b972920bf4f0bbb8c40c1a9cce2",
+  "upstream_commit": "6b0d95b44f987ab6ed408006629080f743c7f60e",
+  "scope": "Appliance-local source patch only; not installed/native qualification.",
+  "files": [
+    {
+      "file": "Makefile.in",
+      "pre_sha256": "7a15922d9485097267f780be7318d3e00c6a6c5c3122f94bf29b603a807ffc29",
+      "post_sha256": "6ff12567f911cb9a2677c6e28fe13d1112cd35f418127c0e39f484f46a9392d1"
+    },
+    {
+      "file": "nsd.h",
+      "pre_sha256": "e13d484067583c17037c2080f7ddd2fb11369c8d7d8d3716d7dc2de45cd49a7e",
+      "post_sha256": "9c66410cd0a4931d262413c6651b1fb12c46600a4fd68e4c04450f394f38d13d"
+    },
+    {
+      "file": "nsd.c",
+      "pre_sha256": "4a3686e2c5dbf8cd3be86c928fb0da1882c7ccac2e09adccb155ef6c7f0644ca",
+      "post_sha256": "cb62cf28f7f038d431cf03ff9f304090e9dcc2d4514f486a8230043311d68a14"
+    },
+    {
+      "file": "zonec.c",
+      "pre_sha256": "4460025d7c1a7d708a302477fd265cf9426f5dff11a2971b8ace7954e13df899",
+      "post_sha256": "6a89fc19ed24a4b1cf1ca044f0d10af1325441e98bee36b0b5c2112f342ac782"
+    },
+    {
+      "file": "zonec.h",
+      "pre_sha256": "9a8e3e760302433fa9ac9280876e838fe960114c99553cb53afce1f752d401d9",
+      "post_sha256": "ef43d0b48df929f6a54d6f4b3facee6e37a9d7b6e153b89f0c11abb2709fda92"
+    },
+    {
+      "file": "dbaccess.c",
+      "pre_sha256": "d600edf1a75413d93d3f563125a1b59b117bf0b829f4c774fc2cbb21af718c93",
+      "post_sha256": "bf6a14848fc567b945b0c4b50c78719cb2f86c17e296700c4ef39b995a4bfb10"
+    },
+    {
+      "file": "remote.c",
+      "pre_sha256": "88d1083066be16652a3ed651f4934070d42749b3973bd91c49408d1d333d65f2",
+      "post_sha256": "bae497b523a66ab96d632d599d407b2577491ebec5aedd80356cf8b2cbaf53d3"
+    },
+    {
+      "file": "xfrd.c",
+      "pre_sha256": "f39f967847fcaf4ec4d6a1bb7b885edc9f37fb84507219a0f512a71510ff3fe5",
+      "post_sha256": "f382b1b10a073c465979a6ff56aae9b6d113ff3742e3392ba1b7eb68a2a2cb7b"
+    },
+    {
+      "file": "ipc.c",
+      "pre_sha256": "a0dd4fe04accff8b859d2ce86ece55875f1680b9cdaebc7648028caed588e7c2",
+      "post_sha256": "d5be8602a4dc6faac51e7ac36fc352abb50478bc227d24d1cfa715ab26620bff"
+    },
+    {
+      "file": "server.c",
+      "pre_sha256": "2f92c12cbb41477b2351831102941048b1c085991bc1d857037defa960f79ce4",
+      "post_sha256": "43b664db8889c120dfca86f517f560ad532e5d6d100fe98187ab783807697772"
+    },
+    {
+      "file": "xfrd.h",
+      "pre_sha256": "3b1a5518daa4c68afbd199886fdef1a7584f87524be6f4a9952444b5090095c5",
+      "post_sha256": "0d0d0ab5c6ebe9d1f4a00a148a3f62a10f416fc3f2e1aacb5385339679c81133"
+    }
+  ]
+}

@@ -1,0 +1,102 @@
+// SPDX-License-Identifier: BSD-3-Clause
+package feedfetch
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"net/http"
+	"net/netip"
+	"strings"
+	"testing"
+
+	"github.com/gonz0w/nomvium/internal/filtering"
+)
+
+type errorReader struct{}
+
+func (errorReader) Read([]byte) (int, error) { return 0, io.ErrUnexpectedEOF }
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+type observedBody struct {
+	io.Reader
+	closed int
+	fail   bool
+}
+
+func (b *observedBody) Close() error {
+	b.closed++
+	if b.fail {
+		return io.ErrClosedPipe
+	}
+	return nil
+}
+func TestFeedHTTPSIntercepted(t *testing.T) {
+	for _, mode := range []string{"ok", "status", "encoding", "oversize", "truncated", "close", "transport"} {
+		t.Run(mode, func(t *testing.T) {
+			b := &observedBody{Reader: strings.NewReader("ads.example\n"), fail: mode == "close"}
+			if mode == "truncated" {
+				b.Reader = errorReader{}
+			}
+			factory := func(host string) *http.Client {
+				if host != "feeds.example" {
+					t.Fatal("wrong hostname")
+				}
+				return &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+					if r.Method != "GET" || r.Header.Get("Accept-Encoding") != "identity" || r.URL.String() != "https://feeds.example/list.txt" {
+						t.Fatal("wrong fixed request")
+					}
+					if mode == "transport" {
+						return nil, errors.New("synthetic")
+					}
+					resp := &http.Response{StatusCode: 200, Body: b, Header: make(http.Header), ContentLength: -1}
+					if mode == "status" {
+						resp.StatusCode = 302
+					}
+					if mode == "encoding" {
+						resp.Header.Set("Content-Encoding", "gzip")
+					}
+					if mode == "oversize" {
+						resp.ContentLength = filtering.MaxSourceBytes + 1
+					}
+					return resp, nil
+				})}
+			}
+			var output bytes.Buffer
+			var endpoints [filtering.MaxSources]io.Writer
+			endpoints[0] = &output
+			m, e := prepareHTTPS(context.Background(), []filtering.EnrolledSource{{Source: filtering.Source{ID: "test", Format: "domains"}, URL: "https://feeds.example/list.txt"}}, endpoints, factory)
+			if mode == "ok" {
+				if e != nil || len(m.Sources) != 1 || b.closed != 1 {
+					t.Fatal("valid intercepted feed failed")
+				}
+			} else if e == nil || len(m.Sources) != 0 {
+				t.Fatal("failed HTTPS source accepted")
+			}
+			if mode != "transport" && b.closed != 1 {
+				t.Fatal("body not closed exactly once")
+			}
+		})
+	}
+}
+func TestFeedEnrollmentAndPublicAddress(t *testing.T) {
+	for _, url := range []string{"http://feeds.example/list", "https://user:pass@feeds.example/list", "https://feeds.example:443/list", "https://127.0.0.1/list", "https://feeds.example/list?secret=synthetic", "https://feeds.example/list#fragment", "https://FEEDS.example/list", "https://feeds.example/a%2fb"} {
+		if _, e := filtering.EnrollmentHost(filtering.EnrolledSource{Source: filtering.Source{ID: "test", Format: "domains"}, URL: url}); e == nil {
+			t.Fatal("unsupported enrollment accepted")
+		}
+	}
+	for _, s := range []string{"127.0.0.1", "10.0.0.1", "169.254.169.254", "100.64.0.1", "192.0.2.1", "0.0.0.1", "224.0.0.1", "::1", "fc00::1", "fe80::1", "::ffff:8.8.8.8", "2001:db8::1", "64:ff9b::a00:1"} {
+		if publicAddress(netip.MustParseAddr(s)) {
+			t.Fatal("nonpublic destination accepted")
+		}
+	}
+	for _, s := range []string{"8.8.8.8", "2606:4700:4700::1111"} {
+		if !publicAddress(netip.MustParseAddr(s)) {
+			t.Fatal("public address refused")
+		}
+	}
+}

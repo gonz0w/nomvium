@@ -1,0 +1,12 @@
+{
+  "source": "independent supplied-content reply, received before this nonblocking-wait implementation; no executor/file/hash verification",
+  "reviewer": "/root/nomvium_publication_review/admin_access_design_review",
+  "verbatim": "The Wait4 replacement is coherent provided the same private mutex covers exact-PID WNOHANG reconciliation and Kill, with no Process.Wait/other reaper/SIGCHLD auto-reaping. Consume and mark a terminal receipt before Release; Release failure retains cleanup uncertainty but must never re-enable signals. At deadline equality, accept a real terminal receipt for ownership cleanup but retain timeout failure for Finish/NoApply.",
+  "cases": [
+    {"id": "serialized-exact-child", "input": "poll and stop", "expected": "same child mutex covers exact-PID WNOHANG and Kill"},
+    {"id": "exclusive-reaper", "input": "installed profile", "expected": "no Process.Wait, other reaper or SIGCHLD auto-reaping"},
+    {"id": "terminal-before-release", "input": "exact terminal wait receipt", "expected": "mark consumed before one Release; never reap or signal afterward"},
+    {"id": "release-failure", "input": "Release error after terminal receipt", "expected": "cleanup uncertainty and lease retained; never re-enable signals"},
+    {"id": "deadline-equality", "input": "real terminal receipt observed at or beyond deadline", "expected": "consume for cleanup, but normal Finish and NoApply both refuse"}
+  ]
+}

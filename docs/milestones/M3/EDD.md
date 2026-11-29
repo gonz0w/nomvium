@@ -1,0 +1,130 @@
+# M3 filtering engineering contract
+
+One root-invoked P holds the exclusive resolver-filter owner. It runs either
+authenticated manual management or the separately enrolled unprivileged feed
+updater F, never both in the same job. No setuid program, standing privileged
+listener, arbitrary shell, external database or suite runtime dependency.
+The existing NSD owner, zone serial and grant do not authorize this path.
+
+F consumes at most8 enrolled sources,16MiB each/64MiB total decoded and raw input,
+1024 bytes per physical line. Initial uncompressed text only: reject encoded
+compression and unsupported source syntax. Hosts accepts only sink addresses
+0.0.0.0/127.0.0.1/::/::1 and explicit reserved localhost preamble names; domain
+lists have exactly one ASCII LDH name per noncomment line. Canonicalize case and
+an optional terminal dot; reject IP literals, wildcards and empty/root labels.
+Comments start with#; names never receive IDNA or permissive Adblock conversion.
+
+F writes at most8 P-precreated inherited run endpoints, each<=8MiB, total<=64MiB.
+Run records are canonical `name. TAB source-index LF`, sorted and unique per
+run. Bounded sort chunks contain at most250000 rows and8MiB encoded bytes; no
+whole-feed map. F creates no files after exec. P owns child/endpoints, waits for
+actual terminal/known cleanup, validates each run/order/source/bound itself,
+then streaming-merges with its current trusted sorted manual rules. Run declarations
+must fit one producer chunk and carry canonical digests before any run is read.
+Each enrolled source must appear in the merged input. Count every run row against
+its own source's declared raw name count, including duplicates across runs.
+Within-run deduplication can reduce the count. Source
+receipts and hashes are data, never a process/caller/publication capability.
+
+Trusted manual rules use sorted unique `name. TAB block|except LF` records. Both
+input bytes and resulting catalog/RPZ are bounded64MiB and1M records. Protected
+suffixes and exact infrastructure names come from root policy; protection wins
+even over a manual block. Exact exceptions win over every matching exact block.
+The `NVFILTER2` canonical catalog retains every accepted feed name and source
+bitset, including exact-excepted and protected names, plus current manual-only
+rows. Its reason is feed/manual/except/protected; protected policy wins. The
+64MiB/1M catalog bounds cover retained rows, while Candidate.Records counts only
+effective RPZ triggers. An effective-only legacy catalog cannot reconstruct a
+removed exception and is refused for manual-only recompilation. The root owner
+must persist the complete acknowledged catalog as protected
+`/var/db/nomvium-filter/filter.catalog`; its exact hash/length and source ordering
+remain bound to current policy/state. Manual recompilation requires the complete
+acknowledged feed catalog, with at least one retained provenance bit for every
+enrolled source. Suppressed and protected rows count toward that coverage.
+Validate digest syntax before reading the files and enforce the declared catalog
+byte limit during streamed verification. Matching bytes remain evidence supplied
+by the current owner.
+One exact-name block/except/remove streams over the actual acknowledged manual
+file, binding policy/incarnation/current generation/catalog/manual hashes. It
+stages a fresh snapshot and recompiles from retained feed bits without F/network.
+Old manual-only rows never become feed input. Both current files remain unchanged
+until the separate Pending/native transaction installs and settles the candidate.
+P renders an RPZ using relative QNAME owners with CNAME root (NXDOMAIN), never
+PASSTHRU, provider-selected redirects or executable configuration. The filter
+SOA generation is separate from NSD and cannot wrap/reuse. The resolver profile
+requires respip/validator/iterator, no stale answers and no provider logging.
+Canonical QNAME plus the fixed RPZ suffix must fit the254-byte presentation
+owner limit. An unrepresentable candidate refuses as a whole, never drops that
+rule. Effective names whose final label is `rpz-ip`, `rpz-client-ip`, `rpz-nsip`
+or `rpz-nsdname` also refuse the whole candidate: stock RPZ interprets those as
+other trigger types rather than exact QNAMEs. Those labels earlier in a name
+remain ordinary QNAMEs; protected/excepted catalog-only rows emit no trigger.
+This source correction neither changes the resolver profile nor proves its
+readiness. F's HTTPS implementation is a separate Go package so P does not link its
+HTTP/TLS initialization or gain feed-fetch operations.
+
+The staging owner finishes file and directory sync before the final readback of
+the candidate catalog, RPZ, and any new manual rules. It then rechecks the held
+and named staged files against their original identities and the readback
+observations. Recheck the acknowledged manual input and, for a manual edit, the
+acknowledged catalog against the metadata captured before compilation. Observed
+drift refuses sealing before Pending. Retain the verified file metadata through
+the transaction. Recheck it just before committing Pending and again before
+releasing readers to the resolver adapter. A failed check before Pending preserves
+the last-good generation. A failure after Pending withholds readers and retains
+Pending and its ownership for recovery. The resolver still verifies copied bytes.
+These observations assume the existing exclusive owner and do not establish
+native settlement or recovery.
+
+The resolver owner uses separate protected policy/enrollment/state/lock paths.
+Commit Pending after trusted candidate compilation and before any native effect;
+readback, exact policy identity, current revision, exclusive lifetime and native
+settlement/cleanup must all hold before acknowledgement. A point query or
+flush_zone success is insufficient: retained flush_zone only expires selected
+entries and is not proved complete cache/in-flight/all-worker settlement.
+No positive installed native capability is supplied by these source changes.
+
+Feed workspace closure is old catalog+old RPZ+F runs+new catalog+new RPZ+current
+manual+bounded metadata/temporary overhead: six64MiB groups=384MiB before overhead.512MiB is a
+planning candidate only. New F inherited descriptors/syscalls, file size and
+closed resource envelope require native proof; the old4-FD M profile does not
+cover F. Keep P/M-or-F/helper overlap within the existing adopted group ceilings.
+
+Manual compilation also retains old/new manual snapshots (up to64MiB each).
+Its source workspace is old catalog/RPZ + new catalog/RPZ + old/new manual =
+384MiB before metadata/native-copy/rollback overhead; F's run group is absent.
+The former320MiB list omitted manual bytes.512MiB remains only a planning
+candidate, not a complete native storage/RAM proof or an increased hard limit.
+
+The connected installation adapter additionally copies bounded native `.next`
+files and retains the exact previously acknowledged catalog/manual/RPZ set.
+It verifies the old `.previous` set against durable Previous metadata before
+retiring only those superseded product files, then atomically renames each
+current file to `.previous` and each sealed `.next` to current. Pending spans
+all three files. After all rotations and syncs, verify both the installed set
+and the immediately prior rollback set against their expected digests and file
+identities. This reads at most three additional bounded artifacts and writes no
+extra copies. Compare those file observations and the enrolled configuration
+observation immediately before and after settlement. The final comparisons use
+metadata without another full-file hash. A partial
+rename, drift, failed readback, unknown native settlement, or failed cleanup
+retains Pending and prevents acknowledgement or another normal update.
+Historical development evidence is never in these fixed product paths.
+
+Conservatively the complete feed/manual installation path may hold nine64MiB
+groups (576MiB) before metadata/native filesystem overhead, as compiler staging
+remains until settlement. The earlier512MiB workspace candidate does NOT bound
+this path. Exact disk sizing/quota/crash behavior remains to qualify;576MiB is
+an estimate, not an admitted profile or a RAM-cap change. The805306367-byte
+aggregate runtime target and evidence/export ceilings remain unchanged.
+
+Manual source uses the separate fixed filter-management executable, inherited
+operator stdin plus private fd3 only (null stdout/stderr), `stdio rpath` final
+promises, and separately enrolled M UID/GID/image. F UID/GID must differ. P never
+parses the credential. M's existing shared Bootstrap/Manager authenticates the
+single principal, checks the exact current tuple and logs out before successful
+process completion. NVMANU1 framed canonical messages are bounded32768 bytes;
+one CLI edit body is bounded4096 bytes after the fixed secret line. Neither a
+message nor a Manager Context is transferable publication authority. The actual
+original M wait/Release/channel proof and qualified parent/leaf/profile remain
+required; no issuer is added. Manual jobs do not consume/reset the daily F clock.

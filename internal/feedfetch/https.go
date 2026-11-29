@@ -1,0 +1,151 @@
+// SPDX-License-Identifier: BSD-3-Clause
+package feedfetch
+
+import (
+	"context"
+	"crypto/tls"
+	"errors"
+	"io"
+	"net"
+	"net/http"
+	"net/netip"
+	"strings"
+	"time"
+
+	"github.com/gonz0w/nomvium/internal/filtering"
+)
+
+var nonPublicPrefixes = []netip.Prefix{
+	netip.MustParsePrefix("0.0.0.0/8"), netip.MustParsePrefix("100.64.0.0/10"), netip.MustParsePrefix("192.0.0.0/24"),
+	netip.MustParsePrefix("192.0.2.0/24"), netip.MustParsePrefix("198.18.0.0/15"), netip.MustParsePrefix("198.51.100.0/24"),
+	netip.MustParsePrefix("203.0.113.0/24"), netip.MustParsePrefix("240.0.0.0/4"), netip.MustParsePrefix("2001:db8::/32"),
+	netip.MustParsePrefix("192.88.99.0/24"), netip.MustParsePrefix("2001::/23"),
+	netip.MustParsePrefix("64:ff9b::/96"), netip.MustParsePrefix("64:ff9b:1::/48"), netip.MustParsePrefix("2002::/16"),
+}
+
+func publicAddress(a netip.Addr) bool {
+	if !a.IsValid() || a.Is4In6() || a.Zone() != "" || !a.IsGlobalUnicast() || a.IsPrivate() || a.IsLoopback() || a.IsLinkLocalUnicast() {
+		return false
+	}
+	if a.Is6() && !netip.MustParsePrefix("2000::/3").Contains(a) {
+		return false
+	}
+	for _, p := range nonPublicPrefixes {
+		if p.Contains(a) {
+			return false
+		}
+	}
+	return true
+}
+
+func feedClient(host string) *http.Client {
+	t := &http.Transport{
+		Proxy: nil, DisableKeepAlives: true, DisableCompression: true, MaxConnsPerHost: 1,
+		MaxResponseHeaderBytes: 16384, TLSHandshakeTimeout: 10 * time.Second, ResponseHeaderTimeout: 10 * time.Second,
+		TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12},
+	}
+	t.DialContext = func(ctx context.Context, network, address string) (net.Conn, error) {
+		if network != "tcp" || address != net.JoinHostPort(host, "443") {
+			return nil, filtering.ErrInput
+		}
+		ips, e := net.DefaultResolver.LookupNetIP(ctx, "ip", host)
+		if e != nil || len(ips) == 0 || len(ips) > 32 {
+			return nil, filtering.ErrInput
+		}
+		// Validate the complete answer, then dial that pinned address directly;
+		// TLS still verifies the original enrolled hostname. No proxy or relookup.
+		for _, ip := range ips {
+			if !publicAddress(ip) {
+				return nil, filtering.ErrInput
+			}
+		}
+		d := net.Dialer{Timeout: 10 * time.Second}
+		return d.DialContext(ctx, "tcp", net.JoinHostPort(ips[0].String(), "443"))
+	}
+	return &http.Client{Transport: t, Timeout: time.Minute, CheckRedirect: func(*http.Request, []*http.Request) error { return filtering.ErrInput }}
+}
+
+type lazyFeed struct {
+	ctx            context.Context
+	source         filtering.EnrolledSource
+	client         *http.Client
+	body           io.ReadCloser
+	opened, closed bool
+	closeErr       error
+}
+
+func (f *lazyFeed) close() error {
+	if f.closed {
+		return f.closeErr
+	}
+	f.closed = true
+	if f.body != nil {
+		f.closeErr = f.body.Close()
+	}
+	f.client.CloseIdleConnections()
+	return f.closeErr
+}
+func (f *lazyFeed) Read(p []byte) (int, error) {
+	if f.closed {
+		if f.closeErr != nil {
+			return 0, f.closeErr
+		}
+		return 0, io.EOF
+	}
+	if !f.opened {
+		f.opened = true
+		req, e := http.NewRequestWithContext(f.ctx, http.MethodGet, f.source.URL, nil)
+		if e != nil {
+			return 0, filtering.ErrInput
+		}
+		req.Header.Set("Accept-Encoding", "identity")
+		resp, e := f.client.Do(req)
+		if e != nil {
+			return 0, filtering.ErrInput
+		}
+		f.body = resp.Body
+		if resp.StatusCode != http.StatusOK || resp.Uncompressed || resp.ContentLength > filtering.MaxSourceBytes || resp.Header.Get("Content-Encoding") != "" && resp.Header.Get("Content-Encoding") != "identity" {
+			return 0, filtering.ErrInput
+		}
+	}
+	n, e := f.body.Read(p)
+	if errors.Is(e, io.EOF) {
+		if ce := f.close(); ce != nil {
+			return n, ce
+		}
+	}
+	return n, e
+}
+
+// PrepareHTTPS is the production F ingestion path. It opens at most one feed
+// connection at a time, never logs URLs or error bodies, and uses ordinary TLS
+// hostname/chain verification. Caller owns P's fixed output endpoints and total
+// job deadline. This is not reachable from an installed/admitted service yet.
+func PrepareHTTPS(ctx context.Context, sources []filtering.EnrolledSource, endpoints [filtering.MaxSources]io.Writer) (filtering.Manifest, error) {
+	return prepareHTTPS(ctx, sources, endpoints, feedClient)
+}
+func prepareHTTPS(ctx context.Context, sources []filtering.EnrolledSource, endpoints [filtering.MaxSources]io.Writer, newClient func(string) *http.Client) (result filtering.Manifest, err error) {
+	if ctx == nil || len(sources) < 1 || len(sources) > filtering.MaxSources {
+		return filtering.Manifest{}, filtering.ErrInput
+	}
+	feeds := make([]*lazyFeed, 0, len(sources))
+	inputs := make([]filtering.Input, 0, len(sources))
+	defer func() {
+		for _, f := range feeds {
+			if e := f.close(); e != nil {
+				result = filtering.Manifest{}
+				err = e
+			}
+		}
+	}()
+	for _, s := range sources {
+		host, e := filtering.EnrollmentHost(s)
+		if e != nil {
+			return filtering.Manifest{}, e
+		}
+		f := &lazyFeed{ctx: ctx, source: s, client: newClient(strings.TrimSuffix(host, "."))}
+		feeds = append(feeds, f)
+		inputs = append(inputs, filtering.Input{Source: s.Source, Reader: f})
+	}
+	return filtering.Prepare(inputs, endpoints)
+}

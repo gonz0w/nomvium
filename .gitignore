@@ -9,3 +9,6 @@ coverage.out
 .env
 *.key
 *.pem
+/packaging/openbsd/.source-package/
+/packaging/openbsd/nsd/.source-package/
+/packaging/openbsd/nsd/inputs/

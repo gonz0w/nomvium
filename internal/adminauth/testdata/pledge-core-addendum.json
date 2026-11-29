@@ -1,0 +1,13 @@
+{
+  "timing": "Received after f98f94a and initial pledge C; frozen before CORE implementation. Not a pre-pledge oracle.",
+  "reviewer": "entry_updater_review",
+  "required_core_soft_and_hard": 0,
+  "roles": "every target role including publisher",
+  "expectations": [
+    "CORE get/set/reread happens before target exec and before child pledge",
+    "any CORE syscall failure or nonzero readback prevents pledge/exec",
+    "zero is fixed, never a configurable positive core allowance",
+    "no fallback or installed activation; test syscalls are redirected, no real core/limit experiment"
+  ],
+  "scope": "Prevents this kernel core-dump route; no debugger/swap or other exfiltration proof is implied."
+}

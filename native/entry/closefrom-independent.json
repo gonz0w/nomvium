@@ -1,0 +1,29 @@
+{
+  "scope": "Independent target-API oracle supplied before the descriptor-adapter correction; no native execution authority.",
+  "base": "892704b2ea4468fff3b2045cc4eb5cbd3ccd6678",
+  "reviewer": "nomvium_management_source_review",
+  "retained_source_sha256": "fb305c553059b48e8ee64539f392b783cb38a67865823f6f6a94f3b220a1268b",
+  "primary_evidence": [
+    "include/unistd.h:491 declares int closefrom(int)",
+    "lib/libc/sys/closefrom.2:50-54 documents empty-range EBADF and interrupted EINTR",
+    "regress/lib/libpthread/closefrom/closefrom.c:35-38 requires a second call to return -1/EBADF"
+  ],
+  "thresholds": {"publisher": 3, "management": 4, "checkzone": 3, "nsd-control": 3, "unbound-control": 3},
+  "results": [
+    {"return": 0, "errno": "0", "accept": true},
+    {"return": 0, "errno": "EINTR", "accept": true},
+    {"return": -1, "errno": "EBADF", "accept": true},
+    {"return": -1, "errno": "EINTR", "accept": false},
+    {"return": -1, "errno": "EIO", "accept": false},
+    {"return": -1, "errno": "0", "accept": false},
+    {"return": 1, "errno": "EBADF", "accept": false}
+  ],
+  "obligations": [
+    "Exactly one pruning call at the fixed role threshold; no retry or descriptor scan.",
+    "Management requires valid fd3 socket metadata and SOCK_STREAM checks before pruning.",
+    "Failed fd3 checks perform no pruning or downstream entry operation.",
+    "Any pruning refusal returns78 with zero lease/image/limit/pledge/exec calls.",
+    "Exercise the actual system descriptor adapter through nv_entry with all descriptor syscalls intercepted.",
+    "Production qualification remains refusing; the linked production binary is never executed."
+  ]
+}

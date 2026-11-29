@@ -13,7 +13,7 @@ check: storage-git-check
 	sh tools/check-repo.sh
 
 lint:
-	.tools/bin/shellcheck tools/check-repo.sh tools/go.sh tools/native/*.sh tools/internal/bootstrapauthority/image-stage.sh .githooks/pre-commit .githooks/commit-msg
+	.tools/bin/shellcheck tools/check-repo.sh tools/go.sh packaging/openbsd/build-go.sh tools/native/*.sh tools/internal/bootstrapauthority/image-stage.sh .githooks/pre-commit .githooks/commit-msg
 
 test:
 	.tools/venv/bin/python3 -m unittest discover -s tools/tests -v
@@ -40,7 +40,24 @@ go-check: storage-preflight
 	GOOS=openbsd GOARCH=amd64 CGO_ENABLED=0 sh tools/go.sh build ./tools/research-patch
 	GOOS=openbsd GOARCH=amd64 CGO_ENABLED=0 sh tools/go.sh test -c -o .tools/build/research-patch-tests-openbsd-amd64 ./tools/research-patch
 
-verify: check lint test secrets go-check
+# P role selection is local to this command; never apply it to M or ./....
+.PHONY: publisher-openbsd-compile publisher-linkage-compile
+publisher-openbsd-compile: storage-preflight
+	@mkdir -p .tools/build
+	GOOS=openbsd GOARCH=amd64 CGO_ENABLED=0 sh tools/go.sh build -trimpath -tags=nomvium_publisher -o .tools/build/nomvium-publisher-role-openbsd-amd64 ./cmd/nomvium-publisher
+
+# Compile-only analysis images. Tagged init aborts before product operations;
+# loader/runtime initialization is not suppressed. Never execute or install.
+publisher-linkage-compile: storage-preflight
+	@mkdir -p .tools/build
+	GOOS=openbsd GOARCH=amd64 CGO_ENABLED=0 sh tools/go.sh build -trimpath -tags=nomvium_publisher,nomvium_linksize -o .tools/build/analysis-only-publisher-openbsd-amd64 ./cmd/nomvium-publisher
+	GOOS=openbsd GOARCH=amd64 CGO_ENABLED=0 sh tools/go.sh build -trimpath -tags=nomvium_linksize -o .tools/build/analysis-only-management-openbsd-amd64 ./cmd/nomvium-management
+
+.PHONY: package-openbsd-go-check
+package-openbsd-go-check:
+	sh packaging/openbsd/build-go.sh check
+
+verify: auth-oracle checkpoint-oracle check lint test secrets go-check package-openbsd-go-check
 
 native-lab: storage-image-preflight
 	.tools/venv/bin/python3 tools/dns-lab.py
@@ -70,6 +87,35 @@ model-fuzz: storage-preflight
 	sh tools/go.sh test ./internal/records -run '^$$' -fuzz '^FuzzModel$$' -fuzztime=3s -parallel=1 -timeout=20s
 	sh tools/go.sh test ./internal/records -run '^$$' -fuzz '^FuzzManualPreview$$' -fuzztime=3s -parallel=1 -timeout=20s
 	sh tools/go.sh test ./internal/records -run '^$$' -fuzz '^FuzzManualAdmission$$' -fuzztime=3s -parallel=1 -timeout=20s
+
+.PHONY: auth-oracle auth-race auth-fuzz
+auth-oracle:
+	.tools/venv/bin/python3 internal/adminauth/testdata/oracle.py --check
+	.tools/venv/bin/python3 internal/adminauth/testdata/bootstrap-oracle.py --check
+	.tools/venv/bin/python3 internal/adminauth/testdata/http-oracle.py --check
+auth-race: storage-preflight
+	sh tools/go.sh test -race -count=1 -timeout=60s ./internal/adminauth
+auth-fuzz: storage-preflight
+	sh tools/go.sh test ./internal/adminauth -run '^$$' -fuzz '^FuzzSessionCore$$' -fuzztime=3s -parallel=1 -timeout=20s
+	sh tools/go.sh test ./internal/adminauth -run '^$$' -fuzz '^FuzzBootstrap$$' -fuzztime=3s -parallel=1 -timeout=20s
+	sh tools/go.sh test ./internal/adminauth -run '^$$' -fuzz '^FuzzHTTP$$' -fuzztime=3s -parallel=1 -timeout=20s
+
+.PHONY: auth-openbsd-compile
+auth-openbsd-compile: storage-preflight
+	@mkdir -p .tools/build
+	GOOS=openbsd GOARCH=amd64 CGO_ENABLED=0 sh tools/go.sh test -c -o .tools/build/adminauth-tests-openbsd-amd64 ./internal/adminauth
+
+.PHONY: checkpoint-oracle checkpoint-race checkpoint-fuzz checkpoint-openbsd-compile
+checkpoint-oracle:
+	.tools/venv/bin/python3 internal/ownercheckpoint/testdata/oracle.py --check
+	.tools/venv/bin/python3 internal/ownercheckpoint/testdata/boundary-addendum.py --check
+checkpoint-race: storage-preflight
+	sh tools/go.sh test -race -count=1 -timeout=60s ./internal/ownercheckpoint
+checkpoint-fuzz: storage-preflight
+	sh tools/go.sh test ./internal/ownercheckpoint -run '^$$' -fuzz '^FuzzCheckpoint$$' -fuzztime=3s -parallel=1 -timeout=30s
+checkpoint-openbsd-compile: storage-preflight
+	@mkdir -p .tools/build
+	GOOS=openbsd GOARCH=amd64 CGO_ENABLED=0 sh tools/go.sh test -c -o .tools/build/ownercheckpoint-tests-openbsd-amd64 ./internal/ownercheckpoint
 
 .PHONY: storage-preflight storage-image-preflight storage-git-check
 storage-preflight:

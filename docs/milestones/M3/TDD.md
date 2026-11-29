@@ -1,0 +1,103 @@
+# M3 focused failure and native acceptance tests
+
+Freeze independent literal expectations before implementation:
+
+| Input/transition | Expected result |
+| --- | --- |
+| Hosts sink+mixed-case name, duplicate feed names | canonical unique name with merged source provenance |
+| Complete plain feed, blank/comment lines | accepted; raw byte hash includes all input |
+| Adblock, redirect hosts, wildcard, IP, bad labels, overlong line, truncated I/O | whole candidate rejected |
+| Exact exception on alias name | only that exact trigger removed; target trigger retained |
+| Protected private suffix or infrastructure name | no RPZ trigger, including manual block |
+| Unsorted, duplicate, wrong-source, oversize or short-write run | rejected; no publication |
+| Missing enrolled source or excess rows attributed to one source | reject even when aggregate counts and run digests match |
+| Duplicate names within a source and across valid runs | accept bounded counts and merge exact provenance |
+| Invalid later run declaration or overlarge chunk | refuse before reading any run |
+| Source failure after earlier runs | no accepted result; existing native policy untouched |
+| Input/canonical/RPZ/record/run limit+1 | reject without unbounded allocation |
+| F retired but P sees a forged override digest | no authority; P reads/enforces actual trusted rules |
+| Candidate failure before Pending | last-good state retained; no native call |
+| Pending commit uncertain | no native call; owner requires recovery |
+| Native failure or settlement/cleanup unknown | Pending retained; next normal update refused |
+| Known clean success | exact candidate/generation acknowledgement only after durable completion |
+| Rollback | new generation, same validation/settlement/cleanup gates |
+| Remove exact exception with a retained feed entry | restore that feed trigger without downloading feeds |
+| Remove manual-only block | remove it, never turn it into feed provenance |
+| Legacy effective-only/wrong-hash/unsorted retained catalog | refuse manual recompilation; current files unchanged |
+| Matching retained hash with missing enrolled-source bits | refuse candidate and preserve acknowledged files |
+| Malformed catalog/manual digest declaration | refuse before input or staging I/O |
+| Wrong current revision/manual drift/new-manual readback failure | no sealed candidate or native publication |
+| Sealed artifact handoff | consume actual still-owned readers, reject after close; no digest-selected input |
+| M authentication/wrong principal/reference/stale tuple/invalid edit | no positive edit; session logged out, no credential sent to P |
+| Manual response suffix/replay/feed-role magic | refuse before compilation/publication |
+| Manual job original wait/Release or resolver settlement failure | no acknowledgement; retain writer and charges on uncertainty |
+| Staged output or acknowledged input changes during final directory sync | refuse sealing and keep the owner before Pending |
+| Drift after sealing before Pending | refuse the update and preserve the acknowledged generation |
+| Drift at reader handoff after Pending | release no readers, retain Pending and the owner for recovery |
+| Current/config drift or native staged readback mismatch | Pending retained, no settlement callback |
+| Earlier installed file changes during a later rotation | retain Pending and withhold settlement |
+| Rotated rollback copy changes during a later rotation | retain Pending and withhold settlement |
+| Installed file, rollback copy or enrolled config changes during settlement | withhold acknowledgement and retain Pending and the owner |
+| Restrictive new-file creation | set only the owned descriptor's exact mode, never global umask |
+| Second successful native-file rotation | only immediately prior generation retained; no unbounded backup set |
+
+Use synthetic readers, bounded retained files and intercepted OS boundaries;
+do not download feeds or execute DNS in portable tests. Include natural-scale
+synthetic streaming input, multi-run merge, provenance, negative/error and race
+tests. Cross-build amd64 and arm64 without running target binaries.
+
+Native acceptance remains unrun: actual OpenBSD8.0 stock RPZ grammar/alias/warm
+cache/DNSSEC/DO/CD/no-stale behavior; all-worker/in-flight old-query settlement;
+full selected licensed feed plus500k/1M workloads; old/new generations and P/F/
+helper overlap, FD/kernel/storage/full-disk limits; crash/recovery/continuity,
+known original-child cleanup and immutable installation lifetime. No source
+test or independent query substitutes for these gates.
+
+## Finite first OpenBSD qualification plan (#73)
+
+This is a plan, not an execution grant or a new harness. Use the existing native
+lab tools, one fresh disposable OpenBSD8.0 amd64 guest and retained synthetic
+inputs. Other architectures/boards remain separate qualification targets; an
+amd64 first run does not declare the product amd64-only. Preserve all7.9 receipts.
+
+Before any run, pin the exact fresh guest image/build/patch hashes, backend
+source/builds and candidate binaries. These8.0 inputs are not yet verified.
+Retained native evidence uses Unbound1.26.1 and NSD4.15.2 on7.9; it cannot qualify
+8.0. Use the locally maintained NSD completion patch with exact build provenance;
+do not fetch upstream or substitute an unpatched installed binary by inference.
+
+1. Close the actual installed entry/loader/dependency, original P/M/F/helper,
+   stdin/channel, leaf/descriptor and resource qualification prerequisites.
+   The current default P/M gates stay false. A test flag, receipt or mocked
+   settlement cannot stand in for these private capabilities. Resolve the actual
+   Unbound all-worker/in-flight RPZ/cache barrier first; reload exit, a point
+   query, ordinary restart or a maintenance-window weakening is not accepted.
+2. Prepare only the newly owned isolated guest: protected fixed paths, separate
+   M/F identities, offline synthetic verifier/feed/private-zone fixtures and
+   enrolled policy/config identities. Actual guest creation, security/credential
+   provisioning, native launches/listeners and termination need an exact effects
+   packet; none is authorized by this source plan. No live network/feed download,
+   real account/credential, host security change or existing-image reset.
+3. Demonstrate install/start/use: selected retained feed-scale inputs plus500k/1M
+   synthetic limits; authenticate block/except/remove and show exact/protected/
+   alias behavior; add/replace one private A record and query both authority and
+   resolver independently. Then restart the guest service normally and repeat
+   reads, with no automatic recovery of an uncertain publisher generation.
+4. Exercise one bounded failure set: invalid feed and stale caller before native
+   effects, current/config drift, failed durable step, queued reload/in-flight
+   old queries, failed original-child wait/cleanup and cold-recovery refusal.
+   Verify old/accepted/Pending truth separately. Preserve original failures;
+   known query success cannot erase continuity or cleanup failures.
+5. Measure/enforce complete P+M-or-F/helper/exec overlap, resolver workers, NSD
+   generations, loader/thread/kernel/FD costs against805306367 runtime bytes.
+   Qualify actual disk closure (576MiB conservative source groups plus overhead,
+   not the earlier512MiB candidate), full-disk/crash readback and owner retirement.
+   Accept only matching durable records plus actual settlement/cleanup evidence.
+
+The smallest remaining prerequisites are exact8.0 artifacts, the real installed
+qualification providers and a supported Unbound settlement implementation. Until
+those are concrete, a native effects packet is not Ready. The shared Mac reboot
+receipt establishes only present retirement of pre-boot host processes; it does
+not supply any guest/profile/settlement permission or reopen closed source-test
+grants. No campaign starts, image is acquired or historical fixture is disposed
+by documenting this plan.

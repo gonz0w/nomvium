@@ -10,6 +10,13 @@ Private DNS management, resolving, ad blocking, and DNS security on OpenBSD.
 Go supplies management and operator tools; server-rendered HTML5, project-owned
 CSS, and HTMX supply the console. Independent native DNS daemons serve queries.
 
+The product is a preconfigured DNS/filtering appliance for VMs and qualified
+small devices, including Raspberry Pi candidates: useful list-scale ad/malware
+blocking, local authoritative DNS, caching and DNS diagnostics. A publisher
+component alone does not meet that goal. Initial amd64 work does not restrict
+the product to amd64; board-specific OpenBSD support and appliance qualification
+remain distinct.
+
 Project identity: **nomvium**. One private repository:
 [gonz0w/nomvium](https://github.com/gonz0w/nomvium). Go module:
 `github.com/gonz0w/nomvium`. No public release is configured. License: BSD-3-Clause.
@@ -32,7 +39,59 @@ The [manual-admission policy](docs/milestones/M2/manual-admission-PRD.md) compar
 a separately authenticated principal, assigned zones and exact revisions against
 a fixed trusted snapshot, including permission on both sides of record moves.
 It returns review data only; live identity/current-authority and apply remain separate.
-Serving, publication and native namespace authority remain unavailable.
+The [administrator core](docs/milestones/M2/admin-core-contract.md) implements
+model-A fixed-verifier authentication and bounded process-local browser/CLI-class
+sessions. The [protected bootstrap](docs/milestones/M2/admin-bootstrap-contract.md)
+adds fixed-path verifier loading and a one-attempt shared Manager source API.
+The [A-HTTP protocol](docs/milestones/M2/admin-http-contract.md) adds in-memory
+browser/CLI-class login, prelogin, status and logout handlers sharing that Manager.
+The [operator review source](docs/testing/operator-review.md) now supplies explicit
+manual-only initial enrollment, protected startup/application composition, a local
+offline CLI and browser/CLI record routes. Actual provisioning, listener/server
+identity and native publication remain unavailable.
+The [intended-state owner semantics](docs/milestones/M2/owner-state-semantics.md)
+are adopted: one serialized durable owner, review-only integration first and
+pending native failure blocking normal changes until recovery. The concrete
+[checkpoint/cold-recovery direction](docs/milestones/M2/owner-backend-proposal.md)
+is adopted for scoped source work. Its [pure checkpoint codec and staged startup](docs/testing/owner-checkpoint.md)
+preserve unbound intent data. The [connected private owner review source](docs/testing/owner-review.md)
+adds fixed-file policy/checkpoint binding, exclusive lifetime, atomic startup
+generation commitment and same-Manager current-intent/candidate review. The
+source constructors and offline CLI bind an explicit root-held initial catalog;
+qualified published provenance can subsequently bind the current catalog. Native storage/activation, network endpoint
+identity and publication remain unqualified; no positive native bridge exists.
+The [first apply/query recommendation](docs/milestones/M2/publisher-apply-query-proposal.md)
+records one-shot privileged publication against the existing NSD/Unbound candidate
+path, approved for source implementation in [P-SOURCE/1](docs/milestones/M2/publisher-source-contract.md).
+The [connected publisher transaction source](docs/testing/publisher-source.md)
+now connects authenticated durable intent, root replay reservation, zone rendering,
+raw query checks and completion sealing. The fixed adapter source adds zone-file
+installation, inherited management launch and owned command/query sequencing.
+The [appliance-local NSD completion source](research/nsd-completion/README.md)
+adds exact captured-buffer parsing, generation-bound retirement/readiness and a
+connected bounded publisher begin/status path. Installed P/M entrypoints refuse
+before effects; positive profile/resource/channel and native NSD completion
+qualification remain unavailable. Serving, publication and native namespace
+authority remain unavailable.
+The [private installed child composition](docs/milestones/M2/publisher-management-composition.md)
+connects singleton Bootstrap and raw inherited fd3 to the existing Busy-bound
+authenticated stream. It does not enable either installed entrypoint.
+The [typed publisher completion](docs/milestones/M2/publisher-outcome-source.md)
+distinguishes sealed Applied from verified NoApply and binds final output to the
+exact durable frame after cleanup. It does not prove P exit or enable publishing.
+
+The [Bootweave appliance requirements](docs/milestones/M2/bootweave-appliance-requirements.md) now target prospective OpenBSD 8.0, minimal setup and required logging/monitoring. Installer integration, complete product features and native qualification remain separate work; 7.9 evidence is retained at its original scope.
+
+The adopted [feed-scale filtering source](docs/milestones/M3/README.md) connects
+strict hosts/domain ingestion, provenance-bearing bounded sorted runs and P's
+independent private-name/manual-exception enforcement to deterministic RPZ
+generation. Its separate resolver owner commits update generations before F
+launch and Pending intent before native effects, preserving last-good state on
+known pre-effect rejection. HTTPS fetch source is isolated from P's linkage.
+Portable tests exercise the actual compiler at500k synthetic names and intercept
+network/native boundaries. The installed filter publisher refuses; production F
+launch/FD limits, actual resolver installation/cache settlement, scheduled service
+and native full-feed resource/continuity qualification remain incomplete.
 
 ## Current status
 
@@ -54,7 +113,9 @@ make tools go-toolchain hooks
 make verify
 ```
 
-Python 3.14.7 and Go 1.27.2 are checksum-pinned development tools. Bootstrap
+Python 3.14.7 and Go 1.27.4 are checksum-pinned development tools. The
+[security repair](docs/engineering/go-1.27.4-security-review.md) records official
+provenance and keeps native qualification separate. Bootstrap
 installs checksum-pinned development tools into ignored `.tools/`. Development-only
 fixtures cover toolchain smoke checks, synthetic signed zones,
 bounded native queries, confined user tracing, authenticated source preparation,
