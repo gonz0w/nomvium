@@ -206,12 +206,28 @@ func (j *filterUpdaterJob) produce(ctx context.Context) (filtering.Manifest, err
 	if e = j.start(ctx); e != nil {
 		return filtering.Manifest{}, e
 	}
+	channel, ok := j.child.channel.(publisherDeadlineChannel)
+	if !ok || ctx.Err() != nil {
+		return filtering.Manifest{}, ErrInput
+	}
+	// The fixed net.Conn permits SetDeadline during I/O. Join the callback
+	// before the original owner begins retirement and closes the channel.
+	deadlineSet := make(chan struct{})
+	stopInterrupt := context.AfterFunc(ctx, func() {
+		defer close(deadlineSet)
+		_ = channel.SetDeadline(time.Now())
+	})
+	defer func() {
+		if !stopInterrupt() {
+			<-deadlineSet
+		}
+	}()
 	if j.manualMode {
 		j.hello = filtering.ManualHello{Version: 1, Binding: filtering.ManualBinding{Binding: filtering.Binding{Policy: j.root.policyHash, Incarnation: j.root.policy.Incarnation, Generation: j.root.state.MaxGeneration}, Base: j.root.state.AckGeneration, Manual: j.root.state.AckManual, Catalog: j.root.state.Catalog}, Reference: j.root.policy.Reference, Principal: j.root.policy.Principal}
-		if e = filtering.WriteManualHello(j.child.channel, j.hello); e != nil {
+		if e = filtering.WriteManualHello(channel, j.hello); e != nil {
 			return filtering.Manifest{}, e
 		}
-		r, e := filtering.ReadManualResponse(j.child.channel, j.hello.Binding)
+		r, e := filtering.ReadManualResponse(channel, j.hello.Binding)
 		if e != nil || ctx.Err() != nil || r.Kind != "Edit" {
 			return filtering.Manifest{}, ErrInput
 		}
@@ -221,10 +237,10 @@ func (j *filterUpdaterJob) produce(ctx context.Context) (filtering.Manifest, err
 	}
 	b := filtering.Binding{Policy: j.root.policyHash, Incarnation: j.root.policy.Incarnation, Generation: j.root.state.MaxGeneration}
 	request := filtering.WorkerRequest{Version: 1, Binding: b, Sources: append([]filtering.EnrolledSource(nil), j.root.policy.Sources...)}
-	if e = filtering.WriteWorkerRequest(j.child.channel, request); e != nil {
+	if e = filtering.WriteWorkerRequest(channel, request); e != nil {
 		return filtering.Manifest{}, e
 	}
-	response, e := filtering.ReadWorkerResponse(j.child.channel, b)
+	response, e := filtering.ReadWorkerResponse(channel, b)
 	if e != nil || ctx.Err() != nil || response.Kind != "Compiled" {
 		return filtering.Manifest{}, ErrInput
 	}
