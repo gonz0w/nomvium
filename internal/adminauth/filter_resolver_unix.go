@@ -123,14 +123,14 @@ func (n *filterResolverNative) apply(ctx context.Context, p filterPlan) ([32]byt
 		}
 		// Inspect every current/previous input before altering any target. The
 		// settlement capability must prove previous generations fully retired.
-		if e = n.read(t.root, t.name, &t.current, t.mode, calls); e != nil {
+		if _, e = n.read(t.root, t.name, &t.current, t.mode, calls); e != nil {
 			return [32]byte{}, e
 		}
 		if s.state.Previous == nil {
 			if _, e = t.root.Lstat(t.name + ".previous"); !os.IsNotExist(e) {
 				return [32]byte{}, ErrUnavailable
 			}
-		} else if e = n.read(t.root, t.name+".previous", &t.previous, t.mode, calls); e != nil {
+		} else if _, e = n.read(t.root, t.name+".previous", &t.previous, t.mode, calls); e != nil {
 			return [32]byte{}, e
 		}
 		if _, e = t.root.Lstat(t.name + ".next"); !os.IsNotExist(e) {
@@ -153,7 +153,8 @@ func (n *filterResolverNative) apply(ctx context.Context, p filterPlan) ([32]byt
 		return [32]byte{}, ErrUnavailable
 	}
 	config := filtering.Artifact{Bytes: -1, SHA256: s.policy.ResolverConfig}
-	if e = n.read(n.configRoot, "unbound.conf", &config, 0, calls); e != nil {
+	configFile, e := n.read(n.configRoot, "unbound.conf", &config, 0, calls)
+	if e != nil {
 		return [32]byte{}, e
 	}
 	for i := range n.targets {
@@ -189,7 +190,7 @@ func (n *filterResolverNative) apply(ctx context.Context, p filterPlan) ([32]byt
 		if calls.sync(t.created.file) != nil {
 			return [32]byte{}, ErrUnavailable
 		}
-		if e = n.read(t.root, t.name+".next", &t.next, t.mode, calls); e != nil {
+		if _, e = n.read(t.root, t.name+".next", &t.next, t.mode, calls); e != nil {
 			return [32]byte{}, e
 		}
 		info, e := t.created.file.Stat()
@@ -209,7 +210,7 @@ func (n *filterResolverNative) apply(ctx context.Context, p filterPlan) ([32]byt
 		if n.admission(s) != nil || ctx.Err() != nil {
 			return [32]byte{}, ErrUnavailable
 		}
-		if e = n.read(t.root, t.name, &t.current, t.mode, calls); e != nil {
+		if _, e = n.read(t.root, t.name, &t.current, t.mode, calls); e != nil {
 			return [32]byte{}, e
 		}
 		info, e := t.root.Lstat(t.name + ".next")
@@ -223,12 +224,37 @@ func (n *filterResolverNative) apply(ctx context.Context, p filterPlan) ([32]byt
 		if t.root.Rename(t.name, t.name+".previous") != nil || calls.sync(t.dir.file) != nil || t.root.Rename(t.name+".next", t.name) != nil || calls.sync(t.dir.file) != nil {
 			return [32]byte{}, ErrUnavailable
 		}
-		if e = n.read(t.root, t.name, &t.next, t.mode, calls); e != nil {
-			return [32]byte{}, e
+	}
+
+	// This is a postcondition on the complete installed set. Hash each
+	// current file after all renames and syncs, then retain its observation
+	// across settlement. Earlier per-file checks could not cover later syncs.
+	var installed [3]verifierFacts
+	for i := range n.targets {
+		if ctx.Err() != nil {
+			return [32]byte{}, ErrUnavailable
 		}
+		t := &n.targets[i]
+		facts, err := n.read(t.root, t.name, &t.next, t.mode, calls)
+		if err != nil || !filterIdentity(facts, t.createdFacts) {
+			return [32]byte{}, ErrUnavailable
+		}
+		installed[i] = facts
+	}
+	unchanged := func() bool {
+		for i := range n.targets {
+			t := &n.targets[i]
+			if !filterResolverNamedMatches(t.root, t.name, installed[i], calls) {
+				return false
+			}
+		}
+		return filterResolverNamedMatches(n.configRoot, "unbound.conf", configFile, calls) && ctx.Err() == nil
+	}
+	if n.admission(s) != nil || !unchanged() {
+		return [32]byte{}, ErrUnavailable
 	}
 	proof, e := n.settlement.settle(ctx, p)
-	if e != nil || proof == ([32]byte{}) {
+	if e != nil || proof == ([32]byte{}) || !unchanged() {
 		return [32]byte{}, ErrUnavailable
 	}
 	// Each close is attempted once. Any failure preserves Pending and this
@@ -245,43 +271,52 @@ func (n *filterResolverNative) apply(ctx context.Context, p filterPlan) ([32]byt
 	return proof, nil
 }
 
-func (n *filterResolverNative) read(root *os.Root, name string, want *filtering.Artifact, mode os.FileMode, calls filterResolverCalls) (result error) {
+func filterResolverNamedMatches(root *os.Root, name string, expected verifierFacts, calls filterResolverCalls) bool {
+	info, err := root.Lstat(name)
+	if err != nil {
+		return false
+	}
+	facts, err := calls.facts(info)
+	return err == nil && facts == expected
+}
+
+func (n *filterResolverNative) read(root *os.Root, name string, want *filtering.Artifact, mode os.FileMode, calls filterResolverCalls) (observed verifierFacts, result error) {
 	f, e := root.OpenFile(name, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	held := &filterHeldFile{file: f}
 	n.reads = append(n.reads, held)
 	defer func() {
 		if held.close() != nil {
-			result = ErrUnavailable
+			observed, result = verifierFacts{}, ErrUnavailable
 		}
 	}()
 	if e != nil {
-		return e
+		return verifierFacts{}, e
 	}
 	h, e := f.Stat()
 	namedInfo, e2 := root.Lstat(name)
 	if e != nil || e2 != nil {
-		return ErrUnavailable
+		return verifierFacts{}, ErrUnavailable
 	}
 	hf, e := calls.facts(h)
 	nf, e2 := calls.facts(namedInfo)
 	if e != nil || e2 != nil || hf != nf || hf.uid != 0 || hf.links != 1 || hf.mode&0o170000 != 0o100000 || hf.mode&0o022 != 0 || hf.size < 0 || hf.size > filtering.MaxArtifactBytes || mode != 0 && hf.mode&0o777 != uint32(mode) {
-		return ErrUnavailable
+		return verifierFacts{}, ErrUnavailable
 	}
 	if want.Bytes < 0 {
 		want.Bytes = hf.size
 	}
 	if hf.size != want.Bytes || filterReadback(io.NewSectionReader(f, 0, hf.size), *want) != nil {
-		return ErrUnavailable
+		return verifierFacts{}, ErrUnavailable
 	}
 	h, e = f.Stat()
 	namedInfo, e2 = root.Lstat(name)
 	if e != nil || e2 != nil {
-		return ErrUnavailable
+		return verifierFacts{}, ErrUnavailable
 	}
 	end, e := calls.facts(h)
 	named, e2 := calls.facts(namedInfo)
 	if e != nil || e2 != nil || end != hf || named != hf {
-		return ErrUnavailable
+		return verifierFacts{}, ErrUnavailable
 	}
-	return nil
+	return hf, nil
 }

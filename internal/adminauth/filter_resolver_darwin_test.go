@@ -17,6 +17,7 @@ import (
 type filterSettlementFixture struct {
 	calls int
 	fail  bool
+	after func() error
 }
 
 func (*filterSettlementFixture) admission(*filterStore) error { return nil }
@@ -25,16 +26,28 @@ func (q *filterSettlementFixture) settle(context.Context, filterPlan) ([32]byte,
 	if q.fail {
 		return [32]byte{}, ErrUnavailable
 	}
+	if q.after != nil {
+		if err := q.after(); err != nil {
+			return [32]byte{}, err
+		}
+	}
 	return [32]byte{9}, nil
 }
 
 func TestFilterActualResolverFiles(t *testing.T) {
-	for _, fault := range []string{"none", "rotate-twice", "restrictive-create", "current-drift", "config-drift", "staged-readback", "settlement", "prior-drift"} {
+	for _, fault := range []string{"none", "rotate-twice", "restrictive-create", "current-drift", "config-drift", "staged-readback", "settlement", "prior-drift", "rotation-drift", "settlement-drift", "settlement-config-drift"} {
 		t.Run(fault, func(t *testing.T) {
 			s, disk := newFilterStoreFixture(t)
-			base, e := os.MkdirTemp(filepath.Join("..", "..", ".tools"), "filter-resolver-")
-			if e != nil {
-				t.Fatal(e)
+			driftCase := strings.HasPrefix(fault, "settlement-") || fault == "rotation-drift"
+			var base string
+			var e error
+			if driftCase {
+				base = t.TempDir()
+			} else {
+				base, e = os.MkdirTemp(filepath.Join("..", "..", ".tools"), "filter-resolver-")
+				if e != nil {
+					t.Fatal(e)
+				}
 			}
 			paths := map[string]string{filterNames()[6]: filepath.Join(base, "db"), filterNames()[2]: filepath.Join(base, "manual"), "/var/unbound/nomvium": filepath.Join(base, "rpz"), "/var/unbound/etc": filepath.Join(base, "config")}
 			for _, p := range paths {
@@ -101,7 +114,31 @@ func TestFilterActualResolverFiles(t *testing.T) {
 					t.Fatal(e)
 				}
 			}
+			drifted := false
+			disturb := func(path string) error {
+				bytes, err := os.ReadFile(path)
+				if err != nil {
+					return err
+				}
+				bytes[0] ^= 1
+				info, err := os.Stat(path)
+				if err != nil {
+					return err
+				}
+				if err := os.WriteFile(path, bytes, info.Mode().Perm()); err != nil {
+					return err
+				}
+				drifted = true
+				return nil
+			}
+			catalogPath := filepath.Join(paths[filterNames()[6]], "filter.catalog")
 			q := &filterSettlementFixture{fail: fault == "settlement"}
+			if fault == "settlement-drift" {
+				q.after = func() error { return disturb(catalogPath) }
+			}
+			if fault == "settlement-config-drift" {
+				q.after = func() error { return disturb(filepath.Join(paths["/var/unbound/etc"], "unbound.conf")) }
+			}
 			calls := &filterResolverCalls{openRoot: func(p string) (*os.Root, error) {
 				if paths[p] == "" {
 					t.Fatal("unexpected native path")
@@ -110,6 +147,14 @@ func TestFilterActualResolverFiles(t *testing.T) {
 			}, facts: project, sync: func(f *os.File) error {
 				if fault == "staged-readback" && strings.HasSuffix(f.Name(), "filter.rpz.next") {
 					_, _ = f.WriteAt([]byte("!"), 0)
+				}
+				if fault == "rotation-drift" && !drifted && filepath.Base(f.Name()) == "." {
+					rpzDir := paths["/var/unbound/nomvium"]
+					_, previous := os.Stat(filepath.Join(rpzDir, "filter.rpz.previous"))
+					_, next := os.Stat(filepath.Join(rpzDir, "filter.rpz.next"))
+					if previous == nil && os.IsNotExist(next) {
+						return disturb(catalogPath)
+					}
 				}
 				return nil // Native durability is explicitly intercepted/unqualified.
 			}}
@@ -167,6 +212,29 @@ func TestFilterActualResolverFiles(t *testing.T) {
 				}
 			} else if e == nil || s.state.Phase != "Pending" || s.state.AckGeneration != 7 || !disk.lockHeld {
 				t.Fatal("partial/uncertain install acknowledged")
+			}
+			if driftCase {
+				wantCalls := 1
+				if fault == "rotation-drift" {
+					wantCalls = 0
+				}
+				if !drifted || q.calls != wantCalls || strings.Join(disk.trace, ",") != "Updating,Pending" {
+					t.Fatal("wrong drift, settlement or durable state sequence")
+				}
+				// Only the test tears down these deliberately retained synthetic handles.
+				for i := range n.targets {
+					target := &n.targets[i]
+					if err := target.dir.close(); err != nil {
+						t.Error(err)
+					}
+					if err := target.root.Close(); err != nil {
+						t.Error(err)
+					}
+				}
+				if err := n.configRoot.Close(); err != nil {
+					t.Error(err)
+				}
+				return
 			}
 			if fault != "none" && fault != "rotate-twice" && fault != "prior-drift" && fault != "restrictive-create" && fault != "settlement" && q.calls != 0 {
 				t.Fatal("native settlement before exact staged input")

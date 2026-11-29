@@ -101,8 +101,13 @@ files and retains the exact previously acknowledged catalog/manual/RPZ set.
 It verifies the old `.previous` set against durable Previous metadata before
 retiring only those superseded product files, then atomically renames each
 current file to `.previous` and each sealed `.next` to current. Pending spans
-all three files: a partial rename, failed config/readback, unknown native
-settlement or cleanup cannot acknowledge or start another normal update.
+all three files. Read back the complete installed catalog, manual rules, and RPZ
+after all rotations and syncs. Compare those file observations and the enrolled
+configuration observation immediately before and after settlement. An earlier
+file can therefore fail validation even after its own rotation succeeded. The
+final comparisons use metadata without a second full-file hash. A partial
+rename, drift, failed readback, unknown native settlement, or failed cleanup
+retains Pending and prevents acknowledgement or another normal update.
 Historical development evidence is never in these fixed product paths.
 
 Conservatively the complete feed/manual installation path may hold nine64MiB
