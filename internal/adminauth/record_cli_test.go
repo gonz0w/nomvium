@@ -4,11 +4,31 @@
 package adminauth
 
 import (
+	"context"
 	"encoding/base64"
 	"errors"
 	"io"
 	"testing"
 )
+
+type cancelCLIInput struct {
+	reader   io.Reader
+	cancel   context.CancelFunc
+	reads    int
+	fragment bool
+}
+
+func (r *cancelCLIInput) Read(p []byte) (int, error) {
+	r.reads++
+	if r.fragment && len(p) > 1 {
+		p = p[:1]
+	}
+	n, err := r.reader.Read(p)
+	if r.cancel != nil {
+		r.cancel()
+	}
+	return n, err
+}
 
 type terminalCLIReader struct {
 	frame []byte

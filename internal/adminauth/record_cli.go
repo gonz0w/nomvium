@@ -23,7 +23,7 @@ var ErrCLILogoutUnknown = errors.New("management cleanup outcome unknown")
 // another owner holds the permanent lock. Nil candidate selects current state.
 // This source entrypoint does not authorize operational/native activation.
 func RunLocalRecordCLI(ctx context.Context, input io.Reader, candidate []byte, out io.Writer) error {
-	if runtime.GOOS != "openbsd" {
+	if ctx == nil || ctx.Err() != nil || input == nil || out == nil || runtime.GOOS != "openbsd" {
 		return ErrCLIUnavailable
 	}
 	b, err := StartBootstrap()
@@ -64,7 +64,7 @@ func readCLISecret(input io.Reader) (string, error) {
 
 // Private fixture dependencies cannot be selected by an operator/request.
 func runLocalRecordCLI(ctx context.Context, b *Bootstrap, cell *recordOwnerCell, files ownerFiles, target string, input io.Reader, candidate []byte, out io.Writer) (resultErr error) {
-	if ctx == nil || b.Authentication() == nil || cell == nil || files == nil || out == nil {
+	if ctx == nil || ctx.Err() != nil || b.Authentication() == nil || cell == nil || files == nil || input == nil || out == nil {
 		return ErrCLIUnavailable
 	}
 	ctx, cancel := context.WithTimeout(ctx, 25*time.Second)
@@ -77,7 +77,7 @@ func runLocalRecordCLI(ctx context.Context, b *Bootstrap, cell *recordOwnerCell,
 			return ErrCLIUnavailable
 		}
 	}
-	secret, err := readCLISecret(input)
+	secret, err := readCLISecret(filterStageReader{ctx, input})
 	if err != nil || ctx.Err() != nil {
 		return ErrCLIUnavailable
 	}

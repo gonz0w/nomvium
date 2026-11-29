@@ -117,6 +117,11 @@ with the daemon. Actual operator execution remains unqualified/held.
 Secret framing is one 44-byte frame: exactly43 canonical base64url transfer bytes
 plus LF. Consume only that frame and refuse zero-progress reads, incomplete
 frames and input errors other than EOF at the end of a complete frame. The
+invocation must still be live before bootstrap/secret access and between secret
+reads. Observed cancellation stops further input and withholds login or owner
+startup, while acquired session/owner cleanup retains its existing gates. These
+checkpoints do not interrupt an arbitrary blocked read or establish a hard
+execution deadline. The
 candidate must be a nonempty regular file of at most 65536 bytes. Open it without
 waiting on a pipe and check the opened file before reading. Refuse observed
 identity, size or modification drift during input. Report unknown logout or owner

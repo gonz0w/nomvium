@@ -50,6 +50,8 @@ Freeze independent literal expectations before implementation:
 | Wrong current revision/manual drift/new-manual readback failure | no sealed candidate or native publication |
 | Sealed artifact handoff | consume actual still-owned readers, reject after close; no digest-selected input |
 | M authentication/wrong principal/reference/stale tuple/invalid edit | no positive edit; session logged out, no credential sent to P |
+| M cancellation before input, during secret/login/edit/admission or reply | no subsequent input or new reply after observation; acquired session logged out; a reply already written cannot yield successful child completion |
+| M cancellation followed by unconfirmed logout | report unknown cleanup even though the edit was withheld |
 | Manual success, rejection or uncertain retirement/settlement | the durable feed attempt, success and rejection fields retain their prior values |
 | Manual workspace | prepare no feed run files or feed endpoint descriptors |
 | Feed refresh succeeds after a recorded source rejection | acknowledge the new feed generation and clear its previous source rejection |

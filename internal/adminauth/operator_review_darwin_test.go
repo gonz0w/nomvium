@@ -540,6 +540,39 @@ func TestLocalOperatorReportsUnknownLogoutAfterStartupRefusal(t *testing.T) {
 	}
 }
 
+func TestLocalOperatorCancellationStopsSecretReads(t *testing.T) {
+	for _, point := range []string{"before-input", "fragment", "nil-input"} {
+		t.Run(point, func(t *testing.T) {
+			f, b, m, _, oldCtx := newReviewFiles(t)
+			if err := m.Logout(oldCtx); err != nil {
+				t.Fatal(err)
+			}
+			var cell recordOwnerCell
+			f.cell = &cell
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			raw := publicPattern("ascending")
+			input := &cancelCLIInput{reader: strings.NewReader(base64.RawURLEncoding.EncodeToString(raw[:]) + "\n"), fragment: true}
+			wantReads := 0
+			if point == "before-input" {
+				cancel()
+			} else if point == "fragment" {
+				input.cancel = cancel
+				wantReads = 1
+			}
+			var output bytes.Buffer
+			var source io.Reader = input
+			if point == "nil-input" {
+				source = nil
+			}
+			err := runLocalRecordCLI(ctx, b, &cell, f, "openbsd", source, nil, &output)
+			if err != ErrCLIUnavailable || input.reads != wantReads || cell.attempted || f.calls["create"] != 0 || output.Len() != 0 || m.state.authenticated != 0 {
+				t.Fatalf("canceled CLI read secret or started owner: err=%v reads=%d attempted=%t", err, input.reads, cell.attempted)
+			}
+		})
+	}
+}
+
 func TestEnrollmentRefusesAppearedState(t *testing.T) {
 	f, b, _, _, _ := newReviewFiles(t)
 	if err := os.Rename(f.path(ownerNames()[8]), f.path(ownerNames()[8])+".retained"); err != nil {

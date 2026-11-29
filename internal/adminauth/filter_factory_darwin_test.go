@@ -317,7 +317,7 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 					if _, e = j.input.Seek(0, 0); e != nil {
 						return e
 					}
-					return runFilterManualCLI(bootstrap, j.input, &channel.Buffer, h)
+					return runFilterManualCLI(ctx, bootstrap, j.input, &channel.Buffer, h)
 				}
 				r, e := filtering.ReadWorkerRequest(bytes.NewReader(b))
 				if e != nil {

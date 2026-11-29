@@ -60,6 +60,11 @@ The independent twelve-case contract was frozen before this increment's Go in
 conditions precede local CLI Go in `ef46979`. Review is supplied-content only:
 the reviewer has no executor and verifies no files/hashes/check execution.
 
+The offline CLI refuses an already canceled invocation before bootstrap or secret
+input and checks cancellation between fragmented secret reads. Observed
+cancellation withholds authentication and owner startup. Existing logout and
+owner retirement remain mandatory after a session or owner has been acquired.
+
 The 25-second invocation context supplies checkpoints; it does not prove blocking
 stdin/filesystem/entropy/stdout calls finish in25 seconds. Uncertain I/O is never
 abandoned or refunded on deadline.
