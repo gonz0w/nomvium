@@ -64,6 +64,7 @@ type filterWork struct {
 	currentCatalog, manualNext              filterHeldFile
 	currentCatalogFacts                     verifierFacts
 	sealed                                  *filtering.Candidate
+	sealedFacts                             [3]verifierFacts
 	manualArtifact                          filtering.Artifact
 	calls                                   filterWorkCalls
 	retired, closed, uncertain              bool
@@ -306,23 +307,28 @@ func (w *filterWork) stagedFacts(name string, file *os.File, size int64) (verifi
 	return held, nil
 }
 
-func (w *filterWork) seal(c filtering.Candidate) error {
-	if !w.retired || w.guard() != nil || w.manual.file == nil || w.catalog.file == nil || w.rpz.file == nil {
-		return ErrUnavailable
-	}
-	type stagedArtifact struct {
-		name     string
-		file     *os.File
-		want     filtering.Artifact
-		observed verifierFacts
-	}
-	staged := []stagedArtifact{
-		{name: "catalog", file: w.catalog.file, want: c.Catalog},
-		{name: "rpz", file: w.rpz.file, want: c.RPZ},
+type filterStagedArtifact struct {
+	name string
+	file *os.File
+	want filtering.Artifact
+}
+
+func (w *filterWork) stagedArtifacts(c filtering.Candidate) []filterStagedArtifact {
+	staged := []filterStagedArtifact{
+		{"catalog", w.catalog.file, c.Catalog},
+		{"rpz", w.rpz.file, c.RPZ},
 	}
 	if w.manualNext.file != nil {
-		staged = append(staged, stagedArtifact{name: "manual-next", file: w.manualNext.file, want: w.manualArtifact})
+		staged = append(staged, filterStagedArtifact{"manual-next", w.manualNext.file, w.manualArtifact})
 	}
+	return staged
+}
+
+func (w *filterWork) seal(c filtering.Candidate) error {
+	if !w.retired || w.sealed != nil || w.guard() != nil || w.manual.file == nil || w.catalog.file == nil || w.rpz.file == nil {
+		return ErrUnavailable
+	}
+	var observed [3]verifierFacts
 
 	// Complete durable writes before observing the whole candidate. Manual-next
 	// was synced when it was written, before it was consumed by the compiler.
@@ -330,15 +336,34 @@ func (w *filterWork) seal(c filtering.Candidate) error {
 		w.calls.sync(w.dirSync.file) != nil || w.guard() != nil {
 		return ErrUnavailable
 	}
-	for i := range staged {
-		item := &staged[i]
+	for i, item := range w.stagedArtifacts(c) {
 		facts, err := w.stagedFacts(item.name, item.file, item.want.Bytes)
 		if err != nil || filterReadback(io.NewSectionReader(item.file, 0, filtering.MaxArtifactBytes+1), item.want) != nil {
 			return ErrUnavailable
 		}
-		item.observed = facts
+		observed[i] = facts
 	}
 
+	if err := w.verifyObservations(c, observed); err != nil {
+		return err
+	}
+	w.sealed, w.sealedFacts = &c, observed
+	return nil
+}
+
+// verifySeal rechecks the same observations before Pending and at reader
+// handoff. It does not rehash files or authorize native operations.
+func (w *filterWork) verifySeal(c filtering.Candidate) error {
+	if w == nil || w.closed || w.sealed == nil || *w.sealed != c {
+		return ErrUnavailable
+	}
+	return w.verifyObservations(c, w.sealedFacts)
+}
+
+func (w *filterWork) verifyObservations(c filtering.Candidate, observed [3]verifierFacts) error {
+	if w.guard() != nil {
+		return ErrUnavailable
+	}
 	if !w.stableInput(w.manual.file, w.calls.manualStat, w.manualFacts) {
 		return ErrUnavailable
 	}
@@ -346,17 +371,13 @@ func (w *filterWork) seal(c filtering.Candidate) error {
 		!w.stableInput(w.currentCatalog.file, func() (os.FileInfo, error) { return w.base.Lstat("filter.catalog") }, w.currentCatalogFacts) {
 		return ErrUnavailable
 	}
-	for _, item := range staged {
+	for i, item := range w.stagedArtifacts(c) {
 		facts, err := w.stagedFacts(item.name, item.file, item.want.Bytes)
-		if err != nil || facts != item.observed {
+		if err != nil || facts != observed[i] {
 			return ErrUnavailable
 		}
 	}
-	if w.guard() != nil {
-		return ErrUnavailable
-	}
-	w.sealed = &c
-	return nil
+	return w.guard()
 }
 
 func (w *filterWork) stableInput(file *os.File, stat func() (os.FileInfo, error), original verifierFacts) bool {
@@ -373,7 +394,7 @@ func (w *filterWork) stableInput(file *os.File, stat func() (os.FileInfo, error)
 // artifacts transfers readers of the actual sealed, still-owned files to the
 // resolver adapter. Hashes alone never select native input or grant authority.
 func (w *filterWork) artifacts(c filtering.Candidate) (io.Reader, io.Reader, io.Reader, error) {
-	if w == nil || w.closed || w.sealed == nil || *w.sealed != c || w.guard() != nil {
+	if w.verifySeal(c) != nil {
 		return nil, nil, nil, ErrUnavailable
 	}
 	manual := w.manual.file

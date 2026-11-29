@@ -32,6 +32,8 @@ Freeze independent literal expectations before implementation:
 | Manual response suffix/replay/feed-role magic | refuse before compilation/publication |
 | Manual job original wait/Release or resolver settlement failure | no acknowledgement; retain writer and charges on uncertainty |
 | Staged output or acknowledged input changes during final directory sync | refuse sealing and keep the owner before Pending |
+| Drift after sealing before Pending | refuse the update and preserve the acknowledged generation |
+| Drift at reader handoff after Pending | release no readers, retain Pending and the owner for recovery |
 | Current/config drift or native staged readback mismatch | Pending retained, no settlement callback |
 | Restrictive new-file creation | set only the owned descriptor's exact mode, never global umask |
 | Second successful native-file rotation | only immediately prior generation retained; no unbounded backup set |

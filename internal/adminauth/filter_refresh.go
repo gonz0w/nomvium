@@ -29,6 +29,7 @@ type filterUpdateIO interface {
 	manual() (io.Reader, error) // actual root-protected current manual snapshot
 	outputs() (io.Writer, io.Writer, error)
 	seal(filtering.Candidate) error // exact readback, file+directory durability
+	verifySeal(filtering.Candidate) error
 	artifacts(filtering.Candidate) (io.Reader, io.Reader, io.Reader, error)
 	close() error // one close per remaining owned descriptor, no file disposal
 }
@@ -150,7 +151,8 @@ func runFilterUpdate(ctx context.Context, s *filterStore, job filterUpdateIO, na
 	if e != nil || !digestText(manualHash) {
 		return reject()
 	}
-	if ctx.Err() != nil || job.admission(s) != nil || native.admission(s) != nil {
+	if ctx.Err() != nil || job.admission(s) != nil || native.admission(s) != nil ||
+		job.verifySeal(candidate) != nil || ctx.Err() != nil {
 		return reject()
 	}
 	state = *s.state

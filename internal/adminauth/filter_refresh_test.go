@@ -225,7 +225,17 @@ func (j *filterJobFixture) seal(filtering.Candidate) error {
 	}
 	return nil
 }
+func (j *filterJobFixture) verifySeal(filtering.Candidate) error {
+	j.trace = append(j.trace, "verify-seal")
+	if j.fault == "seal-drift" {
+		return ErrUnavailable
+	}
+	return nil
+}
 func (j *filterJobFixture) artifacts(filtering.Candidate) (io.Reader, io.Reader, io.Reader, error) {
+	if j.fault == "handoff-drift" {
+		return nil, nil, nil, ErrUnavailable
+	}
 	return bytes.NewReader(j.catalog.Bytes()), bytes.NewReader(j.rpz.Bytes()), strings.NewReader("alias.ads.example.\texcept\n"), nil
 }
 func (j *filterJobFixture) close() error {
@@ -269,7 +279,7 @@ func (n *filterNativeFixture) apply(_ context.Context, p filterPlan) ([32]byte, 
 }
 
 func TestFilterConnectedRefreshAndFailures(t *testing.T) {
-	for _, fault := range []string{"none", "source", "manual-drift", "retire", "seal", "close", "native", "pending-write", "pending-sync", "completion-sync"} {
+	for _, fault := range []string{"none", "source", "manual-drift", "retire", "seal", "seal-drift", "handoff-drift", "close", "native", "pending-write", "pending-sync", "completion-sync"} {
 		t.Run(fault, func(t *testing.T) {
 			s, f := newFilterStoreFixture(t)
 			j := &filterJobFixture{store: s, fault: fault}
@@ -298,7 +308,7 @@ func TestFilterConnectedRefreshAndFailures(t *testing.T) {
 				if len(s.state.Sources) != 1 || s.state.Sources[0] != j.manifest.Sources[0] || s.state.AckManual != publisherDigest([]byte("alias.ads.example.\texcept\n")) {
 					t.Fatal("accepted source/manual provenance not retained")
 				}
-				if strings.Join(f.trace, ",") != "Updating,Pending,Clean" || strings.Join(j.trace, ",") != "produce,retire,manual,seal,close" {
+				if strings.Join(f.trace, ",") != "Updating,Pending,Clean" || strings.Join(j.trace, ",") != "produce,retire,manual,seal,verify-seal,close" {
 					t.Fatal("wrong durable/effect order")
 				}
 			} else {
@@ -311,10 +321,14 @@ func TestFilterConnectedRefreshAndFailures(t *testing.T) {
 				if len(s.state.Sources) != 1 || s.state.Sources[0].SHA256 != strings.Repeat("1", 64) || s.state.Settlement != strings.Repeat("9", 64) || s.state.AckManual != publisherDigest([]byte("alias.ads.example.\texcept\n")) {
 					t.Fatal("failure replaced last-good provenance")
 				}
-				if fault == "source" || fault == "seal" || fault == "manual-drift" {
-					if s.state.Phase != "Clean" || s.state.Failure != "source-rejected" || f.lockHeld || n.calls != 0 {
+				if fault == "source" || fault == "seal" || fault == "seal-drift" || fault == "manual-drift" {
+					if s.state.Phase != "Clean" || s.state.Failure != "source-rejected" || f.lockHeld || n.calls != 0 || strings.Join(f.trace, ",") != "Updating,Clean" {
 						t.Fatal("known pre-effect failure mishandled")
 					}
+				}
+				if fault == "handoff-drift" && (s.state.Phase != "Pending" || !f.lockHeld || j.closed != 0 ||
+					n.calls != 1 || strings.Join(f.trace, ",") != "Updating,Pending") {
+					t.Fatal("post-Pending handoff failure released the owner or rewrote its state")
 				}
 				if fault == "retire" || fault == "close" {
 					if !f.lockHeld {

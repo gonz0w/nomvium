@@ -15,7 +15,7 @@ import (
 )
 
 func TestFilterManualHeldFiles(t *testing.T) {
-	for _, fault := range []string{"none", "stale", "catalog-hash", "manual-drift", "legacy", "manual-readback", "missing-catalog-source", "late-catalog", "late-rpz", "late-manual-next", "late-current", "late-manual"} {
+	for _, fault := range []string{"none", "stale", "catalog-hash", "manual-drift", "legacy", "manual-readback", "missing-catalog-source", "late-catalog", "late-rpz", "late-manual-next", "late-current", "late-manual", "handoff-rpz", "handoff-manual", "handoff-current"} {
 		t.Run(fault, func(t *testing.T) {
 			s, disk := newFilterStoreFixture(t)
 			base, e := os.MkdirTemp(filepath.Join("..", "..", ".tools"), "filter-manual-")
@@ -115,7 +115,7 @@ func TestFilterManualHeldFiles(t *testing.T) {
 				}
 			}
 			c, m, e := w.compileManual(s, expected, filtering.ManualEdit{Name: "alias.ads.example.", Action: "remove"})
-			if fault != "none" {
+			if fault != "none" && !strings.HasPrefix(fault, "handoff-") {
 				if strings.HasPrefix(fault, "late-") && !injected {
 					t.Fatal("final directory sync fault was not exercised")
 				}
@@ -148,6 +148,35 @@ func TestFilterManualHeldFiles(t *testing.T) {
 			}
 			if e != nil || c.Records != 1 || m.Bytes != 0 || m.SHA256 != publisherDigest(nil) {
 				t.Fatalf("manual compile failed %v", e)
+			}
+			if strings.HasPrefix(fault, "handoff-") {
+				paths := map[string]string{
+					"handoff-rpz":     filepath.Join(base, w.name, "rpz"),
+					"handoff-manual":  manualPath,
+					"handoff-current": filepath.Join(base, "filter.catalog"),
+				}
+				path := paths[fault]
+				original, err := os.ReadFile(path)
+				if err != nil || len(original) == 0 {
+					t.Fatal("handoff fixture", err)
+				}
+				original[0] ^= 1
+				if err := os.WriteFile(path, original, 0o600); err != nil {
+					t.Fatal(err)
+				}
+				cat, rpz, manual, err := w.artifacts(c)
+				if err == nil || cat != nil || rpz != nil || manual != nil {
+					t.Error("changed files released at sealed handoff")
+				}
+				if err := w.close(); err != nil {
+					t.Fatal(err)
+				}
+				for _, path := range []string{manualPath, filepath.Join(base, "filter.catalog"), base} {
+					if err := os.Remove(path); err != nil {
+						t.Fatal(err)
+					}
+				}
+				return
 			}
 			cat, rpz, mr, e := w.artifacts(c)
 			if e != nil {

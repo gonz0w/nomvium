@@ -68,8 +68,13 @@ the candidate catalog, RPZ, and any new manual rules. It then rechecks the held
 and named staged files against their original identities and the readback
 observations. Recheck the acknowledged manual input and, for a manual edit, the
 acknowledged catalog against the metadata captured before compilation. Observed
-drift refuses sealing before Pending. These checks assume the existing exclusive
-owner and leave native settlement and recovery as separate gates.
+drift refuses sealing before Pending. Retain the verified file metadata through
+the transaction. Recheck it just before committing Pending and again before
+releasing readers to the resolver adapter. A failed check before Pending preserves
+the last-good generation. A failure after Pending withholds readers and retains
+Pending and its ownership for recovery. The resolver still verifies copied bytes.
+These observations assume the existing exclusive owner and do not establish
+native settlement or recovery.
 
 The resolver owner uses separate protected policy/enrollment/state/lock paths.
 Commit Pending after trusted candidate compilation and before any native effect;
