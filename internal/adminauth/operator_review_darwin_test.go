@@ -319,7 +319,7 @@ func TestOperatorTransportBorrowAndFinalAdmission(t *testing.T) {
 }
 
 func TestOperatorBrowserFormsAndChannelExclusions(t *testing.T) {
-	_, b, m, p, _, o, h := operatorHandler(t)
+	files, b, m, p, _, o, h := operatorHandler(t)
 	p.arrange(int64(0), []string{"zero", "all255"})
 	raw := publicPattern("ascending")
 	session, err := m.Login(Browser, base64.RawURLEncoding.EncodeToString(raw[:]), nil)
@@ -327,6 +327,7 @@ func TestOperatorBrowserFormsAndChannelExclusions(t *testing.T) {
 		t.Fatal(err)
 	}
 	stamp := o.cell.authority.Stamp()
+	writes := files.calls["create"]
 	form := url.Values{"csrf": {session.CSRF()}, "incarnation": {stamp.Incarnation}, "generation": {strconv.FormatUint(stamp.Generation, 10)}, "revision": {stamp.Revision}, "candidate": {reviewCandidate}}
 	serve := func(handler *HTTPHandler, path, method, body, origin, cookie, bearer string) *httpFixtureWriter {
 		r := operatorRequest(path, method, body, nil, m)
@@ -354,6 +355,19 @@ func TestOperatorBrowserFormsAndChannelExclusions(t *testing.T) {
 	result := serve(h, "/records/browser/review", "POST", form.Encode(), "http://127.0.0.1:8787", cookie, "")
 	if result.status != 200 || !bytes.Contains(result.body, []byte("host.home.arpa.")) || !bytes.Contains(result.body, []byte("No records have been published")) {
 		t.Fatal("browser review unavailable")
+	}
+	for _, label := range []string{"<h2>Record changes</h2>", "Add host", "<h4>After</h4>", "Current revision", "Candidate revision", "192.0.2.7"} {
+		if !bytes.Contains(result.body, []byte(label)) {
+			t.Errorf("browser addition has no visible %q", label)
+		}
+	}
+	form.Set("candidate", reviewCatalog)
+	unchanged := serve(h, "/records/browser/review", "POST", form.Encode(), "http://127.0.0.1:8787", cookie, "")
+	if unchanged.status != 200 || !bytes.Contains(unchanged.body, []byte("No record changes.")) {
+		t.Error("no-change review has no explicit empty state")
+	}
+	if files.calls["create"] != writes || o.cell.authority.Stamp() != stamp {
+		t.Fatal("browser review changed durable intent")
 	}
 	form.Set("csrf", strings.Repeat("A", 43))
 	if w := serve(h, "/records/browser/review", "POST", form.Encode(), "http://127.0.0.1:8787", cookie, ""); w.status != 403 {
