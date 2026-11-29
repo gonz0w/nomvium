@@ -13,7 +13,7 @@ check: storage-git-check
 	sh tools/check-repo.sh
 
 lint:
-	.tools/bin/shellcheck tools/check-repo.sh tools/go.sh tools/native/*.sh tools/internal/bootstrapauthority/image-stage.sh .githooks/pre-commit .githooks/commit-msg
+	.tools/bin/shellcheck tools/check-repo.sh tools/go.sh packaging/openbsd/build-go.sh tools/native/*.sh tools/internal/bootstrapauthority/image-stage.sh .githooks/pre-commit .githooks/commit-msg
 
 test:
 	.tools/venv/bin/python3 -m unittest discover -s tools/tests -v
@@ -53,7 +53,11 @@ publisher-linkage-compile: storage-preflight
 	GOOS=openbsd GOARCH=amd64 CGO_ENABLED=0 sh tools/go.sh build -trimpath -tags=nomvium_publisher,nomvium_linksize -o .tools/build/analysis-only-publisher-openbsd-amd64 ./cmd/nomvium-publisher
 	GOOS=openbsd GOARCH=amd64 CGO_ENABLED=0 sh tools/go.sh build -trimpath -tags=nomvium_linksize -o .tools/build/analysis-only-management-openbsd-amd64 ./cmd/nomvium-management
 
-verify: auth-oracle checkpoint-oracle check lint test secrets go-check publisher-openbsd-compile
+.PHONY: package-openbsd-go-check
+package-openbsd-go-check:
+	sh packaging/openbsd/build-go.sh check
+
+verify: auth-oracle checkpoint-oracle check lint test secrets go-check package-openbsd-go-check
 
 native-lab: storage-image-preflight
 	.tools/venv/bin/python3 tools/dns-lab.py

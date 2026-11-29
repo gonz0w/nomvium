@@ -50,6 +50,22 @@ class OpenBSDPackageTests(unittest.TestCase):
         self.assertIn("local/nomvium-nsd:=:nomvium-nsd-4.15.2p0", (PACK / "Makefile").read_text())
         self.assertIn("@conflict nsd-*", (PACK / "nsd/PLIST").read_text())
 
+    def test_shared_go_recipe_covers_the_fixed_package_members(self):
+        recipe = (PACK / "build-go.sh").read_text()
+        roles = re.findall(r"^    build_role (\S+)(?: -tags=(\S+))?$", recipe, re.M)
+        members = {
+            line for line in (PACK / "PLIST").read_text().splitlines()
+            if line.startswith(("libexec/", "sbin/"))
+        } - {"libexec/nomvium-entry"}
+        self.assertEqual(len(roles), len(members))
+        self.assertEqual({name for name, _ in roles}, members)
+        self.assertEqual({name: tag for name, tag in roles if tag}, {
+            "libexec/nomvium-publisher": "nomvium_publisher",
+            "libexec/nomvium-filter-publisher": "nomvium_publisher",
+            "libexec/nomvium-publication-enroll": "nomvium_publisher",
+            "libexec/nomvium-feed-updater": "nomvium_filter_source",
+        })
+
     def test_commission_prepared_is_not_dns_or_filter_acknowledgement(self):
         contract = json.loads((PACK / "commissioning.json").read_text())
         self.assertEqual(contract["schema"], "nomvium-commission/1")

@@ -55,6 +55,12 @@ failed/source receipts keep their original paths and meaning. No alternate-path
 fallback was added. This path correction does not select the proposed two-slot,
 root-refuse, one-worker or allocator profile; that separate decision remains open.
 
+Run `make package-openbsd-go-check` for the compile-only check included in
+`make verify`. It builds the eight Go commands for amd64 and arm64 with the
+same role list, tags and compiler options as the package recipe. The check uses
+the pinned local Go toolchain offline and discards its temporary output. Native
+C compilation, packaging, and installed behavior require separate evidence.
+
 The candidate version names are development inputs, not a released version or
 positive dependency closure. Package bytes and bit reproducibility have not been
 produced/verified. No package tool, native configure/build/probe or role image has

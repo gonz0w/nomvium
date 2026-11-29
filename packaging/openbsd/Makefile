@@ -20,14 +20,7 @@ source-package:
 	@test ! -e '${WORK}'
 	@umask 077; mkdir '${WORK}'
 	install -d -m 0755 '${STAGE}/usr/local/libexec' '${STAGE}/usr/local/sbin' '${STAGE}/usr/local/share/nomvium' '${STAGE}/usr/local/share/doc/nomvium'
-	cd '${ROOT}' && env ${NOMVIUM_GO_ENV} .tools/go/bin/go build -mod=readonly -p=2 -buildvcs=false -trimpath -tags=nomvium_publisher -o '${STAGE}/usr/local/libexec/nomvium-publisher' ./cmd/nomvium-publisher
-	cd '${ROOT}' && env ${NOMVIUM_GO_ENV} .tools/go/bin/go build -mod=readonly -p=2 -buildvcs=false -trimpath -tags=nomvium_publisher -o '${STAGE}/usr/local/libexec/nomvium-filter-publisher' ./cmd/nomvium-filter-publisher
-	cd '${ROOT}' && env ${NOMVIUM_GO_ENV} .tools/go/bin/go build -mod=readonly -p=2 -buildvcs=false -trimpath -tags=nomvium_publisher -o '${STAGE}/usr/local/libexec/nomvium-publication-enroll' ./cmd/nomvium-publication-enroll
-	cd '${ROOT}' && env ${NOMVIUM_GO_ENV} .tools/go/bin/go build -mod=readonly -p=2 -buildvcs=false -trimpath -o '${STAGE}/usr/local/libexec/nomvium-management' ./cmd/nomvium-management
-	cd '${ROOT}' && env ${NOMVIUM_GO_ENV} .tools/go/bin/go build -mod=readonly -p=2 -buildvcs=false -trimpath -o '${STAGE}/usr/local/libexec/nomvium-filter-management' ./cmd/nomvium-filter-management
-	cd '${ROOT}' && env ${NOMVIUM_GO_ENV} .tools/go/bin/go build -mod=readonly -p=2 -buildvcs=false -trimpath -tags=nomvium_filter_source -o '${STAGE}/usr/local/libexec/nomvium-feed-updater' ./cmd/nomvium-feed-updater
-	cd '${ROOT}' && env ${NOMVIUM_GO_ENV} .tools/go/bin/go build -mod=readonly -p=2 -buildvcs=false -trimpath -o '${STAGE}/usr/local/libexec/nomvium-commission' ./cmd/nomvium-commission
-	cd '${ROOT}' && env ${NOMVIUM_GO_ENV} .tools/go/bin/go build -mod=readonly -p=2 -buildvcs=false -trimpath -o '${STAGE}/usr/local/sbin/nomvium-admin' ./cmd/nomvium-admin
+	sh ./build-go.sh stage
 	cd '${ROOT}' && cc -std=c11 -Wall -Wextra -Werror -o '${STAGE}/usr/local/libexec/nomvium-entry' native/entry/main.c native/entry/entry.c native/entry/system.c
 	chmod 0555 '${STAGE}/usr/local/libexec/'* '${STAGE}/usr/local/sbin/nomvium-admin'
 	install -m 0444 commissioning.json '${STAGE}/usr/local/share/nomvium/commissioning.json'
