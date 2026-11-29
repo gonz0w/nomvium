@@ -55,7 +55,10 @@ P streams actual bytes, checks stable held/named metadata, renders/seals its own
 catalog/RPZ and applies the existing Pending/native-settlement path. Unknown
 stage/kernel/file/close outcomes retain ownership and block the next normal job.
 Cancellation observed after known worker retirement skips compilation and takes
-the pre-effect rejection path. Cancellation observed after Pending commits
+the pre-effect rejection path. During compilation and seal readback, check
+cancellation between file operations, including between staged file syncs.
+Completed writes remain in the owned stage until verified disposal.
+Cancellation observed after Pending commits
 withholds the native handoff and retains Pending and the owner for recovery.
 After known writer retirement, reconcile a bounded listing of the work
 directory with all files created by this invocation before closing or removing

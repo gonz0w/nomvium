@@ -3,6 +3,7 @@ package adminauth
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -222,7 +223,7 @@ func TestFilterManualHeldFiles(t *testing.T) {
 					t.Fatal(e)
 				}
 			}
-			c, m, e := w.compileManual(s, expected, filtering.ManualEdit{Name: "alias.ads.example.", Action: "remove"})
+			c, m, e := w.compileManual(context.Background(), s, expected, filtering.ManualEdit{Name: "alias.ads.example.", Action: "remove"})
 			if fault != "none" && !strings.HasPrefix(fault, "handoff-") {
 				if strings.HasPrefix(fault, "late-") && !injected {
 					t.Fatal("final directory sync fault was not exercised")

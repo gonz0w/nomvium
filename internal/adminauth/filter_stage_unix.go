@@ -4,6 +4,7 @@
 package adminauth
 
 import (
+	"context"
 	"io"
 	"os"
 	"strconv"
@@ -362,7 +363,7 @@ func (w *filterWork) stagedArtifacts(c filtering.Candidate) []filterStagedArtifa
 	return staged
 }
 
-func (w *filterWork) seal(c filtering.Candidate) error {
+func (w *filterWork) seal(ctx context.Context, c filtering.Candidate) error {
 	if !w.retired || w.sealed != nil || w.guard() != nil || w.manual.file == nil || w.catalog.file == nil || w.rpz.file == nil {
 		return ErrUnavailable
 	}
@@ -370,19 +371,26 @@ func (w *filterWork) seal(c filtering.Candidate) error {
 
 	// Complete durable writes before observing the whole candidate. Manual-next
 	// was synced when it was written, before it was consumed by the compiler.
-	if w.calls.sync(w.catalog.file) != nil || w.calls.sync(w.rpz.file) != nil ||
-		w.calls.sync(w.dirSync.file) != nil || w.guard() != nil {
+	for _, file := range []*os.File{w.catalog.file, w.rpz.file, w.dirSync.file} {
+		if ctx.Err() != nil || w.calls.sync(file) != nil {
+			return ErrUnavailable
+		}
+	}
+	if ctx.Err() != nil || w.guard() != nil {
 		return ErrUnavailable
 	}
 	for i, item := range w.stagedArtifacts(c) {
 		facts, err := w.stagedFacts(item.name, item.file, item.want.Bytes)
-		if err != nil || filterReadback(io.NewSectionReader(item.file, 0, filtering.MaxArtifactBytes+1), item.want) != nil {
+		if err != nil || filterReadback(filterStageReader{ctx, io.NewSectionReader(item.file, 0, filtering.MaxArtifactBytes+1)}, item.want) != nil {
 			return ErrUnavailable
 		}
 		observed[i] = facts
 	}
 
 	if err := w.verifyObservations(c, observed); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
 		return err
 	}
 	w.sealed, w.sealedFacts = &c, observed

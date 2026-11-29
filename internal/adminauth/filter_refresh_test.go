@@ -173,14 +173,26 @@ func newFilterStoreFixture(t *testing.T) (*filterStore, *filterFilesFixture) {
 }
 
 type filterJobFixture struct {
-	store        *filterStore
-	fault        string
-	buffers      [filtering.MaxSources]bytes.Buffer
-	manifest     filtering.Manifest
-	catalog, rpz bytes.Buffer
-	trace        []string
-	closed       int
-	afterRetire  func()
+	store          *filterStore
+	fault          string
+	buffers        [filtering.MaxSources]bytes.Buffer
+	manifest       filtering.Manifest
+	catalog, rpz   bytes.Buffer
+	trace          []string
+	closed         int
+	afterRetire    func()
+	onCatalogWrite context.CancelFunc
+}
+
+type filterCancelWriter struct {
+	io.Writer
+	cancel context.CancelFunc
+}
+
+func (w filterCancelWriter) Write(p []byte) (int, error) {
+	n, err := w.Writer.Write(p)
+	w.cancel()
+	return n, err
 }
 
 func (j *filterJobFixture) admission(*filterStore) error { return nil }
@@ -225,8 +237,13 @@ func (j *filterJobFixture) manual() (io.Reader, error) {
 	}
 	return strings.NewReader("alias.ads.example.\texcept\n"), nil
 }
-func (j *filterJobFixture) outputs() (io.Writer, io.Writer, error) { return &j.catalog, &j.rpz, nil }
-func (j *filterJobFixture) seal(filtering.Candidate) error {
+func (j *filterJobFixture) outputs() (io.Writer, io.Writer, error) {
+	if j.onCatalogWrite != nil {
+		return filterCancelWriter{Writer: &j.catalog, cancel: j.onCatalogWrite}, &j.rpz, nil
+	}
+	return &j.catalog, &j.rpz, nil
+}
+func (j *filterJobFixture) seal(context.Context, filtering.Candidate) error {
 	j.trace = append(j.trace, "seal")
 	if j.fault == "seal" {
 		return ErrUnavailable
@@ -377,6 +394,7 @@ func TestFilterUpdateCancellationBoundaries(t *testing.T) {
 		{"during-updating", "Clean", "source-rejected", "Updating,Clean", "", 10000, 8, 0, false, ErrUnavailable},
 		{"restore-sync-failure", "Updating", "", "Updating,Clean", "", 100000, 8, 0, true, ErrUnavailable},
 		{"after-retirement", "Clean", "source-rejected", "Updating,Clean", "produce,retire,close", 100000, 8, 1, false, ErrInput},
+		{"during-compile", "Clean", "source-rejected", "Updating,Clean", "produce,retire,manual,close", 100000, 8, 1, false, ErrInput},
 		{"during-pending", "Pending", "", "Updating,Pending", "produce,retire,manual,seal,verify-seal", 100000, 8, 0, true, ErrUnavailable},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -405,6 +423,8 @@ func TestFilterUpdateCancellationBoundaries(t *testing.T) {
 				}
 			case "after-retirement":
 				j.afterRetire = cancel
+			case "during-compile":
+				j.onCatalogWrite = cancel
 			case "during-pending":
 				f.afterRename = func(phase string) {
 					if phase == "Pending" {
@@ -413,6 +433,9 @@ func TestFilterUpdateCancellationBoundaries(t *testing.T) {
 				}
 			}
 			err := runFilterRefresh(ctx, s, j, n, 100000)
+			if test.name == "during-compile" && (j.catalog.String() != filtering.CatalogHeader || j.rpz.Len() != 0) {
+				t.Errorf("canceled compilation wrote additional stage bytes: catalog=%d rpz=%d", j.catalog.Len(), j.rpz.Len())
+			}
 			if err != test.wantErr || n.calls != 0 || strings.Join(f.trace, ",") != test.diskTrace ||
 				strings.Join(j.trace, ",") != test.jobTrace || f.lockHeld != test.locked || j.closed != test.closed {
 				t.Fatalf("wrong cancellation boundary: err=%v disk=%v job=%v locked=%t closed=%d native=%d",

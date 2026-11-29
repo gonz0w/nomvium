@@ -102,6 +102,7 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 		"channel-deadline", "manual-channel-deadline", "setup-cancel", "manual-setup-cancel", "setup-cancel-close",
 		"postlaunch-cancel", "manual-postlaunch-cancel", "exchange-read-cancel", "manual-exchange-write-cancel",
 		"retire-cancel", "manual-retire-cancel", "retire-timeout", "retire-unknown",
+		"compile-seal-cancel", "manual-compile-edit-cancel",
 		"prelaunch-cancel", "manual-prelaunch-cancel", "manual", "manual-binding", "manual-healthy-binding", "manual-wait", "manual-native"} {
 		t.Run(scenario, func(t *testing.T) {
 			fault, manualMode := strings.CutPrefix(scenario, "manual")
@@ -116,6 +117,7 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 			exchangeCanceled := strings.HasPrefix(fault, "exchange-")
 			postlaunchCanceled := fault == "postlaunch-cancel"
 			retireFault := strings.HasPrefix(fault, "retire-")
+			compileCanceled := strings.HasPrefix(fault, "compile-")
 			success := fault == "none" || fault == "channel-deadline"
 			s, rootFiles := newFilterStoreFixture(t)
 			var feedFailure string
@@ -123,7 +125,7 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 			// process/socket/wait/signal/limit/security boundaries are intercepted.
 			var base string
 			var e error
-			if runFault || fault == "prelaunch-cancel" || setupCanceled || exchangeCanceled || postlaunchCanceled || retireFault {
+			if runFault || fault == "prelaunch-cancel" || setupCanceled || exchangeCanceled || postlaunchCanceled || retireFault || compileCanceled {
 				base = t.TempDir()
 				if e = os.Chmod(base, 0o700); e != nil {
 					t.Fatal(e)
@@ -220,6 +222,7 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 				}
 			}
 			manualOpens, lastRunObservations := 0, 0
+			rpzSyncs := 0
 			released, retiredDrift := false, false
 			j.workCalls = &filterWorkCalls{openBase: func() (*os.Root, error) { return os.OpenRoot(base) }, statBase: func() (os.FileInfo, error) { return os.Stat(base) }, openManual: func() (*os.File, error) {
 				manualOpens++
@@ -243,6 +246,14 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 				}
 				return facts, err
 			}, sync: func(f *os.File) error {
+				name := filepath.Base(f.Name())
+				if name == "rpz" {
+					rpzSyncs++
+				}
+				if fault == "compile-edit-cancel" && name == "manual-next" ||
+					fault == "compile-seal-cancel" && name == "catalog" {
+					cancel()
+				}
 				if fault == "prelaunch-cancel" && filepath.Base(f.Name()) == "." {
 					cancel()
 				}
@@ -425,6 +436,16 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 				return nil
 			}}
 			err = inv.run(ctx)
+			if compileCanceled {
+				_, stageErr := os.Stat(filepath.Join(base, "work-8"))
+				if ctx.Err() == nil || err != ErrInput || native.calls != 0 || rootFiles.lockHeld ||
+					s.state.Phase != "Clean" || !os.IsNotExist(stageErr) {
+					t.Fatalf("canceled compilation lost the pre-effect cleanup path: err=%v phase=%s stage=%v", err, s.state.Phase, stageErr)
+				}
+				if rpzSyncs != 0 || j.work.sealed != nil || manualMode && j.work.currentCatalog.file != nil {
+					t.Errorf("canceled compilation advanced into further sync or catalog work")
+				}
+			}
 			if retireFault {
 				_, stageErr := os.Stat(filepath.Join(base, "work-8"))
 				if kills != 1 || channel.closeCount != 1 || native.calls != 0 || manualOpens != 0 {
@@ -524,7 +545,7 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 					t.Fatal("failurepublished")
 				}
 				if fault == "source" || fault == "binding" || fault == "readback" || fault == "prelaunch-cancel" ||
-					fault == "setup-cancel" || runFault || exchangeCanceled || postlaunchCanceled || retireFault && fault != "retire-unknown" {
+					fault == "setup-cancel" || runFault || exchangeCanceled || postlaunchCanceled || compileCanceled || retireFault && fault != "retire-unknown" {
 					if s.state.Phase != "Clean" || rootFiles.lockHeld || native.calls != 0 {
 						t.Fatal("knownrejectionlostlastgood")
 					}
