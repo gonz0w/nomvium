@@ -83,3 +83,6 @@ even 64 bytes per soak outcome alone would occupy 2,764,800,000 bytes before
 answers, samples, indexes or reserve. Previewing the final slot requires no
 full-run allocation. The [frozen profile](../milestones/M1/QUALIFICATION-PROFILE.md)
 governs clock, lateness, paired comparisons, fault windows and admission.
+
+The [offline collector pilot](m1-collector-pilot.md) exercises chunk rotation,
+pending limits, failure retention and full-campaign storage projections.
