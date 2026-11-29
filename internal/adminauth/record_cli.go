@@ -41,7 +41,7 @@ func readCLISecret(input io.Reader) (string, error) {
 	used := 0
 	for range len(line) {
 		n, err := input.Read(line[used:])
-		if n < 0 || n > len(line)-used || n == 0 {
+		if n < 0 || n > len(line)-used || n == 0 || err != nil && err != io.EOF {
 			return "", ErrCLIUnavailable
 		}
 		used += n
@@ -90,7 +90,7 @@ func runLocalRecordCLI(ctx context.Context, b *Bootstrap, cell *recordOwnerCell,
 	logoutAttempted := false
 	logout := func() error { logoutAttempted = true; return m.Logout(identity) }
 	defer func() {
-		if !logoutAttempted && logout() != nil && resultErr == nil {
+		if !logoutAttempted && logout() != nil {
 			resultErr = ErrCLILogoutUnknown
 		}
 	}()

@@ -108,10 +108,15 @@ or publication rights. It is not a remote client and cannot operate concurrently
 with the daemon. Actual operator execution remains unqualified/held.
 
 Secret framing is one 44-byte frame: exactly43 canonical base64url transfer bytes
-plus LF. Consume no subsequent input, permit no zero-progress read loop; malformed
-frame sends no login. Candidate input ≤65536. Use fixed errors and no token output
-or storage. All source paths must use the same Manager/owner; no request or CLI
-argument can choose an owner/catalog-as-current, UID, fixture or callback.
+plus LF. Consume only that frame and refuse zero-progress reads, incomplete
+frames and input errors other than EOF at the end of a complete frame. The
+candidate must be a nonempty regular file of at most 65536 bytes. Open it without
+waiting on a pipe and check the opened file before reading. Refuse observed
+identity, size or modification drift during input. Report unknown logout or owner
+cleanup even when the review has already failed. Use fixed errors and keep
+session tokens out of output and storage. All source paths must use the same
+Manager and owner. CLI arguments and requests cannot select an owner, current
+catalog, UID, fixture or callback.
 
 The HTTP-protocol CLI workflow remains a **private in-memory developer test
 driver only**, using the real handler and retained file-backed owner. Missing

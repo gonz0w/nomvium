@@ -11,6 +11,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -489,6 +490,34 @@ func TestLocalOperatorCLIUsesProtectedOwner(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+type cliLockAndClockFailure struct {
+	ownerFiles
+	provider *fixtureProvider
+}
+
+func (f cliLockAndClockFailure) openLock() (int, error) {
+	f.provider.arrange("error", nil)
+	return -1, syscall.EIO
+}
+
+func TestLocalOperatorReportsUnknownLogoutAfterStartupRefusal(t *testing.T) {
+	f, b, m, p, oldCtx := newReviewFiles(t)
+	if err := m.Logout(oldCtx); err != nil {
+		t.Fatal(err)
+	}
+	p.arrange(int64(0), []string{"zero", "all255"})
+	var cell recordOwnerCell
+	f.cell = &cell
+	raw := publicPattern("ascending")
+	secret := base64.RawURLEncoding.EncodeToString(raw[:]) + "\n"
+	var out bytes.Buffer
+
+	err := runLocalRecordCLI(context.Background(), b, &cell, cliLockAndClockFailure{f, p}, "openbsd", strings.NewReader(secret), nil, &out)
+	if err != ErrCLILogoutUnknown || out.Len() != 0 || f.calls["create"] != 0 {
+		t.Fatalf("unknown logout after startup refusal must be visible: %v", err)
 	}
 }
 
