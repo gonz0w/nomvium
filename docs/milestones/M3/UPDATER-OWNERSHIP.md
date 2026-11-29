@@ -15,6 +15,12 @@ unavailable exact native profile. A fixed promise/FD table is not that profile.
 
 P commits Updating before creating the generation's exclusive protected work
 directory or starting F. It precreates the files and keeps its own readers.
+If P observes cancellation before Updating for an eligible attempt, it leaves
+the durable state alone.
+If Updating commits before P observes cancellation and no worker has started,
+P durably restores the prior Clean state while keeping the reserved generation
+spent. The daily feed attempt remains available. Failure to persist this
+transition retains ownership for recovery.
 F receives only bounded enrolled source/binding data through the private channel,
 not an administrator verifier/manual/private-zone catalog or native operation.
 Its result is a bounded manifest, never retirement/publication authority. P
@@ -29,6 +35,9 @@ Manual rules are read from a fixed protected root-only file after F retirement.
 P streams actual bytes, checks stable held/named metadata, renders/seals its own
 catalog/RPZ and applies the existing Pending/native-settlement path. Unknown
 stage/kernel/file/close outcomes retain ownership and block the next normal job.
+Cancellation observed after known worker retirement skips compilation and takes
+the pre-effect rejection path. Cancellation observed after Pending commits
+withholds the native handoff and retains Pending and the owner for recovery.
 Only this invocation's exclusively created staging can be reclaimed after known
 writer retirement and exact identity checks; no historical/operator data is
 disposable. Native installation/settlement owns current/rollback generations.

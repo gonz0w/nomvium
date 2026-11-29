@@ -59,7 +59,7 @@ func runFilterUpdate(ctx context.Context, s *filterStore, job filterUpdateIO, na
 		return ErrNativeQualification
 	}
 	deadline, ok := ctx.Deadline()
-	if !ok || time.Until(deadline) <= 0 || time.Until(deadline) > 10*time.Minute || now == 0 || now < s.state.LastAttempt || !manualEdit && s.state.LastAttempt != 0 && now-s.state.LastAttempt < 86400 {
+	if !ok || time.Until(deadline) > 10*time.Minute || now == 0 || now < s.state.LastAttempt || !manualEdit && s.state.LastAttempt != 0 && now-s.state.LastAttempt < 86400 {
 		return ErrUnavailable
 	}
 	policy, e := s.policy.compilerPolicy()
@@ -80,7 +80,11 @@ func runFilterUpdate(ctx context.Context, s *filterStore, job filterUpdateIO, na
 			}
 		}
 	}()
-	state := *s.state
+	if ctx.Err() != nil || time.Until(deadline) <= 0 {
+		return ErrUnavailable
+	}
+	prior := *s.state
+	state := prior
 	state.Phase = "Updating"
 	state.MaxGeneration++
 	if manualEdit {
@@ -93,6 +97,16 @@ func runFilterUpdate(ctx context.Context, s *filterStore, job filterUpdateIO, na
 		return e
 	}
 	started = true
+	if ctx.Err() != nil {
+		// No worker was invoked. Keep the reserved generation and restore
+		// the prior attempt and acknowledged state through a durable write.
+		prior.MaxGeneration = state.MaxGeneration
+		if e = s.put(prior); e != nil {
+			return e
+		}
+		started = false
+		return ErrUnavailable
+	}
 	manifest, produceErr := job.produce(ctx)
 	if e = job.retire(); e != nil {
 		return ErrUnavailable
@@ -116,7 +130,7 @@ func runFilterUpdate(ctx context.Context, s *filterStore, job filterUpdateIO, na
 		}
 		return ErrInput
 	}
-	if produceErr != nil {
+	if produceErr != nil || ctx.Err() != nil {
 		return reject()
 	}
 	var candidate filtering.Candidate
@@ -164,6 +178,9 @@ func runFilterUpdate(ctx context.Context, s *filterStore, job filterUpdateIO, na
 	state.Manual = manualHash
 	if e = s.put(state); e != nil {
 		return e
+	}
+	if ctx.Err() != nil {
+		return ErrUnavailable
 	}
 	settlement, e := native.apply(ctx, filterPlan{owner: s, candidate: candidate, artifacts: job})
 	if e != nil || settlement == ([32]byte{}) {

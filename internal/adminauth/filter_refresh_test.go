@@ -31,6 +31,7 @@ type filterFilesFixture struct {
 	lockHeld          bool
 	faultPhase, fault string
 	trace             []string
+	afterRename       func(string)
 }
 
 func (f *filterFilesFixture) effectiveUID() int64 { return 0 }
@@ -121,6 +122,9 @@ func (f *filterFilesFixture) renameNext() error {
 	}
 	f.nodes[filterNames()[8]] = f.nodes[filterNext]
 	delete(f.nodes, filterNext)
+	if f.afterRename != nil {
+		f.afterRename(f.trace[len(f.trace)-1])
+	}
 	return nil
 }
 
@@ -176,6 +180,7 @@ type filterJobFixture struct {
 	catalog, rpz bytes.Buffer
 	trace        []string
 	closed       int
+	afterRetire  func()
 }
 
 func (j *filterJobFixture) admission(*filterStore) error { return nil }
@@ -198,6 +203,9 @@ func (j *filterJobFixture) produce(context.Context) (filtering.Manifest, error) 
 }
 func (j *filterJobFixture) retire() error {
 	j.trace = append(j.trace, "retire")
+	if j.afterRetire != nil {
+		j.afterRetire()
+	}
 	if j.fault == "retire" {
 		return ErrUnavailable
 	}
@@ -356,6 +364,73 @@ func TestFilterConnectedRefreshAndFailures(t *testing.T) {
 		})
 	}
 }
+func TestFilterUpdateCancellationBoundaries(t *testing.T) {
+	for _, test := range []struct {
+		name, phase, failure, diskTrace, jobTrace string
+		attempt                                   uint64
+		generation                                uint32
+		closed                                    int
+		locked                                    bool
+		wantErr                                   error
+	}{
+		{"before-updating", "Clean", "source-rejected", "", "", 10000, 7, 0, false, ErrUnavailable},
+		{"during-updating", "Clean", "source-rejected", "Updating,Clean", "", 10000, 8, 0, false, ErrUnavailable},
+		{"restore-sync-failure", "Updating", "", "Updating,Clean", "", 100000, 8, 0, true, ErrUnavailable},
+		{"after-retirement", "Clean", "source-rejected", "Updating,Clean", "produce,retire,close", 100000, 8, 1, false, ErrInput},
+		{"during-pending", "Pending", "", "Updating,Pending", "produce,retire,manual,seal,verify-seal", 100000, 8, 0, true, ErrUnavailable},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			s, f := newFilterStoreFixture(t)
+			lastGood := *s.state
+			lastGood.LastAttempt, lastGood.LastSuccess, lastGood.Failure = 10000, 4000, "source-rejected"
+			if err := s.put(lastGood); err != nil {
+				t.Fatal(err)
+			}
+			f.trace = nil
+			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+			defer cancel()
+			j := &filterJobFixture{store: s}
+			n := &filterNativeFixture{}
+			switch test.name {
+			case "before-updating":
+				cancel()
+			case "during-updating", "restore-sync-failure":
+				if test.name == "restore-sync-failure" {
+					f.faultPhase, f.fault = "Clean", "sync"
+				}
+				f.afterRename = func(phase string) {
+					if phase == "Updating" {
+						cancel()
+					}
+				}
+			case "after-retirement":
+				j.afterRetire = cancel
+			case "during-pending":
+				f.afterRename = func(phase string) {
+					if phase == "Pending" {
+						cancel()
+					}
+				}
+			}
+			err := runFilterRefresh(ctx, s, j, n, 100000)
+			if err != test.wantErr || n.calls != 0 || strings.Join(f.trace, ",") != test.diskTrace ||
+				strings.Join(j.trace, ",") != test.jobTrace || f.lockHeld != test.locked || j.closed != test.closed {
+				t.Fatalf("wrong cancellation boundary: err=%v disk=%v job=%v locked=%t closed=%d native=%d",
+					err, f.trace, j.trace, f.lockHeld, j.closed, n.calls)
+			}
+			var durable filterState
+			if e := json.Unmarshal(f.nodes[filterNames()[8]].data, &durable); e != nil {
+				t.Fatal(e)
+			}
+			if durable.Phase != test.phase || durable.MaxGeneration != test.generation || durable.Failure != test.failure ||
+				durable.LastAttempt != test.attempt || durable.LastSuccess != lastGood.LastSuccess ||
+				durable.AckGeneration != lastGood.AckGeneration || durable.Catalog != lastGood.Catalog || durable.RPZ != lastGood.RPZ {
+				t.Fatalf("unexpected durable cancellation result: %+v", durable)
+			}
+		})
+	}
+}
+
 func TestFilterPolicyReplacementAndRefusal(t *testing.T) {
 	s, f := newFilterStoreFixture(t)
 	f.nodes[filterNames()[3]].data[0] = '['
