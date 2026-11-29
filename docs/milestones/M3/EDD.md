@@ -14,6 +14,14 @@ lists have exactly one ASCII LDH name per noncomment line. Canonicalize case and
 an optional terminal dot; reject IP literals, wildcards and empty/root labels.
 Comments start with#; names never receive IDNA or permissive Adblock conversion.
 
+The HTTPS worker only accepts a full-response status without range metadata.
+A response may advertise identity coding in a single field. Multiple coding
+fields are refused. A known content length must match the actual streamed
+bytes at EOF. Unknown lengths retain the same streaming byte limits. These
+rules apply before a source receipt can contribute to a candidate.
+[HTTP content coding](https://www.rfc-editor.org/rfc/rfc9110.html#section-8.4),
+[range metadata](https://www.rfc-editor.org/rfc/rfc9110.html#section-14.4)
+
 F writes at most8 P-precreated inherited run endpoints, each<=8MiB, total<=64MiB.
 Run records are canonical `name. TAB source-index LF`, sorted and unique per
 run. Bounded sort chunks contain at most250000 rows and8MiB encoded bytes; no

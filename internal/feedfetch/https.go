@@ -70,6 +70,7 @@ type lazyFeed struct {
 	source         filtering.EnrolledSource
 	client         *http.Client
 	body           io.ReadCloser
+	remaining      int64
 	opened, closed bool
 	closeErr       error
 }
@@ -104,12 +105,29 @@ func (f *lazyFeed) Read(p []byte) (int, error) {
 			return 0, filtering.ErrInput
 		}
 		f.body = resp.Body
-		if resp.StatusCode != http.StatusOK || resp.Uncompressed || resp.ContentLength > filtering.MaxSourceBytes || resp.Header.Get("Content-Encoding") != "" && resp.Header.Get("Content-Encoding") != "identity" {
+		if resp.StatusCode != http.StatusOK || resp.Uncompressed ||
+			resp.ContentLength < -1 || resp.ContentLength > filtering.MaxSourceBytes {
+			return 0, filtering.ErrInput
+		}
+		codings := resp.Header.Values("Content-Encoding")
+		if len(resp.Header.Values("Content-Range")) != 0 ||
+			len(codings) > 1 || len(codings) == 1 && codings[0] != "" && codings[0] != "identity" {
+			return 0, filtering.ErrInput
+		}
+		f.remaining = resp.ContentLength
+	}
+	n, e := f.body.Read(p)
+	eof := errors.Is(e, io.EOF)
+	if f.remaining >= 0 {
+		if int64(n) > f.remaining {
+			return 0, filtering.ErrInput
+		}
+		f.remaining -= int64(n)
+		if eof && f.remaining != 0 {
 			return 0, filtering.ErrInput
 		}
 	}
-	n, e := f.body.Read(p)
-	if errors.Is(e, io.EOF) {
+	if eof {
 		if ce := f.close(); ce != nil {
 			return n, ce
 		}
