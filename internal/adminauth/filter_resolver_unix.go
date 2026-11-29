@@ -27,6 +27,7 @@ type filterResolverSettlement interface {
 }
 type filterResolverCalls struct {
 	openRoot func(string) (*os.Root, error)
+	statPath func(string) (os.FileInfo, error)
 	create   func(*os.Root, string, os.FileMode) (*os.File, error)
 	facts    func(os.FileInfo) (verifierFacts, error)
 	sync     func(*os.File) error
@@ -70,7 +71,7 @@ func (n *filterResolverNative) apply(ctx context.Context, p filterPlan) ([32]byt
 	if ctx == nil || ctx.Err() != nil || n.admission(p.owner) != nil || !n.used.CompareAndSwap(false, true) || p.owner.state.Phase != "Pending" || p.owner.state.Pending == nil || *p.owner.state.Pending != p.candidate || p.artifacts == nil {
 		return [32]byte{}, ErrNativeQualification
 	}
-	calls := filterResolverCalls{openRoot: os.OpenRoot, facts: filterFileFacts, sync: func(f *os.File) error { return f.Sync() }}
+	calls := filterResolverCalls{openRoot: os.OpenRoot, statPath: os.Stat, facts: filterFileFacts, sync: func(f *os.File) error { return f.Sync() }}
 	if n.calls != nil {
 		calls = *n.calls
 	}
@@ -90,7 +91,7 @@ func (n *filterResolverNative) apply(ctx context.Context, p filterPlan) ([32]byt
 		{name: "filter.rpz", mode: 0o644, current: s.state.RPZ, next: p.candidate.RPZ, input: rpz},
 	}
 	paths := [3]string{filterNames()[6], filterNames()[2], "/var/unbound/nomvium"}
-	var superseded [3]verifierFacts
+	var directoryFacts, superseded [3]verifierFacts
 	for i := range n.targets {
 		t := &n.targets[i]
 		t.root, e = calls.openRoot(paths[i])
@@ -108,6 +109,7 @@ func (n *filterResolverNative) apply(ctx context.Context, p filterPlan) ([32]byt
 		if i == 0 && !filterIdentity(f, s.disk.facts[6]) {
 			return [32]byte{}, ErrUnavailable
 		}
+		directoryFacts[i] = f
 		t.dir.file, e = t.root.Open(".")
 		if e != nil {
 			return [32]byte{}, e
@@ -141,7 +143,8 @@ func (n *filterResolverNative) apply(ctx context.Context, p filterPlan) ([32]byt
 	// The immutable enrolled config/profile is independently checked against
 	// actual held bytes. Admission additionally covers included dependencies;
 	// hashing one config alone is not that closure or a new positive profile.
-	n.configRoot, e = calls.openRoot("/var/unbound/etc")
+	const configPath = "/var/unbound/etc"
+	n.configRoot, e = calls.openRoot(configPath)
 	if e != nil {
 		return [32]byte{}, e
 	}
@@ -158,9 +161,20 @@ func (n *filterResolverNative) apply(ctx context.Context, p filterPlan) ([32]byt
 	if e != nil {
 		return [32]byte{}, e
 	}
+	// A held root still accesses the original directory when the installed
+	// path resolves elsewhere. Verify the route to each root before effects
+	// and across settlement.
+	directoriesMatch := func() bool {
+		for i, path := range paths {
+			if !filterResolverDirectoryMatches(path, directoryFacts[i], calls) {
+				return false
+			}
+		}
+		return filterResolverDirectoryMatches(configPath, configFacts, calls)
+	}
 	for i := range n.targets {
 		t := &n.targets[i]
-		if n.admission(s) != nil || ctx.Err() != nil {
+		if n.admission(s) != nil || ctx.Err() != nil || !directoriesMatch() {
 			return [32]byte{}, ErrUnavailable
 		}
 		if s.state.Previous != nil {
@@ -219,7 +233,7 @@ func (n *filterResolverNative) apply(ctx context.Context, p filterPlan) ([32]byt
 			return [32]byte{}, e
 		}
 		if _, e = t.root.Lstat(t.name + ".previous"); !os.IsNotExist(e) ||
-			!filterResolverNamedMatches(t.root, t.name+".next", t.createdFacts, calls) {
+			!filterResolverNamedMatches(t.root, t.name+".next", t.createdFacts, calls) || !directoriesMatch() {
 			return [32]byte{}, ErrUnavailable
 		}
 		if t.root.Rename(t.name, t.name+".previous") != nil || calls.sync(t.dir.file) != nil || t.root.Rename(t.name+".next", t.name) != nil || calls.sync(t.dir.file) != nil {
@@ -255,7 +269,8 @@ func (n *filterResolverNative) apply(ctx context.Context, p filterPlan) ([32]byt
 				return false
 			}
 		}
-		return filterResolverNamedMatches(n.configRoot, "unbound.conf", configFile, calls) && ctx.Err() == nil
+		return filterResolverNamedMatches(n.configRoot, "unbound.conf", configFile, calls) &&
+			directoriesMatch() && ctx.Err() == nil
 	}
 	if n.admission(s) != nil || !unchanged() {
 		return [32]byte{}, ErrUnavailable
@@ -276,6 +291,15 @@ func (n *filterResolverNative) apply(ctx context.Context, p filterPlan) ([32]byt
 		return [32]byte{}, ErrUnavailable
 	}
 	return proof, nil
+}
+
+func filterResolverDirectoryMatches(path string, expected verifierFacts, calls filterResolverCalls) bool {
+	info, err := calls.statPath(path)
+	if err != nil {
+		return false
+	}
+	facts, err := calls.facts(info)
+	return err == nil && filterIdentity(facts, expected)
 }
 
 func filterResolverNamedMatches(root *os.Root, name string, expected verifierFacts, calls filterResolverCalls) bool {

@@ -35,11 +35,14 @@ func (q *filterSettlementFixture) settle(context.Context, filterPlan) ([32]byte,
 }
 
 func TestFilterActualResolverFiles(t *testing.T) {
-	for _, fault := range []string{"none", "rotate-twice", "restrictive-create", "current-drift", "config-drift", "staged-readback", "staged-after-readback", "settlement", "prior-drift", "late-prior-drift", "late-backup-appearance", "rotation-drift", "rotation-backup-drift", "settlement-drift", "settlement-backup-drift", "settlement-config-drift"} {
+	for _, fault := range []string{"none", "rotate-twice", "restrictive-create", "current-drift", "config-drift",
+		"staged-readback", "staged-after-readback", "staged-directory-drift", "settlement",
+		"prior-drift", "late-prior-drift", "late-backup-appearance", "rotation-drift", "rotation-backup-drift", "rotation-directory-drift",
+		"settlement-drift", "settlement-backup-drift", "settlement-config-drift", "settlement-config-directory-drift"} {
 		t.Run(fault, func(t *testing.T) {
 			s, disk := newFilterStoreFixture(t)
 			rotationDrift := strings.HasPrefix(fault, "rotation-")
-			beforeRotation := fault == "staged-after-readback" || fault == "late-backup-appearance"
+			beforeRotation := fault == "staged-after-readback" || fault == "late-backup-appearance" || fault == "staged-directory-drift"
 			driftCase := strings.HasPrefix(fault, "settlement-") || rotationDrift || beforeRotation
 			var base string
 			var e error
@@ -134,6 +137,29 @@ func TestFilterActualResolverFiles(t *testing.T) {
 				return nil
 			}
 			catalogPath := filepath.Join(paths[filterNames()[6]], "filter.catalog")
+			replaceDirectory := func(path, name string) error {
+				// Keep the original fixture directory held, then put the
+				// same file bytes at the now different named directory.
+				contents, err := os.ReadFile(filepath.Join(path, name))
+				if err != nil {
+					return err
+				}
+				info, err := os.Stat(filepath.Join(path, name))
+				if err != nil {
+					return err
+				}
+				if err := os.Rename(path, path+".held"); err != nil {
+					return err
+				}
+				if err := os.Mkdir(path, 0o700); err != nil {
+					return err
+				}
+				if err := os.WriteFile(filepath.Join(path, name), contents, info.Mode().Perm()); err != nil {
+					return err
+				}
+				drifted = true
+				return nil
+			}
 			const unverifiedBackup = "fixture backup changed after validation"
 			armed := false
 			nextObservations := 0
@@ -147,6 +173,9 @@ func TestFilterActualResolverFiles(t *testing.T) {
 			if fault == "settlement-config-drift" {
 				q.after = func() error { return disturb(filepath.Join(paths["/var/unbound/etc"], "unbound.conf")) }
 			}
+			if fault == "settlement-config-directory-drift" {
+				q.after = func() error { return replaceDirectory(paths["/var/unbound/etc"], "unbound.conf") }
+			}
 			calls := &filterResolverCalls{openRoot: func(p string) (*os.Root, error) {
 				if paths[p] == "" {
 					t.Fatal("unexpected native path")
@@ -157,6 +186,11 @@ func TestFilterActualResolverFiles(t *testing.T) {
 					}
 				}
 				return os.OpenRoot(paths[p])
+			}, statPath: func(p string) (os.FileInfo, error) {
+				if paths[p] == "" {
+					t.Fatal("unexpected native directory path")
+				}
+				return os.Stat(paths[p])
 			}, facts: func(info os.FileInfo) (verifierFacts, error) {
 				facts, err := project(info)
 				if err == nil && fault == "staged-after-readback" && info.Name() == "filter.catalog.next" {
@@ -169,6 +203,9 @@ func TestFilterActualResolverFiles(t *testing.T) {
 				}
 				return facts, err
 			}, sync: func(f *os.File) error {
+				if fault == "staged-directory-drift" && strings.HasSuffix(f.Name(), "filter.catalog.next") {
+					return replaceDirectory(paths["/var/unbound/nomvium"], "filter.rpz")
+				}
 				if fault == "staged-readback" && strings.HasSuffix(f.Name(), "filter.rpz.next") {
 					_, _ = f.WriteAt([]byte("!"), 0)
 				}
@@ -185,6 +222,9 @@ func TestFilterActualResolverFiles(t *testing.T) {
 					if previous == nil && os.IsNotExist(next) {
 						if fault == "rotation-backup-drift" {
 							return disturb(catalogPath + ".previous")
+						}
+						if fault == "rotation-directory-drift" {
+							return replaceDirectory(rpzDir, "filter.rpz")
 						}
 						return disturb(catalogPath)
 					}
@@ -282,7 +322,7 @@ func TestFilterActualResolverFiles(t *testing.T) {
 					}
 				}
 			} else if e == nil || s.state.Phase != "Pending" || s.state.AckGeneration != 7 || !disk.lockHeld {
-				t.Fatal("partial/uncertain install acknowledged")
+				t.Fatalf("partial/uncertain install acknowledged: err=%v phase=%s generation=%d", e, s.state.Phase, s.state.AckGeneration)
 			}
 			if driftCase {
 				t.Cleanup(func() { cleanupFixture(n) })

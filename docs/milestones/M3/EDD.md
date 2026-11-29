@@ -126,7 +126,10 @@ and the immediately prior rollback set against their expected digests and file
 identities. This reads at most three additional bounded artifacts and writes no
 extra copies. Compare those file observations and the enrolled configuration
 observation immediately before and after settlement. The final comparisons use
-metadata without another full-file hash. A partial
+metadata without another full-file hash. Before staging and rotation and
+around settlement, also resolve the installed directory paths and compare
+their identities with the held roots for the catalog, manual, RPZ and
+configuration. A partial
 rename, drift, failed readback, unknown native settlement, or failed cleanup
 retains Pending and prevents acknowledgement or another normal update.
 Historical development evidence is never in these fixed product paths.

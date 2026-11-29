@@ -51,6 +51,7 @@ Freeze independent literal expectations before implementation:
 | Earlier installed file changes during a later rotation | retain Pending and withhold settlement |
 | Rotated rollback copy changes during a later rotation | retain Pending and withhold settlement |
 | Installed file, rollback copy or enrolled config changes during settlement | withhold acknowledgement and retain Pending and the owner |
+| Installed directory path resolves to a different root during staging, rotation or settlement | withhold the next rotation or settlement step where possible and retain Pending without acknowledgement, even when the file bytes agree |
 | Restrictive new-file creation | set only the owned descriptor's exact mode, never global umask |
 | Second successful native-file rotation | only immediately prior generation retained; no unbounded backup set |
 
