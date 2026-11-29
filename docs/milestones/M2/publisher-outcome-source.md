@@ -31,6 +31,15 @@ partial, invalid-count, errored or panicking write fails without retry, rollback
 or a second output. Even a complete line plus an error is not success. A stalled
 write stays owned; there is no abort worker or timeout refund.
 
+The finalized branch result also owns one shared output-attempt guard, created
+only after coordinator cleanup and record validation succeed. Every pointer alias
+or value copy observes that same guard. The first call consumes it before output
+validation or I/O; nil output, malformed data, invalid counts, errors and panics
+cannot restore it. Concurrent or later callers refuse without calling their
+writers, including while the first writer remains blocked. Parsing still returns
+only data and creates neither this guard nor a branch stamp. The guard is an
+in-process delivery bound, not native qualification or process-exit proof.
+
 The external qualified foreground owner must still match protected durable
 records and its actual ordinary zero P exit after complete nested cleanup.
 NoApply is not applied success. A sealed transaction followed by lost output,
