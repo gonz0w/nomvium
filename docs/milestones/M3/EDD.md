@@ -143,4 +143,7 @@ process completion. NVMANU1 framed canonical messages are bounded32768 bytes;
 one CLI edit body is bounded4096 bytes after the fixed secret line. Neither a
 message nor a Manager Context is transferable publication authority. The actual
 original M wait/Release/channel proof and qualified parent/leaf/profile remain
-required; no issuer is added. Manual jobs do not consume/reset the daily F clock.
+required; no issuer is added. Manual jobs carry the feed's last attempt, last
+success and source-rejection result through Updating, Pending and completion.
+Manual outcomes are reported through the manual transaction result and its
+durable phase. The next daily feed attempt updates its own health record.

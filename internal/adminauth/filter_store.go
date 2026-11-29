@@ -137,16 +137,17 @@ func (s *filterState) validate(p *filterPolicy, policy string) bool {
 	if s.Previous != nil && (s.Previous.Generation == 0 || s.Previous.Generation >= s.AckGeneration || !validFilterArtifact(s.Previous.Catalog) || !validFilterArtifact(s.Previous.RPZ) || !digestText(s.Previous.Manual)) {
 		return false
 	}
-	if s.Failure != "" && s.Failure != "source-rejected" {
+	// Manual transitions carry the last feed result through Updating and Pending.
+	if s.Failure != "" && (s.Failure != "source-rejected" || s.Phase != "Clean" && s.Operation != "Manual") {
 		return false
 	}
 	switch s.Phase {
 	case "Clean":
 		return s.Pending == nil && s.Manifest == nil && s.Manual == "" && s.Operation == ""
 	case "Updating":
-		return s.MaxGeneration > s.AckGeneration && s.Pending == nil && s.Manifest == nil && s.Manual == "" && s.Failure == "" && (s.Operation == "" || s.Operation == "Manual")
+		return s.MaxGeneration > s.AckGeneration && s.Pending == nil && s.Manifest == nil && s.Manual == "" && (s.Operation == "" || s.Operation == "Manual")
 	case "Pending":
-		return s.MaxGeneration > s.AckGeneration && s.Pending != nil && s.Pending.Generation == s.MaxGeneration && s.Pending.Records <= filtering.MaxRecords && validFilterArtifact(s.Pending.RPZ) && s.Pending.RPZ.Bytes > 0 && s.Pending.Catalog.Bytes >= 0 && s.Pending.Catalog.Bytes <= filtering.MaxArtifactBytes && digestText(s.Pending.Catalog.SHA256) && s.Manifest != nil && validFilterSources(s.Manifest.Sources, p) && (s.Operation == "" && len(s.Manifest.Runs) > 0 && len(s.Manifest.Runs) <= filtering.MaxSources || s.Operation == "Manual" && len(s.Manifest.Runs) == 0) && digestText(s.Manual) && s.Failure == ""
+		return s.MaxGeneration > s.AckGeneration && s.Pending != nil && s.Pending.Generation == s.MaxGeneration && s.Pending.Records <= filtering.MaxRecords && validFilterArtifact(s.Pending.RPZ) && s.Pending.RPZ.Bytes > 0 && s.Pending.Catalog.Bytes >= 0 && s.Pending.Catalog.Bytes <= filtering.MaxArtifactBytes && digestText(s.Pending.Catalog.SHA256) && s.Manifest != nil && validFilterSources(s.Manifest.Sources, p) && (s.Operation == "" && len(s.Manifest.Runs) > 0 && len(s.Manifest.Runs) <= filtering.MaxSources || s.Operation == "Manual" && len(s.Manifest.Runs) == 0) && digestText(s.Manual)
 	}
 	return false
 }

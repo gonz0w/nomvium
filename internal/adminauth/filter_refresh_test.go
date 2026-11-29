@@ -282,6 +282,15 @@ func TestFilterConnectedRefreshAndFailures(t *testing.T) {
 	for _, fault := range []string{"none", "source", "manual-drift", "retire", "seal", "seal-drift", "handoff-drift", "close", "native", "pending-write", "pending-sync", "completion-sync"} {
 		t.Run(fault, func(t *testing.T) {
 			s, f := newFilterStoreFixture(t)
+			if fault == "none" {
+				previous := *s.state
+				previous.LastAttempt = 10000
+				previous.Failure = "source-rejected"
+				if err := s.put(previous); err != nil {
+					t.Fatal(err)
+				}
+				f.trace = nil
+			}
 			j := &filterJobFixture{store: s, fault: fault}
 			n := &filterNativeFixture{fault: fault == "native"}
 			switch fault {
@@ -299,7 +308,7 @@ func TestFilterConnectedRefreshAndFailures(t *testing.T) {
 			defer cancel()
 			e := runFilterRefresh(ctx, s, j, n, 100000)
 			if fault == "none" {
-				if e != nil || s.state.Phase != "Clean" || s.state.AckGeneration != 8 || s.state.LastSuccess != 100000 || f.lockHeld || j.closed != 1 {
+				if e != nil || s.state.Phase != "Clean" || s.state.AckGeneration != 8 || s.state.LastSuccess != 100000 || s.state.Failure != "" || f.lockHeld || j.closed != 1 {
 					t.Fatalf("connected refresh failed:%v", e)
 				}
 				if j.catalog.String() != "NVFILTER2\nalias.ads.example.\t01\texcept\nfeeds.example.\t01\tprotected\ntarget.ads.example.\t01\tfeed\nx.home.arpa.\t01\tprotected\n" {
