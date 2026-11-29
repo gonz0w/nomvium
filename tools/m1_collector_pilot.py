@@ -125,11 +125,56 @@ def collect(case, writer, classes, on_completion=None):
     return peak
 
 
+def timing_counts(records):
+    """Summarize verified (status, send lag, terminal lag) records in microseconds."""
+    outcomes = Counter()
+    durations = []
+    late = 0
+    max_send_lag = None
+    for status, sent, ended in records:
+        outcomes[status] += 1
+        if status != UNSENT:
+            late += sent > 0
+            max_send_lag = sent if max_send_lag is None else max(max_send_lag, sent)
+        if status == OK:
+            durations.append(ended)  # From scheduled time, including any send delay.
+    durations.sort()
+    latency = None
+    if durations:
+        latency = {f"p{p}": durations[(len(durations) * p + 99) // 100 - 1]
+                   for p in (50, 95, 99)}
+        latency["max"] = durations[-1]
+    return dict(scheduled=len(records), attempted=len(records) - outcomes[UNSENT],
+                replies=outcomes[OK] + outcomes[WRONG], ok=outcomes[OK], wrong=outcomes[WRONG],
+                timeout=outcomes[TIMEOUT], unsent=outcomes[UNSENT], late_sent=late,
+                max_send_lag_us=max_send_lag, successful_latency_us=latency)
+
+
+def timing_report(records, classes):
+    # readback supplies one verified record per scheduled slot, in slot order.
+    streams = []
+    for slot in range(8):
+        transport, row = scheduled_question(classes, slot)
+        streams.append(f"{transport}/{row['class']}")
+
+    def interval(first, end):
+        by_stream = {name: [] for name in streams}
+        for slot in range(first, end):
+            by_stream[streams[slot % len(streams)]].append(records[slot])
+        return dict(first_slot=first, end_slot_exclusive=end,
+                    aggregate=timing_counts(records[first:end]),
+                    streams={name: timing_counts(group) for name, group in by_stream.items()})
+
+    slots_per_minute = 60_000_000 // SPACING_US
+    return dict(whole=interval(0, len(records)),
+                minutes=[interval(first, min(first + slots_per_minute, len(records)))
+                         for first in range(0, len(records), slots_per_minute)])
+
+
 def readback(directory, chunks, case, classes):
     """Check on-disk boundaries, exact slot coverage and complete byte payloads."""
-    seen = bytearray(COUNT)
-    counts = Counter()
-    total = allocated = largest = late = 0
+    records = [None] * COUNT
+    total = allocated = largest = 0
     digest = hashlib.sha256()
     if not 1 <= chunks <= storage_plan(COUNT)["max_files"]:
         raise ValueError("invalid chunk count")
@@ -151,7 +196,7 @@ def readback(directory, chunks, case, classes):
                 raise ValueError("partial record header")
             slot, sent, ended, status, qlen, rlen = HEADER.unpack_from(data, offset)
             offset += HEADER.size
-            if slot >= COUNT or seen[slot]:
+            if slot >= COUNT or records[slot] is not None:
                 raise ValueError("unexpected or duplicate slot")
             if (status, sent, ended, qlen, rlen) != model(case, slot):
                 raise ValueError("outcome/timing/length mismatch")
@@ -159,12 +204,13 @@ def readback(directory, chunks, case, classes):
                     data[offset+qlen:offset+qlen+rlen] != payload(slot, rlen, b"R")):
                 raise ValueError("incomplete or corrupt payload")
             offset += qlen + rlen
-            seen[slot] = 1
-            counts[NAMES[status]] += 1
-            late += sent not in (0, NO_SEND)
-    if not all(seen):
+            records[slot] = (status, sent, ended)
+    if None in records:
         raise ValueError("missing scheduled slot")
-    return dict(outcomes=dict(counts), late_sent=late, capture_bytes=total,
+    timing = timing_report(records, classes)
+    aggregate = timing["whole"]["aggregate"]
+    return dict(outcomes={name: aggregate[name] for name in NAMES if aggregate[name]},
+                late_sent=aggregate["late_sent"], synthetic_timing=timing, capture_bytes=total,
                 allocated_file_bytes=allocated, chunks=chunks, largest_chunk=largest,
                 capture_sha256=digest.hexdigest())
 

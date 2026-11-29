@@ -21,6 +21,10 @@ class CollectorPilotTests(unittest.TestCase):
             self.assertEqual(pilot.collect("maximum", writer, self.classes), 1000)
             receipt = pilot.readback(path, writer.chunks, "maximum", self.classes)
             self.assertEqual(receipt["outcomes"], {"ok": 2048})
+            timing = receipt["synthetic_timing"]
+            self.assertEqual(timing["minutes"], [timing["whole"]])
+            self.assertEqual(timing["whole"]["aggregate"]["successful_latency_us"],
+                             dict.fromkeys(("p50", "p95", "p99", "max"), 1_999_999))
             self.assertEqual(receipt["capture_bytes"], 2048 * (512 + 4096 + 17))
             self.assertLessEqual(receipt["largest_chunk"], 256 * 1024)
             self.assertGreater(writer.chunks, 1)
@@ -37,6 +41,16 @@ class CollectorPilotTests(unittest.TestCase):
             receipt = pilot.readback(path, writer.chunks, "mixed", self.classes)
             self.assertEqual(receipt["outcomes"], {"ok": 1280, "wrong": 256, "timeout": 256, "unsent": 256})
             self.assertEqual(receipt["late_sent"], 256)
+            whole = receipt["synthetic_timing"]["whole"]
+            for stream in whole["streams"].values():
+                self.assertEqual(stream, dict(scheduled=256, attempted=224, replies=192,
+                                              ok=160, wrong=32, timeout=32, unsent=32,
+                                              late_sent=32, max_send_lag_us=2500,
+                                              successful_latency_us=dict(p50=7500, p95=10500,
+                                                                         p99=10500, max=10500)))
+            with patch.object(pilot, "COUNT", pilot.COUNT + 1):
+                with self.assertRaisesRegex(ValueError, "missing scheduled slot"):
+                    pilot.readback(path, writer.chunks, "mixed", self.classes)
             first = path / "0000.bin"
             data = first.read_bytes()
             first.write_bytes(data[:-1])
@@ -45,6 +59,40 @@ class CollectorPilotTests(unittest.TestCase):
             first.write_bytes(data[:pilot.HEADER.size] + data)  # duplicate initial unsent slot
             with self.assertRaisesRegex(ValueError, "duplicate"):
                 pilot.readback(path, writer.chunks, "mixed", self.classes)
+
+    def test_nearest_rank_and_failed_outcomes(self):
+        # One fewer success moves the p95 boundary from 20 to 19.
+        successes = [(pilot.OK, 0, n) for n in range(1, 21)]
+        failures = [(pilot.WRONG, 7, 50_000), (pilot.TIMEOUT, 0, 2_000_000),
+                    (pilot.UNSENT, pilot.NO_SEND, 0)]
+        self.assertIsNone(pilot.timing_counts(failures)["successful_latency_us"])
+        for records, want in ((successes, 19), (successes + [(pilot.OK, 20, 21)], 20)):
+            counts = pilot.timing_counts(list(reversed(records)) + failures)
+            self.assertEqual(counts["successful_latency_us"]["p95"], want)
+            self.assertEqual(counts["successful_latency_us"]["max"], len(records))
+            self.assertEqual(counts["attempted"], len(records) + 2)
+            self.assertEqual(counts["replies"], len(records) + 1)
+            self.assertEqual(counts["late_sent"], 1 + (len(records) == 21))
+            self.assertEqual(counts["max_send_lag_us"], 20 if len(records) == 21 else 7)
+
+    def test_scheduled_minute_and_stream_own_late_terminals(self):
+        # The final TCP6/private slot in minute 0 times out in minute 1.
+        records = [(pilot.OK, 0, 11)] * 29_999 + [(pilot.TIMEOUT, 0, 2_000_000),
+                  (pilot.OK, 2500, 7000), (pilot.UNSENT, pilot.NO_SEND, 0)]
+        report = pilot.timing_report(records, self.classes)
+        first, last = report["minutes"]
+        self.assertEqual((first["first_slot"], first["end_slot_exclusive"]), (0, 30_000))
+        self.assertEqual((last["first_slot"], last["end_slot_exclusive"]), (30_000, 30_002))
+        self.assertEqual(first["streams"]["tcp6/private"]["timeout"], 1)
+        self.assertEqual(last["aggregate"]["timeout"], 0)
+        self.assertEqual(last["streams"]["udp4/cached"]["successful_latency_us"]["p95"], 7000)
+        unsent = last["streams"]["udp4/private"]
+        self.assertEqual((unsent["scheduled"], unsent["attempted"], unsent["unsent"]), (1, 0, 1))
+        self.assertIsNone(unsent["successful_latency_us"])
+        self.assertIsNone(unsent["max_send_lag_us"])
+        self.assertEqual(last["streams"]["tcp6/private"]["scheduled"], 0)
+        self.assertEqual(report["whole"]["aggregate"]["scheduled"], len(records))
+        self.assertEqual(report["whole"]["aggregate"]["successful_latency_us"]["p95"], 11)
 
     def test_pending_cap_refuses_an_extra_request(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(pilot, "PENDING", 999):

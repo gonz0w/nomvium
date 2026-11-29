@@ -44,6 +44,29 @@ receipt with its source and corpus identities. After successful readback the
 pilot removes its own generated files. Failure returns nonzero. The directory
 named on stderr retains available partial bytes for the run owner to inspect.
 
+## Timing in the offline receipt
+
+After readback has verified every slot, `cases.<case>.synthetic_timing` reports
+the whole case and each scheduled minute. Each interval gives its first slot
+and exclusive end, an aggregate, and all eight transport/class streams. At
+500 slots/s, slot 30,000 starts minute 1. A timeout or reply belongs to the
+minute and stream of its scheduled slot, even if it completes later. Each
+2,048-slot pilot case covers only the first 4.096 seconds of minute 0.
+
+| Field | Meaning |
+| --- | --- |
+| `scheduled`, `attempted`, `replies` | All due slots, all sends including timeouts, and replies including wrong answers, respectively. |
+| `ok`, `wrong`, `timeout`, `unsent` | Mutually exclusive outcomes that sum to the scheduled count. |
+| `late_sent`, `max_send_lag_us` | Count of attempts with positive modeled send lag and largest attempted lag in microseconds. The maximum is null when there were no attempts. |
+| `successful_latency_us` | Nearest-rank p50, p95, p99 and maximum time from scheduled slot to correct reply, including the wait to send. Null when there were no successes. |
+
+The aggregate uses every successful sample directly. The modeled latencies and
+outcomes exercise the accounting rules. The separate `paced_delivery` fields
+measure elapsed host time during replay. Native comparisons still require
+independent answer validation, three matched pairs, and evidence of healthy
+and fault intervals. The pilot keeps a fixed table of 2,048 records in memory.
+A full campaign requires separately bounded analysis.
+
 ## Storage for a candidate run
 
 The maximum record uses 4,625 bytes. Even with whole-record rotation, at least
