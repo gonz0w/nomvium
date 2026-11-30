@@ -17,6 +17,8 @@ var campaign = []intervalSpec{
 	{"soak", soakSlots},
 }
 
+var baselineArms = campaign[:len(campaign)-1]
+
 type comparison struct {
 	Without         *uint32 `json:"without_p95_us"`
 	With            *uint32 `json:"with_p95_us"`
@@ -48,7 +50,8 @@ func compare(without, with groups) map[string]comparison {
 	return out
 }
 
-func runIntervals(specs []intervalSpec, sources []chunkSource, paired bool, questions *questionSchedule, manifest *captureManifest, out io.Writer) error {
+func runIntervals(specs []intervalSpec, sources []chunkSource, mode string, questions *questionSchedule, manifest *captureManifest, out io.Writer) error {
+	paired := mode == "baselines" || mode == "campaign"
 	emit := json.NewEncoder(out).Encode
 	m := newMetrics()
 	var firstArm groups
@@ -57,7 +60,7 @@ func runIntervals(specs []intervalSpec, sources []chunkSource, paired bool, ques
 		if err != nil {
 			return fmt.Errorf("%s: %w", s.name, err)
 		}
-		if !paired || i == 6 {
+		if !paired || s.name == "soak" {
 			continue
 		}
 		if i%2 == 0 {
@@ -68,12 +71,18 @@ func runIntervals(specs []intervalSpec, sources []chunkSource, paired bool, ques
 		if i == 3 {
 			without, with = with, without
 		}
-		if err := emit(map[string]any{"kind": "paired_latency", "pair": 1 + i/2, "groups": compare(without, with)}); err != nil {
+		pair := map[string]any{"kind": "paired_latency", "pair": 1 + i/2, "groups": compare(without, with)}
+		if mode == "baselines" {
+			a, b := without["aggregate"], with["aggregate"]
+			pair["both_arms_all_sent_on_time"] = a.Unsent == 0 && b.Unsent == 0 && a.Late == 0 && b.Late == 0
+			pair["both_arms_all_recorded_ok"] = a.OK == a.Scheduled && b.OK == b.Scheduled
+		}
+		if err := emit(pair); err != nil {
 			return err
 		}
 	}
 	if paired {
-		return emit(map[string]string{"kind": "campaign_complete"})
+		return emit(map[string]string{"kind": mode + "_complete"})
 	}
 	return nil
 }
@@ -109,8 +118,9 @@ func run(args []string, out io.Writer) error {
 		}
 	}
 	var specs []intervalSpec
-	paired := len(args) == 8 && args[0] == "campaign"
-	if paired {
+	if len(args) == len(baselineArms)+1 && args[0] == "baselines" {
+		specs = baselineArms
+	} else if len(args) == len(campaign)+1 && args[0] == "campaign" {
 		specs = campaign
 	} else if len(args) == 2 {
 		switch args[0] {
@@ -123,7 +133,7 @@ func run(args []string, out io.Writer) error {
 		}
 	}
 	if len(specs) == 0 {
-		return errors.New("usage: m1-campaign-analysis [--capture-manifest FILE SHA256] [--check-queries CORPUS | --check-replies CORPUS | {--verify-positive-rrsigs|--verify-reference-rrsigs} CORPUS ANCHOR ANCHOR_SHA256 START_UTC END_UTC] {pilot|arm|soak DIR | campaign WITHOUT1 WITH1 WITH2 WITHOUT2 WITHOUT3 WITH3 SOAK}")
+		return errors.New("usage: m1-campaign-analysis [--capture-manifest FILE SHA256] [--check-queries CORPUS | --check-replies CORPUS | {--verify-positive-rrsigs|--verify-reference-rrsigs} CORPUS ANCHOR ANCHOR_SHA256 START_UTC END_UTC] {pilot|arm|soak DIR | baselines WITHOUT1 WITH1 WITH2 WITHOUT2 WITHOUT3 WITH3 | campaign WITHOUT1 WITH1 WITH2 WITHOUT2 WITHOUT3 WITH3 SOAK}")
 	}
 	if questions != nil && questions.trust != nil {
 		if err := questions.trust.checkWindow(specs); err != nil {
@@ -156,7 +166,7 @@ func run(args []string, out io.Writer) error {
 		dirs = append(dirs, info)
 		sources = append(sources, directorySource(path, specs[i].maxChunks()))
 	}
-	return runIntervals(specs, sources, paired, questions, manifest, out)
+	return runIntervals(specs, sources, args[0], questions, manifest, out)
 }
 
 func main() {

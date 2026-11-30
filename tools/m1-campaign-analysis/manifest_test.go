@@ -90,7 +90,7 @@ func TestCampaignCaptureRoles(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	if err := runIntervals(specs, sources, true, nil, m, &out); err != nil {
+	if err := runIntervals(specs, sources, "campaign", nil, m, &out); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Count(out.String(), digest) != 7 || strings.Count(out.String(), "paired_latency") != 3 || !strings.Contains(out.String(), "campaign_complete") {
@@ -98,7 +98,7 @@ func TestCampaignCaptureRoles(t *testing.T) {
 	}
 	sources[2], sources[3] = sources[3], sources[2]
 	out.Reset()
-	if err := runIntervals(specs, sources, true, nil, m, &out); err == nil || !strings.Contains(err.Error(), "pair2_with") {
+	if err := runIntervals(specs, sources, "campaign", nil, m, &out); err == nil || !strings.Contains(err.Error(), "pair2_with") {
 		t.Fatal("swapped pair accepted", err)
 	}
 	if strings.Count(out.String(), "interval_complete") != 2 || strings.Count(out.String(), "paired_latency") != 1 || strings.Contains(out.String(), "campaign_complete") {

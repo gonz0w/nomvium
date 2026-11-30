@@ -119,6 +119,37 @@ throughput and collector pacing require an assigned host and volume.
 sh tools/go.sh test -v -count=1 -run '^TestGeneratedCampaign$' ./tools/m1-campaign-analysis -args -full-campaign
 ```
 
+### Compare the baseline pairs before the soak
+
+Once all six 30-minute arms are finalized, run `baselines` to compare them
+before the soak capture is available. The command accepts the same optional
+capture-manifest, corpus and DNSSEC checks as `campaign`. Pass the directories
+in acquisition order. For pair 2 the with-management directory comes first.
+
+```sh
+sh tools/go.sh run ./tools/m1-campaign-analysis \
+  --capture-manifest "$baseline_manifest" "$baseline_manifest_sha256" \
+  baselines "$without1" "$with1" "$with2" "$without2" "$without3" "$with3"
+```
+
+A complete replay covers 5,400,000 slots and emits 180 minute rows, six
+interval rows, three paired latency comparisons and a final
+`baselines_complete` marker. Each comparison includes the existing p95 results
+for all eight streams and the aggregate, plus two checks of both arms together.
+
+| Pair field | True when |
+| --- | --- |
+| `both_arms_all_sent_on_time` | Every scheduled slot in both arms was sent with zero recorded send lag. |
+| `both_arms_all_recorded_ok` | Every scheduled slot in both arms was recorded as a successful reply. |
+
+Inspect the two checks and the latency comparisons independently. For example,
+a late send can produce a fast, correct reply. A false field or unavailable
+p95 comparison remains visible in a completed replay. A malformed or
+incomplete capture stops the replay before the affected pair comparison.
+Keep the per-arm counts to identify the stream and arm responsible. Native
+acceptance also needs evidence of comparable initial state, peer and resource
+observations, fresh runs and the complete soak.
+
 ### Bind each capture to its interval
 
 Pass `--capture-manifest FILE SHA256` first to check each finalized capture
@@ -139,7 +170,7 @@ endings. The manifest has a 1,024-byte limit.
 
 For a campaign, supply one line for each of `pair1_without`, `pair1_with`,
 `pair2_with`, `pair2_without`, `pair3_without`, `pair3_with` and `soak`.
-The manifest lines may appear in any order. For an individual capture, use
+The manifest lines may appear in any order. For `baselines`, supply the six pair roles and omit `soak`. For an individual capture, use
 one line labeled `pilot`, `arm` or `soak` to match the selected mode.
 
 Each matched interval reports `capture_manifest_sha256` alongside its observed
