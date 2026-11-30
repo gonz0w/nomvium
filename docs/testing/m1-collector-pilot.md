@@ -306,8 +306,22 @@ possible chunk plus 25% margin and rounds each interval separately.
 | Interval | Slots | Maximum raw capture including headers | Possible files | Proposed capture reservation |
 | --- | ---: | ---: | ---: | ---: |
 | One 30-minute arm | 900,000 | 4,162,500,000 B | 16,072 | 5,266,472,960 B |
+| Three paired comparisons | 5,400,000 | 24,975,000,000 B | 96,432 | 31,598,837,760 B |
 | 24-hour soak | 43,200,000 | 199,800,000,000 B | 771,429 | 252,781,854,720 B |
 | Three paired comparisons and soak | 48,600,000 | 224,775,000,000 B | 867,861 | 284,380,692,480 B |
+
+Calculate the reservation for the captures you will keep together. Choose
+`arm`, `baselines` (all six arms), `soak` or `campaign` (six arms and the soak).
+Supply the additional bytes and file nodes for the whole selection. Use two
+zeros to inspect the capture-only estimate while the other allowances are pending.
+
+```sh
+.tools/venv/bin/python3 tools/m1_collector_pilot.py plan baselines "$extra_bytes" "$extra_files"
+```
+
+The planner prints JSON with the capture estimate, supplied allowances and
+the resulting `required_bytes` and `required_files`. It performs arithmetic
+without creating captures or inspecting a mount.
 
 The steady maximum stream is 2,312,500 capture bytes/s. A native runner design
 needs a dedicated collector volume outside the DUT with sufficient byte and
@@ -337,11 +351,9 @@ two JSON receipts in the private run record.
 ./m1-collector-check-openbsd-amd64 pace
 ```
 
-For the capacity command, choose the interval or retained campaign from the
-table. Set `required_bytes` to its proposed capture reservation plus the
-reviewed allowance for telemetry, indexes, directories, failures and recovery.
-Set `required_files` to the possible file count plus the corresponding extra
-file nodes. Supply the exact absolute mount point. The probe opens the directory
+For the capacity command, use the planner’s `required_bytes` and
+`required_files` after reviewing the allowances for telemetry, indexes,
+directories, failures and recovery. Supply the exact absolute mount point. The probe opens the directory
 read-only and checks the mount name on the held descriptor so a missing mount
 cannot silently substitute its parent. It compares the two supplied totals with
 non-root available blocks (in filesystem block-size units) and file nodes.
