@@ -90,8 +90,8 @@ func (s *answerSeen) answer(w []byte, rr replyRR, want *corpusRow, trust *refere
 	if want.negative || rr.class != 1 {
 		return errors.New("unexpected answer")
 	}
-	if trust != nil && want.authenticated && rr.ttl > referenceOriginalTTL {
-		return errors.New("received TTL exceeds the signed reference TTL")
+	if rr.ttl > want.originalTTL {
+		return errors.New("answer TTL exceeds the reference TTL")
 	}
 	if rr.kind == 46 && want.authenticated {
 		// The reference island uses Ed25519. Check the envelope of any
@@ -165,6 +165,14 @@ func (s *answerSeen) denial(w []byte, rr replyRR, want *corpusRow) error {
 	_, end, err = replyName(w, end)
 	if err != nil || end+20 != rr.end {
 		return errors.New("invalid SOA data")
+	}
+	// The RR TTL can age. The final SOA integer is the fixture's configured
+	// negative-cache minimum and remains part of the original RDATA.
+	if rr.ttl > want.originalTTL {
+		return errors.New("SOA TTL exceeds the reference TTL")
+	}
+	if binary.BigEndian.Uint32(w[end+16:rr.end]) != want.originalTTL {
+		return errors.New("unexpected reference SOA MINIMUM")
 	}
 	s.soa = true
 	return nil
