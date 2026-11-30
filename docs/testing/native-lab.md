@@ -188,6 +188,16 @@ while waiting. The final observation must be the rollback answer. Identical
 replies carry no operation identifier, so this checks their values, order and
 counts alongside the fixture's separate case and exit receipts.
 
+For the large signed TXT case, the host checker requires the client's TCP retry
+notice immediately before its complete NOERROR response. It also reads the
+fixture's loopback tcpdump output in each arm. A TCP segment with payload to
+authority port 15454 must precede a segment with payload back to the same
+client port. A new handshake or reset discards an earlier request observation.
+The security report's `fallback_tcp` field records that port and the observed
+segment sizes. The capture contains TCP summaries. It establishes traffic in
+both directions during the fixture window. The TXT and AD checks use the
+client reply; matching upstream DNS contents would require payload evidence.
+
 Observed base account class was `unbound`; inherited launch FD limits were 128/1024,
 separately from unmeasured effective daemon FD limits. All four daemon states had
 stable real/effective/saved UID and GID 53, only group 53, process flags `0x12`, zero
