@@ -48,12 +48,12 @@ func compare(without, with groups) map[string]comparison {
 	return out
 }
 
-func runIntervals(specs []intervalSpec, sources []chunkSource, paired bool, questions *questionSchedule, out io.Writer) error {
+func runIntervals(specs []intervalSpec, sources []chunkSource, paired bool, questions *questionSchedule, manifest *captureManifest, out io.Writer) error {
 	emit := json.NewEncoder(out).Encode
 	m := newMetrics()
 	var firstArm groups
 	for i, s := range specs {
-		result, err := analyze(m, s, sources[i], questions, emit)
+		result, err := analyze(m, s, sources[i], questions, manifest, emit)
 		if err != nil {
 			return fmt.Errorf("%s: %w", s.name, err)
 		}
@@ -79,6 +79,13 @@ func runIntervals(specs []intervalSpec, sources []chunkSource, paired bool, ques
 }
 
 func run(args []string, out io.Writer) error {
+	var manifestArgs []string
+	if len(args) > 0 && args[0] == "--capture-manifest" {
+		if len(args) < 4 {
+			return errors.New("expected capture manifest path, SHA-256 and analysis mode")
+		}
+		manifestArgs, args = args[1:3], args[3:]
+	}
 	var questions *questionSchedule
 	if len(args) >= 2 && (args[0] == "--check-queries" || args[0] == "--check-replies" || args[0] == "--verify-positive-rrsigs" || args[0] == "--verify-reference-rrsigs") {
 		var err error
@@ -116,11 +123,19 @@ func run(args []string, out io.Writer) error {
 		}
 	}
 	if len(specs) == 0 {
-		return errors.New("usage: m1-campaign-analysis [--check-queries CORPUS | --check-replies CORPUS | {--verify-positive-rrsigs|--verify-reference-rrsigs} CORPUS ANCHOR ANCHOR_SHA256 START_UTC END_UTC] {pilot|arm|soak DIR | campaign WITHOUT1 WITH1 WITH2 WITHOUT2 WITHOUT3 WITH3 SOAK}")
+		return errors.New("usage: m1-campaign-analysis [--capture-manifest FILE SHA256] [--check-queries CORPUS | --check-replies CORPUS | {--verify-positive-rrsigs|--verify-reference-rrsigs} CORPUS ANCHOR ANCHOR_SHA256 START_UTC END_UTC] {pilot|arm|soak DIR | campaign WITHOUT1 WITH1 WITH2 WITHOUT2 WITHOUT3 WITH3 SOAK}")
 	}
 	if questions != nil && questions.trust != nil {
 		if err := questions.trust.checkWindow(specs); err != nil {
 			return err
+		}
+	}
+	var manifest *captureManifest
+	if manifestArgs != nil {
+		var err error
+		manifest, err = loadCaptureManifest(manifestArgs[0], manifestArgs[1], specs)
+		if err != nil {
+			return fmt.Errorf("capture manifest: %w", err)
 		}
 	}
 	var dirs []os.FileInfo
@@ -141,7 +156,7 @@ func run(args []string, out io.Writer) error {
 		dirs = append(dirs, info)
 		sources = append(sources, directorySource(path, specs[i].maxChunks()))
 	}
-	return runIntervals(specs, sources, paired, questions, out)
+	return runIntervals(specs, sources, paired, questions, manifest, out)
 }
 
 func main() {

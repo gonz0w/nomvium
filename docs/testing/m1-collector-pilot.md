@@ -119,6 +119,36 @@ throughput and collector pacing require an assigned host and volume.
 sh tools/go.sh test -v -count=1 -run '^TestGeneratedCampaign$' ./tools/m1-campaign-analysis -args -full-campaign
 ```
 
+### Bind each capture to its interval
+
+Pass `--capture-manifest FILE SHA256` first to check each finalized capture
+against the hash independently recorded for that acquisition role. This option
+works with every analysis mode and can precede the corpus or DNSSEC options.
+
+```sh
+sh tools/go.sh run ./tools/m1-campaign-analysis \
+  --capture-manifest "$manifest" "$manifest_sha256" \
+  campaign "$without1" "$with1" "$with2" "$without2" "$without3" "$with3" "$soak"
+```
+
+Create the manifest from the acquisition receipts. Pin the manifest SHA-256 in
+the reviewed handoff before replay. Each line contains the 64 lowercase hex
+digits of a capture SHA-256, two spaces and the interval role. Each capture hash
+covers the raw chunk contents concatenated in numbered order. Use LF line
+endings. The manifest has a 1,024-byte limit.
+
+For a campaign, supply one line for each of `pair1_without`, `pair1_with`,
+`pair2_with`, `pair2_without`, `pair3_without`, `pair3_with` and `soak`.
+The manifest lines may appear in any order. For an individual capture, use
+one line labeled `pilot`, `arm` or `soak` to match the selected mode.
+
+Each matched interval reports `capture_manifest_sha256` alongside its observed
+`capture_sha256`. A mismatch returns nonzero and withholds the affected interval,
+pair comparison and campaign completion. Earlier output, including minute rows,
+can still aid diagnosis. The check establishes byte identity for the supplied
+role. Independent evidence must establish who acquired the bytes, on which
+target, under which conditions, and whether each run was fresh.
+
 ### Check the captured requests
 
 Use `--check-queries` before any analyzer mode to compare every attempted
