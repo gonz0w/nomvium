@@ -27,6 +27,64 @@ QUERIES = {
 }
 
 
+def check_client_fallback(lines):
+    retry = ';; Truncated, retrying in TCP mode.'
+    # The fixed +noall +comments +answer command prints the retry first,
+    # followed by the final DNS response. EDNS has its own unrelated flags.
+    output = [line for line in lines if line]
+    header = re.fullmatch(r';; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: ([0-9]{1,5})',
+                          output[2]) if len(output) >= 4 else None
+    if (not header or int(header[1]) > 65535 or output[:2] != [retry, ';; Got answer:']
+            or output.count(retry) != 1 or output.count(';; Got answer:') != 1):
+        raise ValueError('missing or misplaced large TXT client TCP retry')
+    flags = re.fullmatch(r';; flags: ([a-z ]+); QUERY: 1, ANSWER: [0-9]+, AUTHORITY: [0-9]+, ADDITIONAL: [0-9]+', output[3])
+    if not flags or 'tc' in flags[1].split():
+        raise ValueError('incomplete large TXT response after client TCP retry')
+
+
+# tcpdump -n on the fixture's lo0 capture prints numeric endpoints and
+# sequence ranges. Only unprefixed packet summaries belong to that output.
+LOOPBACK_TCP = re.compile(
+    r'^[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{6} 127\.0\.0\.1\.([0-9]{1,5}) > '
+    r'127\.0\.0\.1\.([0-9]{1,5}): ([SFRPWE.]+) ')
+TCP_DATA = re.compile(r'([0-9]{1,10}):([0-9]{1,10})\(([0-9]{1,5})\) ack [0-9]{1,10} win [0-9]+(?: |$)')
+
+
+def upstream_tcp_payload(rows):
+    # The producer prints resolver diagnostics followed by tcpdump between
+    # the last case and its post-run process observation.
+    begin = rows.index('RESULT\tupstream-recovered\tPASS') + 1
+    end = next((i for i, row in enumerate(rows) if row.startswith('IDENTITY\tafter\t')), len(rows))
+    if end <= begin or rows[begin] != 'Synthetic diagnostic log follows.':
+        raise ValueError('missing upstream capture output')
+    sent = {}
+    for row in rows[begin + 1:end]:
+        packet = LOOPBACK_TCP.match(row)
+        if not packet:
+            continue
+        src, dst = int(packet[1]), int(packet[2])
+        port = src if dst == 15454 else dst
+        if 15454 not in (src, dst) or port == 15454 or not 1 <= port <= 65535:
+            continue
+        flags = packet[3]
+        if 'S' in flags or 'R' in flags:
+            sent.pop(port, None)
+            continue
+        data = TCP_DATA.match(row, packet.end())
+        if data:
+            start, end, size = map(int, data.groups())
+            if (max(start, end) < 2**32 and 0 < size <= 65535
+                    and (end - start) % 2**32 == size):
+                if dst == 15454:
+                    sent[port] = size
+                elif port in sent:
+                    return dict(client_port=port, to_authority_segment_bytes=sent[port],
+                                from_authority_segment_bytes=size)
+        if 'F' in flags and src == 15454:
+            sent.pop(port, None)
+    raise ValueError('missing bidirectional TCP payload at the loopback authority')
+
+
 def dig_queries(rows, expectations, *, authoritative=False):
     grouped = {}
     for row in rows:
@@ -38,6 +96,8 @@ def dig_queries(rows, expectations, *, authoritative=False):
     if set(grouped) != set(expectations):
         raise ValueError('missing independent serving answers')
     for name, (status, ad, owner, kind, value) in expectations.items():
+        if name == 'large':
+            check_client_fallback(grouped[name])
         text = '\n'.join(grouped[name])
         # dig also emits an EDNS "flags: do" line. Only the DNS header supplies
         # QR/AA/RD/RA/AD provenance; neither line may borrow the other's flags.
@@ -152,6 +212,7 @@ def suite(rows, arm, name, *, root, objects, binaries, corpus):
         raise ValueError('serving child/path cleanup')
     if name == 'security':
         count = dig_queries(rows, QUERIES)
+        fallback = upstream_tcp_payload(rows)
         metrics = [r for r in rows if r.startswith('METRIC\t')]
         if len(metrics) != 1 or not re.fullmatch(r'METRIC\tupstream-failure-seconds\t(?:[0-9]|1[0-2])', metrics[0]):
             raise ValueError('unbounded upstream failure')
@@ -166,7 +227,7 @@ def suite(rows, arm, name, *, root, objects, binaries, corpus):
         count += protocol_short_answers(rows)
     return {'profile': profile, 'identity': identities, 'observations': observations,
             'cases': list(cases), 'independent_answers': count,
-            **({'authority': metadata} if name == 'security' else {})}
+            **({'authority': metadata, 'fallback_tcp': fallback} if name == 'security' else {})}
 
 
 def analyze(text, *, corpus, **build_args):

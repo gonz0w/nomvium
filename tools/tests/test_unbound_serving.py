@@ -12,6 +12,10 @@ CORPUS = {'anchor': 'e'*64}
 ROOT = '/var/dns-lab-serving.abcdefgh'
 OBJECTS = '/var/dns-lab-source.abcdefgh/objects'
 
+RETRY = 'QUERY\tlarge\t;; Truncated, retrying in TCP mode.'
+TO_AUTHORITY = '00:00:01.000001 127.0.0.1.12345 > 127.0.0.1.15454: P 1:49(48) ack 1 win 256 (DF)'
+FROM_AUTHORITY = '00:00:01.000002 127.0.0.1.15454 > 127.0.0.1.12345: P 1:1219(1218) ack 49 win 256 (DF)'
+
 
 def reply(status, ad, owner, kind, value, authoritative=False):
     answers = [] if owner is None else [owner+' 120 IN '+kind+' '+value]
@@ -40,11 +44,15 @@ class ServingTests(unittest.TestCase):
                 rows += ['SERVING\t'+k+'\t'+v for k,v in p.items()]
                 rows += ['CORPUS\tanchor\t'+'e'*64]
                 for cut in ('before','after'):
+                    if cut == 'after':
+                        cases = REPORT.PROTOCOL if name == 'protocol' else REPORT.SECURITY
+                        rows += ['RESULT\t'+c+'\tPASS' for c in cases]
+                        if name == 'security':
+                            rows += ['Synthetic diagnostic log follows.', TO_AUTHORITY, FROM_AUTHORITY]
                     rows += ['IDENTITY\t'+cut+'\t401 400 53 53 53 53 53 53 53 10 0']
                     observations={'state':'S/0','pledge':'<empty>','modules':'modules: 2 [ validator iterator ]',
                                   'config':'b'*64,'config-mode':'-rw-r--r--','login-conf':'d'*64, **{'binary:'+b:binary for b in REPORT.BUILD.BINARIES}}
                     rows += ['OBSERVE\t'+cut+'\t'+k+'\t'+v for k,v in observations.items()]
-                rows += ['RESULT\t'+c+'\tPASS' for c in (REPORT.PROTOCOL if name=='protocol' else REPORT.SECURITY)]
                 if name=='protocol':
                     pairs=[('@127.0.0.1 router.home.arpa A','192.0.2.10'),
                            ('@127.0.0.1 router.home.arpa A','192.0.2.10'),('+tcp @127.0.0.1 router.home.arpa A','192.0.2.10'),
@@ -56,7 +64,10 @@ class ServingTests(unittest.TestCase):
                     rows += ['SHORTQUERY\t'+a+'\t'+b for a,b in pairs]
                     rows += ['QUERY\tnegative\t'+r for r in reply('NXDOMAIN',False,None,None,None,True)]
                 else:
-                    for label, args in REPORT.QUERIES.items(): rows += ['QUERY\t'+label+'\t'+r for r in reply(*args)]
+                    for label, args in REPORT.QUERIES.items():
+                        if label == 'large':
+                            rows += [RETRY, 'QUERY\tlarge\t;; Got answer:']
+                        rows += ['QUERY\t'+label+'\t'+r for r in reply(*args)]
                     rows += ['NSD version 4.15.2','SECURITYRECEIPT\tnsd-sha256\t'+'d'*64,
                              'SECURITYRECEIPT\tfd-soft-limit\t512','SECURITYRECEIPT\tfd-hard-limit\t1024',
                              'METRIC\tupstream-failure-seconds\t2']
@@ -141,6 +152,53 @@ class ServingTests(unittest.TestCase):
         with self.assertRaises(ValueError): self.analyze(raw)
         raw=self.raw();raw['rebuilt-protocol.log']=[r.replace('192.0.2.20','192.0.2.10') for r in raw['rebuilt-protocol.log']]
         with self.assertRaises(ValueError): self.analyze(raw)
+
+    def test_fallback_needs_client_retry_and_complete_response_in_same_arm(self):
+        key = 'stock-security.log'
+        for name in ('absent', 'repeated', 'late', 'different query', 'truncated', 'not a DNS header'):
+            raw = self.raw()
+            rows = raw[key]
+            if name == 'absent':
+                rows.remove(RETRY)
+            elif name == 'repeated':
+                rows.insert(rows.index(RETRY), RETRY)
+            elif name == 'late':
+                rows.append(rows.pop(rows.index(RETRY)))
+            elif name == 'different query':
+                rows[rows.index(RETRY)] = RETRY.replace('large', 'valid')
+            elif name == 'truncated':
+                raw[key] = [r.replace('qr rd ra ad;', 'qr tc rd ra ad;') if r.startswith('QUERY\tlarge\t') else r for r in rows]
+            else:
+                raw[key] = [r.replace('->>HEADER<<-', 'diagnostic') if r.startswith('QUERY\tlarge\t') else r for r in rows]
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                self.analyze(raw)
+
+    def test_fallback_needs_paired_upstream_payload_in_same_arm(self):
+        key = 'rebuilt-security.log'
+        for packets in ([], [TO_AUTHORITY], [FROM_AUTHORITY, TO_AUTHORITY],
+                        [TO_AUTHORITY, FROM_AUTHORITY.replace('12345', '12346')],
+                        [TO_AUTHORITY, FROM_AUTHORITY.replace('1219(1218)', '1(0)')],
+                        [TO_AUTHORITY, FROM_AUTHORITY.replace('1219(1218)', '12(1218)')],
+                        [TO_AUTHORITY, 'DIAGNOSTIC\tresolver.log\t' + FROM_AUTHORITY],
+                        [TO_AUTHORITY, TO_AUTHORITY.replace('P 1:49(48)', 'S 1:1(0)'), FROM_AUTHORITY]):
+            raw = self.raw()
+            offset = raw[key].index(TO_AUTHORITY)
+            raw[key][offset:offset+2] = packets
+            with self.subTest(packets=packets), self.assertRaises(ValueError):
+                self.analyze(raw)
+
+        raw = self.raw()
+        raw[key].remove(FROM_AUTHORITY)
+        raw[key].append(FROM_AUTHORITY)
+        with self.assertRaisesRegex(ValueError, 'bidirectional TCP payload'):
+            self.analyze(raw)
+
+    def test_fallback_reports_observed_segment_sizes(self):
+        result = self.analyze(self.raw())
+        for arm in result['arms'].values():
+            self.assertEqual(arm['security']['fallback_tcp'],
+                             dict(client_port=12345, to_authority_segment_bytes=48,
+                                  from_authority_segment_bytes=1218))
 
     def test_missing_duplicate_cleanup_and_post_serving_source_drift_rejected(self):
         for key in ('serving-driver.log','serving-source-after.log'):
