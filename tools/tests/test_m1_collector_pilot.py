@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
+import json
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -32,6 +34,35 @@ class CollectorPilotTests(unittest.TestCase):
             self.assertEqual(writer.chunks, plan["max_files"])
             self.assertGreaterEqual(plan["proposed_capture_reserve_bytes"],
                                     plan["max_capture_bytes"] * 1.25)
+
+    def test_capacity_plan_rounds_each_interval_before_adding_allowances(self):
+        for profile, slots, files, reserve in (
+                ("arm", 900_000, 16_072, 5_266_472_960),
+                ("baselines", 5_400_000, 96_432, 31_598_837_760),
+                ("soak", 43_200_000, 771_429, 252_781_854_720),
+                ("campaign", 48_600_000, 867_861, 284_380_692_480)):
+            with self.subTest(profile=profile):
+                receipt = pilot.capacity_plan(profile, 1000, 11)
+                self.assertEqual(receipt, dict(profile=profile, slots=slots, max_files=files,
+                                 max_capture_bytes=slots * 4625, proposed_capture_reserve_bytes=reserve,
+                                 extra_bytes=1000, extra_files=11, required_bytes=reserve + 1000,
+                                 required_files=files + 11))
+
+    def test_plan_cli_and_native_probe_integer_limits(self):
+        command = [sys.executable, pilot.__file__, "plan", "arm"]
+        limit = 2**64 - 1
+        extra_bytes, extra_files = limit - 5_266_472_960, limit - 16_072
+        def run(*args):
+            return subprocess.run(command + list(map(str, args)), capture_output=True, text=True)
+        result = run(extra_bytes, extra_files)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        receipt = json.loads(result.stdout)
+        self.assertEqual((receipt["required_bytes"], receipt["required_files"]), (limit, limit))
+        for args in ((extra_bytes + 1, 0), (0, extra_files + 1), (-1, 0), (0, -1), (1,), ("x", 0)):
+            with self.subTest(args=args):
+                result = run(*args)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(result.stdout, "")
 
     def test_mixed_completion_preserves_every_slot_including_failures(self):
         with tempfile.TemporaryDirectory() as tmp:

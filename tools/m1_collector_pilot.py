@@ -224,6 +224,25 @@ def storage_plan(slots):
                 proposed_capture_reserve_bytes=(files * CHUNK * 5 + 3) // 4)
 
 
+# Each retained interval starts a fresh chunk even if the previous one had room.
+BASELINES = ("arm",) * 6
+PROFILE_INTERVALS = {"arm": ("arm",), "baselines": BASELINES,
+                     "soak": ("soak",), "campaign": BASELINES + ("soak",)}
+
+
+def capacity_plan(profile, extra_bytes, extra_files):
+    if extra_bytes < 0 or extra_files < 0:
+        raise ValueError("extra byte and file counts must be nonnegative")
+    intervals = [storage_plan(SLOTS[name]) for name in PROFILE_INTERVALS[profile]]
+    totals = {key: sum(interval[key] for interval in intervals) for key in intervals[0]}
+    required_bytes = totals["proposed_capture_reserve_bytes"] + extra_bytes
+    required_files = totals["max_files"] + extra_files
+    if max(required_bytes, required_files) >= 2**64:
+        raise ValueError("required total exceeds the capacity probe's uint64 range")
+    return dict(profile=profile, **totals, extra_bytes=extra_bytes, extra_files=extra_files,
+                required_bytes=required_bytes, required_files=required_files)
+
+
 class PacedReplay:
     """Deliver mixed synthetic terminal events at their scheduled wall offsets."""
     def __init__(self):
@@ -265,14 +284,28 @@ def run(directory):
     if rss_bytes > RSS_BYTES:
         raise ValueError("process RSS high-water limit exceeded")
     arm, soak = storage_plan(SLOTS["arm"]), storage_plan(SLOTS["soak"])
-    campaign = 6 * arm["proposed_capture_reserve_bytes"] + soak["proposed_capture_reserve_bytes"]
+    campaign = capacity_plan("campaign", 0, 0)["required_bytes"]
     return dict(cases=results, peak_process_rss_bytes=rss_bytes,
                 corpus_sha256=hashlib.sha256(CORPUS.read_bytes()).hexdigest(),
                 arm=arm, soak=soak, paired_arms_and_soak_reserve_bytes=campaign)
 
 
 def main():
-    argparse.ArgumentParser(description=__doc__).parse_args()
+    parser = argparse.ArgumentParser(description=__doc__)
+    plan = parser.add_subparsers(dest="command").add_parser(
+        "plan", help="calculate capacity probe inputs without collecting data")
+    plan.add_argument("profile", choices=PROFILE_INTERVALS)
+    plan.add_argument("extra_bytes", type=int)
+    plan.add_argument("extra_files", type=int)
+    args = parser.parse_args()
+    if args.command == "plan":
+        try:
+            result = capacity_plan(args.profile, args.extra_bytes, args.extra_files)
+        except ValueError as exc:
+            plan.error(str(exc))
+        print(json.dumps(result, sort_keys=True, indent=2))
+        return 0
+
     base = ROOT / ".tools"
     subprocess.run([sys.executable, str(ROOT / "tools/storage_preflight.py")],
                    stdout=sys.stderr, check=True)
