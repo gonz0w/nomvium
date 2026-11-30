@@ -14,6 +14,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -257,7 +258,7 @@ func TestGeneratedCampaign(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer output.Close()
-	if err := runIntervals(specs, sources, true, nil, nil, output); err != nil {
+	if err := runIntervals(specs, sources, "campaign", nil, nil, output); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := output.Seek(0, io.SeekStart); err != nil {
@@ -338,4 +339,93 @@ func FuzzRecord(f *testing.F) {
 			t.Fatalf("invalid accepted record %+v", r)
 		}
 	})
+}
+
+func TestBaselinePairsBeforeSoak(t *testing.T) {
+	specs := append([]intervalSpec(nil), baselineArms...)
+	var sources []chunkSource
+	for i := range specs {
+		specs[i].slots = 8
+		var data []byte
+		for slot := range uint32(8) {
+			r := record{slot: slot, ended: uint32(i+1) * 100}
+			if slot == 0 {
+				switch i {
+				case 1:
+					r.sent = 1 // Fast successful response after a late send.
+				case 2:
+					r.status = wrong
+				case 4:
+					r.status, r.sent = unsent, math.MaxUint32
+				}
+			}
+			data = append(data, wire(make([]byte, headerBytes+2), r)...)
+		}
+		sources = append(sources, func(visit func([]byte) error) error { return visit(data) })
+	}
+	var out bytes.Buffer
+	if err := runIntervals(specs, sources, "baselines", nil, nil, &out); err != nil {
+		t.Fatal(err)
+	}
+	dec := json.NewDecoder(&out)
+	var intervals, pairs int
+	var last string
+	for dec.More() {
+		var row struct {
+			Kind       string
+			Interval   string
+			Pair       int
+			OnTime     *bool `json:"both_arms_all_sent_on_time"`
+			RecordedOK *bool `json:"both_arms_all_recorded_ok"`
+			Groups     json.RawMessage
+		}
+		if err := dec.Decode(&row); err != nil {
+			t.Fatal(err)
+		}
+		last = row.Kind
+		switch row.Kind {
+		case "interval_complete":
+			if intervals >= len(specs) || row.Interval != specs[intervals].name {
+				t.Fatal("wrong arm order", row.Interval)
+			}
+			intervals++
+		case "paired_latency":
+			pairs++
+			if row.Pair != pairs || row.OnTime == nil || row.RecordedOK == nil || *row.OnTime != (pairs == 2) || *row.RecordedOK != (pairs == 1) {
+				t.Fatal("incorrect pair outcomes", pairs)
+			}
+			var g map[string]comparison
+			if err := json.Unmarshal(row.Groups, &g); err != nil {
+				t.Fatal(err)
+			}
+			cmp := g["aggregate"]
+			if len(g) != 9 || cmp.Without == nil || cmp.With == nil || (*cmp.Without > *cmp.With) != (pairs == 2) {
+				t.Fatal("wrong stream count or pair orientation", pairs)
+			}
+		case "minute", "baselines_complete":
+		default:
+			t.Fatal("unexpected baseline row", row.Kind)
+		}
+	}
+	if pairs != 3 || intervals != 6 || last != "baselines_complete" {
+		t.Fatal("incomplete baseline report")
+	}
+	sources[5] = generated(7, 100)
+	out.Reset()
+	if err := runIntervals(specs, sources, "baselines", nil, nil, &out); err == nil || bytes.Contains(out.Bytes(), []byte("baselines_complete")) || bytes.Count(out.Bytes(), []byte("paired_latency")) != 2 {
+		t.Fatal("incomplete last arm produced a comparison or completion")
+	}
+}
+
+func TestBaselineDirectoryCount(t *testing.T) {
+	dir := t.TempDir()
+	args := []string{"baselines", dir, dir, dir, dir, dir, dir}
+	for _, bad := range [][]string{args[:6], append(append([]string{}, args...), dir)} {
+		if err := run(bad, io.Discard); err == nil || !strings.Contains(err.Error(), "usage:") {
+			t.Fatal("wrong baseline arity", err)
+		}
+	}
+	if err := run(args, io.Discard); err == nil || !strings.Contains(err.Error(), "reused") {
+		t.Fatal("repeated baseline directory", err)
+	}
 }
