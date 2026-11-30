@@ -49,7 +49,7 @@ func (s *questionSchedule) row(slot uint32) *corpusRow {
 	return &s.rows[stream%2][(slot/streams+16*(stream/2))%64]
 }
 
-func readPinnedFile(path, digest string, limit int64) ([]byte, error) {
+func readBoundedFile(path string, limit int64) ([]byte, error) {
 	file, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return nil, err
@@ -66,7 +66,18 @@ func readPinnedFile(path, digest string, limit int64) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if int64(len(data)) > limit || fmt.Sprintf("%x", sha256.Sum256(data)) != digest {
+	if int64(len(data)) > limit {
+		return nil, errors.New("input exceeds byte limit")
+	}
+	return data, nil
+}
+
+func readPinnedFile(path, digest string, limit int64) ([]byte, error) {
+	data, err := readBoundedFile(path, limit)
+	if err != nil {
+		return nil, err
+	}
+	if fmt.Sprintf("%x", sha256.Sum256(data)) != digest {
 		return nil, errors.New("pinned input SHA-256 mismatch")
 	}
 	return data, nil

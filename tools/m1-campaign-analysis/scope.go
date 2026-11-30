@@ -18,8 +18,9 @@ import (
 const scopeMatrixDigest = "992086dc374e33bda4bcdf0ba3f8d8bab88c5fab17d1e97b68640c76f1829352"
 
 type scopeCase struct {
-	id   string
-	want corpusRow
+	id      string
+	want    corpusRow
+	observe bool
 }
 
 func loadScopeCases(path string) ([]scopeCase, error) {
@@ -48,7 +49,7 @@ func loadScopeCases(path string) ([]scopeCase, error) {
 			_, zone, _ := strings.Cut(row[2], ".") // Both missing names are direct children.
 			want.denialZone = wireName(zone)
 		}
-		cases = append(cases, scopeCase{row[0], want})
+		cases = append(cases, scopeCase{id: row[0], want: want, observe: row[7] == "observe"})
 	}
 	return cases, nil
 }
