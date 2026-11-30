@@ -21,6 +21,7 @@ type corpusRow struct {
 	question                []byte
 	name, alias, data       string // canonical wire bytes
 	qtype                   uint16
+	originalTTL             uint32
 	authenticated, negative bool
 }
 
@@ -88,6 +89,9 @@ func loadQuestions(path string) (*questionSchedule, error) {
 		}
 		want := corpusRow{name: wireName(row[1]), qtype: uint16(types[row[2]]), authenticated: row[4] == "1", negative: row[3] == "NXDOMAIN"}
 		want.question = append([]byte(want.name), 0, types[row[2]], 0, 1)
+		if row[0] == "cached" {
+			want.originalTTL = referenceOriginalTTL
+		}
 		if row[5] != "" {
 			want.alias = wireName(row[5])
 		}

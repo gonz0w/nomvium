@@ -193,12 +193,22 @@ and either alias/target RR order are supported. NXDOMAIN rows require an
 empty answer and a well-formed SOA in the authority section at the expected
 zone apex.
 
+For private A, AAAA and PTR answers, the received TTL must be zero. For
+private NXDOMAIN, both the SOA record TTL and its MINIMUM field must be zero.
+Signed-island answers, including CNAME targets and answer-section signatures,
+accept received TTLs from zero through 3,600 seconds. A signed-island negative
+SOA can have an aged record TTL in that range, but its MINIMUM field must
+still equal the fixture's 3,600 seconds. These rules apply to all modes that
+check replies. They describe the frozen workload. Cache hit/miss counters,
+authority observations and remaining TTL after warm-up need independent
+evidence. [Reference workload](../milestones/M1/QUALIFICATION-PROFILE.md#reference-corpus-and-offered-load)
+
 A mismatched success invalidates the interval. The completion row adds
 `successful_replies_checked`, including zero when there were no successes.
 Wrong replies, timeouts and unsent slots retain their recorded outcomes.
 This mode does not reclassify them. It checks the envelope of any answer
 RRSIG in the signed fixture; signature presence and cryptographic validity,
-authenticated NSEC denial, TTL and cache behavior, peer provenance and
+authenticated NSEC denial, native cache behavior, peer provenance and
 fault-window attribution require separate evidence. [DNS message format](https://www.rfc-editor.org/rfc/rfc1035.html)
 and [DNSSEC validation](https://www.rfc-editor.org/rfc/rfc4035.html) cover the relevant protocol boundaries.
 

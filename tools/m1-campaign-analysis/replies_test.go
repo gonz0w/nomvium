@@ -105,7 +105,11 @@ func TestNegativeAnswerAndOptions(t *testing.T) {
 	q := exampleQuery("absentload01.secure.test", 1, false)
 	soa := func(zone string) []byte {
 		body := []byte(wireName("ns."+zone) + wireName("hostmaster."+zone))
-		return answerRR([]byte(wireName(zone)), 6, append(body, make([]byte, 20)...))
+		rr := answerRR([]byte(wireName(zone)), 6, append(body, make([]byte, 20)...))
+		if zone == "secure.test." {
+			binary.BigEndian.PutUint32(rr[len(rr)-4:], 3600)
+		}
+		return rr
 	}
 	d := soa("secure.test.")
 	good := answerPacket(q, false, 0x81a3, nil, [][]byte{d})
@@ -207,5 +211,86 @@ func TestAnswerSignatureEnvelope(t *testing.T) {
 	sig[1] = 28
 	if err := check(sig); err == nil {
 		t.Fatal("accepted wrong covered type")
+	}
+}
+
+func TestReferenceReplyTTLs(t *testing.T) {
+	s, err := loadQuestions(referenceFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name   string
+		slot   uint32
+		qname  string
+		qtype  byte
+		data   []byte
+		maxTTL uint32
+		flags  uint16
+	}{
+		{"private A", 1, "load01.home.arpa", 1, []byte{198, 51, 100, 1}, 0, 0x8180},
+		{"private AAAA", 9, "load01.home.arpa", 28, []byte{0x20, 1, 0x0d, 0xb8, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1}, 0, 0x8180},
+		{"private PTR", 17, "1.100.51.198.in-addr.arpa", 12, []byte(wireName("load01.home.arpa.")), 0, 0x8180},
+		{"signed A", 0, "load01.secure.test", 1, []byte{192, 0, 2, 1}, 3600, 0x81a0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			q := exampleQuery(tc.qname, tc.qtype, false)
+			owner := []byte{0xc0, 12}
+			rr := answerRR(owner, uint16(tc.qtype), tc.data)
+			check := func(ttl uint32) error {
+				binary.BigEndian.PutUint32(rr[len(owner)+4:], ttl)
+				return s.checkReply(tc.slot, q, answerPacket(q, false, tc.flags, [][]byte{rr}, nil))
+			}
+			for _, ttl := range []uint32{0, tc.maxTTL / 2, tc.maxTTL} {
+				if err := check(ttl); err != nil {
+					t.Fatal(ttl, err)
+				}
+			}
+			if err := check(tc.maxTTL + 1); err == nil {
+				t.Fatal("accepted excessive answer TTL")
+			}
+		})
+	}
+}
+
+func TestReferenceNegativeTTLs(t *testing.T) {
+	s, err := loadQuestions(referenceFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		zone     string
+		slot     uint32
+		flags    uint16
+		original uint32
+	}{
+		{"secure.test.", 24, 0x81a3, 3600}, {"home.arpa.", 25, 0x8183, 0},
+	} {
+		t.Run(tc.zone, func(t *testing.T) {
+			q := exampleQuery("absentload01."+strings.TrimSuffix(tc.zone, "."), 1, false)
+			owner := []byte(wireName(tc.zone))
+			// Both domain names use the echoed zone suffix in the question.
+			data := []byte("\x02ns\xc0\x19\x0ahostmaster\xc0\x19")
+			rr := answerRR(owner, 6, append(data, make([]byte, 20)...))
+			check := func(ttl, minimum uint32) error {
+				binary.BigEndian.PutUint32(rr[len(owner)+4:], ttl)
+				binary.BigEndian.PutUint32(rr[len(rr)-4:], minimum)
+				return s.checkReply(tc.slot, q, answerPacket(q, false, tc.flags, nil, [][]byte{rr}))
+			}
+			for _, ttl := range []uint32{0, tc.original / 2, tc.original} {
+				if err := check(ttl, tc.original); err != nil {
+					t.Fatal(ttl, err)
+				}
+			}
+			if err := check(tc.original+1, tc.original); err == nil {
+				t.Fatal("accepted excessive SOA TTL")
+			}
+			if err := check(0, tc.original+1); err == nil {
+				t.Fatal("accepted changed SOA MINIMUM")
+			}
+			if tc.original > 0 && check(0, 0) == nil {
+				t.Fatal("accepted aged SOA MINIMUM")
+			}
+		})
 	}
 }
