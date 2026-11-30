@@ -169,16 +169,16 @@ func TestReplyCheckGatesCompletion(t *testing.T) {
 	var final intervalReport
 	emit := func(v any) error { final = v.(intervalReport); return nil }
 	m := newMetrics()
-	if _, err := analyze(m, intervalSpec{"test", 1}, source, s, emit); err != nil || final.SuccessfulRepliesChecked == nil || *final.SuccessfulRepliesChecked != 1 {
+	if _, err := analyze(m, intervalSpec{"test", 1}, source, s, nil, emit); err != nil || final.SuccessfulRepliesChecked == nil || *final.SuccessfulRepliesChecked != 1 {
 		t.Fatal(err, final)
 	}
 	data[len(data)-1]++
 	final = intervalReport{}
-	if _, err := analyze(m, intervalSpec{"test", 1}, source, s, emit); err == nil || final.Kind == "interval_complete" {
+	if _, err := analyze(m, intervalSpec{"test", 1}, source, s, nil, emit); err == nil || final.Kind == "interval_complete" {
 		t.Fatal("incorrect success produced completion")
 	}
 	s.checkReplies = false
-	if _, err := analyze(m, intervalSpec{"test", 1}, source, s, emit); err != nil || final.SuccessfulRepliesChecked != nil {
+	if _, err := analyze(m, intervalSpec{"test", 1}, source, s, nil, emit); err != nil || final.SuccessfulRepliesChecked != nil {
 		t.Fatal("request-only behavior changed")
 	}
 }

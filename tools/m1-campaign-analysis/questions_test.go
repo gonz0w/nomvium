@@ -132,7 +132,7 @@ func TestQueryCheckBeforeCompletion(t *testing.T) {
 	m := newMetrics()
 	var last intervalReport
 	emit := func(row any) error { last = row.(intervalReport); return nil }
-	if _, err := analyze(m, intervalSpec{"test", 4}, read, s, emit); err != nil {
+	if _, err := analyze(m, intervalSpec{"test", 4}, read, s, nil, emit); err != nil {
 		t.Fatal(err)
 	}
 	if last.Kind != "interval_complete" || last.QueryCheck == nil || *last.QueryCheck != (questionReceipt{corpusDigest, 3}) {
@@ -142,10 +142,10 @@ func TestQueryCheckBeforeCompletion(t *testing.T) {
 	at := bytes.LastIndex(raw, []byte("load05"))
 	raw[at] = 'X'
 	last = intervalReport{}
-	if _, err := analyze(m, intervalSpec{"test", 4}, read, s, emit); err == nil || last.Kind == "interval_complete" {
+	if _, err := analyze(m, intervalSpec{"test", 4}, read, s, nil, emit); err == nil || last.Kind == "interval_complete" {
 		t.Fatal("bad attempted question accepted")
 	}
-	if _, err := analyze(m, intervalSpec{"test", 4}, read, nil, emit); err != nil {
+	if _, err := analyze(m, intervalSpec{"test", 4}, read, nil, nil, emit); err != nil {
 		t.Fatal(err)
 	}
 	b, err := json.Marshal(last)

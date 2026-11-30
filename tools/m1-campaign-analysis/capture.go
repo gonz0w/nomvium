@@ -129,6 +129,7 @@ func decode(data []byte) (record, int, error) {
 }
 
 type intervalReport struct {
+	ManifestDigest           string           `json:"capture_manifest_sha256,omitempty"`
 	SignedDenials            *uint32          `json:"signed_nxdomain_replies_verified,omitempty"`
 	PositiveSignatures       *positiveReceipt `json:"positive_signatures,omitempty"`
 	Kind                     string           `json:"kind"`
@@ -152,7 +153,7 @@ func (s intervalSpec) maxChunks() int {
 	return int((s.slots + recordsPerChunk - 1) / recordsPerChunk)
 }
 
-func analyze(m *metrics, s intervalSpec, source chunkSource, questions *questionSchedule, emit func(any) error) (groups, error) {
+func analyze(m *metrics, s intervalSpec, source chunkSource, questions *questionSchedule, manifest *captureManifest, emit func(any) error) (groups, error) {
 	m.reset()
 	var ring [window]record
 	var occupied [window]bool
@@ -225,8 +226,15 @@ func analyze(m *metrics, s intervalSpec, source chunkSource, questions *question
 	if next != s.slots {
 		return nil, fmt.Errorf("incomplete interval, first missing slot %d", next)
 	}
+	actualDigest := hex.EncodeToString(digest.Sum(nil))
+	if manifest != nil && manifest.byRole[s.name] != actualDigest {
+		return nil, fmt.Errorf("capture SHA-256 mismatch for %s: got %s, expected %s", s.name, actualDigest, manifest.byRole[s.name])
+	}
 	result := m.finishInterval()
-	report := intervalReport{Kind: "interval_complete", Interval: s.name, End: next, Groups: result, Chunks: chunks, Bytes: total, Digest: hex.EncodeToString(digest.Sum(nil))}
+	report := intervalReport{Kind: "interval_complete", Interval: s.name, End: next, Groups: result, Chunks: chunks, Bytes: total, Digest: actualDigest}
+	if manifest != nil {
+		report.ManifestDigest = manifest.digest
+	}
 	if questions != nil {
 		if p := questions.trust; p != nil {
 			report.PositiveSignatures = &positiveReceipt{p.digest, p.start, p.end, positives, rrsets}
