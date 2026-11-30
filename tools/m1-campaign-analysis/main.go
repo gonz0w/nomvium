@@ -88,6 +88,9 @@ func runIntervals(specs []intervalSpec, sources []chunkSource, mode string, ques
 }
 
 func run(args []string, out io.Writer) error {
+	if len(args) > 0 && args[0] == "scope-clients" {
+		return scopeClients(args[1:], out)
+	}
 	var manifestArgs []string
 	if len(args) > 0 && args[0] == "--capture-manifest" {
 		if len(args) < 4 {

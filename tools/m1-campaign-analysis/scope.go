@@ -1,0 +1,153 @@
+// SPDX-License-Identifier: BSD-3-Clause
+package main
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/csv"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"strings"
+	"syscall"
+)
+
+const scopeMatrixDigest = "992086dc374e33bda4bcdf0ba3f8d8bab88c5fab17d1e97b68640c76f1829352"
+
+type scopeCase struct {
+	id   string
+	want corpusRow
+}
+
+func loadScopeCases(path string) ([]scopeCase, error) {
+	raw, err := readPinnedFile(path, scopeMatrixDigest, 4096)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := csv.NewReader(bytes.NewReader(raw)).ReadAll()
+	if err != nil {
+		return nil, err
+	}
+	var cases []scopeCase
+	for _, row := range rows[1:] {
+		want, err := questionRow(row[2], row[3], row[6])
+		if err != nil {
+			return nil, err
+		}
+		want.refused = row[4] == "REFUSED"
+		want.negative = row[4] == "NXDOMAIN"
+		want.authenticated = row[5] == "1"
+		if want.authenticated {
+			want.originalTTL = referenceOriginalTTL
+		}
+		want.warmOpening = row[0] == "open"
+		if want.negative {
+			_, zone, _ := strings.Cut(row[2], ".") // Both missing names are direct children.
+			want.denialZone = wireName(zone)
+		}
+		cases = append(cases, scopeCase{row[0], want})
+	}
+	return cases, nil
+}
+
+func readScopeMessage(root *os.Root, name string, tcp bool) ([]byte, error) {
+	entry, err := root.Lstat(name)
+	if err != nil {
+		return nil, err
+	}
+	if !entry.Mode().IsRegular() {
+		return nil, errors.New("expected a regular message file")
+	}
+	f, err := root.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOFOLLOW, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	limit := int64(65535)
+	if tcp {
+		limit += 2
+	}
+	if !os.SameFile(entry, info) || info.Size() == 0 || info.Size() > limit {
+		return nil, errors.New("expected a nonempty bounded regular message file")
+	}
+	data, err := io.ReadAll(io.LimitReader(f, limit+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) != info.Size() {
+		return nil, errors.New("message size changed while reading")
+	}
+	return data, nil
+}
+
+func scopeClients(args []string, out io.Writer) error {
+	if len(args) != 6 {
+		return errors.New("usage: scope-clients MATRIX ANCHOR ANCHOR_SHA256 START_UTC END_UTC DIRECTORY")
+	}
+	cases, err := loadScopeCases(args[0])
+	if err != nil {
+		return err
+	}
+	trust, err := loadReferenceTrust(args[1], args[2], args[3], args[4])
+	if err != nil {
+		return err
+	}
+	root, err := os.OpenRoot(args[5])
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	dir, err := root.Open(".")
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
+	transports := []string{"udp4", "tcp4", "udp6", "tcp6"}
+	count := 2 * len(cases) * len(transports)
+	entries, err := dir.ReadDir(count + 1)
+	if err != nil && err != io.EOF {
+		return err
+	}
+	if len(entries) != count {
+		return errors.New("unexpected scope capture file count")
+	}
+
+	digests := map[string]string{}
+	for _, transport := range transports {
+		tcp := strings.HasPrefix(transport, "tcp")
+		digest := sha256.New()
+		for _, c := range cases {
+			stem := transport + "-" + c.id
+			q, err := readScopeMessage(root, stem+".query", tcp)
+			if err != nil {
+				return fmt.Errorf("%s query: %w", stem, err)
+			}
+			if err := c.want.checkQuestion(tcp, q); err != nil {
+				return fmt.Errorf("%s query: %w", stem, err)
+			}
+			r, err := readScopeMessage(root, stem+".reply", tcp)
+			if err != nil {
+				return fmt.Errorf("%s reply: %w", stem, err)
+			}
+			if err := c.want.checkExchangeReply(tcp, q, r, trust, false); err != nil {
+				return fmt.Errorf("%s reply: %w", stem, err)
+			}
+			for _, data := range [][]byte{q, r} {
+				digest.Write(binary.BigEndian.AppendUint32(nil, uint32(len(data))))
+				digest.Write(data)
+			}
+		}
+		digests[transport] = fmt.Sprintf("%x", digest.Sum(nil))
+	}
+	return json.NewEncoder(out).Encode(map[string]any{
+		"kind": "scope_client_messages", "exchanges_checked": count / 2, "matrix_sha256": scopeMatrixDigest,
+		"anchor_sha256": args[2], "start_utc": args[3], "end_utc": args[4], "wire_sha256": digests,
+	})
+}

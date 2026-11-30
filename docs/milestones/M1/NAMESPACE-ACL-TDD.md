@@ -62,3 +62,41 @@ client received the expected answer. Preserve the failing evidence.
 The fixture test checks matrix consistency and compares the oracle with generated
 public zone contents. Native client, resolver, upstream and teardown receipts
 remain outstanding under [#58](https://github.com/gonz0w/nomvium/issues/58).
+
+## Replay the client messages offline
+
+From the repository root, run the development analyzer on a finalized export
+of the client's raw DNS messages. Use the public DNSKEY and its digest from the
+reviewed fixture handoff and UTC bounds covering the captures.
+
+```sh
+sh tools/go.sh run ./tools/m1-campaign-analysis scope-clients \
+  tools/fixtures/m1-scope/cases.csv "$anchor" "$anchor_sha256" \
+  "$start_utc" "$end_utc" "$messages"
+```
+
+The message directory contains exactly 96 regular files. Name each pair
+`<transport>-<case>.query` and `<transport>-<case>.reply` using `udp4`, `tcp4`,
+`udp6` or `tcp6` and the case identifier from the matrix. For example,
+`tcp6-reverse-miss.reply` holds the complete TCP-framed reply. Retain both
+length bytes on TCP messages. UDP files contain the DNS message alone. The
+maximum DNS message size is 65,535 bytes, plus the two framing bytes for TCP.
+
+Replay checks each question's name, type, class and RD/DO/CD settings, then
+matches the reply ID and echoed question. It checks the private data or the
+correct forward/reverse negative SOA, and verifies each signed A control
+against the supplied anchor and time bounds. The opening control must still
+have positive data and signature TTLs in its reply. For denied cases the
+checker accepts REFUSED with AD clear, an empty answer and optional EDNS.
+Other records in a refusal require inspection.
+
+A successful replay emits one JSON receipt with the 48 checked pairs, matrix
+and anchor hashes, UTC bounds and one SHA-256 per transport. Each transport
+digest covers the query followed by the reply in matrix order, each prefixed
+with its four-byte big-endian file length. An incomplete export or rejected
+message exits with an error before a completion receipt is written.
+
+The filenames associate messages with cases. Retain the acquisition record to
+establish the actual source network, endpoints, transport and observation
+order. Cache lifetime at the time of the denied request, upstream silence and
+teardown still need the independent native observations described above.

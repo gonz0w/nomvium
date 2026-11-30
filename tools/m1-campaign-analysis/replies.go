@@ -6,8 +6,8 @@ import (
 	"errors"
 )
 
-func dnsMessage(slot uint32, data []byte) ([]byte, error) {
-	if slot%streams/2 < 2 {
+func dnsMessage(tcp bool, data []byte) ([]byte, error) {
+	if !tcp {
 		return data, nil
 	}
 	if len(data) < 2 || int(binary.BigEndian.Uint16(data)) != len(data)-2 {
@@ -87,8 +87,11 @@ func readRR(w []byte, at int) (replyRR, error) {
 type answerSeen struct{ alias, data, soa, opt, aliasSigned, dataSigned bool }
 
 func (s *answerSeen) answer(w []byte, rr replyRR, want *corpusRow, trust *referenceTrust) error {
-	if want.negative || rr.class != 1 {
+	if want.negative || want.refused || rr.class != 1 {
 		return errors.New("unexpected answer")
+	}
+	if want.warmOpening && rr.ttl == 0 {
+		return errors.New("opening control has zero remaining TTL")
 	}
 	if rr.ttl > want.originalTTL {
 		return errors.New("answer TTL exceeds the reference TTL")
@@ -151,11 +154,7 @@ func (s *answerSeen) answer(w []byte, rr replyRR, want *corpusRow, trust *refere
 }
 
 func (s *answerSeen) denial(w []byte, rr replyRR, want *corpusRow) error {
-	zone := wireName("home.arpa.")
-	if want.authenticated {
-		zone = wireName("secure.test.")
-	}
-	if s.soa || rr.name != zone || rr.class != 1 {
+	if s.soa || rr.name != want.denialZone || rr.class != 1 {
 		return errors.New("wrong denial SOA")
 	}
 	_, end, err := replyName(w, rr.start)
@@ -179,11 +178,15 @@ func (s *answerSeen) denial(w []byte, rr replyRR, want *corpusRow) error {
 }
 
 func (s *questionSchedule) checkReply(slot uint32, query, reply []byte) error {
-	q, err := dnsMessage(slot, query)
+	return s.row(slot).checkExchangeReply(slot%streams/2 >= 2, query, reply, s.trust, s.verifyDenials)
+}
+
+func (want *corpusRow) checkExchangeReply(tcp bool, query, reply []byte, trust *referenceTrust, verifyDenials bool) error {
+	q, err := dnsMessage(tcp, query)
 	if err != nil {
 		return err
 	}
-	w, err := dnsMessage(slot, reply)
+	w, err := dnsMessage(tcp, reply)
 	if err != nil {
 		return err
 	}
@@ -191,7 +194,6 @@ func (s *questionSchedule) checkReply(slot uint32, query, reply []byte) error {
 	if len(q) < 12 || len(w) < 12 || be.Uint16(q) != be.Uint16(w) {
 		return errors.New("invalid reply size or transaction ID")
 	}
-	want := s.row(slot)
 	flags := be.Uint16(w[2:])
 	// Require a complete, recursive standard response with CD and the reserved bit clear; AA may vary.
 	expected := uint16(0x8180)
@@ -201,7 +203,12 @@ func (s *questionSchedule) checkReply(slot uint32, query, reply []byte) error {
 	if want.negative {
 		expected |= 3
 	}
-	if flags&^uint16(0x0400) != expected || be.Uint16(w[4:]) != 1 {
+	ignoredFlags := uint16(0x0400) // AA may vary.
+	if want.refused {
+		expected = 0x8105 // Recursion availability is optional on refusal.
+		ignoredFlags |= 0x0080
+	}
+	if flags&^ignoredFlags != expected || be.Uint16(w[4:]) != 1 {
 		return errors.New("unexpected reply flags, RCODE or question count")
 	}
 	name, at, err := replyName(w, 12)
@@ -211,7 +218,7 @@ func (s *questionSchedule) checkReply(slot uint32, query, reply []byte) error {
 	at += 4
 	var seen answerSeen
 	var proof referenceDenial
-	checkDenial := s.verifyDenials && want.authenticated && want.negative
+	checkDenial := verifyDenials && want.authenticated && want.negative
 	for section := 0; section < 3; section++ {
 		count := be.Uint16(w[6+2*section:])
 		for range count {
@@ -220,6 +227,9 @@ func (s *questionSchedule) checkReply(slot uint32, query, reply []byte) error {
 				return err
 			}
 			at = rr.end
+			if want.refused && rr.kind != 41 {
+				return errors.New("unexpected data in refusal")
+			}
 			switch {
 			case rr.kind == 41:
 				if section != 2 || seen.opt || rr.name != "\x00" || rr.ttl>>16 != 0 {
@@ -230,11 +240,11 @@ func (s *questionSchedule) checkReply(slot uint32, query, reply []byte) error {
 				}
 				seen.opt = true
 			case section == 0:
-				if err := seen.answer(w, rr, want, s.trust); err != nil {
+				if err := seen.answer(w, rr, want, trust); err != nil {
 					return err
 				}
 			case section == 1 && checkDenial:
-				if err := proof.record(w, rr, s.trust); err != nil {
+				if err := proof.record(w, rr, trust); err != nil {
 					return err
 				}
 				seen.soa = proof.soa
@@ -248,10 +258,10 @@ func (s *questionSchedule) checkReply(slot uint32, query, reply []byte) error {
 	if checkDenial && !proof.complete(want.name) {
 		return errors.New("incomplete reference NXDOMAIN proof")
 	}
-	if at != len(w) || (want.negative && !seen.soa) || (!want.negative && (!seen.data || seen.alias != (want.alias != ""))) {
+	if at != len(w) || (want.negative && !seen.soa) || (!want.negative && !want.refused && (!seen.data || seen.alias != (want.alias != ""))) {
 		return errors.New("incomplete answer, denial or trailing bytes")
 	}
-	if s.trust != nil && want.authenticated && !want.negative && (!seen.dataSigned || (want.alias != "" && !seen.aliasSigned)) {
+	if trust != nil && want.authenticated && !want.negative && (!seen.dataSigned || (want.alias != "" && !seen.aliasSigned)) {
 		return errors.New("missing verified reference answer signature")
 	}
 	return nil

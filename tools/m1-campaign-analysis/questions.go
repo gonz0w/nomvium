@@ -23,6 +23,8 @@ type corpusRow struct {
 	qtype                   uint16
 	originalTTL             uint32
 	authenticated, negative bool
+	refused, warmOpening    bool
+	denialZone              string
 }
 
 type questionSchedule struct {
@@ -70,6 +72,26 @@ func readPinnedFile(path, digest string, limit int64) ([]byte, error) {
 	return data, nil
 }
 
+// Both input tables are digest-pinned before their fields reach this decoder.
+func questionRow(name, kind, data string) (corpusRow, error) {
+	types := map[string]byte{"A": 1, "AAAA": 28, "PTR": 12}
+	qtype := types[kind]
+	want := corpusRow{name: wireName(name), qtype: uint16(qtype)}
+	want.question = append([]byte(want.name), 0, qtype, 0, 1)
+	if data != "" {
+		if kind == "PTR" {
+			want.data = wireName(data)
+		} else {
+			ip, err := netip.ParseAddr(data)
+			if err != nil {
+				return want, err
+			}
+			want.data = string(ip.AsSlice())
+		}
+	}
+	return want, nil
+}
+
 func loadQuestions(path string) (*questionSchedule, error) {
 	data, err := readPinnedFile(path, corpusDigest, 8192)
 	if err != nil {
@@ -81,30 +103,24 @@ func loadQuestions(path string) (*questionSchedule, error) {
 	}
 	var result questionSchedule
 	var counts [2]int
-	types := map[string]byte{"A": 1, "AAAA": 28, "PTR": 12}
 	for _, row := range rows[1:] {
 		class := 0
 		if row[0] == "private" {
 			class = 1
 		}
-		want := corpusRow{name: wireName(row[1]), qtype: uint16(types[row[2]]), authenticated: row[4] == "1", negative: row[3] == "NXDOMAIN"}
-		want.question = append([]byte(want.name), 0, types[row[2]], 0, 1)
+		want, err := questionRow(row[1], row[2], row[6])
+		if err != nil {
+			return nil, err
+		}
+		want.authenticated = row[4] == "1"
+		want.negative = row[3] == "NXDOMAIN"
+		want.denialZone = wireName("home.arpa.")
 		if row[0] == "cached" {
 			want.originalTTL = referenceOriginalTTL
+			want.denialZone = referenceApex
 		}
 		if row[5] != "" {
 			want.alias = wireName(row[5])
-		}
-		if !want.negative {
-			if want.qtype == 12 {
-				want.data = wireName(row[6])
-			} else {
-				ip, err := netip.ParseAddr(row[6])
-				if err != nil {
-					return nil, err
-				}
-				want.data = string(ip.AsSlice())
-			}
 		}
 		result.rows[class][counts[class]] = want
 		counts[class]++
@@ -113,9 +129,13 @@ func loadQuestions(path string) (*questionSchedule, error) {
 }
 
 func (s *questionSchedule) check(slot uint32, wire []byte) error {
-	want := s.row(slot).question
+	return s.row(slot).checkQuestion(slot%streams/2 >= 2, wire)
+}
+
+func (r *corpusRow) checkQuestion(tcp bool, wire []byte) error {
+	want := r.question
 	be := binary.BigEndian
-	wire, err := dnsMessage(slot, wire)
+	wire, err := dnsMessage(tcp, wire)
 	if err != nil {
 		return err
 	}
