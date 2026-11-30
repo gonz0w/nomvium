@@ -100,3 +100,55 @@ The filenames associate messages with cases. Retain the acquisition record to
 establish the actual source network, endpoints, transport and observation
 order. Cache lifetime at the time of the denied request, upstream silence and
 teardown still need the independent native observations described above.
+
+## Compare UDP observations at the default upstream
+
+For one 12-case sequence, replay the outbound IP traffic from the resolver
+to one default-upstream peer at two observation points. Supply the resolver's
+egress capture and the peer's ingress capture, plus each sensor's completed
+OpenBSD tcpdump log. The client can use any matrix transport. This replay
+covers one upstream address family, endpoint and UDP path per invocation.
+
+```sh
+sh tools/go.sh run ./tools/m1-campaign-analysis scope-upstream-udp \
+  tools/fixtures/m1-scope/cases.csv "$client_transport" \
+  "$windows" "$windows_sha256" "$clock_error_us" "$resolver_ip" "$upstream_ip_port" \
+  "$egress_pcap" "$egress_log" "$ingress_pcap" "$ingress_log"
+```
+
+Use finalized microsecond classic Ethernet PCAPs. Acquire the full outbound
+direction for the address pair across the entire sequence and its final drain.
+A filter that selects UDP, a port, a question name or positive cases could
+hide an unexpected lookup. Each input supports up to 4 MiB and 4,096 complete
+datagrams. Frames must contain untagged IPv4 without options or fragmentation,
+or IPv6 without extension headers. TCP, unsupported framing, another destination
+port or a truncated packet stops replay. An upstream response uses the opposite
+direction and belongs in the broader run evidence.
+
+Supply the independently retained SHA-256 of the case windows CSV. Its header
+is `case,start_us,end_us`, followed by the 12 case IDs in matrix order. Use
+consecutive half-open intervals in Unix microseconds. Include each case's
+drain and the final drain in that timeline. Bind the windows to the observed
+client barriers using the timing policy frozen before the run. Supply a
+conservative measured upper bound on each sensor timestamp's error relative
+to those barriers. A timestamp that could fall outside its case stops replay.
+
+Both sensors must report zero kernel capture drops. Each must see the exact
+signed-control A question in the opening, allowed-cold and closing windows.
+Retries count separately. In those windows the checker also recognizes IN
+DNSKEY, DS or NS questions for `secure.test.` and NS questions for `test.`
+or the root. Other questions require investigation. Any default-upstream query
+during a quiet case stops replay. Across sensors, each case must have the same
+source ports, full DNS message bytes and number of copies. Packet order within
+a window can differ. The observations must admit a pairing in which ingress
+does not precede egress beyond the two sensor clock bounds.
+
+On success the receipt records the matrix, windows, capture and log hashes,
+declared path and clock bound, positive control counts and total matched
+datagrams. The replay checks the supplied artifacts. The native run record
+must still establish sensor independence, continuous capture, acquisition
+filters and exit status, actual clock bounds, client timing, coverage of every
+egress path and teardown. Replay compares DNS bytes at the capture points;
+checksum/offload status and delivery to the DNS process require separate evidence.
+A UDP replay alone cannot qualify upstream silence
+or SCOPE-01.
