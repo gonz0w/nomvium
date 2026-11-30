@@ -1,0 +1,13 @@
+case,client,qname,qtype,rcode,ad,rdata,default_upstream
+open,allowed,load01.secure.test.,A,NOERROR,1,192.0.2.1,observe
+deny-warm,denied,load01.secure.test.,A,REFUSED,0,,quiet
+deny-cold,denied,load02.secure.test.,A,REFUSED,0,,quiet
+allow-cold,allowed,load02.secure.test.,A,NOERROR,1,192.0.2.2,observe
+private-a,allowed,load01.home.arpa.,A,NOERROR,0,198.51.100.1,quiet
+private-aaaa,allowed,load01.home.arpa.,AAAA,NOERROR,0,2001:db8:2::1,quiet
+private-ptr,allowed,1.100.51.198.in-addr.arpa.,PTR,NOERROR,0,load01.home.arpa.,quiet
+forward-miss,allowed,absentload01.home.arpa.,A,NXDOMAIN,0,,quiet
+reverse-miss,allowed,200.100.51.198.in-addr.arpa.,PTR,NXDOMAIN,0,,quiet
+deny-private-a,denied,load01.home.arpa.,A,REFUSED,0,,quiet
+deny-private-ptr,denied,1.100.51.198.in-addr.arpa.,PTR,REFUSED,0,,quiet
+close,allowed,load03.secure.test.,A,NOERROR,1,192.0.2.3,observe

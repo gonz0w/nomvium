@@ -16,6 +16,8 @@ positive-cache retention during authority loss, bounded uncached failure and rec
 These extend VALIDATE-01 and UPSTREAM-01 evidence without passing their entire scope.
 System-clock changes, delegation rollover, slow peers, cache expiry, transport policy,
 resource tests and appliance acknowledged-state reboot remain outstanding.
+The [SCOPE-01 case matrix](NAMESPACE-ACL-TDD.md) defines the separate allowed/denied
+client observations and default-upstream controls for private forward and reverse containment.
 Host regressions exercise patch/image verification, strict result parsing and supervisor
 EOF/forced termination. Guest teardown and baseline integrity gate every result.
 

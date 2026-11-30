@@ -99,6 +99,7 @@ func TestReferenceFilesAgainstCorpus(t *testing.T) {
 		}
 	}
 	checkReferenceCorpus(t, owners)
+	t.Run("namespace ACL matrix", func(t *testing.T) { checkScopeMatrix(t, owners) })
 	checkReferenceDenial(t, owners, nsec, sigs)
 	if key := owners[apex]["DNSKEY"]; read("anchor") != apex+" 3600 IN DNSKEY "+key+"\n" {
 		t.Fatal("anchor differs from signed key")
