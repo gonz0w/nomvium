@@ -46,10 +46,12 @@ class ServingTests(unittest.TestCase):
                     rows += ['OBSERVE\t'+cut+'\t'+k+'\t'+v for k,v in observations.items()]
                 rows += ['RESULT\t'+c+'\tPASS' for c in (REPORT.PROTOCOL if name=='protocol' else REPORT.SECURITY)]
                 if name=='protocol':
-                    pairs=[('@127.0.0.1 router.home.arpa A','192.0.2.10'),('+tcp @127.0.0.1 router.home.arpa A','192.0.2.10'),
+                    pairs=[('@127.0.0.1 router.home.arpa A','192.0.2.10'),
+                           ('@127.0.0.1 router.home.arpa A','192.0.2.10'),('+tcp @127.0.0.1 router.home.arpa A','192.0.2.10'),
                            ('@::1 router.home.arpa A','192.0.2.10'),('+tcp @::1 router.home.arpa A','192.0.2.10'),
                            ('@127.0.0.1 router.home.arpa AAAA','2001:db8::10'),('@127.0.0.1 alias.home.arpa CNAME','router.home.arpa.'),
-                           ('@127.0.0.1 10.2.0.192.in-addr.arpa PTR','router.home.arpa.'),('@127.0.0.1 router.home.arpa A','192.0.2.20'),
+                           ('@127.0.0.1 10.2.0.192.in-addr.arpa PTR','router.home.arpa.'),
+                           ('@127.0.0.1 router.home.arpa A','192.0.2.10'),('@127.0.0.1 router.home.arpa A','192.0.2.20'),
                            ('@127.0.0.1 router.home.arpa A','192.0.2.10')]
                     rows += ['SHORTQUERY\t'+a+'\t'+b for a,b in pairs]
                     rows += ['QUERY\tnegative\t'+r for r in reply('NXDOMAIN',False,None,None,None,True)]
@@ -87,6 +89,30 @@ class ServingTests(unittest.TestCase):
             with self.subTest(key=key),self.assertRaises(ValueError): self.analyze(raw)
         raw=self.raw(); raw['rebuilt-security.log']=raw['stock-security.log']
         with self.assertRaises(ValueError): self.analyze(raw)
+
+    def test_protocol_order_and_reload_poll_bounds(self):
+        raw = self.raw()
+        key = 'rebuilt-protocol.log'
+        rows = raw[key]
+        short = [r for r in rows if r.startswith('SHORTQUERY\t')]
+        fixed, (original, published, restored) = short[:-3], short[-3:]
+
+        def replay(sequence):
+            candidate = dict(raw)
+            candidate[key] = [r for r in rows if not r.startswith('SHORTQUERY\t')] + sequence
+            return self.analyze(candidate)
+
+        # The native loop permits fourteen stale replies before the expected one.
+        for reload_retries, rollback_retries in ((0, 0), (0, 14), (14, 0), (14, 14)):
+            replay(fixed + [original] * (1 + reload_retries)
+                   + [published] * (1 + rollback_retries) + [restored])
+        for sequence in (short[1:], fixed + [published, restored], short[:-1],
+                         short[:2] + [short[3], short[2]] + short[4:],
+                         fixed + [original] * 16 + [published, restored],
+                         fixed + [original] + [published] * 16 + [restored],
+                         short + [published, restored]):
+            with self.subTest(sequence=sequence), self.assertRaisesRegex(ValueError, 'protocol query'):
+                replay(sequence)
 
     def test_root_saved_ids_groups_pledge_chroot_and_tracing_drift_rejected(self):
         identity='401 400 53 53 53 53 53 53 53 10 0'

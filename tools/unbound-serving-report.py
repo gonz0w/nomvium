@@ -59,6 +59,43 @@ def dig_queries(rows, expectations, *, authoritative=False):
     return len(grouped)
 
 
+def protocol_short_answers(rows):
+    """Match the receipt order emitted by the native unbound-smoke fixture."""
+    answers = [r.removeprefix('SHORTQUERY\t') for r in rows if r.startswith('SHORTQUERY\t')]
+    original = '@127.0.0.1 router.home.arpa A\t192.0.2.10'
+    published = '@127.0.0.1 router.home.arpa A\t192.0.2.20'
+    fixed = [
+        original,  # Readiness succeeds, then the explicit UDP4 check runs.
+        original,
+        '+tcp @127.0.0.1 router.home.arpa A\t192.0.2.10',
+        '@::1 router.home.arpa A\t192.0.2.10',
+        '+tcp @::1 router.home.arpa A\t192.0.2.10',
+        '@127.0.0.1 router.home.arpa AAAA\t2001:db8::10',
+        '@127.0.0.1 alias.home.arpa CNAME\trouter.home.arpa.',
+        '@127.0.0.1 10.2.0.192.in-addr.arpa PTR\trouter.home.arpa.',
+        original,  # The invalid candidate must preserve the original answer.
+    ]
+    if answers[:len(fixed)] != fixed:
+        raise ValueError('protocol query sequence or preserved answer')
+    index = len(fixed)
+    for previous, expected in ((original, published), (published, original)):
+        # Each reload loop permits at most 15 queries including the success.
+        for _ in range(15):
+            if index == len(answers):
+                raise ValueError('missing protocol query at reload or rollback')
+            value = answers[index]
+            index += 1
+            if value == expected:
+                break
+            if value != previous:
+                raise ValueError('unexpected protocol query during reload or rollback')
+        else:
+            raise ValueError('protocol query exceeded reload or rollback poll bound')
+    if index != len(answers):
+        raise ValueError('extra protocol query after rollback')
+    return len(answers)
+
+
 def suite(rows, arm, name, *, root, objects, binaries, corpus):
     cases = PROTOCOL if name == 'protocol' else SECURITY
     if [r for r in rows if r.startswith('RESULT\t')] != ['RESULT\t'+c+'\tPASS' for c in cases]:
@@ -126,19 +163,7 @@ def suite(rows, arm, name, *, root, objects, binaries, corpus):
             raise ValueError('security authority identity/limits')
     else:
         count = dig_queries(rows, {'negative': ('NXDOMAIN', False, None, None, None)}, authoritative=True)
-        short = [r.split('\t') for r in rows if r.startswith('SHORTQUERY\t')]
-        wanted = {'@127.0.0.1 router.home.arpa A': {'192.0.2.10', '192.0.2.20'},
-                  '+tcp @127.0.0.1 router.home.arpa A': {'192.0.2.10'},
-                  '@::1 router.home.arpa A': {'192.0.2.10'}, '+tcp @::1 router.home.arpa A': {'192.0.2.10'},
-                  '@127.0.0.1 router.home.arpa AAAA': {'2001:db8::10'},
-                  '@127.0.0.1 alias.home.arpa CNAME': {'router.home.arpa.'},
-                  '@127.0.0.1 10.2.0.192.in-addr.arpa PTR': {'router.home.arpa.'}}
-        if (not short or any(len(r) != 3 or r[1] not in wanted or r[2] not in wanted[r[1]] for r in short)
-                or {r[1] for r in short} != set(wanted)
-                or [r[2] for r in short if r[1] == '@127.0.0.1 router.home.arpa A'][-1] != '192.0.2.10'
-                or not any(r[2] == '192.0.2.20' for r in short)):
-            raise ValueError('protocol query/reload/rollback evidence')
-        count += len(short)
+        count += protocol_short_answers(rows)
     return {'profile': profile, 'identity': identities, 'observations': observations,
             'cases': list(cases), 'independent_answers': count,
             **({'authority': metadata} if name == 'security' else {})}

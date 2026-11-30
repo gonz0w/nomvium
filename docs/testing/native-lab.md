@@ -109,8 +109,11 @@ independent DS fetches. Infrastructure sampling and DS priming change timing/cac
 state; the original arm reproduces query order, not exact historical timing. No
 packet/timeout correlation, causal diagnosis, failure-rate or stability claim is
 made. Fixture chroot/pledge, root/public DNSSEC, integration, performance, load/soak
-and full M1 acceptance remain unqualified. Later passes do not close #52 or #22;
-any proposed correction requires separate scoped review.
+and full M1 acceptance remain unqualified. On 2026-11-29 the maintainer
+accepted the bounded characterization and closed [#52](https://github.com/gonz0w/nomvium/issues/52)
+with the cause unresolved. [Protocol qualification](https://github.com/gonz0w/nomvium/issues/58)
+and the broader M1 gate remain open. Any proposed correction to the resolver
+or fixture behavior requires separate scoped review.
 
 ## Private stock/rebuilt serving comparison
 
@@ -175,6 +178,15 @@ RCODE/AD/AA/data, matched six-file public corpus and all source/build/cleanup
 requirements. All 47 other recorded native inputs match the corrected analysis
 checkout; only the host analyzer differs. No guest, daemon, fixture script or build
 runner changed, and no new native execution or original-report promotion occurred.
+
+The host checker also matches the sequence of retained short answers from
+`unbound-smoke.sh` independently for stock and rebuilt Unbound. It requires
+readiness, IPv4/IPv6 UDP/TCP, AAAA, CNAME, PTR and the original A answer after
+invalid configuration rejection. Each subsequent poll has up to 15 attempts to
+observe the published or restored A value. Only the preceding value may appear
+while waiting. The final observation must be the rollback answer. Identical
+replies carry no operation identifier, so this checks their values, order and
+counts alongside the fixture's separate case and exit receipts.
 
 Observed base account class was `unbound`; inherited launch FD limits were 128/1024,
 separately from unmeasured effective daemon FD limits. All four daemon states had
