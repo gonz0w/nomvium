@@ -17,6 +17,8 @@ import (
 
 const scopeMatrixDigest = "992086dc374e33bda4bcdf0ba3f8d8bab88c5fab17d1e97b68640c76f1829352"
 
+var scopeTransports = []string{"udp4", "tcp4", "udp6", "tcp6"}
+
 type scopeCase struct {
 	id      string
 	want    corpusRow
@@ -44,7 +46,9 @@ func loadScopeCases(path string) ([]scopeCase, error) {
 		if want.authenticated {
 			want.originalTTL = referenceOriginalTTL
 		}
-		want.warmOpening = row[0] == "open"
+		if row[0] == "open" {
+			want.minimumTTL = 1
+		}
 		if want.negative {
 			_, zone, _ := strings.Cut(row[2], ".") // Both missing names are direct children.
 			want.denialZone = wireName(zone)
@@ -89,8 +93,8 @@ func readScopeMessage(root *os.Root, name string, tcp bool) ([]byte, error) {
 }
 
 func scopeClients(args []string, out io.Writer) error {
-	if len(args) != 6 {
-		return errors.New("usage: scope-clients MATRIX ANCHOR ANCHOR_SHA256 START_UTC END_UTC DIRECTORY")
+	if len(args) != 6 && (len(args) != 10 || args[6] != "--observations") {
+		return errors.New("usage: scope-clients MATRIX ANCHOR ANCHOR_SHA256 START_UTC END_UTC DIRECTORY [--observations CSV SHA256 CLOCK_ERROR_US]")
 	}
 	cases, err := loadScopeCases(args[0])
 	if err != nil {
@@ -99,6 +103,13 @@ func scopeClients(args []string, out io.Writer) error {
 	trust, err := loadReferenceTrust(args[1], args[2], args[3], args[4])
 	if err != nil {
 		return err
+	}
+	var timing *scopeTiming
+	if len(args) == 10 {
+		timing, err = loadScopeTiming(args[7], args[8], args[9], trust, cases)
+		if err != nil {
+			return err
+		}
 	}
 	root, err := os.OpenRoot(args[5])
 	if err != nil {
@@ -110,8 +121,7 @@ func scopeClients(args []string, out io.Writer) error {
 		return err
 	}
 	defer dir.Close()
-	transports := []string{"udp4", "tcp4", "udp6", "tcp6"}
-	count := 2 * len(cases) * len(transports)
+	count := 2 * len(cases) * len(scopeTransports)
 	entries, err := dir.ReadDir(count + 1)
 	if err != nil && err != io.EOF {
 		return err
@@ -121,10 +131,10 @@ func scopeClients(args []string, out io.Writer) error {
 	}
 
 	digests := map[string]string{}
-	for _, transport := range transports {
+	for _, transport := range scopeTransports {
 		tcp := strings.HasPrefix(transport, "tcp")
 		digest := sha256.New()
-		for _, c := range cases {
+		for i, c := range cases {
 			stem := transport + "-" + c.id
 			q, err := readScopeMessage(root, stem+".query", tcp)
 			if err != nil {
@@ -137,6 +147,16 @@ func scopeClients(args []string, out io.Writer) error {
 			if err != nil {
 				return fmt.Errorf("%s reply: %w", stem, err)
 			}
+			if timing != nil {
+				lane := timing.Lanes[transport]
+				observation := lane.exchanges[i]
+				if observation.queryHash != fmt.Sprintf("%x", sha256.Sum256(q)) || observation.replyHash != fmt.Sprintf("%x", sha256.Sum256(r)) {
+					return fmt.Errorf("%s: observed message digest mismatch", stem)
+				}
+				if c.id == "open" {
+					c.want.minimumTTL = lane.MinimumOpeningTTL
+				}
+			}
 			if err := c.want.checkExchangeReply(tcp, q, r, trust, false); err != nil {
 				return fmt.Errorf("%s reply: %w", stem, err)
 			}
@@ -147,8 +167,12 @@ func scopeClients(args []string, out io.Writer) error {
 		}
 		digests[transport] = fmt.Sprintf("%x", digest.Sum(nil))
 	}
-	return json.NewEncoder(out).Encode(map[string]any{
+	receipt := map[string]any{
 		"kind": "scope_client_messages", "exchanges_checked": count / 2, "matrix_sha256": scopeMatrixDigest,
 		"anchor_sha256": args[2], "start_utc": args[3], "end_utc": args[4], "wire_sha256": digests,
-	})
+	}
+	if timing != nil {
+		receipt["timing"] = timing
+	}
+	return json.NewEncoder(out).Encode(receipt)
 }

@@ -217,6 +217,35 @@ acceptance is assumed. TCP raw probe results remain separate from UDP capture.
 | M1-09 | SOAK-01 | 24-hour baseline with scheduled reload/controller/upstream failures retains all samples and no unexplained attributable errors/leaks. | Native profile |
 | M1-09 | CLEANUP-01 | Interrupt/failure/success teardown removes owned guests/peers/network resources and checks for residual processes. | Native harness |
 
+## UPSTREAM-01 cache and routing controls
+
+Run the following functional sequence separately in each supported mode on the
+isolated topology. In recursive mode use fixture root, delegation and authority
+servers with no outside routes. In conditional mode give the selected zone its
+own upstream and use a separate observing peer for the default route. Record the
+effective mode, trust anchors, transports, configured timeouts and retry limits.
+For the expiry cases disable prefetch and serve-expired. Exclude other cached
+answers and reusable denial proofs, including aggressive negative caching, that
+could answer the post-expiry question. Freeze the query deadline
+and observer drain before introducing a fault. Keep DNSSEC validation enabled.
+
+| Case | Client and peer observations |
+| --- | --- |
+| Healthy routing | Use separate fresh names to confirm resolution through the selected route. In conditional mode exercise a name inside the zone and a name outside it. Record the full DNS questions at each expected peer and the answers at the client. |
+| Slow and unavailable peers | Delay a response inside the admitted deadline, then in a separate cold case withhold responses beyond it. Exercise an unavailable peer separately. Record actual request, delay, retries, client answer or bounded failure, and the observer drain. In conditional mode keep the default peer healthy and show that the selected-zone question and its retries stay off the default route. In recursive mode check the fixture delegation path and observe any configured alternate egress. |
+| Positive and negative cache | Prime separate signed positive, NXDOMAIN and NODATA names. Record the returned data, denial SOA, proofs and remaining TTLs. With the upstream unavailable, repeat within the conservative lifetime and again after expiry. Require the expected cached answer before expiry, bounded failure after expiry, and independent peer observations of refresh attempts. For a negative answer use the smaller of the SOA TTL and MINIMUM and account for proof/signature expiry. Distinguish an empty NOERROR answer from NXDOMAIN. |
+| Recovery | Restore the selected peer and require successful resolution of a fresh signed control through the original path within the declared recovery bound. Check that the unrelated route still works and record teardown. |
+
+Relate client and peer observations to the same case barriers. Use clock
+uncertainty and integer-TTL rounding in both the warm and expired bounds. Retain
+evidence of cache continuity, including eviction and restart observations. The
+[SCOPE-01 timing check](NAMESPACE-ACL-TDD.md#check-the-timing-of-the-warm-refusal)
+implements only the opening signed A lifetime check for its ACL matrix.
+A missing positive control, an ambiguous interval or incomplete egress coverage
+leaves the corresponding case inconclusive. Record unexpected fallback or stale
+answers with the case that produced them. Use the separate
+[TLS-01 design](TLS-FORWARDING-TDD.md) for encrypted forwarding failures.
+
 ## Evidence and exclusions
 
 LOAD-01 and SOAK-01 use the [frozen qualification profile](QUALIFICATION-PROFILE.md)

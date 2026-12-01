@@ -90,8 +90,8 @@ func (s *answerSeen) answer(w []byte, rr replyRR, want *corpusRow, trust *refere
 	if want.negative || want.refused || rr.class != 1 {
 		return errors.New("unexpected answer")
 	}
-	if want.warmOpening && rr.ttl == 0 {
-		return errors.New("opening control has zero remaining TTL")
+	if int64(rr.ttl) < want.minimumTTL {
+		return errors.New("opening control has insufficient remaining TTL")
 	}
 	if rr.ttl > want.originalTTL {
 		return errors.New("answer TTL exceeds the reference TTL")

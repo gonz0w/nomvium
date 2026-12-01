@@ -23,7 +23,8 @@ type corpusRow struct {
 	qtype                   uint16
 	originalTTL             uint32
 	authenticated, negative bool
-	refused, warmOpening    bool
+	refused                 bool
+	minimumTTL              int64
 	denialZone              string
 }
 
