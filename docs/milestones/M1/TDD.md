@@ -18,6 +18,8 @@ System-clock changes, delegation rollover, slow peers, cache expiry, transport p
 resource tests and appliance acknowledged-state reboot remain outstanding.
 The [SCOPE-01 case matrix](NAMESPACE-ACL-TDD.md) defines the separate allowed/denied
 client observations and default-upstream controls for private forward and reverse containment.
+The [TLS-01 test design](TLS-FORWARDING-TDD.md) defines certificate fixture controls,
+bounded native forwarding failures and independent plaintext observations.
 Host regressions exercise patch/image verification, strict result parsing and supervisor
 EOF/forced termination. Guest teardown and baseline integrity gate every result.
 
