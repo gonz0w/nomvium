@@ -101,6 +101,44 @@ establish the actual source network, endpoints, transport and observation
 order. Cache lifetime at the time of the denied request, upstream silence and
 teardown still need the independent native observations described above.
 
+### Check the timing of the warm refusal
+
+Add `--observations "$observations_csv" "$observations_sha256" "$clock_error_us"`
+after the message directory to check the same 48 exchanges against an independently
+retained observation export. Supply the SHA-256 from the handoff. Use the following
+CSV header, with 12 rows per transport in matrix order, first `udp4`, then `tcp4`,
+`udp6` and `tcp6`. The file limit is 16 KiB.
+
+```csv
+transport,case,start_us,query_us,reply_us,end_us,query_sha256,reply_sha256
+```
+
+Use the case barriers and final drains from the upstream test. For each row, use
+the resolver's client-facing observation of the complete incoming DNS query and
+outgoing reply. Hash those exact messages, including the length prefix for TCP.
+Record the clock bound against the case barriers in microseconds, including any
+timestamp rounding. For a TCP message spanning packets, the bound must also cover
+the interval between the first and last message bytes. All times are Unix
+microseconds. Windows are contiguous and half-open within a transport. The
+checker requires both timestamp uncertainty intervals inside their window, the
+query strictly before the reply even at the uncertainty bounds, and the full
+timeline inside the DNSSEC verification interval.
+
+For each transport the maximum elapsed time runs from the earliest possible
+opening query to the latest possible denied warm query. The opening A and RRSIG
+TTLs must each exceed this elapsed time **plus one second** to allow for whole-second
+TTL accounting. For example, an upper bound of 10.0001 seconds requires both
+TTLs to be at least 12. A failure to establish this margin leaves the warm-cache
+test inconclusive. The calculation checks the lifetime advertised on the wire.
+Eviction, a cache flush or resolver restart can still remove an unexpired entry.
+
+The optional `timing` receipt records the observation file digest, clock bound
+and per-transport elapsed time, minimum required TTL and case-window digest.
+The latter hashes the canonical `case,start_us,end_us` CSV with decimal integers,
+LF line endings and a final newline. Compare each digest to the corresponding
+upstream replay receipt. Keep native evidence of source networks, endpoints,
+clock error, producer independence, cold start and uninterrupted cache state.
+
 ## Compare UDP observations at the default upstream
 
 For one 12-case sequence, replay the outbound IP traffic from the resolver

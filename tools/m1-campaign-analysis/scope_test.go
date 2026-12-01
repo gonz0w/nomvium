@@ -97,6 +97,7 @@ func TestScopeClientReplay(t *testing.T) {
 			t.Fatal("wrong wire digest", lane)
 		}
 	}
+	t.Run("timed observations", func(t *testing.T) { testScopeObservations(t, args, cases, files, trust) })
 	reject := func() {
 		t.Helper()
 		out.Reset()
