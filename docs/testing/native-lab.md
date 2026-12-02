@@ -639,6 +639,30 @@ returned A record. These counts characterize deliberately held queries, not a no
 traffic failure rate. They establish that both reload paths can interrupt an in-flight
 TCP query in this build/profile; the earlier single EOF was not specific to IPv6.
 
+The retained timestamps also show whether the peer had released its held reply
+when the client finished. Replay the finalized log offline with its recorded SHA-256.
+
+```sh
+.tools/venv/bin/python3 tools/flight-report.py "$run/flight.log" \
+  f521ad419806131b0a2689230f592b28cac1ea5d9c13cdee3fb2a1c9bb615740
+```
+
+Across the two client transports, all 16 ordinary-reload EOFs were recorded
+274–475 ms before release, and all 16 cache-preserving-reload EOFs were recorded
+276–491 ms before release (rounded to the nearest millisecond). All 32 baseline
+and record-only clients completed after release. The peer recorded one matching
+upstream request per trial. These are timestamps from the probe in the same guest.
+It timestamps release immediately before sending the held replies and timestamps
+completion when the client has recorded its result. The comparison does not
+identify when or why the resolver closed a connection.
+
+The JSON receipt reports trial and error counts by operation and client transport,
+upstream request counts, the number of errors before, at and after release, and
+the minimum and maximum signed `completed - released` offsets in nanoseconds
+across all trials in each group. A zero exit means replay completed. Read
+`continuity_passed` for the separate outcome. A missing barrier, incompatible
+request or wrong log digest produces no receipt.
+
 The separate continuous publication trace in the same run passed 676 queries with
 zero errors and all 49 native protocol/security/update postconditions passed. This
 does not supersede the controlled failures: the overall native subset remains failed.
