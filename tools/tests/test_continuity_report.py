@@ -28,10 +28,12 @@ def fixture():
                 ident = sequences[stream]*4 + REPORT.STREAMS.index(stream)
                 wire = (struct.pack('!6H', ident, 0x8580, 1, 1, 0, 0) + REPORT.QUESTION
                         + b'\xc0\x0c\x00\x01\x00\x01\x00\x00\x00\x3c\x00\x04\xc0\x00\x02\x0a')
+                address = '192.0.2.20' if phase in ('reload', 'acklost-kill') else '192.0.2.10'
+                wire = wire[:-1] + bytes([int(address.rsplit('.', 1)[1])])
                 samples.append({'stream': stream, 'sequence': sequences[stream], 'phase': phase,
                                 'started': '2026-10-08T20:00:00Z', 'duration_us': 1000,
                                 'wire': base64.b64encode(wire).decode(),
-                                'answer': '192.0.2.10', 'error': ''})
+                                'answer': address, 'error': ''})
     return samples
 
 
@@ -163,6 +165,56 @@ class ContinuityTests(unittest.TestCase):
         for phase in REPORT.PHASES:
             for stream in REPORT.STREAMS:
                 self.assertEqual(report['phases'][phase][stream]['queries'], 8)
+
+    def test_publication_uses_completed_in_phase_answers_on_each_stream(self):
+        def set_answer(sample, address):
+            raw = base64.b64decode(sample['wire'])
+            sample['wire'] = base64.b64encode(raw[:-1] + bytes([int(address.rsplit('.', 1)[1])])).decode()
+            sample['answer'] = address
+
+        samples = fixture()
+        udp = [s for s in samples if s['phase'] == 'reload' and s['stream'] == 'udp4']
+        # A phase tag is read before a query starts. A next-phase answer on
+        # the last query can neither prove a transition nor contradict one.
+        set_answer(udp[-1], '192.0.2.10')
+        report = REPORT.analyze(trace(samples))
+        self.assertEqual(report['publication_phases']['reload']['udp4']['answer_counts']['192.0.2.20'], 7)
+        for s in udp[:-1]:
+            set_answer(s, '192.0.2.10')
+        set_answer(udp[-1], '192.0.2.20')
+        with self.assertRaisesRegex(ValueError, 'served publication state'):
+            REPORT.analyze(trace(samples))
+        for phase, address in [('published-kill','192.0.2.20'), ('rollback','192.0.2.20'),
+                               ('acklost-kill','192.0.2.10'), ('recovered','192.0.2.20')]:
+            samples = fixture()
+            stream = [s for s in samples if s['phase'] == phase and s['stream'] == 'tcp6']
+            set_answer(stream[3], address)
+            with self.subTest(phase=phase), self.assertRaisesRegex(ValueError, 'served publication state'):
+                REPORT.analyze(trace(samples))
+
+    def test_publication_cli_reports_verified_states_and_retains_query_errors(self):
+        samples = fixture()
+        bad = next(s for s in samples if s['phase'] == 'reload' and s['stream'] == 'tcp6')
+        bad.update(error='EOF', wire=None, answer='')
+        text = trace(samples)
+        with self.assertRaisesRegex(ValueError, 'failed or invalid continuous query'):
+            REPORT.analyze(text)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/'continuity.log'
+            path.write_text(text)
+            cmd = [sys.executable, str(REPORT.__file__), '--publication', str(path)]
+            check = subprocess.run([*cmd, hashlib.sha256(path.read_bytes()).hexdigest()],
+                                   capture_output=True, text=True, check=True)
+            result = json.loads(check.stdout)
+            self.assertEqual(result['kind'], 'publication_query_replay')
+            self.assertEqual(result['queries'], len(samples))
+            self.assertEqual(result['verified_replies'], len(samples)-1)
+            self.assertTrue(result['publication_states_observed'])
+            self.assertEqual(result['failed_queries'], [{key: bad[key] for key in
+                ('stream', 'sequence', 'phase', 'started', 'duration_us', 'error')}])
+            corrupt = subprocess.run([*cmd, '0'*64], capture_output=True, text=True)
+            self.assertNotEqual(corrupt.returncode, 0)
+            self.assertEqual(corrupt.stdout, '')
 
     def test_failed_query_missing_sequence_transport_or_phase_cannot_pass(self):
         samples = fixture()
