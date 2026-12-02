@@ -545,7 +545,8 @@ def unbound_source_guest(config, work, stock_sha256, *, build=False, serving=Fal
                     builder_sha256=digest(builder), copier_sha256=digest(copier), stock_binaries=stock_binaries)}
     if serving:
         return {'log_sha256': digest(log), 'input_archive_sha256': digest(archive),
-                **SERVING_REPORT.analyze(text, corpus={p.name: digest(p) for p in (work / 'dns-fixtures').iterdir()},
+                **SERVING_REPORT.analyze(text, secure_zone=work / 'dns-fixtures' / 'secure.zone',
+                    corpus={p.name: digest(p) for p in (work / 'dns-fixtures').iterdir()},
                     pins=SOURCE.PINS, pins_sha256=digest(ROOT / 'tools/openbsd-unbound-source.json'),
                     extractor_sha256=digest(extractor), builder_sha256=digest(builder), stock_binaries=stock_binaries)}
     if build:

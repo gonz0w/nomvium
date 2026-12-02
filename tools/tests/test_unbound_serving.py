@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Reject borrowed stock coverage, changed confinement and forged independent answers."""
+import base64
 import copy
+import hashlib
 import subprocess
 import tempfile
 from pathlib import Path
@@ -17,11 +19,19 @@ TO_AUTHORITY = '00:00:01.000001 127.0.0.1.12345 > 127.0.0.1.15454: P 1:49(48) ac
 FROM_AUTHORITY = '00:00:01.000002 127.0.0.1.15454 > 127.0.0.1.12345: P 1:1219(1218) ack 49 win 256 (DF)'
 
 
+def signature(owner, kind):
+    token = base64.b64encode(hashlib.sha512(owner.encode()).digest()).decode('ascii')
+    fields = f'{kind} 15 {owner.count(".")} 120 20261011163654 20261008163654 34814 secure.test.'
+    return fields + ' ' + token
+
+
 def reply(status, ad, owner, kind, value, authoritative=False):
     answers = [] if owner is None else [owner+' 120 IN '+kind+' '+value]
+    if owner and ad:
+        answers.append(owner+' 120 IN RRSIG '+signature(owner, kind))
     return [';; ->>HEADER<<- opcode: QUERY, status: '+status+', id: 1',
             ';; flags: qr rd ra'+(' ad' if ad else '')+(' aa' if authoritative else '')+'; QUERY: 1, ANSWER: '+str(len(answers))+', AUTHORITY: 0, ADDITIONAL: 1',
-            ';; OPT PSEUDOSECTION:', '; EDNS: version: 0, flags: do; udp: 512']+answers
+            ';; OPT PSEUDOSECTION:', '; EDNS: version: 0, flags: do; udp: 512']+([';; ANSWER SECTION:']+answers if answers else [])
 
 
 class ServingTests(unittest.TestCase):
@@ -152,6 +162,54 @@ class ServingTests(unittest.TestCase):
         with self.assertRaises(ValueError): self.analyze(raw)
         raw=self.raw();raw['rebuilt-protocol.log']=[r.replace('192.0.2.20','192.0.2.10') for r in raw['rebuilt-protocol.log']]
         with self.assertRaises(ValueError): self.analyze(raw)
+
+    def test_signed_answers_match_the_pinned_serving_zone(self):
+        keys = {('ok.secure.test.', 'A'), ('large.secure.test.', 'TXT'),
+                ('cache.secure.test.', 'A'), ('cold.secure.test.', 'A')}
+        zone = ''.join(owner+' 120 IN RRSIG '+signature(owner, kind)+'\n' for owner, kind in sorted(keys))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/'secure.zone'
+            path.write_bytes(zone.encode())
+            with self.assertRaisesRegex(ValueError, 'SHA-256'):
+                REPORT.serving_zone_signatures(path, '0'*64)
+            signatures = REPORT.serving_zone_signatures(path, hashlib.sha256(path.read_bytes()).hexdigest())
+            digest = hashlib.sha256(path.read_bytes()).hexdigest()
+            raw = self.raw()
+            raw['serving-profile.tsv'].append('corpus:secure.zone\t'+digest)
+            for arm in ('stock', 'rebuilt'):
+                for suite in ('protocol', 'security'):
+                    raw[arm+'-'+suite+'.log'].append('CORPUS\tsecure.zone\t'+digest)
+            result = REPORT.analyze(self.render(raw), corpus={**CORPUS, 'secure.zone': digest}, secure_zone=path,
+                                    pins=build_fixtures.CACHE.PINS, pins_sha256='a'*64, extractor_sha256='b'*64,
+                                    builder_sha256='f'*64, stock_binaries={b:'c'*64 for b in REPORT.BUILD.BINARIES})
+            for arm in result['arms'].values():
+                self.assertEqual(arm['security']['fixture_rrsigs_matched'], 8)
+            for invalid in [zone + zone.splitlines()[0]+'\n', zone.split('\n', 1)[1], 'x'*65537]:
+                path.write_bytes(invalid.encode())
+                with self.subTest(zone_length=len(invalid)), self.assertRaises(ValueError):
+                    REPORT.serving_zone_signatures(path, hashlib.sha256(path.read_bytes()).hexdigest())
+        prefix = 'QUERY\tvalid\t'
+        rows = [prefix + r for r in reply(*REPORT.QUERIES['valid'])]
+        query = {'valid': REPORT.QUERIES['valid']}
+        self.assertEqual(REPORT.dig_queries(rows, query, signatures=signatures), 1)
+        sig = rows[-1]
+        payload = sig.split()[-1]
+        other = signature('cold.secure.test.', 'A').split()[-1]
+        split_signature = rows[:-1]+[sig.replace(payload, payload[:44]+' '+payload[44:])]
+        self.assertEqual(REPORT.dig_queries(split_signature, query, signatures=signatures), 1)
+        for changed in (
+                [r.replace('ANSWER: 2', 'ANSWER: 1') for r in rows[:-1]],
+                [r.replace('ANSWER: 2', 'ANSWER: 3') for r in rows]+[sig],
+                rows[:-1]+[sig.replace(payload, other)],
+                rows[:-1]+[sig.replace('RRSIG A ', 'RRSIG TXT ')],
+                rows[:-1]+[sig.replace(payload, 'AA==')],
+                rows[:-1]+[sig.replace('120 IN', '121 IN')],
+                rows[:-1]+[prefix+';; AUTHORITY SECTION:', sig],
+                [r.replace('qr rd ra ad;', 'qr tc rd ra ad;') for r in rows],
+                [r.replace('qr rd ra ad;', 'qr rd ra ad cd;') for r in rows],
+                [r.replace('flags: do;', 'flags:;') for r in rows]):
+            with self.subTest(changed=changed), self.assertRaises(ValueError):
+                REPORT.dig_queries(changed, query, signatures=signatures)
 
     def test_fallback_needs_client_retry_and_complete_response_in_same_arm(self):
         key = 'stock-security.log'
