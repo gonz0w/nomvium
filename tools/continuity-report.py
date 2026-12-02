@@ -1,8 +1,11 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Fail-closed analysis of the bounded native continuity fixture's raw trace."""
 import base64
+import hashlib
 import json
 import math
+import os
+import stat
 import re
 import struct
 from datetime import datetime
@@ -35,6 +38,19 @@ CACHE_EXPECTATIONS = {
 }
 
 
+def fixture_rrsig(owner, kind, fields):
+    if (len(fields) < 9 or fields[:4] != [kind, '15', str(owner.count('.')), '120']
+            or any(not re.fullmatch(r'[0-9]{14}', value) for value in fields[4:6])
+            or not re.fullmatch(r'[0-9]{1,5}', fields[6]) or int(fields[6]) > 65535
+            or fields[7] != 'secure.test.'):
+        raise ValueError('unexpected fixture RRSIG metadata')
+    signature = ''.join(fields[8:])
+    if (len(signature) != 88 or not re.fullmatch('[A-Za-z0-9+/]{86}==', signature)
+            or base64.b64encode(base64.b64decode(signature)).decode('ascii') != signature):
+        raise ValueError('expected a 64-byte Ed25519 fixture signature')
+    return (*fields[:8], signature)
+
+
 def observations(lines, marker, expected):
     result = {}
     current = None
@@ -51,6 +67,103 @@ def observations(lines, marker, expected):
     if set(result) != set(expected):
         raise ValueError('missing update observations')
     return result
+
+
+# Fixed public zone from dns-fixture. The apex-to-bogus interval excludes both
+# absent.secure.test and *.secure.test. The ok bitmap excludes AAAA and CNAME.
+DENIAL_DATA = {
+    ('secure.test.', 'SOA'): 'ns.secure.test. hostmaster.secure.test. 2026100801 60 60 86400 60',
+    ('secure.test.', 'NSEC'): 'bogus.secure.test. NS SOA RRSIG NSEC DNSKEY',
+    ('ok.secure.test.', 'NSEC'): 'unsigned.secure.test. A RRSIG NSEC',
+}
+DENIAL_CASES = tuple(f'{phase}-{kind}' for phase in ('prime', 'retained', 'recovered')
+                     for kind in ('negative', 'nodata'))
+
+
+def pinned_bytes(path, expected, limit):
+    with open(path, 'rb', opener=lambda p, flags: os.open(p, flags | os.O_NONBLOCK)) as source:
+        if not stat.S_ISREG(os.fstat(source.fileno()).st_mode):
+            raise ValueError('expected a regular evidence file')
+        raw = source.read(limit + 1)
+    if len(raw) > limit or hashlib.sha256(raw).hexdigest() != expected:
+        raise ValueError('evidence size or SHA-256 mismatch')
+    return raw
+
+
+def cache_denial_zone(path, digest):
+    raw = pinned_bytes(path, digest, 65536)
+    signatures = {}
+    records = set()
+    for line in raw.decode('ascii').splitlines():
+        fields = line.split()
+        if len(fields) < 5:
+            continue
+        owner, ttl, rrclass, kind = fields[:4]
+        signed = kind == 'RRSIG'
+        key = (owner, fields[4] if signed else kind)
+        if key not in DENIAL_DATA:
+            continue
+        if ttl != '120' or rrclass != 'IN' or (signed, key) in records:
+            raise ValueError('invalid or duplicate denial fixture record')
+        records.add((signed, key))
+        if signed:
+            signatures[key] = fixture_rrsig(*key, fields[4:])
+        elif fields[4:] != DENIAL_DATA[key].split():
+            raise ValueError('unexpected denial fixture data')
+    if len(records) != 2 * len(DENIAL_DATA):
+        raise ValueError('incomplete denial fixture')
+    return signatures
+
+
+def check_cache_denial(lines, label, signatures):
+    phase, kind = label.split('-')
+    nodata = kind == 'nodata'
+    question = 'ok.secure.test AAAA' if nodata else 'absent.secure.test A'
+    nsec_owner = 'ok.secure.test.' if nodata else 'secure.test.'
+    peer = '@::1' if phase == 'retained' else '@127.0.0.1'
+    transport = ' +tcp' if phase == 'retained' and nodata else ''
+    args = f'{peer}{transport} -p 15353 {question} +dnssec +tries=1 +time=10 +noall +comments +answer +authority'
+    output = [line for line in lines if line]
+    status = 'NOERROR' if nodata else 'NXDOMAIN'
+    if (len(output) != 13 or not re.fullmatch(r'; <<>> dig [^ ]+ <<>> ' + re.escape(args), output[0])
+            or output[1:4] != ['; (1 server found)', ';; global options: +cmd', ';; Got answer:']):
+        raise ValueError(f'{label}: unexpected dig query or section layout')
+    header = re.fullmatch(r';; ->>HEADER<<- opcode: QUERY, status: ' + status + r', id: ([0-9]{1,5})', output[4])
+    edns = re.fullmatch(r'; EDNS: version: 0, flags: do; udp: ([0-9]{1,5})', output[7])
+    if (not header or int(header[1]) > 65535
+            or output[5] != ';; flags: qr rd ra ad; QUERY: 1, ANSWER: 0, AUTHORITY: 4, ADDITIONAL: 1'
+            or output[6] != ';; OPT PSEUDOSECTION:'
+            or not edns or not 512 <= int(edns[1]) <= 65535
+            or output[8] != ';; AUTHORITY SECTION:'):
+        raise ValueError(f'{label}: unexpected negative response header or flags')
+    seen = set()
+    for line in output[9:]:
+        fields = line.split()
+        if len(fields) < 5:
+            raise ValueError(f'{label}: malformed authority record')
+        owner, ttl, rrclass, rrtype = fields[:4]
+        signed = rrtype == 'RRSIG'
+        key = (owner, fields[4] if signed else rrtype)
+        if (rrclass != 'IN' or key not in (('secure.test.', 'SOA'), (nsec_owner, 'NSEC'))
+                or (signed, key) in seen or not re.fullmatch(r'[0-9]{1,3}', ttl)
+                or int(ttl) > (60 if key[1] == 'SOA' else 120)):
+            raise ValueError(f'{label}: unexpected authority record or TTL')
+        seen.add((signed, key))
+        if signed:
+            if fixture_rrsig(*key, fields[4:]) != signatures[key]:
+                raise ValueError(f'{label}: RRSIG differs from fixture')
+        elif fields[4:] != DENIAL_DATA[key].split():
+            raise ValueError(f'{label}: denial data differs from fixture')
+
+
+def cache_denial_evidence(raw, zone, digest):
+    signatures = cache_denial_zone(zone, digest)
+    cache = observations(raw['cache-observations.log'], 'CACHE', CACHE_EXPECTATIONS)
+    if tuple(label for label in cache if label in DENIAL_CASES) != DENIAL_CASES:
+        raise ValueError('unexpected cache denial phase order')
+    for label in DENIAL_CASES:
+        check_cache_denial(cache[label], label, signatures)
+    return {'zone_sha256': digest, 'matched_denials': list(DENIAL_CASES)}
 
 
 def verify_updates(raw):
@@ -157,7 +270,7 @@ def verify_receipts(text):
     return receipts
 
 
-def analyze(text):
+def analyze(text, *, denial_fixture=None):
     if len(text.encode()) > 32 * 1024 * 1024:
         raise ValueError('oversized continuity evidence')
     raw = blocks(text)
@@ -167,6 +280,8 @@ def analyze(text):
                  '\n'.join(raw['resolver.log']), re.IGNORECASE):
         raise ValueError('resolver FD diagnostics')
     updates = verify_updates(raw)
+    if denial_fixture is not None:
+        updates['cache_denials'] = cache_denial_evidence(raw, *denial_fixture)
     receipts = verify_receipts(text)
     resources = {}
     for line in raw['resources.tsv']:
@@ -228,3 +343,19 @@ def analyze(text):
             'launch_fd_soft_limit': 6144, 'launch_fd_hard_limit': 6144,
             'scope': 'fixture rc.d and publication worker; low-rate local-record trace, not LOAD-01',
             'receipts': receipts, 'updates': updates}
+
+if __name__ == '__main__':
+    import argparse
+
+    parser = argparse.ArgumentParser(description='Replay the six M1 cache-denial observations independently of continuity.')
+    parser.add_argument('log')
+    parser.add_argument('log_sha256')
+    parser.add_argument('zone')
+    parser.add_argument('zone_sha256')
+    args = parser.parse_args()
+    try:
+        log = pinned_bytes(args.log, args.log_sha256, 32 * 1024 * 1024)
+        result = cache_denial_evidence(blocks(log.decode('utf-8')), args.zone, args.zone_sha256)
+    except (OSError, ValueError) as error:
+        parser.exit(1, f'{error}\n')
+    print(json.dumps({'kind': 'cache_denial_replay', 'log_sha256': args.log_sha256, **result}))
