@@ -2,9 +2,13 @@
 """Synthetic trace faults must never qualify native continuity."""
 import base64
 import copy
+import hashlib
 import importlib.util
 import json
 import struct
+import subprocess
+import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -73,6 +77,82 @@ class ContinuityTests(unittest.TestCase):
                        valid.replace('ANSWER: 0,', 'ANSWER: 1,', 1)):
             with self.assertRaises(ValueError):
                 REPORT.analyze(broken)
+
+    def test_denial_replay_uses_each_phases_authority_section_and_fixture(self):
+        zone = []
+        pairs = {}
+        for owner, kind, data in (
+            ('secure.test.', 'SOA', 'ns.secure.test. hostmaster.secure.test. 2026100801 60 60 86400 60'),
+            ('secure.test.', 'NSEC', 'bogus.secure.test. NS SOA RRSIG NSEC DNSKEY'),
+            ('ok.secure.test.', 'NSEC', 'unsigned.secure.test. A RRSIG NSEC'),
+        ):
+            token = base64.b64encode(hashlib.sha512(data.encode()).digest()).decode()
+            sig = f'{kind} 15 {owner.count(".")} 120 20261009204327 20261006204327 12345 secure.test. '
+            prefix = owner+' 120 IN '
+            zone.extend([prefix+kind+' '+data, prefix+'RRSIG '+sig+token])
+            # The SOA TTL is capped by MINIMUM and the RRSIG text can wrap within the line.
+            prefix = owner+(' 53' if kind == 'SOA' else ' 113')+' IN '
+            pairs[owner, kind] = [prefix+kind+' '+data, prefix+'RRSIG '+sig+token[:48]+' '+token[48:]]
+        text = trace()
+        old = REPORT.blocks(text)['cache-observations.log']
+        cache = REPORT.observations(old, 'CACHE', REPORT.CACHE_EXPECTATIONS)
+        new = []
+        for label in (*[key for key in cache if key not in REPORT.DENIAL_CASES], *REPORT.DENIAL_CASES):
+            new.append('CACHE\t'+label)
+            if label not in REPORT.DENIAL_CASES:
+                new.extend(cache[label])
+                continue
+            nodata = label.endswith('-nodata')
+            q = 'ok.secure.test AAAA' if nodata else 'absent.secure.test A'
+            peer = '@::1' if label.startswith('retained') else '@127.0.0.1'
+            if label == 'retained-nodata':
+                peer += ' +tcp'
+            status = 'NOERROR' if nodata else 'NXDOMAIN'
+            new.extend([f'; <<>> dig 9.10.8-P1 <<>> {peer} -p 15353 {q} +dnssec +tries=1 +time=10 +noall +comments +answer +authority',
+                        '; (1 server found)', ';; global options: +cmd', ';; Got answer:',
+                        f';; ->>HEADER<<- opcode: QUERY, status: {status}, id: 42',
+                        ';; flags: qr rd ra ad; QUERY: 1, ANSWER: 0, AUTHORITY: 4, ADDITIONAL: 1',
+                        ';; OPT PSEUDOSECTION:', '; EDNS: version: 0, flags: do; udp: 1232',
+                        ';; AUTHORITY SECTION:', *pairs['secure.test.', 'SOA'],
+                        *pairs['ok.secure.test.' if nodata else 'secure.test.', 'NSEC']])
+        text = text.replace('\n'.join(old), '\n'.join(new))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/'secure.zone'
+            path.write_text('\n'.join(zone)+'\n')
+            digest = hashlib.sha256(path.read_bytes()).hexdigest()
+            result = REPORT.analyze(text, denial_fixture=(path, digest))
+            self.assertEqual(result['updates']['cache_denials']['matched_denials'], list(REPORT.DENIAL_CASES))
+            log = Path(tmp)/'continuity.log'
+            def replay(body, zone_hash=digest, log_hash=None):
+                log.write_text(body)
+                return subprocess.run([sys.executable, str(TOOLS/'continuity-report.py'), str(log),
+                                       log_hash or hashlib.sha256(log.read_bytes()).hexdigest(), str(path), zone_hash],
+                                      capture_output=True, text=True, timeout=5)
+            # A separate recorder failure must remain visible to the full analyzer.
+            broken = text.replace('"error": ""', '"error": "EOF"', 1)
+            with self.assertRaises(ValueError):
+                REPORT.analyze(broken, denial_fixture=(path, digest))
+            out = replay(broken)
+            self.assertEqual(out.returncode, 0, out.stderr)
+            self.assertEqual(json.loads(out.stdout)['kind'], 'cache_denial_replay')
+            for result in (replay(text, zone_hash='0'*64), replay(text, log_hash='0'*64)):
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(result.stdout, '')
+            for old, new in (
+                ('bogus.secure.test. NS SOA', 'aaa.secure.test. NS SOA'),
+                ('unsigned.secure.test. A RRSIG NSEC', 'unsigned.secure.test. A AAAA RRSIG NSEC'),
+                ('86400 60', '86400 61'), (' 53 IN SOA ', ' 61 IN SOA '),
+                (pairs['secure.test.', 'NSEC'][1], pairs['ok.secure.test.', 'NSEC'][1]),
+                (pairs['secure.test.', 'SOA'][1], pairs['secure.test.', 'SOA'][0]),
+                ('15353 absent.secure.test A', '15353 ok.secure.test A'),
+                (';; AUTHORITY SECTION:', ';; ANSWER SECTION:'), ('AUTHORITY: 4', 'AUTHORITY: 3'),
+                ('flags: qr rd ra ad; QUERY: 1, ANSWER: 0, AUTHORITY: 4', 'flags: qr rd ra; QUERY: 1, ANSWER: 0, AUTHORITY: 4'),
+                ('CACHE\tprime-negative', 'CACHE\trecovered-negative'),
+            ):
+                changed = text.replace(old, new, 1)
+                self.assertNotEqual(changed, text)
+                with self.subTest(old=old), self.assertRaises(ValueError):
+                    REPORT.cache_denial_evidence(REPORT.blocks(changed), path, digest)
 
     def test_complete_trace_reports_every_phase_transport_and_resource(self):
         report = REPORT.analyze(trace())

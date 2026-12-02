@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Fresh-state DNS behavior and measured fixture confinement, separate from build identity."""
-import base64
 import hashlib
 import importlib.util
 import re
@@ -86,28 +85,10 @@ def upstream_tcp_payload(rows):
     raise ValueError('missing bidirectional TCP payload at the loopback authority')
 
 
-# The synthetic serving zone uses only direct Ed25519 signatures and TTL 120
-# for the authenticated A and TXT controls. dig can split the base64 field.
-def serving_rrsig(owner, kind, fields):
-    if (len(fields) < 9 or fields[:4] != [kind, '15', str(owner.count('.')), '120']
-            or any(not re.fullmatch(r'[0-9]{14}', value) for value in fields[4:6])
-            or not re.fullmatch(r'[0-9]{1,5}', fields[6]) or int(fields[6]) > 65535
-            or fields[7] != 'secure.test.'):
-        raise ValueError('unexpected serving RRSIG metadata')
-    signature = ''.join(fields[8:])
-    if (len(signature) != 88 or not re.fullmatch('[A-Za-z0-9+/]{86}==', signature)
-            or base64.b64encode(base64.b64decode(signature)).decode('ascii') != signature):
-        raise ValueError('expected a 64-byte Ed25519 serving signature')
-    return (*fields[:8], signature)
-
-
 def serving_zone_signatures(path, digest):
     # Only the four positive fixture RRsets are needed. This is the fixed
     # single-line presentation from dns-fixture, not an arbitrary zone import.
-    with path.open('rb') as source:
-        raw = source.read(65537)
-    if len(raw) > 65536 or hashlib.sha256(raw).hexdigest() != digest:
-        raise ValueError('serving zone size or SHA-256 mismatch')
+    raw = C.pinned_bytes(path, digest, 65536)
     required = {(owner, kind) for _, ad, owner, kind, _ in QUERIES.values() if ad and owner}
     signatures = {}
     for line in raw.decode('ascii').splitlines():
@@ -118,7 +99,7 @@ def serving_zone_signatures(path, digest):
         if key in required:
             if key in signatures or fields[1] != '120':
                 raise ValueError('duplicate serving fixture signature or wrong TTL')
-            signatures[key] = serving_rrsig(*key, fields[4:])
+            signatures[key] = C.fixture_rrsig(*key, fields[4:])
     if signatures.keys() != required:
         raise ValueError('missing serving fixture signature')
     return signatures
@@ -176,7 +157,7 @@ def dig_queries(rows, expectations, *, authoritative=False, signatures=None):
             records = [a[4] for a in answers if a[3] == 'RRSIG']
             if len(records) != 1:
                 raise ValueError('expected one serving answer RRSIG')
-            sig = serving_rrsig(owner, kind, records[0].split())
+            sig = C.fixture_rrsig(owner, kind, records[0].split())
             if signatures is not None and sig != signatures[owner, kind]:
                 raise ValueError('serving RRSIG differs from the pinned zone')
     return len(grouped)

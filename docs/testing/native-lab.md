@@ -555,6 +555,38 @@ queries across ordinary and cache-preserving reloads, retaining failures without
 client retries, before selecting a product apply mechanism. Passing reruns cannot
 erase this failure or waive CONTINUITY-01.
 
+### Replay the recorded negative cache answers
+
+The continuity fixture retained the authority section for both
+`absent.secure.test. A` (NXDOMAIN) and `ok.secure.test. AAAA` (NODATA). It captured each when primed,
+after cache-preserving reload with the authority stopped, and after recovery.
+For one finalized run, supply the independently recorded continuity-log SHA-256
+and the `secure.zone` SHA-256 from that run's security fixture receipt.
+
+```sh
+.tools/venv/bin/python3 tools/continuity-report.py \
+  "$run/continuity.log" "$log_sha256" \
+  "$run/dns-fixtures/secure.zone" "$zone_sha256"
+```
+
+Each of the six labeled responses must show the expected dig invocation and
+RCODE, AD and DO, an empty answer and four authority records. The checker
+compares the SOA, NSEC and both signatures with the fixed fixture. The apex
+NSEC interval covers the absent name and wildcard. For NODATA the NSEC names
+the queried owner and omits both AAAA and CNAME. Records may be presented in a
+different order and returned TTLs may age. The receipt identifies both input
+hashes and the six matched cases. The native continuity runner applies the same
+check with the digest recorded when it prepared the security fixture.
+
+Offline replay matched all 18 denials from three retained OpenBSD 7.9 runs.
+A separate OpenSSL verification of their recorded SOA and NSEC data matched all
+36 signature observations against the corresponding public keys. Run
+`eeb7ffec-3e37-49e0-aa66-76447d2f94d2` used a modified working tree. Clean
+run `2fefe313-f472-4450-bd8b-96e36ff08a34` recorded the IPv6 TCP EOF described
+above. Clean run `40416fd2-bb30-4dfa-ba39-2a221ae1bd35` failed its held-TCP
+gate. The replay checks record contents and labels. Resolver clock, outage
+timing, live cache state, and continuity retain their own evidence requirements.
+
 The [held-query analyzer](../../tools/flight-report.py) and probe extension now
 run a separate fixture before the continuous publication trace. The shared native
 script's fixed `flight` mode selects the same service/daemon-user profile and cleanup.

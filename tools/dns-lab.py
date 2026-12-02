@@ -728,7 +728,7 @@ def authority_guest(config, work, probe):
             'probe_sha256': digest(probe), **AUTHORITY.analyze(text)}
 
 
-def continuity_guest(config, work, probe):
+def continuity_guest(config, work, probe, zone_sha256):
     print('Native service-class and controller-continuity experiments started.', flush=True)
     log = work / 'continuity.log'
     with log.open('wb') as output:
@@ -740,7 +740,7 @@ def continuity_guest(config, work, probe):
     text = log.read_text()
     return {'cases': parse_results(text, CONTINUITY.CASES),
             'continuity_log_sha256': digest(log), 'probe_sha256': digest(probe),
-            **CONTINUITY.analyze(text)}
+            **CONTINUITY.analyze(text, denial_fixture=(work / 'dns-fixtures' / 'secure.zone', zone_sha256))}
 
 
 def diagnostic_guest(config, work, probe, arm, collect_only=False):
@@ -1043,7 +1043,8 @@ def run():
         else:
             report['authority'] = authority_guest(config, work, probe)
             report['held_tcp'] = flight_guest(config, work, probe)
-            report['continuity'] = continuity_guest(config, work, probe)
+            report['continuity'] = continuity_guest(
+                config, work, probe, report['security']['fixture']['files_sha256']['secure.zone'])
             report['native_subset_passed'] = report['held_tcp']['continuity_passed'] and report['authority']['continuity_passed']
         if not report['native_subset_passed'] and not failure_profile:
             report['error'] = ('unsigned-child target observations include retained failures; characterization is separate' if unsigned else
