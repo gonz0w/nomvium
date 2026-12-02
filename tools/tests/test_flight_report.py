@@ -2,9 +2,13 @@
 """No incomplete barrier or hidden error may qualify the held-query experiment."""
 import base64
 import copy
+import hashlib
 import importlib.util
 import json
 import struct
+import subprocess
+import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -70,6 +74,57 @@ class FlightTests(unittest.TestCase):
         self.assertEqual(result['errors'], 1)
         self.assertEqual(result['failure_samples'], [failed])
         self.assertEqual(result['modes']['reload']['tcp4']['errors'], 1)
+
+    def test_release_order_preserves_nanoseconds_and_ties(self):
+        samples, _ = fixture()
+        for i, (stamp, duration) in enumerate([('01.999999999', 1_999_999),
+                                               ('02', 2_000_000), ('02.000000001', 2_000_000)]):
+            samples[16 + 2*i].update(completed=f'2026-10-08T20:00:{stamp}Z', duration_us=duration,
+                                      wire=None, answer='', error='read-length: EOF')
+        samples[16]['upstream'].append({**samples[16]['upstream'][0], 'received': samples[16]['released']})
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp)/'flight.log'
+            log.write_text(trace(samples))
+            args = [sys.executable, str(REPORT.__file__), str(log)]
+            result = subprocess.run([*args, hashlib.sha256(log.read_bytes()).hexdigest()],
+                                    capture_output=True, text=True, check=True)
+            receipt = json.loads(result.stdout)
+            self.assertTrue(receipt['characterization_complete'])
+            self.assertFalse(receipt['continuity_passed'])
+            group = receipt['modes']['reload']['tcp4']
+            self.assertEqual([group[f'errors_{order}_release'] for order in ('before','at','after')], [1,1,1])
+            self.assertEqual(group['min_completion_minus_release_ns'], -1)
+            self.assertEqual(group['max_completion_minus_release_ns'], 1_000_000_000)
+            self.assertEqual(group['upstream_requests'], 9)
+            refused = subprocess.run([*args, '0'*64], capture_output=True, text=True)
+            self.assertNotEqual(refused.returncode, 0)
+            self.assertEqual(refused.stdout, '')
+
+    def test_held_barriers_bind_wire_labels_and_ordered_observations(self):
+        original, _ = fixture()
+        first = original[0]['upstream'][0]
+        wire = base64.b64decode(first['wire'])
+        # The peer allows a new upstream transaction ID and DNS case variation.
+        first['wire'] = base64.b64encode(b'\xff\xff'+wire[2:].replace(b'tcp4', b'TcP4')).decode()
+        REPORT.analyze(trace(original))
+        joined = wire.replace(b'\x02q1\x04tcp4', b'\x07q1.tcp4')
+        self.assertNotEqual(joined, wire)
+        for scenario in ('one label', 'reversed retries', 'early answer', 'EOF with body', 'non UTC stamp'):
+            samples = copy.deepcopy(original)
+            sample = samples[0]
+            if scenario == 'one label':
+                sample['upstream'][0]['wire'] = base64.b64encode(joined).decode()
+            elif scenario == 'reversed retries':
+                sample['upstream'][0]['received'] = '2026-10-08T20:00:01.000000001Z'
+                sample['upstream'].append(first)
+            elif scenario == 'early answer':
+                sample.update(completed='2026-10-08T20:00:01.999999999Z', duration_us=1_999_999)
+            elif scenario == 'EOF with body':
+                sample.update(answer='', error='read-length: EOF')
+            else:
+                sample['started'] = '2026-10-08T20:00:00+00:00Z'
+            with self.subTest(scenario=scenario), self.assertRaises(ValueError):
+                REPORT.analyze(trace(samples))
 
     def test_missing_or_reordered_control_barriers_and_samples_fail(self):
         samples, events = fixture()
