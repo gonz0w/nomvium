@@ -188,6 +188,22 @@ while waiting. The final observation must be the rollback answer. Identical
 replies carry no operation identifier, so this checks their values, order and
 counts alongside the fixture's separate case and exit receipts.
 
+The serving runner supplies its retained `secure.zone` to the host analyzer.
+For offline replay, pass `secure_zone=run_dir / "dns-fixtures" / "secure.zone"`
+alongside the original `corpus` digest map in `analyze`. The analyzer verifies the
+zone's SHA-256 against that map and each arm's corpus receipt. For each signed
+positive A or TXT answer it requires one data record and one matching RRSIG.
+It compares the covered type, signer, algorithm, labels, original TTL, dates,
+key tag and signature bytes. The returned RR TTLs may age. The security replies
+must show complete DNS header flags and EDNS DO. The recorded 7.9 run has eight
+matching positive signatures in each arm. Digest-only replay reports
+`fixture_rrsigs_matched` as null because it lacks the zone text to compare.
+
+This comparison establishes which fixture signatures appeared in the retained
+answers. Independent cryptographic validation at query time requires the key
+and resolver clock. The dig command omitted authority records, so the historical
+negative answers cannot establish which denial proofs were returned.
+
 For the large signed TXT case, the host checker requires the client's TCP retry
 notice immediately before its complete NOERROR response. It also reads the
 fixture's loopback tcpdump output in each arm. A TCP segment with payload to
