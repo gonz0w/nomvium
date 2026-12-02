@@ -270,6 +270,95 @@ def verify_receipts(text):
     return receipts
 
 
+# A single stream completes one query before reading the next phase label.
+# Except for its last sample, a run of identical labels brackets completion
+# within that phase without relying on second-resolution shell timestamps.
+EXPECTED_SERVED_ADDRESS = {
+    'baseline': '192.0.2.10', 'prepare-kill': '192.0.2.10', 'published-kill': '192.0.2.10',
+    'reload': '192.0.2.20', 'rollback': '192.0.2.10', 'acklost-kill': '192.0.2.20',
+    'recovered': '192.0.2.10',
+}
+
+
+def publication_observation(phase, samples):
+    target = EXPECTED_SERVED_ADDRESS[phase]
+    stable = phase in ('baseline', 'prepare-kill', 'published-kill')
+    first_target = None
+    inconsistent = []
+    counts = {'192.0.2.10': 0, '192.0.2.20': 0}
+    for sample in samples[:-1]:
+        if sample['error']:
+            continue
+        answer = sample['answer']
+        counts[answer] += 1
+        if answer == target:
+            if first_target is None:
+                first_target = sample['sequence']
+        elif stable or first_target is not None:
+            inconsistent.append(sample['sequence'])
+    return {'expected_address': target, 'answer_counts': counts, 'first_expected_sequence': first_target,
+            'inconsistent_sequences': inconsistent, 'boundary_sequence': samples[-1]['sequence']}
+
+
+def query_evidence(lines):
+    groups = {phase: {stream: [] for stream in STREAMS} for phase in PHASES}
+    sequences = dict.fromkeys(STREAMS, 0)
+    seen_phases = {stream: [] for stream in STREAMS}
+    count = 0
+    failures = []
+    for line in lines:
+        sample = json.loads(line)
+        if (not isinstance(sample, dict) or set(sample) != {
+                'stream', 'sequence', 'phase', 'started', 'duration_us', 'wire', 'answer', 'error'}
+                or sample['stream'] not in STREAMS or sample['phase'] not in PHASES
+                or type(sample['sequence']) is not int or type(sample['duration_us']) is not int
+                or sample['duration_us'] < 0 or not isinstance(sample['error'], str) or len(sample['error']) > 1024
+                or not isinstance(sample['started'], str) or not sample['started'].endswith('Z')):
+            raise ValueError('failed or invalid continuous query')
+        datetime.fromisoformat(sample['started'])
+        stream, phase = sample['stream'], sample['phase']
+        if sample['sequence'] != sequences[stream] + 1 or sample['sequence'] > 3000:
+            raise ValueError('missing continuous query sequence')
+        if sample['error']:
+            if sample['answer'] != '':
+                raise ValueError('failed query claims an answer')
+            wire = sample['wire']
+            if wire is not None and (not isinstance(wire, str) or len(base64.b64decode(wire, validate=True)) >
+                                     (4096 if stream.startswith('tcp') else 4097)):
+                raise ValueError('invalid failed-query response buffer')
+            failures.append({key: sample[key] for key in ('stream', 'sequence', 'phase', 'started', 'duration_us', 'error')})
+        else:
+            if (sample['answer'] not in ('192.0.2.10', '192.0.2.20')
+                    or (phase in ('baseline', 'prepare-kill') and sample['answer'] != '192.0.2.10')):
+                raise ValueError('wrong continuous query answer')
+            verify_wire(sample)
+        sequences[stream] += 1
+        if not seen_phases[stream] or seen_phases[stream][-1] != phase:
+            seen_phases[stream].append(phase)
+        groups[phase][stream].append(sample)
+        count += 1
+    summary = {}
+    observations = {}
+    states_observed = True
+    for phase in PHASES:
+        summary[phase] = {}
+        for stream in STREAMS:
+            samples = groups[phase][stream]
+            if len(samples) < 8 or seen_phases[stream] != list(PHASES):
+                raise ValueError('missing phase or transport coverage')
+            durations = sorted(s['duration_us'] for s in samples if not s['error'])
+            summary[phase][stream] = {'queries': len(samples),
+                                     'p95_us': durations[math.ceil(len(durations)*0.95)-1] if durations else None,
+                                     'max_us': durations[-1] if durations else None}
+            if phase in EXPECTED_SERVED_ADDRESS:
+                result = publication_observation(phase, samples)
+                observations.setdefault(phase, {})[stream] = result
+                if result['first_expected_sequence'] is None or result['inconsistent_sequences']:
+                    states_observed = False
+    return ({'queries': count, 'verified_replies': count - len(failures), 'failed_queries': failures,
+             'publication_states_observed': states_observed, 'publication_phases': observations}, summary)
+
+
 def analyze(text, *, denial_fixture=None):
     if len(text.encode()) > 32 * 1024 * 1024:
         raise ValueError('oversized continuity evidence')
@@ -301,61 +390,41 @@ def analyze(text, *, denial_fixture=None):
         events.append(fields[1])
     if events != list(PHASES):
         raise ValueError('missing or reordered phase events')
-    groups = {phase: {stream: [] for stream in STREAMS} for phase in PHASES}
-    sequences = dict.fromkeys(STREAMS, 0)
-    seen_phases = {stream: [] for stream in STREAMS}
-    count = 0
-    for line in raw['queries.jsonl']:
-        sample = json.loads(line)
-        if (not isinstance(sample, dict) or set(sample) != {
-                'stream', 'sequence', 'phase', 'started', 'duration_us', 'wire', 'answer', 'error'}
-                or sample['stream'] not in STREAMS or sample['phase'] not in PHASES
-                or type(sample['sequence']) is not int or type(sample['duration_us']) is not int
-                or sample['duration_us'] < 0 or sample['error'] != ''
-                or sample['answer'] not in ('192.0.2.10', '192.0.2.20')
-                or not isinstance(sample['started'], str) or not sample['started'].endswith('Z')):
-            raise ValueError('failed or invalid continuous query')
-        datetime.fromisoformat(sample['started'])
-        stream, phase = sample['stream'], sample['phase']
-        if (sample['sequence'] != sequences[stream] + 1 or sample['sequence'] > 3000
-                or (phase in ('baseline', 'prepare-kill')
-                    and sample['answer'] != '192.0.2.10')):
-            raise ValueError('missing sequence or wrong pre-reload answer')
-        verify_wire(sample)
-        sequences[stream] += 1
-        if not seen_phases[stream] or seen_phases[stream][-1] != phase:
-            seen_phases[stream].append(phase)
-        groups[phase][stream].append(sample['duration_us'])
-        count += 1
-    summary = {}
-    for phase in PHASES:
-        summary[phase] = {}
-        for stream in STREAMS:
-            durations = sorted(groups[phase][stream])
-            if len(durations) < 8 or seen_phases[stream] != list(PHASES):
-                raise ValueError('missing phase or transport coverage')
-            summary[phase][stream] = {'queries': len(durations),
-                                     'p95_us': durations[math.ceil(len(durations)*0.95)-1],
-                                     'max_us': durations[-1]}
-    return {'queries': count, 'errors': 0, 'phases': summary, 'resources': resources,
+    queries, summary = query_evidence(raw['queries.jsonl'])
+    if queries['failed_queries']:
+        raise ValueError('failed or invalid continuous query')
+    if not queries['publication_states_observed']:
+        raise ValueError('missing or inconsistent served publication state')
+    return {'queries': queries['queries'], 'errors': 0, 'phases': summary, 'resources': resources,
             'sampled_max_fds': max(v['fds'] for v in resources.values()),
             'sampled_max_rss_kib': max(v['rss_kib'] for v in resources.values()),
             'launch_fd_soft_limit': 6144, 'launch_fd_hard_limit': 6144,
             'scope': 'fixture rc.d and publication worker; low-rate local-record trace, not LOAD-01',
-            'receipts': receipts, 'updates': updates}
+            'receipts': receipts, 'updates': updates, 'publication_phases': queries['publication_phases']}
 
 if __name__ == '__main__':
     import argparse
 
-    parser = argparse.ArgumentParser(description='Replay the six M1 cache-denial observations independently of continuity.')
+    parser = argparse.ArgumentParser(description='Replay M1 cache-denial or fresh publication observations.')
+    parser.add_argument('--publication', action='store_true', help='check fresh queries across publisher operations')
     parser.add_argument('log')
     parser.add_argument('log_sha256')
-    parser.add_argument('zone')
-    parser.add_argument('zone_sha256')
+    parser.add_argument('zone', nargs='?')
+    parser.add_argument('zone_sha256', nargs='?')
     args = parser.parse_args()
+    if args.publication and (args.zone or args.zone_sha256):
+        parser.error('--publication uses only LOG LOG_SHA256')
+    if not args.publication and not (args.zone and args.zone_sha256):
+        parser.error('cache denial replay requires ZONE ZONE_SHA256')
     try:
         log = pinned_bytes(args.log, args.log_sha256, 32 * 1024 * 1024)
-        result = cache_denial_evidence(blocks(log.decode('utf-8')), args.zone, args.zone_sha256)
-    except (OSError, ValueError) as error:
+        raw = blocks(log.decode('utf-8'))
+        if args.publication:
+            kind = 'publication_query_replay'
+            result, _ = query_evidence(raw['queries.jsonl'])
+        else:
+            kind = 'cache_denial_replay'
+            result = cache_denial_evidence(raw, args.zone, args.zone_sha256)
+    except (OSError, ValueError, TypeError) as error:
         parser.exit(1, f'{error}\n')
-    print(json.dumps({'kind': 'cache_denial_replay', 'log_sha256': args.log_sha256, **result}))
+    print(json.dumps({'kind': kind, 'log_sha256': args.log_sha256, **result}))

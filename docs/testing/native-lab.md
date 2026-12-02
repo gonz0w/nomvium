@@ -555,6 +555,48 @@ queries across ordinary and cache-preserving reloads, retaining failures without
 client retries, before selecting a product apply mechanism. Passing reruns cannot
 erase this failure or waive CONTINUITY-01.
 
+### Replay served addresses across publisher operations
+
+For a finalized update/cache run, replay the continuous fresh queries independently
+of the full continuity verdict. Supply the previously recorded SHA-256 of the log.
+
+```sh
+.tools/venv/bin/python3 tools/continuity-report.py --publication \
+  "$run/continuity.log" "$log_sha256"
+```
+
+The checker verifies the DNS wire answer for each successful query, the sequence
+on each of the four transports, and coverage of all 16 phases. It checks served
+state in the seven publisher phases. Preparation and replacement of the
+configuration file before reload must still serve `192.0.2.10`. Reload and the
+publisher cut after reload must reach `192.0.2.20`. Rollback and recovery must
+return to `192.0.2.10`. During a transition the stream may continue to see the
+old value until it sees the target. A subsequent reversal within the phase is
+recorded as inconsistent.
+
+Each client reads the phase file before sending a query and waits for its
+completion before reading the phase again. Two consecutive queries labeled with
+the same phase establish that the first completed within it. The last query in
+each stream and phase still counts toward wire verification or failure reporting.
+Its phase label alone cannot establish that its reply arrived before the phase
+changed. The receipt identifies that boundary sequence, the counts of addresses
+observed within the phase, the first target sequence and any inconsistent sequences.
+
+A completed replay may contain query failures or missing state observations.
+Inspect `failed_queries` and `publication_states_observed`. The full continuity
+check requires zero failures and the expected states in all 28 phase/transport
+combinations. The state check concerns client observations. Native configuration
+identity, control acknowledgements, teardown and behavior between samples require
+their own evidence.
+
+Across three retained OpenBSD 7.9 runs, all transports showed the old address
+after the file replacement and the expected addresses through reload, rollback,
+the publisher cut after reload and recovery. The clean ordinary-reload repeat
+had 705 verified replies from 706 attempts. Its IPv6 TCP EOF at sequence 31
+remains a continuity failure. The exploratory run had 621 verified replies and
+a modified working tree. The later clean run had 676 verified fresh replies
+and failed its separate held-TCP test.
+
 ### Replay the recorded negative cache answers
 
 The continuity fixture retained the authority section for both
