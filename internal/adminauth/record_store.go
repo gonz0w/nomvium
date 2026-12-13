@@ -250,6 +250,17 @@ func (s *recordStore) closeLock() {
 }
 
 func (s *recordStore) commit() error {
+	return s.commitBound(nil)
+}
+
+// Initial publication holds the generation-one management checkpoint and
+// its lock throughout the ledger commit. Recheck that source on both sides
+// of rename. A change after rename leaves the ledger outcome unknown.
+func (s *recordStore) commitBound(management *recordStore) error {
+	sourceCurrent := func() bool {
+		return management == nil || (management.held[7] >= 0 && management.exactCandidate() &&
+			management.consistent(false) && management.nextAbsent())
+	}
 	if !s.consistent(false) || !s.nextAbsent() || !s.closeOne(8) {
 		return ErrUnavailable
 	}
@@ -292,7 +303,8 @@ func (s *recordStore) commit() error {
 	if !s.closeOne(8) {
 		return ErrUnavailable
 	}
-	if s.enrolling && !s.stateAbsent() {
+	if s.enrolling && (!s.checkEnrollmentNext(facts) || !sourceCurrent() || !s.consistent(true) ||
+		!s.nextMatches(facts) || !s.stateAbsent()) {
 		return ErrUnavailable
 	}
 	s.outcome = checkpointCommitUnknown
@@ -309,11 +321,34 @@ func (s *recordStore) commit() error {
 		return ErrUnavailable
 	}
 	data, err := s.readNode(8, 196608)
-	if err != nil || !bytes.Equal(data, s.staged) || !s.consistent(true) || !s.nextAbsent() {
+	if err != nil || !bytes.Equal(data, s.staged) || !s.consistent(true) || !s.nextAbsent() || !sourceCurrent() {
 		return ErrUnavailable
 	}
 	s.outcome = checkpointConfirmed
 	return nil
+}
+
+func (s *recordStore) nextMatches(want verifierFacts) bool {
+	named, err := s.files.lstat(s.nextName())
+	return err == nil && named == want
+}
+
+// Enrollment creates next write-only. After sync and close, borrow the empty
+// state slot for one no-follow reader. Even failed readback must retire it
+// exactly once before any rename. The caller checks the name again afterward.
+func (s *recordStore) checkEnrollmentNext(want verifierFacts) bool {
+	if !s.nextMatches(want) {
+		return false
+	}
+	fd, err := s.files.open(s.nextName(), false)
+	if err != nil || fd < 0 {
+		return false
+	}
+	s.held[8] = fd
+	before, err := s.files.fstat(fd)
+	ok := err == nil && before == want && s.exactCandidate()
+	after, err := s.files.fstat(fd)
+	return s.closeOne(8) && ok && err == nil && after == want
 }
 
 // The two fixed layouts share the audited replacement/cleanup sequence; neither
@@ -380,8 +415,8 @@ func (s *recordStore) replaceHeld(expected, next []byte) error {
 	return err
 }
 
-// The fixed zone adapter uses this around its native validator. No request can
-// install this callback, and checking a command's exit does not replace bytes.
+// Check the held file against the exact staged bytes twice, including EOF.
+// Used for enrollment readback and around the fixed zone validator.
 func (s *recordStore) exactCandidate() bool {
 	if len(s.staged) == 0 || len(s.staged) > 196608 || s.held[8] < 0 {
 		return false

@@ -163,3 +163,19 @@ clean or acknowledged baseline. The sole success line is
 `NOMVIUM-PUBLICATION/1 RECOVERY` plus LF; it reports ledger preparation only.
 The old nonroot `nomvium-commission` ABI remains unchanged. Neither command
 enables native publication, starts a daemon or selects a resolver profile.
+
+### Failure during first enrollment
+
+Both steps sync and close the exclusive writer, then reopen the staged file
+read-only without following links. They verify its identity and exact bytes
+twice before rename and check the committed file again after directory sync.
+If the held inputs, permanent lock or staged name have changed, stop before
+rename and preserve the evidence. An uncertain reader close retains the lock.
+Publication also checks the locked management frame and its inputs before
+rename and before confirming the ledger. Drift detected after rename leaves
+the result unknown even when the new ledger is readable.
+
+Each command attempts its fixed success line once. A reported write error or
+short count returns exit 77. A lost reply cannot undo a durable write. Require
+the exact line and successful exit, keep the target offline on any ambiguity
+and never retry enrollment to recover a missing reply.

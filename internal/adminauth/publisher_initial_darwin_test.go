@@ -116,6 +116,52 @@ func TestInitialPublicationRefusesExistingOrStaleInputs(t *testing.T) {
 	}
 }
 
+func TestInitialPublicationRefusesDriftBeforeRename(t *testing.T) {
+	for _, fault := range []string{"corrupt-write", "second-read", "reader-close", "management", "declaration"} {
+		t.Run(fault, func(t *testing.T) {
+			rf, mf, _ := initialPublicationFixture(t)
+			files := &enrollmentFaultFiles{ownerFiles: rf, fixture: rf.reviewFiles, next: publisherNext, fault: fault}
+			switch fault {
+			case "management":
+				files.afterWrite = func() { replaceEnrollmentFile(t, mf.path(ownerNames()[8])) }
+			case "declaration":
+				files.afterWrite = func() { replaceEnrollmentFile(t, rf.path(publisherNames()[9])) }
+			}
+			root, err := openInitialPublication(files)
+			if _, err = enrollInitialPublication(root, err, mf); err != ErrUnavailable || rf.calls["rename"] != 0 {
+				t.Fatal("failed to stop before ledger rename", err, rf.calls["rename"])
+			}
+			if _, err := os.Lstat(rf.path(publisherNames()[8])); !os.IsNotExist(err) {
+				t.Fatal("installed ledger", err)
+			}
+			if _, err := os.Stat(rf.path(publisherNext)); err != nil || root.state != nil || root.disk.outcome != checkpointUnchanged || len(mf.held) != 0 {
+				t.Fatal("wrong evidence, outcome or management cleanup")
+			}
+			if fault == "reader-close" {
+				if !root.disk.uncertain || len(rf.held) != 1 || rf.held[root.disk.held[7]] != publisherNames()[7] {
+					t.Fatal("lost root lock on uncertain reader cleanup")
+				}
+			} else if len(rf.held) != 0 {
+				t.Fatal("known descriptors leaked")
+			}
+		})
+	}
+}
+
+func TestInitialPublicationManagementDriftAfterRename(t *testing.T) {
+	rf, mf, _ := initialPublicationFixture(t)
+	files := &enrollmentFaultFiles{ownerFiles: rf, fixture: rf.reviewFiles, next: publisherNext}
+	files.afterRename = func() { replaceEnrollmentFile(t, mf.path(ownerNames()[8])) }
+	root, err := openInitialPublication(files)
+	if _, err = enrollInitialPublication(root, err, mf); err != ErrUnavailable || root.state != nil || root.disk.outcome != checkpointCommitUnknown {
+		t.Fatal("source drift confirmed a ledger or claimed no change", err)
+	}
+	data, err := os.ReadFile(rf.path(publisherNames()[8]))
+	if err != nil || !bytes.Equal(data, root.disk.staged) || rf.calls["rename"] != 1 || len(rf.held)+len(mf.held) != 0 {
+		t.Fatal("wrong retained ledger, retry or leaked descriptors", err)
+	}
+}
+
 func TestInitialPublicationFaultsNeverBecomeClean(t *testing.T) {
 	for _, fault := range []string{"short-write", "file-sync", "rename", "directory-sync", "management-close"} {
 		t.Run(fault, func(t *testing.T) {
