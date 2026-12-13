@@ -40,6 +40,10 @@ Freeze independent literal expectations before implementation:
 | Unsorted, duplicate, wrong-source, oversize or short-write run | rejected; no publication |
 | Missing enrolled source or excess rows attributed to one source | reject even when aggregate counts and run digests match |
 | Duplicate names within a source and across valid runs | accept bounded counts and merge exact provenance |
+| Two million raw names compact to one row per chunk | verify all eight runs and merge to one trigger, skip any further source request and reject the first excess name |
+| Raw names exceed eight chunks, or omitted names cannot fit the declared runs' remaining rows and bytes | refuse inconsistent receipts at startup and reject an invalid manifest before reading runs or staging compiler output |
+| A source would have to borrow space in a run where it has no row, or multiple sources jointly exceed the available space | reject during merge, withhold sealing, preserve last-good policy and skip native apply |
+| Long duplicate names at the exact encoded byte ceiling or one copy over | accept the exact fit and reject excess copies in fresh and retained compilation, including all eight source bits |
 | Invalid later run declaration or overlarge chunk | refuse before reading any run |
 | Retired endpoint changes before reader handoff, a declared size differs, or an unused endpoint contains data | reject before opening manual rules or creating compiler artifacts |
 | Source name count or run row count exceeds the declared byte capacity | refuse before reading any run or writing candidate artifacts |

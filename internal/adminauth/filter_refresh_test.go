@@ -234,6 +234,9 @@ func (j *filterJobFixture) produce(context.Context) (filtering.Manifest, error) 
 	if j.fault == "element-rule" {
 		raw += "site.example##.advert\n"
 	}
+	if j.fault == "chunk-bytes" {
+		raw = strings.Repeat("a", 58) + ".b\n" + strings.Repeat("z", 58) + ".b\n"
+	}
 	m, e := filtering.Prepare([]filtering.Input{{Source: s, Reader: strings.NewReader(raw)}}, endpoints)
 	if e == nil {
 		switch j.fault {
@@ -243,6 +246,10 @@ func (j *filterJobFixture) produce(context.Context) (filtering.Manifest, error) 
 			m.Sources[0].Names = uint64(m.Sources[0].Bytes)
 		case "run-count":
 			m.Runs[0].Rows++
+		case "chunk-count":
+			m.Sources[0].Bytes, m.Sources[0].Names = filtering.MaxSourceBytes, 250001
+		case "chunk-bytes":
+			m.Sources[0].Bytes, m.Sources[0].Names = filtering.MaxSourceBytes, 131073
 		}
 	}
 	j.manifest = m
@@ -346,7 +353,7 @@ func (n *filterNativeFixture) apply(_ context.Context, p filterPlan) ([32]byte, 
 }
 
 func TestFilterReceiptRejectionAfterRetirement(t *testing.T) {
-	for _, fault := range []string{"zero-digest", "source-count", "run-count"} {
+	for _, fault := range []string{"zero-digest", "source-count", "run-count", "chunk-count", "chunk-bytes"} {
 		t.Run(fault, func(t *testing.T) {
 			s, files := newFilterStoreFixture(t)
 			prior := *s.state
@@ -355,8 +362,13 @@ func TestFilterReceiptRejectionAfterRetirement(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 			defer cancel()
 			err := runFilterRefresh(ctx, s, j, n, 100000)
-			if !errors.Is(err, ErrInput) || n.calls != 0 || files.lockHeld || j.runsRequested ||
-				strings.Join(j.trace, ",") != "produce,retire,close" || strings.Join(files.trace, ",") != "Updating,Clean" {
+			wantTrace := "produce,retire,close"
+			if fault == "chunk-bytes" {
+				// The actual row length becomes known during the merge.
+				wantTrace = "produce,retire,manual,close"
+			}
+			if !errors.Is(err, ErrInput) || n.calls != 0 || files.lockHeld || j.runsRequested != (fault == "chunk-bytes") ||
+				strings.Join(j.trace, ",") != wantTrace || strings.Join(files.trace, ",") != "Updating,Clean" {
 				t.Fatalf("err=%v job=%v runs=%v writes=%v held=%v native=%d", err, j.trace, j.runsRequested, files.trace, files.lockHeld, n.calls)
 			}
 			var state filterState
@@ -373,13 +385,16 @@ func TestFilterReceiptRejectionAfterRetirement(t *testing.T) {
 
 func TestFilterStoreReceiptValidation(t *testing.T) {
 	for _, test := range []string{"clean", "bad-clean", "bad-updating", "pending", "bad-source", "bad-rows", "bad-size", "bad-digest",
-		"manual", "manual-substitution", "manual-no-role", "updating-no-role", "feed-manual-change", "dual-role-feed-manual-change"} {
+		"manual", "manual-substitution", "manual-no-role", "updating-no-role", "feed-manual-change", "dual-role-feed-manual-change",
+		"clean-chunk-count", "pending-chunk-count"} {
 		t.Run(test, func(t *testing.T) {
 			s, files := filterStoreWithRoles(t, test == "manual" || test == "manual-substitution" || test == "dual-role-feed-manual-change")
 			s.disk.closeLock()
 			state := *s.state
 			switch test {
 			case "clean":
+			case "clean-chunk-count":
+				state.Sources[0].Bytes, state.Sources[0].Names = filtering.MaxSourceBytes, 2000001
 			case "updating-no-role":
 				state.MaxGeneration++
 				state.Phase, state.Operation = "Updating", "Manual"
@@ -408,6 +423,8 @@ func TestFilterStoreReceiptValidation(t *testing.T) {
 				case "bad-rows":
 					m.Runs[0].Rows = 2
 					m.Runs[0].Bytes = 14
+				case "pending-chunk-count":
+					m.Sources[0].Bytes, m.Sources[0].Names = filtering.MaxSourceBytes, 250001
 				case "bad-size":
 					m.Runs[0].Bytes = 6
 				case "bad-digest":

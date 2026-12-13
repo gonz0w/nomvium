@@ -128,6 +128,68 @@ func TestFeedReadBudgets(t *testing.T) {
 	}
 }
 
+func TestFeedSortCapacity(t *testing.T) {
+	// Eight chunks of 250000 names each, below the HTTPS byte ceiling.
+	// Each chunk sorts down to a single row, but its raw slots stay spent.
+	line := ":: " + strings.Repeat("a.b ", 250) + "\n"
+	first := filtering.EnrolledSource{Source: filtering.Source{ID: "first", Format: "hosts"}, URL: "https://feeds.example/one"}
+	second := filtering.EnrolledSource{Source: filtering.Source{ID: "second", Format: "domains"}, URL: "https://feeds.example/two"}
+	for _, tc := range []struct {
+		name    string
+		sources []filtering.EnrolledSource
+	}{
+		{"exact", []filtering.EnrolledSource{first}},
+		{"exhausted", []filtering.EnrolledSource{first, second}},
+		{"overflow", []filtering.EnrolledSource{first}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var raw io.Reader = &paddedFeed{left: int64(len(line) * 8000), comment: line}
+			if tc.name == "overflow" {
+				// The first excess name must stop parsing before the next read.
+				raw = io.MultiReader(raw, strings.NewReader(":: a.b\n"), errorReader{})
+			}
+			body := &countedBody{ReadCloser: io.NopCloser(raw)}
+			requests := 0
+			client := func(string) *http.Client {
+				return &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+					requests++
+					if requests != 1 {
+						return nil, filtering.ErrInput
+					}
+					return &http.Response{StatusCode: 200, ContentLength: -1, Body: body}, nil
+				})}
+			}
+			var endpoints [filtering.MaxSources]io.Writer
+			var runs [filtering.MaxSources]bytes.Buffer
+			for i := range endpoints {
+				endpoints[i] = &runs[i]
+			}
+			m, err := prepareHTTPS(t.Context(), tc.sources, endpoints, client)
+			if requests != 1 || body.closes != 1 {
+				t.Fatalf("requests=%d closes=%d", requests, body.closes)
+			}
+			if tc.name != "exact" {
+				if err != filtering.ErrLimit || len(m.Sources)+len(m.Runs) != 0 {
+					t.Fatalf("sort capacity failure returned a manifest: %+v %v", m, err)
+				}
+				return
+			}
+			if err != nil || len(m.Runs) != 8 || len(m.Sources) != 1 || m.Sources[0].Names != 2000000 {
+				t.Fatalf("exact capacity refused: %+v %v", m, err)
+			}
+			var readers []io.Reader
+			for i := range runs {
+				readers = append(readers, &runs[i])
+			}
+			p := filtering.Policy{Sources: []filtering.Source{first.Source}}
+			c, err := filtering.Compile(p, m, readers, strings.NewReader(""), io.Discard, io.Discard, 1)
+			if err != nil || c.Records != 1 {
+				t.Fatalf("publisher rejected valid compacted chunks: %+v %v", c, err)
+			}
+		})
+	}
+}
+
 func TestFeedResponseTrailers(t *testing.T) {
 	for _, tc := range []struct {
 		name, declaration, trailer string

@@ -81,6 +81,7 @@ type runReader struct {
 	source           int
 	rows             uint64
 	sources          int
+	shortest         [MaxSources]int64
 }
 
 func (r *runReader) next() (bool, error) {
@@ -103,6 +104,10 @@ func (r *runReader) next() (bool, error) {
 	r.row = line
 	r.name = name
 	r.source = int(index[0] - '0')
+	size := int64(len(line) + 1) // Include LF in the original sort cost.
+	if n := r.shortest[r.source]; n == 0 || size < n {
+		r.shortest[r.source] = size
+	}
 	r.rows++
 	if r.rows > r.receipt.Rows {
 		return false, ErrLimit
@@ -178,6 +183,7 @@ func (p Policy) ValidateReceipts(receipts []Receipt) error {
 		return ErrInput
 	}
 	var raw int64
+	var names uint64
 	for i, s := range receipts {
 		if s.Source != p.Sources[i] || s.Bytes < 1 || s.Bytes > MaxSourceBytes || !receiptDigest(s.SHA256) || s.Names < 1 {
 			return ErrInput
@@ -187,8 +193,9 @@ func (p Policy) ValidateReceipts(receipts []Receipt) error {
 			return ErrInput
 		}
 		raw += s.Bytes
+		names += s.Names
 	}
-	if raw > MaxInputBytes {
+	if raw > MaxInputBytes || names > MaxSources*chunkRecords {
 		return ErrLimit
 	}
 	return nil
@@ -197,6 +204,13 @@ func (p Policy) ValidateReceipts(receipts []Receipt) error {
 func receiptDigest(s string) bool {
 	// Durable publication reserves all-zero digests for missing evidence.
 	return canonicalDigest(s) && s != strings.Repeat("0", sha256.Size*2)
+}
+
+// A compacted row still occupied one slot in the original sort chunk.
+// Each omitted copy also needed a slot and its complete encoded row.
+// Call only after checking the receipt bounds and a positive row size.
+func (r RunReceipt) duplicateCapacity(rowBytes int64) uint64 {
+	return min(chunkRecords-r.Rows, uint64((MaxRunBytes-r.Bytes)/rowBytes))
 }
 
 // ValidateManifest checks feed declarations only. The original run files
@@ -215,7 +229,7 @@ func (p Policy) ValidateManifest(m Manifest) error {
 	// Validate the entire declaration before opening the streams. A run is
 	// a de-duplicated sort chunk and cannot exceed the producer's chunk bound.
 	var runBytes int64
-	var runRows uint64
+	var runRows, spare uint64
 	for _, r := range m.Runs {
 		if r.Bytes < 1 || r.Bytes > MaxRunBytes || r.Rows < 1 || !receiptDigest(r.SHA256) {
 			return ErrInput
@@ -224,18 +238,21 @@ func (p Policy) ValidateManifest(m Manifest) error {
 			return ErrLimit
 		}
 		// Each row is an absolute name, tab, one source digit and LF.
-		const minRowBytes = int64(len("a.b.\t0\n"))
-		const maxRowBytes = int64(254 + len("\t0\n"))
-		if r.Bytes < int64(r.Rows)*minRowBytes || r.Bytes > int64(r.Rows)*maxRowBytes {
+		const maxRowBytes = 254 + runRowSuffix
+		if r.Bytes < int64(r.Rows)*minRunRowBytes || r.Bytes > int64(r.Rows)*maxRowBytes {
 			return ErrInput
 		}
 		runBytes += r.Bytes
 		runRows += r.Rows
+		// Even if every other row is maximal, the shortest row must
+		// account for the remaining bytes. A one-row run is exact.
+		shortest := max(minRunRowBytes, r.Bytes-int64(r.Rows-1)*maxRowBytes)
+		spare += r.duplicateCapacity(shortest)
 	}
 	if runBytes > MaxInputBytes || runRows > names {
 		return ErrLimit
 	}
-	if runRows < uint64(len(p.Sources)) {
+	if runRows < uint64(len(p.Sources)) || names > runRows+spare {
 		return ErrInput
 	}
 	return nil
@@ -281,6 +298,7 @@ type sourceBudget struct {
 	names    uint64
 	bytes    int64
 	shortest int64
+	encoded  int64
 }
 
 type sourceBudgets []sourceBudget
@@ -302,6 +320,7 @@ func (b *sourceBudget) charge(name string) bool {
 	}
 	b.names--
 	b.bytes -= size
+	b.encoded += size + runRowSuffix
 	if b.shortest == 0 || size < b.shortest {
 		b.shortest = size
 	}
@@ -311,22 +330,54 @@ func (b *sourceBudget) charge(name string) bool {
 func (budgets sourceBudgets) complete() bool {
 	// Every source must occur. Any names lost to deduplication must be
 	// copies of names we actually saw. Only EOF establishes the shortest.
+	var encoded int64
 	for _, b := range budgets {
 		if b.shortest == 0 || b.bytes < int64(b.names)*b.shortest {
 			return false
 		}
+		// Retained catalogs have no run boundaries. Even the cheapest
+		// possible duplicates must fit the combined sort byte allowance.
+		encoded += b.encoded + int64(b.names)*(b.shortest+runRowSuffix)
 	}
-	return true
+	return encoded <= MaxSources*MaxRunBytes
 }
 
 type runFeeds struct {
 	heap    runHeap
 	budgets sourceBudgets
+	spare   [MaxSources]uint64
+	total   uint64
+}
+
+// Deduplication happens within a run and includes the source index.
+// Only runs containing that source could have removed its duplicates.
+// Also bound all sources together so they cannot each claim the same space.
+func (f *runFeeds) finishRun(r *runReader) {
+	var shortest int64
+	for i, size := range r.shortest {
+		if size == 0 {
+			continue
+		}
+		f.spare[i] += r.receipt.duplicateCapacity(size)
+		if shortest == 0 || size < shortest {
+			shortest = size
+		}
+	}
+	if shortest > 0 {
+		f.total += r.receipt.duplicateCapacity(shortest)
+	}
 }
 
 func (f *runFeeds) next() (string, uint8, error) {
 	if f.heap.Len() == 0 {
-		if !f.budgets.complete() {
+		var duplicates uint64
+		for i, b := range f.budgets {
+			if b.names > f.spare[i] {
+				return "", 0, ErrInput
+			}
+			duplicates += b.names
+		}
+		if duplicates > f.total || !f.budgets.complete() {
 			return "", 0, ErrInput
 		}
 		return "", 0, nil
@@ -345,6 +396,8 @@ func (f *runFeeds) next() (string, uint8, error) {
 		}
 		if ok {
 			heap.Push(&f.heap, r)
+		} else {
+			f.finishRun(r)
 		}
 	}
 	return name, mask, nil
