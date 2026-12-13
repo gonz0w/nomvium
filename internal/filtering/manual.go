@@ -18,7 +18,7 @@ func EditManual(current io.Reader, expectedSHA256 string, edit ManualEdit, outpu
 	if e != nil || name != edit.Name || current == nil || output == nil || !canonicalDigest(expectedSHA256) || edit.Action != "block" && edit.Action != "except" && edit.Action != "remove" {
 		return Artifact{}, ErrInput
 	}
-	r := &manualReader{lines: newLines(current, MaxArtifactBytes)}
+	r := &manualReader{lines: newLines(current, MaxArtifactBytes, fileBlockBytes)}
 	w := newArtifact(output)
 	inserted, rows := false, uint64(0)
 	put := func(n, action string) error {

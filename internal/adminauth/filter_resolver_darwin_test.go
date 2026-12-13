@@ -38,12 +38,31 @@ func (q *filterSettlementFixture) settle(context.Context, filterPlan) ([32]byte,
 type filterResolverCopyFixture struct {
 	*filterJobFixture
 	cancel context.CancelFunc
+	extra  *strings.Reader
 }
 
-func (j filterResolverCopyFixture) artifacts(c filtering.Candidate) (io.Reader, io.Reader, io.Reader, error) {
+type filterManualWithTail struct {
+	io.Reader
+	size int64
+}
+
+func (r filterManualWithTail) Size() int64 { return r.size }
+
+func (j filterResolverCopyFixture) artifacts(c filtering.Candidate) (io.Reader, io.Reader, filterManualReader, error) {
 	catalog, rpz, manual, err := j.filterJobFixture.artifacts(c)
 	if err != nil {
 		return nil, nil, nil, err
+	}
+	if j.extra != nil {
+		switch j.fault {
+		case "extra-catalog":
+			catalog = io.MultiReader(catalog, j.extra)
+		case "extra-manual":
+			manual = filterManualWithTail{io.MultiReader(manual, j.extra), manual.Size()}
+		case "extra-rpz":
+			rpz = io.MultiReader(rpz, j.extra)
+		}
+		return catalog, rpz, manual, nil
 	}
 	return filterCancelAfterRead{catalog, j.cancel}, rpz, manual, nil
 }
@@ -94,6 +113,7 @@ func TestFilterActualResolverFiles(t *testing.T) {
 		"staged-rpz-replaced", "late-rpz-stage", "late-rpz-backup", "mid-rotation-rpz-stage",
 		"late-prior-rpz", "installed-catalog", "installed-time", "installed-backup", "installed-next", "settlement-next",
 		"resolver-cancel-copy", "resolver-cancel-sync", "resolver-cancel-readback",
+		"extra-catalog", "extra-manual", "extra-rpz",
 		"staged-ledger", "staged-policy", "staged-enrollment", "staged-next", "mid-rotation-ledger",
 		"settlement-ledger", "settlement-memory", "settlement-lock",
 		"settlement-drift", "settlement-backup-drift", "settlement-config-drift", "settlement-config-directory-drift"} {
@@ -103,10 +123,11 @@ func TestFilterActualResolverFiles(t *testing.T) {
 			midRotation := strings.HasPrefix(fault, "mid-rotation-")
 			afterCatalog := strings.HasPrefix(fault, "installed-")
 			resolverCanceled := strings.HasPrefix(fault, "resolver-cancel-")
+			excess := strings.HasPrefix(fault, "extra-")
 			stageOwner := fault == "staged-ledger" || fault == "staged-policy" || fault == "staged-enrollment" || fault == "staged-next"
 			beforeRotation := fault == "staged-after-readback" || fault == "late-backup-appearance" ||
 				fault == "staged-directory-drift" || fault == "staged-config-drift" || resolverCanceled ||
-				stageOwner || fault == "staged-rpz-replaced" || strings.HasPrefix(fault, "late-rpz-")
+				stageOwner || excess || fault == "staged-rpz-replaced" || strings.HasPrefix(fault, "late-rpz-")
 			latePrior := fault == "late-prior-drift" || fault == "late-prior-rpz"
 			driftCase := strings.HasPrefix(fault, "settlement-") || rotationDrift || beforeRotation || midRotation || afterCatalog
 			base := t.TempDir()
@@ -452,10 +473,20 @@ func TestFilterActualResolverFiles(t *testing.T) {
 			}
 			j := &filterJobFixture{store: s}
 			var job filterUpdateIO = j
+			const suffixBytes = 65536
+			var tail *strings.Reader
 			if fault == "resolver-cancel-copy" {
-				job = filterResolverCopyFixture{j, cancelResolver}
+				job = filterResolverCopyFixture{filterJobFixture: j, cancel: cancelResolver}
+			}
+			if excess {
+				j.fault = fault
+				tail = strings.NewReader(strings.Repeat("x", suffixBytes))
+				job = filterResolverCopyFixture{filterJobFixture: j, extra: tail}
 			}
 			e = runFilterRefresh(ctx, s, job, n, 100000)
+			if excess {
+				drifted = tail.Len() != suffixBytes
+			}
 			if fault == "none" || fault == "prior-drift" || latePrior || fault == "restrictive-create" || fault == "rotate-twice" {
 				if e != nil || s.state.AckGeneration != 8 || s.state.Previous == nil || s.state.Previous.Generation != 7 || q.calls != 1 {
 					t.Fatalf("actual install failed %v", e)
@@ -579,6 +610,19 @@ func TestFilterActualResolverFiles(t *testing.T) {
 					}
 					if _, err := os.Lstat(manualPath + ".next"); !os.IsNotExist(err) {
 						t.Fatal("staging continued after drift", err)
+					}
+				}
+				if excess {
+					path, want := catalogPath, j.catalog.Bytes()
+					switch fault {
+					case "extra-manual":
+						path, want = manualPath, []byte("alias.ads.example.\texcept\n")
+					case "extra-rpz":
+						path, want = rpzPath, j.rpz.Bytes()
+					}
+					got, err := os.ReadFile(path + ".next")
+					if err != nil || !bytes.Equal(got, want) || tail.Len() != suffixBytes-1 {
+						t.Fatalf("read %d extra bytes, staged %d want %d: %v", suffixBytes-tail.Len(), len(got), len(want), err)
 					}
 				}
 				if resolverCanceled {

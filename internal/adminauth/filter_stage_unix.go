@@ -462,7 +462,7 @@ func (w *filterWork) stableInput(file *os.File, stat func() (os.FileInfo, error)
 
 // artifacts transfers readers of the actual sealed, still-owned files to the
 // resolver adapter. Hashes alone never select native input or grant authority.
-func (w *filterWork) artifacts(c filtering.Candidate) (io.Reader, io.Reader, io.Reader, error) {
+func (w *filterWork) artifacts(c filtering.Candidate) (io.Reader, io.Reader, filterManualReader, error) {
 	if w.verifySeal(c) != nil {
 		return nil, nil, nil, ErrUnavailable
 	}

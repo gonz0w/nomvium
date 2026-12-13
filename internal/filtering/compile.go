@@ -163,7 +163,7 @@ type artifactWriter struct {
 // accepted the entire block. The caller retains file sync and close.
 func newArtifact(w io.Writer) *artifactWriter {
 	sum := sha256.New()
-	return &artifactWriter{writer: bufio.NewWriterSize(io.MultiWriter(w, sum), 32<<10), sum: sum}
+	return &artifactWriter{writer: bufio.NewWriterSize(io.MultiWriter(w, sum), fileBlockBytes), sum: sum}
 }
 
 // Keep the initial catalog and RPZ writes as separate failure and
@@ -305,7 +305,7 @@ func Compile(p Policy, m Manifest, runs []io.Reader, manual io.Reader, catalog, 
 
 	for i, input := range runs {
 		r := m.Runs[i]
-		rr := &runReader{lines: newLines(input, r.Bytes), receipt: r, sources: len(p.Sources)}
+		rr := &runReader{lines: newLines(input, r.Bytes, fileBlockBytes), receipt: r, sources: len(p.Sources)}
 		ok, err := rr.next()
 		if err != nil {
 			return empty, err
@@ -546,7 +546,7 @@ func CompileRetained(p Policy, receipts []Receipt, expected Artifact, current, m
 	if generation == 0 || current == nil || manual == nil || catalog == nil || rpz == nil || expected.Bytes < int64(len(CatalogHeader)) || expected.Bytes > MaxArtifactBytes || !canonicalDigest(expected.SHA256) {
 		return Candidate{}, ErrInput
 	}
-	f := &retainedFeeds{lines: newLines(current, expected.Bytes), want: expected, budgets: newSourceBudgets(receipts)}
+	f := &retainedFeeds{lines: newLines(current, expected.Bytes, fileBlockBytes), want: expected, budgets: newSourceBudgets(receipts)}
 	header, ok, e := f.lines.next()
 	if e != nil {
 		return Candidate{}, e
@@ -559,7 +559,7 @@ func CompileRetained(p Policy, receipts []Receipt, expected Artifact, current, m
 
 func compile(p Policy, feeds feedStream, manual io.Reader, catalog, rpz io.Writer, generation uint32) (Candidate, error) {
 	var empty Candidate
-	mr := &manualReader{lines: newLines(manual, MaxArtifactBytes)}
+	mr := &manualReader{lines: newLines(manual, MaxArtifactBytes, fileBlockBytes)}
 	if _, err := mr.next(); err != nil {
 		return empty, err
 	}

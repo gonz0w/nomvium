@@ -1,5 +1,17 @@
 # Compatibility and evidence
 
+## Bounded filter file reads — 2026-12-13
+
+With [local file buffering](../milestones/M3/EDD.md#local-file-reads),
+the [500,000-name fixture](../../internal/filtering/filtering_test.go)
+made 354 reads across two sorted runs, down from 11,366. The run, catalog
+and RPZ digests were unchanged. The [readback tests](../../internal/adminauth/filter_artifacts_test.go)
+and [resolver fixtures](../../internal/adminauth/filter_resolver_darwin_test.go)
+reject excess data after reading one extra byte. No excess bytes reach the
+staged catalog, manual rules or RPZ. These measurements count reader calls
+on synthetic input. OpenBSD memory use, system calls, throughput, durability
+and recovery still require native evidence.
+
 ## Filter staging writes — 2026-12-13
 
 The [500,000-name fixture](../../internal/filtering/filtering_test.go)

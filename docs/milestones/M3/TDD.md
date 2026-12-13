@@ -37,6 +37,10 @@ Freeze independent literal expectations before implementation:
 | Four full feeds followed by another source, or only five bytes left for hosts | reject without issuing the fifth request |
 | Aggregate reaches exactly 64 MiB with a final `a.b` or `:: a.b` and no newline | require clean completion and preserve the last source identity, size, digest and count |
 | Matching run or retained catalog followed by excess data | read only the first trailing byte and return no candidate |
+| 500,000 names across two local runs, retained replay or multi-block manual input | use bounded 32 KiB local refills and preserve all receipts, with no increase in HTTPS read-ahead |
+| Overlong manual line across a local buffer boundary | enforce the original physical line limit and return no artifact |
+| Empty, fragmented, exact-block or partial-block readback | require exact length and digest, accepting bare EOF with or after the last byte |
+| Readback stalls, ends early, returns an error with EOF or has extra data | stop on the first failure or excess byte and withhold verification |
 | Retired run ends with a read failure after valid rows | record source rejection, preserve the acknowledged generation and provenance, and skip Pending and native apply |
 | Adblock, redirect hosts, wildcard, IP, bad labels, overlong line, truncated I/O | whole candidate rejected |
 | Exact exception on alias name | only that exact trigger removed; target trigger retained |
@@ -139,6 +143,7 @@ Freeze independent literal expectations before implementation:
 | Drift after sealing before Pending | refuse the update and preserve the acknowledged generation |
 | Drift at reader handoff after Pending | release no readers, retain Pending and the owner for recovery |
 | Current/config drift or native staged readback mismatch | Pending retained, no settlement callback |
+| Catalog, manual or RPZ reader supplies extra bytes after Pending | inspect just the first excess byte, keep it out of the stage, retain the writer and Pending and skip rotation and settlement |
 | Cancellation during resolver copy, staged sync or readback after Pending | stop the next data or sync operation, retain the owned stage and keep Pending without settlement |
 | Owned native stage changes just after readback | keep the current file and retain Pending without settlement |
 | Superseded backup changes after verification or an unexpected backup appears before rotation | preserve the file at that backup path and retain Pending without settlement |

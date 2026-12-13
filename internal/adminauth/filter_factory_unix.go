@@ -443,7 +443,7 @@ func (j *filterUpdaterJob) verifySeal(c filtering.Candidate) error {
 	}
 	return j.work.verifySeal(c)
 }
-func (j *filterUpdaterJob) artifacts(c filtering.Candidate) (io.Reader, io.Reader, io.Reader, error) {
+func (j *filterUpdaterJob) artifacts(c filtering.Candidate) (io.Reader, io.Reader, filterManualReader, error) {
 	if j.admission(j.root) != nil || !j.terminal || j.closed {
 		return nil, nil, nil, ErrUnavailable
 	}

@@ -23,6 +23,7 @@ const (
 	MaxRunBytes      = 8 << 20
 	MaxRecords       = 1000000
 	MaxLine          = 1024
+	fileBlockBytes   = 32 << 10
 	chunkRecords     = 250000
 	minRunRowBytes   = int64(len("a.b.\t0\n"))
 	runRowSuffix     = int64(len("\t0\n"))
@@ -113,11 +114,11 @@ type lines struct {
 	done, canonicalLine bool
 }
 
-func newLines(r io.Reader, limit int64) *lines {
+func newLines(r io.Reader, limit int64, bufferSize int) *lines {
 	// Limit before buffering. Leave one byte for next to detect overflow
 	// so an exact fit must still reach the underlying reader's real EOF.
 	bounded := io.LimitReader(r, limit+1)
-	return &lines{r: bufio.NewReaderSize(bounded, MaxLine+2), sum: sha256.New(), limit: limit}
+	return &lines{r: bufio.NewReaderSize(bounded, bufferSize), sum: sha256.New(), limit: limit}
 }
 func (l *lines) next() (string, bool, error) {
 	if l.done {
@@ -296,7 +297,9 @@ func Prepare(inputs []Input, endpoints [MaxSources]io.Writer) (Manifest, error) 
 			// Even one name cannot fit. Do not start a lazy HTTPS request.
 			return empty, ErrLimit
 		}
-		l := newLines(in.Reader, limit)
+		// Keep the small source read-ahead even when local files are
+		// consumed in larger blocks.
+		l := newLines(in.Reader, limit, MaxLine+2)
 		names := uint64(0)
 		for {
 			line, ok, err := l.next()
