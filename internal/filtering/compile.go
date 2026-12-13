@@ -58,21 +58,41 @@ func (p Policy) valid() bool {
 	}
 	return true
 }
-func (p Policy) protected(n string) bool {
+
+// Build once per compilation from the validated root policy. Never add
+// feed or manual names, or share the index with another policy revision.
+type protectionIndex struct {
+	exact, suffix map[string]bool
+}
+
+func (p Policy) protections() protectionIndex {
+	index := protectionIndex{
+		exact:  make(map[string]bool, len(p.ProtectedNames)),
+		suffix: make(map[string]bool, len(p.ProtectedSuffixes)+3),
+	}
+	for _, n := range p.ProtectedNames {
+		index.exact[n] = true
+	}
 	for _, s := range []string{"localhost.", "local.", "arpa."} {
-		if n == s || strings.HasSuffix(n, "."+s) {
-			return true
-		}
+		index.suffix[s] = true
 	}
 	for _, s := range p.ProtectedSuffixes {
-		if n == s || strings.HasSuffix(n, "."+s) {
-			return true
-		}
+		index.suffix[s] = true
 	}
-	for _, s := range p.ProtectedNames {
-		if n == s {
+	return index
+}
+
+func (index protectionIndex) protected(name string) bool {
+	if index.exact[name] {
+		return true
+	}
+	// Check the apex first, then only whole-label suffixes of the
+	// canonical absolute name. An exact entry never covers children.
+	for name != "" {
+		if index.suffix[name] {
 			return true
 		}
+		_, name, _ = strings.Cut(name, ".")
 	}
 	return false
 }
@@ -570,6 +590,7 @@ func compile(p Policy, feeds feedStream, manual io.Reader, catalog, rpz io.Write
 	if err := rw.header(fmt.Sprintf("$ORIGIN nomvium-rpz.\n$TTL 60\n@ IN SOA localhost. hostmaster.localhost. ( %d 60 60 86400 60 )\n@ IN NS localhost.\n", generation)); err != nil {
 		return empty, err
 	}
+	protections := p.protections()
 	count, rows := uint64(0), uint64(0)
 	feedName, feedMask, e := feeds.next()
 	if e != nil {
@@ -603,7 +624,7 @@ func compile(p Policy, feeds feedStream, manual io.Reader, catalog, rpz io.Write
 		if except {
 			flag = "except"
 		}
-		if p.protected(name) {
+		if protections.protected(name) {
 			flag = "protected"
 		}
 		rows++
