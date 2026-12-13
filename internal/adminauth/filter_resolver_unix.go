@@ -40,7 +40,9 @@ type filterResolverTarget struct {
 	current, next, previous filtering.Artifact
 	input                   io.Reader
 	created                 filterHeldFile
-	createdFacts            verifierFacts
+	// A zero observation requires absence. A verified regular file always
+	// has a nonzero type and link count, including an empty manual file.
+	currentFacts, nextFacts, previousFacts verifierFacts
 }
 type filterResolverNative struct {
 	root       *filterStore
@@ -92,7 +94,7 @@ func (n *filterResolverNative) apply(ctx context.Context, p filterPlan) ([32]byt
 		{name: "filter.rpz", mode: 0o644, current: s.state.RPZ, next: p.candidate.RPZ, input: rpz},
 	}
 	paths := [3]string{filterNames()[6], filterNames()[2], "/var/unbound/nomvium"}
-	var directoryFacts, superseded [3]verifierFacts
+	var directoryFacts [3]verifierFacts
 	for i := range n.targets {
 		t := &n.targets[i]
 		t.root, e = calls.openRoot(paths[i])
@@ -127,14 +129,14 @@ func (n *filterResolverNative) apply(ctx context.Context, p filterPlan) ([32]byt
 		}
 		// Inspect every current/previous input before altering any target. The
 		// settlement capability must prove previous generations fully retired.
-		if _, e = n.read(ctx, t.root, t.name, &t.current, t.mode, calls); e != nil {
+		if t.currentFacts, e = n.read(ctx, t.root, t.name, &t.current, t.mode, calls); e != nil {
 			return [32]byte{}, e
 		}
 		if s.state.Previous == nil {
 			if _, e = t.root.Lstat(t.name + ".previous"); !os.IsNotExist(e) {
 				return [32]byte{}, ErrUnavailable
 			}
-		} else if superseded[i], e = n.read(ctx, t.root, t.name+".previous", &t.previous, t.mode, calls); e != nil {
+		} else if t.previousFacts, e = n.read(ctx, t.root, t.name+".previous", &t.previous, t.mode, calls); e != nil {
 			return [32]byte{}, e
 		}
 		if _, e = t.root.Lstat(t.name + ".next"); !os.IsNotExist(e) {
@@ -163,29 +165,38 @@ func (n *filterResolverNative) apply(ctx context.Context, p filterPlan) ([32]byt
 		return [32]byte{}, e
 	}
 	// A held root still accesses the original directory when the installed
-	// path resolves elsewhere. Recheck the routes and the verified config
-	// before staging and rotation, and across settlement.
-	publicationPathsMatch := func() bool {
-		if !s.pendingCurrent() {
+	// path resolves elsewhere. Check both the routes and the complete
+	// expected set, including names that must still be absent. Drift in
+	// any member stops the next change to the others.
+	publicationMatches := func() bool {
+		if ctx.Err() != nil || !s.pendingCurrent() {
 			return false
 		}
 		for i, path := range paths {
-			if !filterResolverDirectoryMatches(path, directoryFacts[i], calls) {
+			t := &n.targets[i]
+			if !filterResolverDirectoryMatches(path, directoryFacts[i], calls) ||
+				!filterResolverNamedMatches(t.root, t.name, t.currentFacts, calls) ||
+				!filterResolverNamedMatches(t.root, t.name+".previous", t.previousFacts, calls) ||
+				!filterResolverNamedMatches(t.root, t.name+".next", t.nextFacts, calls) {
 				return false
 			}
 		}
 		return filterResolverDirectoryMatches(configPath, configFacts, calls) &&
-			filterResolverNamedMatches(n.configRoot, "unbound.conf", configFile, calls)
+			filterResolverNamedMatches(n.configRoot, "unbound.conf", configFile, calls) && ctx.Err() == nil
 	}
 	for i := range n.targets {
 		t := &n.targets[i]
-		if n.admission(s) != nil || ctx.Err() != nil || !publicationPathsMatch() {
+		if n.admission(s) != nil || !publicationMatches() {
 			return [32]byte{}, ErrUnavailable
 		}
 		if s.state.Previous != nil {
 			previous := t.name + ".previous"
-			if !filterResolverNamedMatches(t.root, previous, superseded[i], calls) ||
-				t.root.Remove(previous) != nil || calls.sync(t.dir.file) != nil || !publicationPathsMatch() {
+			if !filterResolverNamedMatches(t.root, previous, t.previousFacts, calls) || ctx.Err() != nil ||
+				t.root.Remove(previous) != nil || calls.sync(t.dir.file) != nil {
+				return [32]byte{}, ErrUnavailable
+			}
+			t.previousFacts = verifierFacts{}
+			if !publicationMatches() {
 				return [32]byte{}, ErrUnavailable
 			}
 		}
@@ -219,7 +230,7 @@ func (n *filterResolverNative) apply(ctx context.Context, p filterPlan) ([32]byt
 		}
 		// Retain the exact observation that was hashed. The original
 		// descriptor must still agree with that observation.
-		t.createdFacts, e = n.read(ctx, t.root, t.name+".next", &t.next, t.mode, calls)
+		t.nextFacts, e = n.read(ctx, t.root, t.name+".next", &t.next, t.mode, calls)
 		if e != nil {
 			return [32]byte{}, e
 		}
@@ -228,11 +239,10 @@ func (n *filterResolverNative) apply(ctx context.Context, p filterPlan) ([32]byt
 			return [32]byte{}, e
 		}
 		facts, e := calls.facts(info)
-		if e != nil || facts != t.createdFacts || t.created.close() != nil {
+		if e != nil || facts != t.nextFacts || t.created.close() != nil {
 			return [32]byte{}, ErrUnavailable
 		}
 	}
-	var renamedBackups [3]verifierFacts
 	for i := range n.targets {
 		t := &n.targets[i]
 		if n.admission(s) != nil || ctx.Err() != nil {
@@ -242,31 +252,23 @@ func (n *filterResolverNative) apply(ctx context.Context, p filterPlan) ([32]byt
 		if e != nil {
 			return [32]byte{}, e
 		}
-		previous, next := t.name+".previous", t.name+".next"
-		if _, e = t.root.Lstat(previous); !os.IsNotExist(e) ||
-			!filterResolverNamedMatches(t.root, next, t.createdFacts, calls) || !publicationPathsMatch() || ctx.Err() != nil {
+		if current != t.currentFacts || !publicationMatches() {
 			return [32]byte{}, ErrUnavailable
 		}
-		if t.root.Rename(t.name, previous) != nil {
-			return [32]byte{}, ErrUnavailable
-		}
-		renamed, e := filterResolverNamedFacts(t.root, previous, calls)
+		t.previousFacts, e = t.rename(ctx, t.name, t.name+".previous", current, calls)
 		if e != nil {
-			return [32]byte{}, e
-		}
-		// Rename can change ctime. Retain the new observation and
-		// require it to remain stable across sync and final readback.
-		current.ctimeS, current.ctimeNS = renamed.ctimeS, renamed.ctimeNS
-		if renamed != current || calls.sync(t.dir.file) != nil {
 			return [32]byte{}, ErrUnavailable
 		}
-		renamedBackups[i] = renamed
-		if !publicationPathsMatch() || !filterResolverNamedMatches(t.root, previous, renamed, calls) ||
-			!filterResolverNamedMatches(t.root, next, t.createdFacts, calls) || ctx.Err() != nil {
+		t.currentFacts = verifierFacts{}
+		if !publicationMatches() {
 			return [32]byte{}, ErrUnavailable
 		}
-		if _, e = t.root.Lstat(t.name); !os.IsNotExist(e) ||
-			t.root.Rename(next, t.name) != nil || calls.sync(t.dir.file) != nil {
+		t.currentFacts, e = t.rename(ctx, t.name+".next", t.name, t.nextFacts, calls)
+		if e != nil {
+			return [32]byte{}, ErrUnavailable
+		}
+		t.nextFacts = verifierFacts{}
+		if !publicationMatches() {
 			return [32]byte{}, ErrUnavailable
 		}
 	}
@@ -274,38 +276,25 @@ func (n *filterResolverNative) apply(ctx context.Context, p filterPlan) ([32]byt
 	// This is a postcondition on the complete installed set. Hash each
 	// current file and its rollback copy after all renames and syncs. Retain
 	// the observations across settlement to detect drift after readback.
-	var installed, rollback [3]verifierFacts
 	for i := range n.targets {
 		if ctx.Err() != nil {
 			return [32]byte{}, ErrUnavailable
 		}
 		t := &n.targets[i]
 		facts, err := n.read(ctx, t.root, t.name, &t.next, t.mode, calls)
-		if err != nil || !filterIdentity(facts, t.createdFacts) {
+		if err != nil || facts != t.currentFacts {
 			return [32]byte{}, ErrUnavailable
 		}
-		installed[i] = facts
 		facts, err = n.read(ctx, t.root, t.name+".previous", &t.current, t.mode, calls)
-		if err != nil || facts != renamedBackups[i] {
+		if err != nil || facts != t.previousFacts {
 			return [32]byte{}, ErrUnavailable
 		}
-		rollback[i] = facts
 	}
-	unchanged := func() bool {
-		for i := range n.targets {
-			t := &n.targets[i]
-			if !filterResolverNamedMatches(t.root, t.name, installed[i], calls) ||
-				!filterResolverNamedMatches(t.root, t.name+".previous", rollback[i], calls) {
-				return false
-			}
-		}
-		return publicationPathsMatch() && ctx.Err() == nil
-	}
-	if n.admission(s) != nil || !unchanged() {
+	if n.admission(s) != nil || !publicationMatches() {
 		return [32]byte{}, ErrUnavailable
 	}
 	proof, e := n.settlement.settle(ctx, p)
-	if e != nil || proof == ([32]byte{}) || !unchanged() {
+	if e != nil || proof == ([32]byte{}) || !publicationMatches() {
 		return [32]byte{}, ErrUnavailable
 	}
 	// Each close is attempted once. Any failure preserves Pending and this
@@ -322,6 +311,21 @@ func (n *filterResolverNative) apply(ctx context.Context, p filterPlan) ([32]byt
 	return proof, nil
 }
 
+func (t *filterResolverTarget) rename(ctx context.Context, from, to string, source verifierFacts, calls filterResolverCalls) (verifierFacts, error) {
+	if !filterResolverNamedMatches(t.root, from, source, calls) || !filterResolverNamedMatches(t.root, to, verifierFacts{}, calls) ||
+		ctx.Err() != nil || t.root.Rename(from, to) != nil {
+		return verifierFacts{}, ErrUnavailable
+	}
+	// Only ctime may change on rename. Keep this observation through
+	// directory sync, full readback and settlement for both renames.
+	renamed, err := filterResolverNamedFacts(t.root, to, calls)
+	source.ctimeS, source.ctimeNS = renamed.ctimeS, renamed.ctimeNS
+	if err != nil || renamed != source || calls.sync(t.dir.file) != nil {
+		return verifierFacts{}, ErrUnavailable
+	}
+	return renamed, nil
+}
+
 func filterResolverDirectoryMatches(path string, expected verifierFacts, calls filterResolverCalls) bool {
 	info, err := calls.statPath(path)
 	if err != nil {
@@ -332,6 +336,10 @@ func filterResolverDirectoryMatches(path string, expected verifierFacts, calls f
 }
 
 func filterResolverNamedMatches(root *os.Root, name string, expected verifierFacts, calls filterResolverCalls) bool {
+	if expected == (verifierFacts{}) {
+		_, err := root.Lstat(name)
+		return os.IsNotExist(err)
+	}
 	facts, err := filterResolverNamedFacts(root, name, calls)
 	return err == nil && facts == expected
 }

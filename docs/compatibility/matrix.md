@@ -1,5 +1,17 @@
 # Compatibility and evidence
 
+## Resolver file rotation — 2026-12-13
+
+The [resolver fixtures](../../internal/adminauth/filter_resolver_darwin_test.go)
+exercise [publication checks](../milestones/M3/EDD.md) across the catalog,
+manual rules and RPZ. They cover a byte-identical replacement, timestamp drift,
+changed staging and rollback files, unexpected names and two successive
+updates. Observed drift stops further rotation and leaves Pending with the
+original writer. The checks add bounded metadata lookups without changing file
+formats or adding artifact reads or copies. The fixtures intercept sync and
+settlement on macOS. Native custody, durability, recovery and resolver
+settlement still need OpenBSD evidence.
+
 ## Manual edits against retained feeds — 2026-12-13
 
 The [publisher fixtures](../../internal/adminauth/filter_factory_darwin_test.go)

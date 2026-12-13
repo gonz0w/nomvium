@@ -91,6 +91,8 @@ func TestFilterActualResolverFiles(t *testing.T) {
 		"staged-readback", "staged-after-readback", "staged-directory-drift", "staged-config-drift", "settlement",
 		"prior-drift", "late-prior-drift", "late-backup-appearance", "rotation-drift", "rotation-backup-drift", "rotation-directory-drift",
 		"mid-rotation-current", "mid-rotation-stage", "mid-rotation-backup", "mid-rotation-config", "mid-rotation-canceled",
+		"staged-rpz-replaced", "late-rpz-stage", "late-rpz-backup", "mid-rotation-rpz-stage",
+		"late-prior-rpz", "installed-catalog", "installed-time", "installed-backup", "installed-next", "settlement-next",
 		"resolver-cancel-copy", "resolver-cancel-sync", "resolver-cancel-readback",
 		"staged-ledger", "staged-policy", "staged-enrollment", "staged-next", "mid-rotation-ledger",
 		"settlement-ledger", "settlement-memory", "settlement-lock",
@@ -99,10 +101,14 @@ func TestFilterActualResolverFiles(t *testing.T) {
 			s, disk := newFilterStoreFixture(t)
 			rotationDrift := strings.HasPrefix(fault, "rotation-")
 			midRotation := strings.HasPrefix(fault, "mid-rotation-")
+			afterCatalog := strings.HasPrefix(fault, "installed-")
 			resolverCanceled := strings.HasPrefix(fault, "resolver-cancel-")
 			stageOwner := fault == "staged-ledger" || fault == "staged-policy" || fault == "staged-enrollment" || fault == "staged-next"
-			beforeRotation := fault == "staged-after-readback" || fault == "late-backup-appearance" || fault == "staged-directory-drift" || fault == "staged-config-drift" || resolverCanceled || stageOwner
-			driftCase := strings.HasPrefix(fault, "settlement-") || rotationDrift || beforeRotation || midRotation
+			beforeRotation := fault == "staged-after-readback" || fault == "late-backup-appearance" ||
+				fault == "staged-directory-drift" || fault == "staged-config-drift" || resolverCanceled ||
+				stageOwner || fault == "staged-rpz-replaced" || strings.HasPrefix(fault, "late-rpz-")
+			latePrior := fault == "late-prior-drift" || fault == "late-prior-rpz"
+			driftCase := strings.HasPrefix(fault, "settlement-") || rotationDrift || beforeRotation || midRotation || afterCatalog
 			base := t.TempDir()
 			var e error
 			paths := map[string]string{filterNames()[6]: filepath.Join(base, "db"), filterNames()[2]: filepath.Join(base, "manual"), "/var/unbound/nomvium": filepath.Join(base, "rpz"), "/var/unbound/etc": filepath.Join(base, "config")}
@@ -196,6 +202,8 @@ func TestFilterActualResolverFiles(t *testing.T) {
 			}
 			configPath := filepath.Join(paths["/var/unbound/etc"], "unbound.conf")
 			catalogPath := filepath.Join(paths[filterNames()[6]], "filter.catalog")
+			manualPath := filepath.Join(paths[filterNames()[2]], "filter.manual")
+			rpzPath := filepath.Join(paths["/var/unbound/nomvium"], "filter.rpz")
 			replaceDirectory := func(path, name string) error {
 				// Keep the original fixture directory held, then put the
 				// same file bytes at the now different named directory.
@@ -227,7 +235,8 @@ func TestFilterActualResolverFiles(t *testing.T) {
 				drifted = true
 				cancel()
 			}
-			armed := false
+			armedBackup := ""
+			rpzSynced := false
 			nextObservations := 0
 			fileSyncs, dirSyncs := 0, 0
 			q := &filterSettlementFixture{fail: fault == "settlement"}
@@ -248,6 +257,12 @@ func TestFilterActualResolverFiles(t *testing.T) {
 			if fault == "settlement-drift" {
 				q.after = func() error { return disturb(catalogPath) }
 			}
+			if fault == "settlement-next" {
+				q.after = func() error {
+					drifted = true
+					return os.WriteFile(rpzPath+".next", []byte(unexpectedCurrent), 0o644)
+				}
+			}
 			if fault == "settlement-backup-drift" {
 				q.after = func() error { return disturb(catalogPath + ".previous") }
 			}
@@ -261,8 +276,8 @@ func TestFilterActualResolverFiles(t *testing.T) {
 				if paths[p] == "" {
 					t.Fatal("unexpected native path")
 				}
-				if armed && p == "/var/unbound/etc" {
-					if e := os.WriteFile(catalogPath+".previous", []byte(unverifiedBackup), 0o600); e != nil {
+				if armedBackup != "" && p == "/var/unbound/etc" {
+					if e := os.WriteFile(armedBackup, []byte(unverifiedBackup), 0o600); e != nil {
 						t.Fatal(e)
 					}
 				}
@@ -274,6 +289,13 @@ func TestFilterActualResolverFiles(t *testing.T) {
 				return os.Stat(paths[p])
 			}, facts: func(info os.FileInfo) (verifierFacts, error) {
 				facts, err := project(info)
+				if rpzSynced && !drifted && info.Name() == "filter.catalog" {
+					// The RPZ readback has finished. Change a later member
+					// while checking the first one for rotation.
+					if e := disturb(rpzPath + ".next"); e != nil {
+						t.Fatal(e)
+					}
+				}
 				if err == nil && (fault == "staged-after-readback" || resolverCanceled) && info.Name() == "filter.catalog.next" {
 					nextObservations++
 					if fault == "resolver-cancel-readback" && nextObservations == 2 {
@@ -287,6 +309,45 @@ func TestFilterActualResolverFiles(t *testing.T) {
 				}
 				return facts, err
 			}, sync: func(f *os.File) error {
+				if fault == "staged-rpz-replaced" && strings.HasSuffix(f.Name(), "filter.catalog.next") {
+					if err := os.WriteFile(rpzPath+".replacement", []byte(currentRPZ), 0o644); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.Rename(rpzPath+".replacement", rpzPath); err != nil {
+						t.Fatal(err)
+					}
+					drifted = true
+				}
+				if strings.HasSuffix(f.Name(), "filter.rpz.next") {
+					switch fault {
+					case "late-rpz-stage":
+						rpzSynced = true
+					case "late-rpz-backup":
+						drifted = true
+						return os.WriteFile(rpzPath+".previous", []byte(unverifiedBackup), 0o644)
+					}
+				}
+				if afterCatalog && !drifted && filepath.Base(f.Name()) == "." {
+					_, previous := os.Stat(catalogPath + ".previous")
+					_, next := os.Lstat(catalogPath + ".next")
+					if previous == nil && os.IsNotExist(next) {
+						switch fault {
+						case "installed-catalog":
+							return disturb(catalogPath)
+						case "installed-time":
+							drifted = true
+							past := time.Unix(1000, 0)
+							if err := os.Chtimes(catalogPath, past, past); err != nil {
+								t.Fatal(err)
+							}
+						case "installed-backup":
+							return disturb(catalogPath + ".previous")
+						case "installed-next":
+							drifted = true
+							return os.WriteFile(catalogPath+".next", []byte(unexpectedCurrent), 0o600)
+						}
+					}
+				}
 				if resolverCanceled && strings.HasSuffix(f.Name(), "filter.catalog.next") {
 					fileSyncs++
 					if fault == "resolver-cancel-sync" {
@@ -307,6 +368,8 @@ func TestFilterActualResolverFiles(t *testing.T) {
 								return os.WriteFile(catalogPath, []byte(unexpectedCurrent), 0o600)
 							case "mid-rotation-stage":
 								return disturb(catalogPath + ".next")
+							case "mid-rotation-rpz-stage":
+								return disturb(rpzPath + ".next")
 							case "mid-rotation-backup":
 								return disturb(catalogPath + ".previous")
 							case "mid-rotation-config":
@@ -393,7 +456,7 @@ func TestFilterActualResolverFiles(t *testing.T) {
 				job = filterResolverCopyFixture{j, cancelResolver}
 			}
 			e = runFilterRefresh(ctx, s, job, n, 100000)
-			if fault == "none" || fault == "prior-drift" || fault == "late-prior-drift" || fault == "restrictive-create" || fault == "rotate-twice" {
+			if fault == "none" || fault == "prior-drift" || latePrior || fault == "restrictive-create" || fault == "rotate-twice" {
 				if e != nil || s.state.AckGeneration != 8 || s.state.Previous == nil || s.state.Previous.Generation != 7 || q.calls != 1 {
 					t.Fatalf("actual install failed %v", e)
 				}
@@ -421,21 +484,30 @@ func TestFilterActualResolverFiles(t *testing.T) {
 						t.Fatal("unproved prior generation discarded")
 					}
 				}
-				if fault == "late-prior-drift" {
+				if latePrior {
 					s, e = openFilterStore(disk)
 					if e != nil {
 						t.Fatal(e)
 					}
-					armed = true
+					armedBackup = catalogPath + ".previous"
+					if fault == "late-prior-rpz" {
+						armedBackup = rpzPath + ".previous"
+					}
 					n2 := &filterResolverNative{root: s, settlement: q, calls: calls}
 					e = runFilterRefresh(ctx, s, &filterJobFixture{store: s}, n2, 200000)
 					if e != nil {
 						t.Cleanup(func() { cleanupFixture(n2) })
 					}
-					backup, readErr := os.ReadFile(catalogPath + ".previous")
+					backup, readErr := os.ReadFile(armedBackup)
 					if e == nil || s.state.Phase != "Pending" || s.state.AckGeneration != 8 || q.calls != 1 ||
 						!disk.lockHeld || readErr != nil || string(backup) != unverifiedBackup {
 						t.Fatal("changed superseded backup was retired or the update settled")
+					}
+					if fault == "late-prior-rpz" {
+						backup, err := os.ReadFile(catalogPath + ".previous")
+						if err != nil || string(backup) != currentCatalog {
+							t.Fatal("retired catalog backup after RPZ backup drift")
+						}
 					}
 					return
 				}
@@ -459,7 +531,7 @@ func TestFilterActualResolverFiles(t *testing.T) {
 			if driftCase {
 				t.Cleanup(func() { cleanupFixture(n) })
 				wantCalls := 1
-				if rotationDrift || beforeRotation || midRotation {
+				if rotationDrift || beforeRotation || midRotation || afterCatalog {
 					wantCalls = 0
 				}
 				if !drifted || q.calls != wantCalls || j.closed != 0 || strings.Join(disk.trace, ",") != "Updating,Pending" {
@@ -477,12 +549,36 @@ func TestFilterActualResolverFiles(t *testing.T) {
 						}
 					}
 				}
-				if fault == "staged-config-drift" || stageOwner {
+				if fault == "late-rpz-backup" {
+					backup, err := os.ReadFile(rpzPath + ".previous")
+					if err != nil || string(backup) != unverifiedBackup {
+						t.Fatal("unexpected RPZ backup lost")
+					}
+				}
+				if fault == "installed-next" || fault == "settlement-next" {
+					path := catalogPath
+					if fault == "settlement-next" {
+						path = rpzPath
+					}
+					data, err := os.ReadFile(path + ".next")
+					if err != nil || string(data) != unexpectedCurrent {
+						t.Fatal("unexpected stage lost")
+					}
+				}
+				if afterCatalog || fault == "mid-rotation-rpz-stage" || strings.HasPrefix(fault, "late-rpz-") {
+					if _, err := os.Lstat(manualPath + ".previous"); !os.IsNotExist(err) {
+						t.Fatal("manual rotation started after drift in a different file")
+					}
+					if _, err := os.Stat(manualPath + ".next"); err != nil {
+						t.Fatal("manual stage lost", err)
+					}
+				}
+				if fault == "staged-config-drift" || fault == "staged-rpz-replaced" || stageOwner {
 					if _, err := os.Stat(catalogPath + ".next"); err != nil {
 						t.Fatal("owned stage was not retained", err)
 					}
-					if _, err := os.Lstat(filepath.Join(paths[filterNames()[2]], "filter.manual.next")); !os.IsNotExist(err) {
-						t.Fatal("staging continued after owner or configuration drift", err)
+					if _, err := os.Lstat(manualPath + ".next"); !os.IsNotExist(err) {
+						t.Fatal("staging continued after drift", err)
 					}
 				}
 				if resolverCanceled {
