@@ -68,7 +68,8 @@ func (n *filterResolverNative) admission(s *filterStore) error {
 	return n.settlement.admission(s)
 }
 func (n *filterResolverNative) apply(ctx context.Context, p filterPlan) ([32]byte, error) {
-	if ctx == nil || ctx.Err() != nil || n.admission(p.owner) != nil || !n.used.CompareAndSwap(false, true) || p.owner.state.Phase != "Pending" || p.owner.state.Pending == nil || *p.owner.state.Pending != p.candidate || p.artifacts == nil {
+	if ctx == nil || ctx.Err() != nil || n.admission(p.owner) != nil || !n.used.CompareAndSwap(false, true) ||
+		!p.owner.pendingCurrent() || *p.owner.state.Pending != p.candidate || p.artifacts == nil {
 		return [32]byte{}, ErrNativeQualification
 	}
 	calls := filterResolverCalls{openRoot: os.OpenRoot, statPath: os.Stat, facts: filterFileFacts, sync: func(f *os.File) error { return f.Sync() }}
@@ -165,6 +166,9 @@ func (n *filterResolverNative) apply(ctx context.Context, p filterPlan) ([32]byt
 	// path resolves elsewhere. Recheck the routes and the verified config
 	// before staging and rotation, and across settlement.
 	publicationPathsMatch := func() bool {
+		if !s.pendingCurrent() {
+			return false
+		}
 		for i, path := range paths {
 			if !filterResolverDirectoryMatches(path, directoryFacts[i], calls) {
 				return false

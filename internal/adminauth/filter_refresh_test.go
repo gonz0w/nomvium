@@ -139,7 +139,17 @@ func (f *filterFilesFixture) renameNext() error {
 
 func newFilterStoreFixture(t *testing.T) (*filterStore, *filterFilesFixture) {
 	t.Helper()
+	return filterStoreWithRoles(t, false)
+}
+
+func filterStoreWithRoles(t *testing.T, manual bool) (*filterStore, *filterFilesFixture) {
+	t.Helper()
 	p := filterPolicy{Version: 1, Reference: "filter-admin", Incarnation: "filter-cold-a", Profile: strings.Repeat("a", 64), ClientScope: strings.Repeat("b", 64), ResolverConfig: strings.Repeat("c", 64), UpdaterUID: 123, UpdaterGID: 123, UpdaterSHA256: strings.Repeat("d", 64), Sources: []filtering.EnrolledSource{{Source: filtering.Source{ID: "one", Format: "domains"}, URL: "https://feeds.example/list"}}, Private: []string{"home.arpa.", "lan."}, Infrastructure: []string{"ns.example."}}
+	if manual {
+		p.Principal = "admin"
+		p.ManagementUID, p.ManagementGID = 124, 124
+		p.ManagementSHA256 = strings.Repeat("7", 64)
+	}
 	pb, _ := json.Marshal(p)
 	s := filterState{Version: 1, Policy: publisherDigest(pb), Incarnation: p.Incarnation, Phase: "Clean", MaxGeneration: 7, AckGeneration: 7, Catalog: filtering.Artifact{Bytes: 10, SHA256: strings.Repeat("e", 64)}, RPZ: filtering.Artifact{Bytes: 20, SHA256: strings.Repeat("f", 64)}}
 	s.Sources = []filtering.Receipt{{Source: p.Sources[0].Source, Bytes: 10, SHA256: strings.Repeat("1", 64), Names: 1}}
@@ -362,13 +372,17 @@ func TestFilterReceiptRejectionAfterRetirement(t *testing.T) {
 }
 
 func TestFilterStoreReceiptValidation(t *testing.T) {
-	for _, test := range []string{"clean", "bad-clean", "bad-updating", "pending", "bad-source", "bad-rows", "bad-size", "bad-digest", "manual", "manual-substitution"} {
+	for _, test := range []string{"clean", "bad-clean", "bad-updating", "pending", "bad-source", "bad-rows", "bad-size", "bad-digest",
+		"manual", "manual-substitution", "manual-no-role", "updating-no-role", "feed-manual-change", "dual-role-feed-manual-change"} {
 		t.Run(test, func(t *testing.T) {
-			s, files := newFilterStoreFixture(t)
+			s, files := filterStoreWithRoles(t, test == "manual" || test == "manual-substitution" || test == "dual-role-feed-manual-change")
 			s.disk.closeLock()
 			state := *s.state
 			switch test {
 			case "clean":
+			case "updating-no-role":
+				state.MaxGeneration++
+				state.Phase, state.Operation = "Updating", "Manual"
 			case "bad-clean", "bad-updating":
 				state.Sources[0].Names = 3 // Ten bytes cannot hold three domain names.
 				if test == "bad-updating" {
@@ -384,6 +398,7 @@ func TestFilterStoreReceiptValidation(t *testing.T) {
 				state.Manifest = m
 				if strings.HasPrefix(test, "manual") {
 					state.Operation = "Manual"
+					state.Manual = publisherDigest(nil)
 				} else {
 					m.Runs = []filtering.RunReceipt{{Bytes: 7, Rows: 1, SHA256: publisherDigest([]byte("a.b.\t0\n"))}}
 				}
@@ -399,6 +414,8 @@ func TestFilterStoreReceiptValidation(t *testing.T) {
 					m.Runs[0].SHA256 = "invalid"
 				case "manual-substitution":
 					m.Sources[0].SHA256 = strings.Repeat("2", 64)
+				case "feed-manual-change", "dual-role-feed-manual-change":
+					state.Manual = publisherDigest(nil)
 				}
 			}
 			data, err := json.Marshal(state)
@@ -419,6 +436,71 @@ func TestFilterStoreReceiptValidation(t *testing.T) {
 			}
 			if len(files.trace) != 0 || !bytes.Equal(node.data, data) {
 				t.Fatal("validation rewrote the ledger")
+			}
+		})
+	}
+}
+
+func TestFilterPendingRequiresReservation(t *testing.T) {
+	for _, fault := range []string{"none", "skip", "reopened", "replacement", "role", "generation", "manual", "receipt"} {
+		t.Run(fault, func(t *testing.T) {
+			s, f := filterStoreWithRoles(t, true)
+			state := *s.state
+			state.Phase = "Updating"
+			state.MaxGeneration++
+			state.LastAttempt = 100000
+			if fault != "skip" {
+				if err := s.put(state); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if fault == "reopened" {
+				s.disk.closeLock()
+				var err error
+				s, err = openFilterStore(f)
+				if err != nil || s.ready() {
+					t.Fatalf("invalid recovery fixture: %v", err)
+				}
+			}
+			defer s.disk.closeLock()
+			if fault == "replacement" {
+				node := *f.nodes[filterNames()[8]]
+				node.facts.inode += 10000
+				f.nodes[filterNames()[8]] = &node
+			}
+			confirmed := s.state
+			current := f.nodes[filterNames()[8]]
+			before := len(f.trace)
+			state.Phase = "Pending"
+			state.Sources = append([]filtering.Receipt(nil), state.Sources...)
+			state.Manifest = &filtering.Manifest{
+				Sources: []filtering.Receipt{state.Sources[0]},
+				Runs:    []filtering.RunReceipt{{Bytes: 7, Rows: 1, SHA256: publisherDigest([]byte("a.b.\t0\n"))}},
+			}
+			switch fault {
+			case "role":
+				state.Operation, state.Manifest.Runs = "Manual", nil
+			case "generation":
+				state.MaxGeneration++
+			case "manual":
+				state.AckManual = publisherDigest(nil)
+			case "receipt":
+				state.Sources[0].SHA256 = publisherDigest([]byte("a.b"))
+			}
+			state.Manual = state.AckManual
+			state.Pending = &filtering.Candidate{Generation: state.MaxGeneration, Catalog: state.Catalog, RPZ: state.RPZ}
+			if !state.validate(s.policy, s.policyHash) {
+				t.Fatal("fixture must be valid in isolation")
+			}
+			err := s.put(state)
+			if fault == "none" {
+				if err != nil || s.state.Phase != "Pending" || s.ready() {
+					t.Fatalf("valid reservation refused: %v", err)
+				}
+				return
+			}
+			if err == nil || len(f.trace) != before || s.state != confirmed || f.nodes[filterNames()[8]] != current || !f.lockHeld {
+				t.Fatalf("unreserved change reached the ledger: err=%v writes=%v", err, f.trace)
 			}
 		})
 	}
@@ -589,6 +671,25 @@ func TestFilterLedgerRevalidationAfterCleanup(t *testing.T) {
 				t.Fatalf("err=%v writes=%v closed=%d native=%d held=%t", err, f.trace, j.closed, n.calls, f.lockHeld)
 			}
 		})
+	}
+}
+
+func TestFilterPendingReplacementDuringCleanup(t *testing.T) {
+	s, f := newFilterStoreFixture(t)
+	j, n := &filterJobFixture{store: s}, &filterNativeFixture{}
+	var replacement *filterNode
+	j.onClose = func() {
+		node := *f.nodes[filterNames()[8]]
+		node.facts.inode += 10000
+		replacement = &node
+		f.nodes[filterNames()[8]] = replacement
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	err := runFilterRefresh(ctx, s, j, n, 100000)
+	if err != ErrUnavailable || n.calls != 1 || j.closed != 1 || !f.lockHeld || s.state.Phase != "Pending" ||
+		s.state.AckGeneration != 7 || f.nodes[filterNames()[8]] != replacement || strings.Join(f.trace, ",") != "Updating,Pending" {
+		t.Fatalf("replacement during cleanup: err=%v writes=%v native=%d closed=%d", err, f.trace, n.calls, j.closed)
 	}
 }
 

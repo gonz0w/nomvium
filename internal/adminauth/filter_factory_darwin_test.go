@@ -125,7 +125,7 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 			retireFault := strings.HasPrefix(fault, "retire-")
 			compileCanceled := strings.HasPrefix(fault, "compile-")
 			success := fault == "none" || fault == "channel-deadline"
-			s, rootFiles := newFilterStoreFixture(t)
+			s, rootFiles := filterStoreWithRoles(t, manualMode)
 			var feedFailure string
 			var receipt filtering.Receipt
 			// Process, socket, wait, signal, limit and security boundaries are
@@ -145,14 +145,6 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 					feedFailure = "source-rejected"
 				}
 				s.state.Failure = feedFailure
-				p := s.policy
-				p.Principal = "admin"
-				p.ManagementUID = 124
-				p.ManagementGID = 124
-				p.ManagementSHA256 = strings.Repeat("7", 64)
-				pb, _ := json.Marshal(p)
-				s.policyHash = publisherDigest(pb)
-				s.state.Policy = s.policyHash
 				catalog := "NVFILTER2\nalias.ads.example.\t01\texcept\ntarget.ads.example.\t01\tfeed\n"
 				raw := "alias.ads.example\ntarget.ads.example"
 				names := uint64(2)
@@ -162,24 +154,15 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 				case "catalog-bytes":
 					raw = "alias.ads.example\na.b"
 				}
-				receipt = filtering.Receipt{Source: p.Sources[0].Source, Bytes: int64(len(raw)), SHA256: publisherDigest([]byte(raw)), Names: names}
+				receipt = filtering.Receipt{Source: s.policy.Sources[0].Source, Bytes: int64(len(raw)), SHA256: publisherDigest([]byte(raw)), Names: names}
 				s.state.Sources[0] = receipt
 				s.state.Catalog = filtering.Artifact{Bytes: int64(len(catalog)), SHA256: publisherDigest([]byte(catalog))}
 				if e = os.WriteFile(filepath.Join(base, "filter.catalog"), []byte(catalog), 0o600); e != nil {
 					t.Fatal(e)
 				}
 				sb, _ := json.Marshal(s.state)
-				eb, _ := json.Marshal(struct {
-					Version     uint8  `json:"v"`
-					Policy      string `json:"policy"`
-					Incarnation string `json:"incarnation"`
-					Profile     string `json:"profile"`
-				}{1, s.policyHash, p.Incarnation, p.Profile})
-				for name, data := range map[string][]byte{filterNames()[3]: pb, filterNames()[8]: sb, filterNames()[9]: eb} {
-					rootFiles.nodes[name].data = data
-					rootFiles.nodes[name].facts.size = int64(len(data))
-				}
-				s.enrollmentHash = publisherDigest(eb)
+				node := rootFiles.nodes[filterNames()[8]]
+				node.data, node.facts.size = sb, int64(len(sb))
 				s.disk.staged = bytes.Clone(sb)
 			}
 			project := func(info os.FileInfo) (verifierFacts, error) {

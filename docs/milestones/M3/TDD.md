@@ -49,6 +49,12 @@ Freeze independent literal expectations before implementation:
 | Known-retired worker reports a zero source digest, impossible source count or excess run count | skip manual input and sealing, close once, record rejection, spend the generation and preserve the prior acknowledged policy |
 | Impossible acknowledged counts in Clean or Updating, invalid Pending source or run receipts, or substituted manual provenance | refuse startup and leave stored evidence unchanged |
 | Valid feed or manual Pending state | read for recovery only, refuse normal operation |
+| Feed Pending changes the manual digest, or a manual reservation or candidate has no enrolled management role | refuse startup without rewriting evidence, including on a dual-role policy for a feed digest change |
+| Pending skips Updating, changes its role, generation, acknowledged manual digest or receipts, or follows a replaced or reopened reservation | reject before writing Pending and keep the original record |
+| Reopened Pending with the original candidate and readers | refuse resolver handoff before any file open |
+| Policy, enrollment or Pending file is replaced with identical bytes during staging, or an unexpected filter.next appears | stop before the next artifact and retain the owner and staged files |
+| Pending is replaced between renames, during settlement or during cleanup | stop at the next check and withhold acknowledgement, preserving the last confirmed generation |
+| Lock replacement or in-memory receipt drift during settlement | withhold success and retain the original owner for recovery |
 | Observed names exceed one source's declared bytes, including repeat rows across runs and the minimum reserve for deduplicated names | reject the candidate even when other sources have spare bytes and all run digests match |
 | Source failure after earlier runs | no accepted result; existing native policy untouched |
 | Input/canonical/RPZ/record/run limit+1 | reject without unbounded allocation |
