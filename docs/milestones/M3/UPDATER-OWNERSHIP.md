@@ -35,6 +35,23 @@ During the exchange, cancellation advances the channel deadline to wake a
 blocked read or write. If the update fails, the initial deadline still
 applies. Join the deadline callback before the original owner waits, releases
 or closes the channel.
+
+For both the updater and management exchanges, require progress on each
+blocking read of the 12-byte header and the declared payload. Accept positive
+short reads. A zero-byte read before completion, even without an error, stops
+the exchange. Preserve errors returned with the last bytes of either part.
+Only bare EOF delivered with the final payload byte is a clean terminal status.
+The shared reader consumes one request without waiting for the publisher to
+close its side. For replies, P still checks for EOF and refuses any suffix.
+These checks bound calls that return and leave the existing physical deadlines
+and original-child retirement requirements in force.
+
+A failed request cannot start preparation or authorize a management edit.
+On a failed reply, P still waits for the original child. After confirmed
+retirement and cleanup, reject before compiling or entering Pending. Record
+a failed feed attempt for F and preserve feed health for M. Uncertain
+retirement or cleanup retains the original owner.
+
 F receives only bounded enrolled source/binding data through the private channel,
 not an administrator verifier/manual/private-zone catalog or native operation.
 F rechecks cancellation after decoding that request and before reporting its

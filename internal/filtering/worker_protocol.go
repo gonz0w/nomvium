@@ -86,9 +86,28 @@ func frameWrite(w io.Writer, magic string, v any) error {
 func workerRead(r io.Reader, v any) error {
 	return frameRead(r, workerMagic, v)
 }
+
+// io.ReadFull discards a read error when the same call fills the buffer.
+// Require forward progress on these blocking channels, including the raw
+// inherited descriptor which can return (0, nil) when the peer shuts down.
+// Only the last payload byte can coincide with a clean EOF.
+func readFramePart(r io.Reader, dst []byte, final bool) error {
+	for len(dst) > 0 {
+		n, err := r.Read(dst)
+		if n <= 0 || n > len(dst) {
+			return ErrInput
+		}
+		dst = dst[n:]
+		if err != nil && !(final && len(dst) == 0 && err == io.EOF) {
+			return ErrInput
+		}
+	}
+	return nil
+}
+
 func frameRead(r io.Reader, magic string, v any) error {
 	var header [12]byte
-	if _, e := io.ReadFull(r, header[:]); e != nil {
+	if e := readFramePart(r, header[:], false); e != nil {
 		return e
 	}
 	n := binary.BigEndian.Uint32(header[8:])
@@ -96,7 +115,7 @@ func frameRead(r io.Reader, magic string, v any) error {
 		return ErrInput
 	}
 	b := make([]byte, int(n))
-	if _, e := io.ReadFull(r, b); e != nil {
+	if e := readFramePart(r, b, true); e != nil {
 		return e
 	}
 	d := json.NewDecoder(bytes.NewReader(b))

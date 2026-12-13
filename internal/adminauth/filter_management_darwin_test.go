@@ -2,6 +2,7 @@
 package adminauth
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -12,6 +13,38 @@ import (
 
 	"github.com/gonz0w/nomvium/internal/filtering"
 )
+
+func TestFilterManagementStoppedHello(t *testing.T) {
+	var frame bytes.Buffer
+	if err := filtering.WriteManualHello(&frame, filterHelloFixture()); err != nil {
+		t.Fatal(err)
+	}
+	for _, offset := range []int{0, 12} {
+		input := bytes.NewReader(frame.Bytes())
+		stopped, retried := false, false
+		channel := &publisherManagementRaw{calls: &publisherManagementRawCalls{
+			read: func(fd int, data []byte) (int, error) {
+				if fd != 3 {
+					t.Fatal("unexpected descriptor")
+				}
+				if stopped {
+					// Bound the regression even if the decoder retries a raw
+					// descriptor that has stopped supplying bytes.
+					retried = true
+					return 0, io.EOF
+				}
+				if frame.Len()-input.Len() == offset {
+					stopped = true
+					return 0, nil
+				}
+				return input.Read(data)
+			},
+		}}
+		if _, err := filtering.ReadManualHello(channel); err != filtering.ErrInput || !stopped || retried {
+			t.Errorf("offset=%d stopped=%t retried=%t err=%v", offset, stopped, retried, err)
+		}
+	}
+}
 
 // Synthetic child premise only. No installed issuer or host fd3 is used.
 type filterCancelQualification struct{ cancel context.CancelFunc }

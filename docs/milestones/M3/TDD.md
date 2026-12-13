@@ -88,6 +88,11 @@ Freeze independent literal expectations before implementation:
 | Manual workspace | prepare no feed run files or feed endpoint descriptors |
 | Feed refresh succeeds after a recorded source rejection | acknowledge the new feed generation and clear its previous source rejection |
 | Manual response suffix/replay/feed-role magic | refuse before compilation/publication |
+| Request, hello or reply delivered one byte at a time, including bare EOF with the last payload byte | accept valid frames, still require a clean reply boundary |
+| Bare EOF at header completion or a read failure with the last header or payload byte | refuse even when the bytes are canonical and a subsequent read would return clean EOF |
+| Raw management channel makes no progress during hello | stop without a retry, pairing or secret access |
+| Feed request ends with a joined EOF and failure | skip preparation and send no response |
+| Feed or manual reply returns a deadline error with the complete payload | wait, release and close once, reject before compiler input or Pending, preserve last-good policy and reclaim verified staging |
 | Manual job original wait/Release or resolver settlement failure | no acknowledgement; retain writer and charges on uncertainty |
 | Missing, replaced or unexpected workspace member, or a detached configured base directory at cleanup | refuse before removing any stage file and keep the owner for recovery |
 | Staged output or acknowledged input changes during final directory sync | refuse sealing and keep the owner before Pending |
