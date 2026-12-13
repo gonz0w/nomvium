@@ -294,13 +294,34 @@ func TestFeedScaleStreamingAndMultiRun(t *testing.T) {
 	// Real production Prepare/Compile, not a simulator. This demonstrates source
 	// streaming/order and count behavior, never native daemon capacity or RAM fit.
 	s := Source{"synthetic", "domains"}
-	m, r := prepareTest(t, []Input{{s, &generatedNames{end: 500000}}})
-	if len(m.Runs) != 2 {
-		t.Fatalf("expected2 bounded runs, got%d", len(m.Runs))
+	var first, second bytes.Buffer
+	a, b := &stagingProbe{dst: &first}, &stagingProbe{dst: &second}
+	m, err := Prepare([]Input{{s, &generatedNames{end: 500000}}}, [MaxSources]io.Writer{a, b})
+	if err != nil || len(m.Runs) != 2 {
+		t.Fatalf("expected two bounded runs, got %d: %v", len(m.Runs), err)
 	}
-	c, e := Compile(Policy{Sources: []Source{s}}, m, r, strings.NewReader(""), io.Discard, io.Discard, 123)
+	catSum, rpzSum := sha256.New(), sha256.New()
+	cat, rpz := &stagingProbe{dst: catSum}, &stagingProbe{dst: rpzSum}
+	c, e := Compile(Policy{Sources: []Source{s}}, m, []io.Reader{&first, &second}, strings.NewReader(""), cat, rpz, 123)
 	if e != nil || c.Records != 500000 {
 		t.Fatalf("source-scale compile failed: %v", e)
+	}
+	t.Logf("writes: runs=%d+%d catalog=%d rpz=%d total=%d", a.calls, b.calls, cat.calls, rpz.calls, a.calls+b.calls+cat.calls+rpz.calls)
+	t.Logf("runs=%+v catalog=%+v rpz=%+v", m.Runs, c.Catalog, c.RPZ)
+	a.check(t, m.Runs[0].Bytes, 0)
+	b.check(t, m.Runs[1].Bytes, 0)
+	cat.check(t, c.Catalog.Bytes, len(CatalogHeader))
+	rpz.check(t, c.RPZ.Bytes, len(filterTestRPZHeader))
+	if hex.EncodeToString(catSum.Sum(nil)) != c.Catalog.SHA256 || hex.EncodeToString(rpzSum.Sum(nil)) != c.RPZ.SHA256 {
+		t.Fatal("staged output and candidate digest differ")
+	}
+	// Independently streamed from the literal row formats, n000000 through
+	// n499999, source 0, generation 123. Block boundaries must be invisible.
+	if m.Runs[0].SHA256 != "d535345002d8cafdf0fff23147c43db728234e4bd4d0b56261a423567987b22e" ||
+		m.Runs[1].SHA256 != "55da4ff3f27d54ddfbed2afcdbdf93bad4f258f1ecb711c00c972189567dcc90" ||
+		c.Catalog.SHA256 != "d357d05f1e7dbb32a96d913a9d844d4997100cd2066947872005bb2f03306b0a" ||
+		c.RPZ.SHA256 != "fdbf82fe771db38ad6f63877158da2e5e23b609889f345cfef89f9a17f7f86b5" {
+		t.Fatal("canonical output changed at scale")
 	}
 }
 

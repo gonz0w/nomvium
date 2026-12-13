@@ -133,6 +133,24 @@ a ninth chunk. Skip the next HTTPS request when the eighth chunk has no row
 left or fewer than seven bytes free. At the exact limit, still require complete
 input, successful body closure and verified run output.
 
+### Staging writes
+
+Use one 32 KiB output buffer for the active sorted run in F. P uses one
+for a manual edit and two while rendering the catalog and RPZ, including
+retained replay. Check byte ceilings before buffering. Write the fixed
+catalog and RPZ headers immediately so an early output failure or observed
+cancellation stops compilation before the row merge.
+
+Rows can cross block boundaries without changing their encoding. Hash each
+block after the destination accepts it. Flush a run before recording its
+receipt, a manual edit after verifying the original digest, and the catalog
+then RPZ before returning a candidate. A short write or error, even with
+the full byte count, withholds the result. Do not flush remaining bytes on
+failure. Already written blocks remain unpublished staging. These buffers
+do not change the file limits, sync, readback or cleanup requirements.
+
+### Source and run sizes
+
 Source and run counts must fit their declared byte sizes. Each raw name needs
 at least three bytes and a separator, with an allowance for the missing final
 newline. Each canonical run row needs at least seven bytes, including the

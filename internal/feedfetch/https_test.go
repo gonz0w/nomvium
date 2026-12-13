@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/netip"
@@ -53,11 +54,13 @@ func (b *observedBody) Close() error {
 
 type cancelFeedOutput struct {
 	writes int
+	bytes  int
 	cancel context.CancelFunc
 }
 
 func (w *cancelFeedOutput) Write(p []byte) (int, error) {
 	w.writes++
+	w.bytes += len(p)
 	w.cancel()
 	return len(p), nil
 }
@@ -68,6 +71,13 @@ func TestFeedHTTPSCancellation(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			body := &observedBody{Reader: strings.NewReader("ads.example\nother.example\n")}
+			if point == "run-write" {
+				var raw strings.Builder
+				for i := range 4000 {
+					fmt.Fprintf(&raw, "n%06d.example\n", i)
+				}
+				body.Reader = strings.NewReader(raw.String())
+			}
 			if point == "run-write-last" {
 				body.Reader = strings.NewReader("ads.example\n")
 			}
@@ -113,6 +123,9 @@ func TestFeedHTTPSCancellation(t *testing.T) {
 			}
 			if requests != wantRequests || body.closed != wantRequests || output.writes != wantWrites {
 				t.Errorf("continued canceled I/O: requests=%d closes=%d writes=%d", requests, body.closed, output.writes)
+			}
+			if point == "run-write" && output.bytes != 32<<10 {
+				t.Errorf("canceled after %d bytes, want one full block", output.bytes)
 			}
 			if (point == "before-request" || point == "response") && body.reads != 0 || point == "body-read" && body.reads != 1 {
 				t.Errorf("body read continued after cancellation: %d", body.reads)

@@ -58,5 +58,5 @@ func EditManual(current io.Reader, expectedSHA256 string, edit ManualEdit, outpu
 			return Artifact{}, err
 		}
 	}
-	return w.artifact(), nil
+	return w.finish()
 }

@@ -42,6 +42,10 @@ Freeze independent literal expectations before implementation:
 | Exact exception on alias name | only that exact trigger removed; target trigger retained |
 | Protected private suffix or infrastructure name | no RPZ trigger, including manual block |
 | Unsorted, duplicate, wrong-source, oversize or short-write run | rejected; no publication |
+| 500,000 sequential synthetic names split at 250,000 | preserve both run digests and generation 123 catalog and RPZ digests, with one write per 32 KiB block or tail plus separate headers |
+| Short write or full count with error on the first data block or final tail of a run, manual edit, catalog or RPZ | stop without retries and return no manifest, artifact or candidate |
+| Manual edit crosses a block boundary and the original digest fails at EOF | leave the first block unpublished, withhold the tail and return no receipt |
+| Cancellation after the first run block or during the final catalog flush | no further run write or RPZ tail respectively, no sealing or native apply, preserve the prior acknowledgement |
 | Missing enrolled source or excess rows attributed to one source | reject even when aggregate counts and run digests match |
 | Duplicate names within a source and across valid runs | accept bounded counts and merge exact provenance |
 | Two million raw names compact to one row per chunk | verify all eight runs and merge to one trigger, skip any further source request and reject the first excess name |

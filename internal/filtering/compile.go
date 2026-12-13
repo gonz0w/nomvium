@@ -2,6 +2,7 @@
 package filtering
 
 import (
+	"bufio"
 	"cmp"
 	"container/heap"
 	"crypto/sha256"
@@ -153,17 +154,32 @@ func (m *manualReader) next() (bool, error) {
 }
 
 type artifactWriter struct {
-	writer io.Writer
+	writer *bufio.Writer
 	sum    hash.Hash
 	size   int64
 }
 
-func newArtifact(w io.Writer) *artifactWriter { return &artifactWriter{writer: w, sum: sha256.New()} }
+// Keep one block per active output. Hash only after the destination has
+// accepted the entire block. The caller retains file sync and close.
+func newArtifact(w io.Writer) *artifactWriter {
+	sum := sha256.New()
+	return &artifactWriter{writer: bufio.NewWriterSize(io.MultiWriter(w, sum), 32<<10), sum: sum}
+}
+
+// Keep the initial catalog and RPZ writes as separate failure and
+// cancellation checkpoints before processing the merged rows.
+func (w *artifactWriter) header(s string) error {
+	if err := w.put(s); err != nil {
+		return err
+	}
+	return w.writer.Flush()
+}
+
 func (w *artifactWriter) put(s string) error {
 	if w.size+int64(len(s)) > MaxArtifactBytes {
 		return ErrLimit
 	}
-	n, err := io.WriteString(w.writer, s)
+	n, err := w.writer.WriteString(s)
 	if err != nil {
 		return err
 	}
@@ -171,11 +187,14 @@ func (w *artifactWriter) put(s string) error {
 		return io.ErrShortWrite
 	}
 	w.size += int64(n)
-	_, _ = io.WriteString(w.sum, s)
 	return nil
 }
-func (w *artifactWriter) artifact() Artifact {
-	return Artifact{w.size, hex.EncodeToString(w.sum.Sum(nil))}
+
+func (w *artifactWriter) finish() (Artifact, error) {
+	if err := w.writer.Flush(); err != nil {
+		return Artifact{}, err
+	}
+	return Artifact{w.size, hex.EncodeToString(w.sum.Sum(nil))}, nil
 }
 
 // ValidateReceipts checks the ordered declarations shared by the compiler
@@ -545,10 +564,10 @@ func compile(p Policy, feeds feedStream, manual io.Reader, catalog, rpz io.Write
 		return empty, err
 	}
 	cw, rw := newArtifact(catalog), newArtifact(rpz)
-	if err := cw.put(CatalogHeader); err != nil {
+	if err := cw.header(CatalogHeader); err != nil {
 		return empty, err
 	}
-	if err := rw.put(fmt.Sprintf("$ORIGIN nomvium-rpz.\n$TTL 60\n@ IN SOA localhost. hostmaster.localhost. ( %d 60 60 86400 60 )\n@ IN NS localhost.\n", generation)); err != nil {
+	if err := rw.header(fmt.Sprintf("$ORIGIN nomvium-rpz.\n$TTL 60\n@ IN SOA localhost. hostmaster.localhost. ( %d 60 60 86400 60 )\n@ IN NS localhost.\n", generation)); err != nil {
 		return empty, err
 	}
 	count, rows := uint64(0), uint64(0)
@@ -620,7 +639,15 @@ func compile(p Policy, feeds feedStream, manual io.Reader, catalog, rpz io.Write
 			return empty, err
 		}
 	}
-	return Candidate{generation, count, cw.artifact(), rw.artifact()}, nil
+	catalogArtifact, err := cw.finish()
+	if err != nil {
+		return empty, err
+	}
+	rpzArtifact, err := rw.finish()
+	if err != nil {
+		return empty, err
+	}
+	return Candidate{generation, count, catalogArtifact, rpzArtifact}, nil
 }
 
 // ResolverFragment is fixed policy source, not an installed configuration or
