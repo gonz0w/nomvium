@@ -263,6 +263,23 @@ writer's confirmed bytes. The operation, generation, acknowledged inputs and
 feed health must still match. Reopening an existing record for recovery
 cannot supply that confirmation.
 
+### Protected name lookups
+
+For each fresh or retained compilation, the publisher builds two lookup
+tables from the current validated policy. The compiler accepts at most 256
+exact entries and 256 suffix entries before collapsing duplicates. Root
+enrollment keeps its tighter limits of 128 infrastructure names and 128
+private suffixes, adding the enrolled feed hosts to the exact entries.
+The suffix table also includes `localhost.`, `local.` and `arpa.`. Neither
+table accumulates feed or manual rows or survives the compilation.
+
+Check the entire canonical name once for exact protection. For suffixes,
+start with the full name and remove one complete leading label at a time.
+An absolute name of at most 254 bytes requires at most 127 suffix lookups.
+This covers the suffix apex and its descendants. An exact entry alone
+protects only the named host. Protection takes precedence over manual
+rules while preserving the source bits in the catalog.
+
 ### Retained policy and manual rules
 
 Trusted manual rules use sorted unique `name. TAB block|except LF` records. Both

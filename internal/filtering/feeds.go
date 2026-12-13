@@ -83,15 +83,13 @@ func dnsName(s string, minimumLabels int) (string, error) {
 		}
 	}
 	s = strings.ToLower(s)
-	s = strings.TrimSuffix(s, ".")
-	if _, err := netip.ParseAddr(s); err == nil {
+	body, absolute := strings.CutSuffix(s, ".")
+	if _, err := netip.ParseAddr(body); err == nil {
 		return "", ErrInput
 	}
-	labels := strings.Split(s, ".")
-	if len(labels) < minimumLabels {
-		return "", ErrInput
-	}
-	for _, label := range labels {
+	labels := 0
+	for label := range strings.SplitSeq(body, ".") {
+		labels++
 		if len(label) < 1 || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
 			return "", ErrInput
 		}
@@ -101,8 +99,11 @@ func dnsName(s string, minimumLabels int) (string, error) {
 			}
 		}
 	}
-	if len(s) > 253 {
+	if labels < minimumLabels || len(body) > 253 {
 		return "", ErrInput
+	}
+	if absolute {
+		return s, nil
 	}
 	return s + ".", nil
 }

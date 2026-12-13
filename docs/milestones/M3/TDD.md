@@ -45,6 +45,10 @@ Freeze independent literal expectations before implementation:
 | Adblock, redirect hosts, wildcard, IP, bad labels, overlong line, truncated I/O | whole candidate rejected |
 | Exact exception on alias name | only that exact trigger removed; target trigger retained |
 | Protected private suffix or infrastructure name | no RPZ trigger, including manual block |
+| Overlapping and repeated suffixes, exact hosts, similar labels and manual overrides | compare catalog reasons, source bits and RPZ bytes, then replay with unchanged and changed protection |
+| 127 labels and the last of 256 entries in each protection list | match the final label or exact entry and reject a 257th entry even if duplicated |
+| Fuzz canonical names, suffixes and exact entries | agree with direct equality and whole-label suffix comparisons including the three built-ins |
+| Compile 1,024 nonmatching rows with and without 128 long suffixes and 128 exact entries | bound extra allocations by policy size and benchmark fresh and retained compilation separately |
 | Unsorted, duplicate, wrong-source, oversize or short-write run | rejected; no publication |
 | 500,000 sequential synthetic names split at 250,000 | preserve both run digests and generation 123 catalog and RPZ digests, with one write per 32 KiB block or tail plus separate headers |
 | Short write or full count with error on the first data block or final tail of a run, manual edit, catalog or RPZ | stop without retries and return no manifest, artifact or candidate |

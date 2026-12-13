@@ -1,5 +1,15 @@
 # Compatibility and evidence
 
+## Protected name lookups — 2026-12-13
+
+With 128 private suffixes and 128 exact names, the [1,024-row fixture](../../internal/filtering/protection_test.go)
+measured 140,082 allocations before [indexing the policy](../milestones/M3/EDD.md#protected-name-lookups)
+and iterating labels directly, and 6,451 afterwards. For 4,096 nonmatching
+rows on macOS arm64, fresh compilation allocated about 26.3 MB per operation
+before and 0.85 MB after. Retained compilation went from 26.6 MB to 1.08 MB.
+These synthetic totals measure cumulative allocation. Peak memory and
+OpenBSD resource qualification still need native measurements.
+
 ## Bounded filter file reads — 2026-12-13
 
 With [local file buffering](../milestones/M3/EDD.md#local-file-reads),
