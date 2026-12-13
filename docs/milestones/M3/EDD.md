@@ -211,6 +211,16 @@ flush_zone success is insufficient: retained flush_zone only expires selected
 entries and is not proved complete cache/in-flight/all-worker settlement.
 No positive installed native capability is supplied by these source changes.
 
+During a feed refresh or manual edit, a failed ledger replacement keeps
+the original writer and prevents reuse of its last confirmed state. A failed
+write or file sync can leave a staged file. From the rename attempt through
+directory sync and verified readback, the replacement outcome can be unknown.
+Even a visible Clean file cannot establish durable completion. After Updating,
+release requires confirmed cleanup and a confirmed Clean transition, including
+cancellation, rejection and successful settlement. If the transition fails,
+report unavailability and retain the last confirmed acknowledgement in memory.
+Recovery must establish the actual installed state before normal work resumes.
+
 Feed workspace closure is old catalog+old RPZ+F runs+new catalog+new RPZ+current
 manual+bounded metadata/temporary overhead: six64MiB groups=384MiB before overhead.512MiB is a
 planning candidate only. New F inherited descriptors/syscalls, file size and

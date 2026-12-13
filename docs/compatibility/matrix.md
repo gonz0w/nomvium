@@ -1,5 +1,18 @@
 # Compatibility and evidence
 
+## Filter ledger ownership — 2026-12-13
+
+The [refresh fixtures](../../internal/adminauth/filter_refresh_test.go) inject
+five storage failures at each of five ledger transitions. They check the
+original lock descriptor, competing opens after rename, the last confirmed
+generation and the boundary for native calls. Policy drift during cleanup
+also prevents release. The [manual publisher fixtures](../../internal/adminauth/filter_factory_darwin_test.go)
+cover lost directory sync after rejection and settlement. The
+[ledger contract](../milestones/M3/EDD.md) keeps the existing file format.
+The intercepted tests cover a live owner only. They cannot establish OpenBSD
+lock behavior, power-loss durability, recovery after process exit or resolver
+settlement.
+
 ## Filter channel completion — 2026-12-13
 
 The [shared reader tests](../../internal/filtering/worker_protocol_test.go)

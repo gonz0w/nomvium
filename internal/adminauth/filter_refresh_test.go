@@ -30,6 +30,7 @@ type filterFilesFixture struct {
 	fd                map[int]*filterNode
 	next              int
 	lockHeld          bool
+	lockFD            int
 	faultPhase, fault string
 	trace             []string
 	afterRename       func(string)
@@ -62,6 +63,9 @@ func (f *filterFilesFixture) pread(fd int, b []byte, off int64) (int, error) {
 	if !ok {
 		return 0, ErrUnavailable
 	}
+	if f.failing("readback") && v == f.nodes[filterNames()[8]] && f.nodes[filterNext] == nil {
+		return 0, ErrUnavailable
+	}
 	if off >= int64(len(v.data)) {
 		return 0, nil
 	}
@@ -71,18 +75,19 @@ func (f *filterFilesFixture) close(fd int) error {
 	if _, ok := f.fd[fd]; !ok {
 		return ErrUnavailable
 	}
-	if f.fd[fd] == f.nodes[filterNames()[7]] {
+	if fd == f.lockFD {
 		f.lockHeld = false
 	}
 	delete(f.fd, fd)
 	return nil
 }
 func (f *filterFilesFixture) openLock() (int, error) { return f.open(filterNames()[7], false) }
-func (f *filterFilesFixture) lock(int) error {
+func (f *filterFilesFixture) lock(fd int) error {
 	if f.lockHeld {
 		return ErrBusy
 	}
 	f.lockHeld = true
+	f.lockFD = fd
 	return nil
 }
 func (f *filterFilesFixture) createNext() (int, error) {
@@ -111,14 +116,17 @@ func (f *filterFilesFixture) write(fd int, b []byte) (int, error) {
 	}
 	return len(b), nil
 }
-func (f *filterFilesFixture) sync(int) error {
-	if len(f.trace) > 0 && f.trace[len(f.trace)-1] == f.faultPhase && f.fault == "sync" {
+func (f *filterFilesFixture) failing(fault string) bool {
+	return f.fault == fault && len(f.trace) > 0 && f.trace[len(f.trace)-1] == f.faultPhase
+}
+func (f *filterFilesFixture) sync(fd int) error {
+	if f.failing("sync") || f.failing("dir-sync") && f.fd[fd] == f.nodes[filterNames()[6]] {
 		return ErrUnavailable
 	}
 	return nil
 }
 func (f *filterFilesFixture) renameNext() error {
-	if len(f.trace) > 0 && f.trace[len(f.trace)-1] == f.faultPhase && f.fault == "rename" {
+	if f.failing("rename") {
 		return ErrUnavailable
 	}
 	f.nodes[filterNames()[8]] = f.nodes[filterNext]
@@ -183,6 +191,7 @@ type filterJobFixture struct {
 	trace          []string
 	closed         int
 	afterRetire    func()
+	onClose        func()
 	onCatalogWrite context.CancelFunc
 }
 
@@ -288,6 +297,9 @@ func (j *filterJobFixture) close() error {
 	j.trace = append(j.trace, "close")
 	if j.closed > 1 {
 		panic("repeated close")
+	}
+	if j.onClose != nil {
+		j.onClose()
 	}
 	if j.fault == "close" {
 		return ErrUnavailable
@@ -490,6 +502,96 @@ func TestFilterConnectedRefreshAndFailures(t *testing.T) {
 		})
 	}
 }
+func TestFilterLedgerFailureRetainsWriter(t *testing.T) {
+	for _, step := range []struct {
+		name, phase, confirmed, writes string
+		closed, applied                int
+	}{
+		{"reserve", "Updating", "Clean", "Updating", 0, 0},
+		{"restore", "Clean", "Updating", "Updating,Clean", 0, 0},
+		{"reject", "Clean", "Updating", "Updating,Clean", 1, 0},
+		{"pending", "Pending", "Updating", "Updating,Pending", 0, 0},
+		{"complete", "Clean", "Pending", "Updating,Pending,Clean", 1, 1},
+	} {
+		for _, fault := range []string{"write", "sync", "rename", "dir-sync", "readback"} {
+			t.Run(step.name+"/"+fault, func(t *testing.T) {
+				s, f := newFilterStoreFixture(t)
+				owner := s.disk.held[7]
+				f.faultPhase, f.fault = step.phase, fault
+				ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+				defer cancel()
+				j, n := &filterJobFixture{store: s}, &filterNativeFixture{}
+				switch step.name {
+				case "restore":
+					f.afterRename = func(phase string) {
+						if phase == "Updating" {
+							cancel()
+						}
+					}
+				case "reject":
+					j.fault = "source"
+				}
+				err := runFilterRefresh(ctx, s, j, n, 100000)
+				if err != ErrUnavailable || strings.Join(f.trace, ",") != step.writes || j.closed != step.closed ||
+					n.calls != step.applied || (step.name == "reserve" || step.name == "restore") && len(j.trace) != 0 {
+					t.Fatalf("err=%v writes=%v job=%v closes=%d native=%d", err, f.trace, j.trace, j.closed, n.calls)
+				}
+				want := checkpointCommitUnknown
+				if fault == "write" || fault == "sync" {
+					want = checkpointUnchanged
+				}
+				if s.disk.outcome != want || s.state.Phase != step.confirmed || s.state.AckGeneration != 7 || s.ready() {
+					t.Fatalf("outcome=%v phase=%s ack=%d ready=%t", s.disk.outcome, s.state.Phase, s.state.AckGeneration, s.ready())
+				}
+				if fault == "dir-sync" || fault == "readback" {
+					// The replacement is already visible. Remove the injected fault
+					// so a competing opener could read even a new Clean record.
+					f.fault = ""
+					var visible filterState
+					if f.nodes[filterNext] != nil || json.Unmarshal(f.nodes[filterNames()[8]].data, &visible) != nil || visible.Phase != step.phase {
+						t.Fatal("fixture missed the post-rename boundary")
+					}
+					other, err := openFilterStore(f)
+					if err == nil || other.ready() {
+						t.Errorf("competing open passed the original writer: ready=%t", other.ready())
+					}
+					other.disk.closeStartup()
+					other.disk.closeLock()
+				}
+				if !f.lockHeld || s.disk.held[7] != owner || f.lockFD != owner || len(f.fd) != 1 || f.fd[owner] != f.nodes[filterNames()[7]] {
+					t.Fatalf("lost sole original writer: held=%t fd=%d open=%d", f.lockHeld, s.disk.held[7], len(f.fd))
+				}
+			})
+		}
+	}
+}
+
+func TestFilterLedgerRevalidationAfterCleanup(t *testing.T) {
+	for _, step := range []struct {
+		phase, jobFault, writes string
+		applied                 int
+	}{
+		{"Updating", "source", "Updating", 0},
+		{"Pending", "", "Updating,Pending", 1},
+	} {
+		t.Run(step.phase, func(t *testing.T) {
+			s, f := newFilterStoreFixture(t)
+			owner := s.disk.held[7]
+			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+			defer cancel()
+			j, n := &filterJobFixture{store: s, fault: step.jobFault}, &filterNativeFixture{}
+			// Revalidation must catch policy drift during cleanup before
+			// attempting the Clean replacement.
+			j.onClose = func() { f.nodes[filterNames()[3]].data[0] = '[' }
+			err := runFilterRefresh(ctx, s, j, n, 100000)
+			if err != ErrUnavailable || j.closed != 1 || n.calls != step.applied || strings.Join(f.trace, ",") != step.writes ||
+				s.state.Phase != step.phase || s.state.AckGeneration != 7 || !f.lockHeld || s.disk.held[7] != owner || s.ready() {
+				t.Fatalf("err=%v writes=%v closed=%d native=%d held=%t", err, f.trace, j.closed, n.calls, f.lockHeld)
+			}
+		})
+	}
+}
+
 func TestFilterUpdateCancellationBoundaries(t *testing.T) {
 	for _, test := range []struct {
 		name, phase, failure, diskTrace, jobTrace string
