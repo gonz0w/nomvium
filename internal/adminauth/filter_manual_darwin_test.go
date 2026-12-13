@@ -126,12 +126,13 @@ func TestFilterManualHeldFiles(t *testing.T) {
 	for _, fault := range []string{"none", "stale", "catalog-hash", "manual-drift", "legacy", "manual-readback", "missing-catalog-source", "late-catalog", "late-rpz", "late-manual-next", "late-current", "late-manual", "handoff-rpz", "handoff-manual", "handoff-current"} {
 		t.Run(fault, func(t *testing.T) {
 			s, disk := newFilterStoreFixture(t)
-			base, e := os.MkdirTemp(filepath.Join("..", "..", ".tools"), "filter-manual-")
-			if e != nil {
+			// Keep a private child so explicit empty-directory checks still
+			// run before the test harness removes the synthetic fixture.
+			base := filepath.Join(t.TempDir(), "base")
+			if e := os.Mkdir(base, 0o700); e != nil {
 				t.Fatal(e)
 			}
-			// Newly-created retained synthetic files only. Root/target metadata
-			// and sync are intercepted; no credentials, child or socket is used.
+			var e error
 			manual := "alias.ads.example.\texcept\n"
 			catalog := "NVFILTER2\nalias.ads.example.\t01\texcept\nx.home.arpa.\t01\tprotected\n"
 			if fault == "missing-catalog-source" {

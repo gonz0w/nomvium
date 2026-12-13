@@ -69,7 +69,7 @@ The 25-second invocation context supplies checkpoints; it does not prove blockin
 stdin/filesystem/entropy/stdout calls finish in25 seconds. Uncertain I/O is never
 abandoned or refunded on deadline.
 
-All real files are newly created retained synthetic Mac fixtures. Full enrollment
+Real files are synthetic Mac fixtures scoped to each test. Full enrollment
 success explicitly projects UID-0 root facts **and stable target directory-link
 facts**. Actual Mac no-follow/flock/write/fsync/rename/readback operations are
 exercised. APFS's unprojected link-count change is retained as a separate honest

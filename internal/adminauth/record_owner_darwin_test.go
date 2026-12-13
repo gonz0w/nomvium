@@ -237,14 +237,7 @@ func reviewCheckpoint(policy string, generation uint64, phase byte) []byte {
 
 func newReviewFiles(t *testing.T) (*reviewFiles, *Bootstrap, *Manager, *fixtureProvider, *Context) {
 	t.Helper()
-	parent := filepath.Join("..", "..", ".tools", "owner-review-fixtures")
-	if err := os.MkdirAll(parent, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	root, err := os.MkdirTemp(parent, "retained-")
-	if err != nil {
-		t.Fatal(err)
-	}
+	root := t.TempDir()
 	f := &reviewFiles{root: root, held: map[int]string{}, calls: map[string]int{}}
 	for _, name := range []string{"/etc/nomvium", "/var/db/nomvium-management"} {
 		if err := os.MkdirAll(f.path(name), 0o700); err != nil {
@@ -263,7 +256,7 @@ func newReviewFiles(t *testing.T) (*reviewFiles, *Bootstrap, *Manager, *fixtureP
 	t.Cleanup(func() {
 		// Only fixture-owned descriptors with independent known-live ownership.
 		// No close retry after uncertainty: injection already closed its FD and
-		// deleted it. Retained files are never removed or rewritten by cleanup.
+		// deleted it. TempDir removes the fixture after this cleanup runs.
 		for fd := range f.held {
 			if err := f.nativeVerifierFiles.close(fd); err != nil {
 				t.Error("fixture close failed")
