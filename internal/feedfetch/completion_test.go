@@ -81,7 +81,7 @@ func TestFeedReadBudgets(t *testing.T) {
 			var requests int
 			var last *paddedFeed
 			var bodies []*countedBody
-			factory := func(string) *http.Client {
+			factory := func(context.Context, string) *http.Client {
 				return &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
 					line := "a.b\n"
 					if sources[requests].Source.Format == "hosts" {
@@ -150,7 +150,7 @@ func TestFeedSortCapacity(t *testing.T) {
 			}
 			body := &countedBody{ReadCloser: io.NopCloser(raw)}
 			requests := 0
-			client := func(string) *http.Client {
+			client := func(context.Context, string) *http.Client {
 				return &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
 					requests++
 					if requests != 1 {
@@ -212,7 +212,7 @@ func TestFeedResponseTrailers(t *testing.T) {
 			}
 			wire += "\r\nc\r\nads.example\n\r\n0\r\n" + tc.trailer + "\r\n"
 			var body *countedBody
-			factory := func(string) *http.Client {
+			factory := func(context.Context, string) *http.Client {
 				return &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
 					resp, err := http.ReadResponse(bufio.NewReader(strings.NewReader(wire)), req)
 					if err != nil {
@@ -254,7 +254,7 @@ func TestWorkerRejectsIncompleteFeedBeforeNextRequest(t *testing.T) {
 				t.Fatal(err)
 			}
 			var requests, closes int
-			factory := func(string) *http.Client {
+			factory := func(context.Context, string) *http.Client {
 				return &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
 					requests++
 					resp := &http.Response{StatusCode: 200, ContentLength: -1}

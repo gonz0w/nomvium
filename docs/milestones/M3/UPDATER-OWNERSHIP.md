@@ -55,7 +55,9 @@ retirement or cleanup retains the original owner.
 F receives only bounded enrolled source/binding data through the private channel,
 not an administrator verifier/manual/private-zone catalog or native operation.
 F rechecks cancellation after decoding that request and before reporting its
-preparation result. Its existing HTTPS preparation checks cancellation between
+preparation result. Each admitted request keeps its own [source deadline](EDD.md#source-deadlines)
+through lookup, connection and response closure. Source expiry alone yields
+a typed rejection while the job is live. HTTPS preparation checks cancellation between
 body reads and inherited run writes and withholds a manifest on observed late
 cancellation, while still closing acquired bodies once. Partial run files remain
 P-owned unpublished staging until the original-child retirement and cleanup gates.

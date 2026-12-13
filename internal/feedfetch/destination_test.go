@@ -126,8 +126,8 @@ func TestFeedRedirectNeverReachesSecondDestination(t *testing.T) {
 			source := filtering.EnrolledSource{Source: filtering.Source{ID: "one", Format: "domains"}, URL: "https://feeds.example/list"}
 			body := &observedBody{Reader: strings.NewReader("ads.example\n")}
 			requests := 0
-			factory := func(host string) *http.Client {
-				c := feedClient(t.Context(), host)
+			factory := func(sourceCtx context.Context, host string) *http.Client {
+				c := feedClient(sourceCtx, host)
 				// Keep the real redirect policy, but intercept all requests.
 				c.Transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
 					requests++
