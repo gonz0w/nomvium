@@ -4,7 +4,6 @@ package feedfetch
 import (
 	"context"
 	"crypto/tls"
-	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -69,7 +68,7 @@ type lazyFeed struct {
 	ctx            context.Context
 	source         filtering.EnrolledSource
 	client         *http.Client
-	body           io.ReadCloser
+	response       *http.Response
 	remaining      int64
 	opened, closed bool
 	closeErr       error
@@ -80,12 +79,27 @@ func (f *lazyFeed) close() error {
 		return f.closeErr
 	}
 	f.closed = true
-	if f.body != nil {
-		f.closeErr = f.body.Close()
+	if f.response != nil {
+		f.closeErr = f.response.Body.Close()
+		f.response = nil
 	}
 	f.client.CloseIdleConnections()
 	return f.closeErr
 }
+
+// Go exposes declared trailer keys before the first read, but can also
+// populate a previously nil map at EOF. Neither may redefine the feed's
+// encoding, range or message framing. Unrelated trailers are ignored.
+func invalidFeedTrailers(trailer http.Header) bool {
+	for key := range trailer {
+		switch http.CanonicalHeaderKey(key) {
+		case "Content-Encoding", "Content-Range", "Content-Length", "Transfer-Encoding", "Trailer":
+			return true
+		}
+	}
+	return false
+}
+
 func (f *lazyFeed) Read(p []byte) (int, error) {
 	if err := f.ctx.Err(); err != nil {
 		return 0, err
@@ -107,8 +121,8 @@ func (f *lazyFeed) Read(p []byte) (int, error) {
 		if e != nil {
 			return 0, filtering.ErrInput
 		}
-		f.body = resp.Body
-		if resp.StatusCode != http.StatusOK || resp.Uncompressed ||
+		f.response = resp
+		if resp.StatusCode != http.StatusOK || resp.Uncompressed || invalidFeedTrailers(resp.Trailer) ||
 			resp.ContentLength < -1 || resp.ContentLength > filtering.MaxSourceBytes {
 			return 0, filtering.ErrInput
 		}
@@ -122,23 +136,27 @@ func (f *lazyFeed) Read(p []byte) (int, error) {
 	if err := f.ctx.Err(); err != nil {
 		return 0, err
 	}
-	n, e := f.body.Read(p)
+	n, e := f.response.Body.Read(p)
 	if err := f.ctx.Err(); err != nil {
 		return 0, err
 	}
-	eof := errors.Is(e, io.EOF)
+	if e != nil && e != io.EOF {
+		return 0, e
+	}
 	if f.remaining >= 0 {
 		if int64(n) > f.remaining {
 			return 0, filtering.ErrInput
 		}
 		f.remaining -= int64(n)
-		if eof && f.remaining != 0 {
+	}
+	if e == io.EOF {
+		if f.remaining > 0 || invalidFeedTrailers(f.response.Trailer) {
 			return 0, filtering.ErrInput
 		}
-	}
-	if eof {
-		if ce := f.close(); ce != nil {
-			return n, ce
+		if f.close() != nil {
+			// Even io.EOF from Close is a failure. Stop before the next
+			// source. Deferred cleanup preserves the original close error.
+			return 0, filtering.ErrInput
 		}
 	}
 	return n, e

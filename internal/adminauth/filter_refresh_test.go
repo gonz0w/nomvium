@@ -13,6 +13,7 @@ import (
 	"math"
 	"strings"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"github.com/gonz0w/nomvium/internal/filtering"
@@ -227,6 +228,9 @@ func (j *filterJobFixture) runs() []io.Reader {
 	r := make([]io.Reader, len(j.manifest.Runs))
 	for i := range r {
 		r[i] = bytes.NewReader(j.buffers[i].Bytes())
+		if j.fault == "run-read-failure" {
+			r[i] = io.MultiReader(r[i], iotest.ErrReader(errors.Join(io.EOF, io.ErrUnexpectedEOF)))
+		}
 	}
 	return r
 }
@@ -304,7 +308,7 @@ func (n *filterNativeFixture) apply(_ context.Context, p filterPlan) ([32]byte, 
 }
 
 func TestFilterConnectedRefreshAndFailures(t *testing.T) {
-	for _, fault := range []string{"none", "source", "manual-drift", "retire", "seal", "seal-drift", "handoff-drift", "close", "native", "pending-write", "pending-sync", "completion-sync"} {
+	for _, fault := range []string{"none", "source", "run-read-failure", "manual-drift", "retire", "seal", "seal-drift", "handoff-drift", "close", "native", "pending-write", "pending-sync", "completion-sync"} {
 		t.Run(fault, func(t *testing.T) {
 			s, f := newFilterStoreFixture(t)
 			if fault == "none" {
@@ -355,7 +359,7 @@ func TestFilterConnectedRefreshAndFailures(t *testing.T) {
 				if len(s.state.Sources) != 1 || s.state.Sources[0].SHA256 != strings.Repeat("1", 64) || s.state.Settlement != strings.Repeat("9", 64) || s.state.AckManual != publisherDigest([]byte("alias.ads.example.\texcept\n")) {
 					t.Fatal("failure replaced last-good provenance")
 				}
-				if fault == "source" || fault == "seal" || fault == "seal-drift" || fault == "manual-drift" {
+				if fault == "source" || fault == "run-read-failure" || fault == "seal" || fault == "seal-drift" || fault == "manual-drift" {
 					if s.state.Phase != "Clean" || s.state.Failure != "source-rejected" || f.lockHeld || n.calls != 0 || strings.Join(f.trace, ",") != "Updating,Clean" {
 						t.Fatal("known pre-effect failure mishandled")
 					}
