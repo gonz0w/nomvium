@@ -1,5 +1,18 @@
 # Compatibility and evidence
 
+## Feed sort capacity — 2026-12-13
+
+The [HTTPS fixtures](../../internal/feedfetch/completion_test.go) exercise
+two million duplicate names, exact completion and refusal before an extra
+request. The [compiler tests](../../internal/filtering/capacity_test.go) check
+the [sort limits](../milestones/M3/EDD.md#sort-capacity-and-duplicate-counts)
+against declared and observed rows and retained source bits.
+The [publisher tests](../../internal/adminauth/filter_refresh_test.go)
+cover startup refusal and rejection before and during compilation.
+The receipt format and limits are unchanged. Earlier inconsistent counts
+can now fail validation. Synthetic fixtures do not qualify feed providers,
+OpenBSD resource usage, resolver settlement or installed recovery.
+
 ## Feed and manual operation validation — 2026-12-13
 
 The [ledger tests](../../internal/adminauth/filter_refresh_test.go) check that

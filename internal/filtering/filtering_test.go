@@ -410,6 +410,9 @@ func FuzzFeedGrammar(f *testing.F) {
 				r[i] = bytes.NewReader(buffers[i].Bytes())
 			}
 			p := Policy{Sources: []Source{s}}
+			if err := p.ValidateManifest(m); err != nil {
+				t.Fatalf("publisher rejected worker declarations: %v", err)
+			}
 			var catalog bytes.Buffer
 			fresh, err := Compile(p, m, r, strings.NewReader(""), &catalog, io.Discard, 1)
 			if err == nil {

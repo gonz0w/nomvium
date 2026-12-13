@@ -108,6 +108,13 @@ Before reader handoff, match each declared run's byte size to its original
 endpoint at retirement. All remaining endpoints must be empty. Recheck the held
 and named observations for every endpoint before opening the manual rules or
 creating compiler outputs. The compiler still checks the streamed run digests.
+
+The chunk limits apply before sorting and deduplication. A repeated name takes
+one row and its full encoded size each time. Stop when a name would require
+a ninth chunk. Skip the next HTTPS request when the eighth chunk has no row
+left or fewer than seven bytes free. At the exact limit, still require complete
+input, successful body closure and verified run output.
+
 Source and run counts must fit their declared byte sizes. Each raw name needs
 at least three bytes and a separator, with an allowance for the missing final
 newline. Hosts needs at least one sink address and separator. Each canonical
@@ -122,6 +129,24 @@ seen in that source for each remaining declared duplicate. A shorter name
 may appear late in the merge. No source can lend another its unused bytes.
 These bounds check consistency with the observed runs. The
 raw-byte receipt and hash come from F and confer no publication authority.
+
+### Sort capacity and duplicate counts
+
+All acknowledged source receipts together can describe at most two million
+raw names across eight chunks. This is separate from the million-record
+catalog limit. For a fresh manifest, each run's omitted duplicates must fit
+both its unused rows and its remaining encoded bytes. Before reading a run,
+bound the shortest row by seven bytes and by the bytes left if every other
+row used 257 bytes. A one-row run gives the exact length.
+
+After verifying each run, use the shortest observed row for each source in
+that run. A source can claim duplicate space only in runs that contain it.
+Also check the total omitted count against the combined free space using
+each run's shortest row. Retained catalogs lack run boundaries. For those,
+charge every observed source bit its encoded row length and reserve at least
+the shortest row seen for that source per missing copy across the 64 MiB
+combined sort budget. These are necessary bounds. They cannot reconstruct
+the original order or prove a particular distribution of duplicates.
 
 ### Feed receipts in durable state
 

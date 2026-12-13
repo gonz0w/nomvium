@@ -24,6 +24,8 @@ const (
 	MaxRecords       = 1000000
 	MaxLine          = 1024
 	chunkRecords     = 250000
+	minRunRowBytes   = int64(len("a.b.\t0\n"))
+	runRowSuffix     = int64(len("\t0\n"))
 )
 
 var (
@@ -243,7 +245,9 @@ func Prepare(inputs []Input, endpoints [MaxSources]io.Writer) (Manifest, error) 
 	rows := make([]string, 0, 4096)
 	encoded := int64(0)
 	total := int64(0)
-	recordCount := uint64(0)
+	needsChunk := func(size int64) bool {
+		return len(rows) == chunkRecords || encoded+size > MaxRunBytes
+	}
 	flush := func() error {
 		if len(rows) == 0 {
 			return nil
@@ -276,7 +280,8 @@ func Prepare(inputs []Input, endpoints [MaxSources]io.Writer) (Manifest, error) 
 	}
 	for i, in := range inputs {
 		limit := min(MaxSourceBytes, MaxInputBytes-total)
-		if feedNameBudget(in.Source.Format, limit) < minFeedNameBytes {
+		if feedNameBudget(in.Source.Format, limit) < minFeedNameBytes ||
+			len(result.Runs) == MaxSources-1 && needsChunk(minRunRowBytes) {
 			// Even one name cannot fit. Do not start a lazy HTTPS request.
 			return empty, ErrLimit
 		}
@@ -296,7 +301,12 @@ func Prepare(inputs []Input, endpoints [MaxSources]io.Writer) (Manifest, error) 
 			}
 			for _, name := range parsed {
 				row := name + "\t" + string(byte('0'+i)) + "\n"
-				if encoded+int64(len(row)) > MaxRunBytes || len(rows) == chunkRecords {
+				if needsChunk(int64(len(row))) {
+					// Compaction cannot refund a slot in a completed sort
+					// chunk. Refuse before buffering a ninth chunk.
+					if len(result.Runs) == MaxSources-1 {
+						return empty, ErrLimit
+					}
 					if err := flush(); err != nil {
 						return empty, err
 					}
@@ -304,12 +314,6 @@ func Prepare(inputs []Input, endpoints [MaxSources]io.Writer) (Manifest, error) 
 				rows = append(rows, row)
 				encoded += int64(len(row))
 				names++
-				recordCount++
-				// Duplicate raw rows are not effective RPZ triggers. Byte/run limits
-				// bound them; the million-trigger limit is enforced after P's merge.
-				if recordCount > MaxInputBytes {
-					return empty, ErrLimit
-				}
 			}
 		}
 		if names == 0 {
