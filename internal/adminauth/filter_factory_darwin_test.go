@@ -73,7 +73,11 @@ func (c *filterChannelFixture) Read(b []byte) (int, error) {
 			return 0, e
 		}
 	}
-	return c.Buffer.Read(b)
+	n, err := c.Buffer.Read(b)
+	if c.fault == "reply-error" && n > 0 && c.Buffer.Len() == 0 {
+		return n, os.ErrDeadlineExceeded
+	}
+	return n, err
 }
 func (c *filterChannelFixture) Close() error {
 	c.closeCount++
@@ -104,7 +108,7 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 		"retire-cancel", "manual-retire-cancel", "retire-timeout", "retire-unknown",
 		"compile-seal-cancel", "manual-compile-edit-cancel",
 		"prelaunch-cancel", "manual-prelaunch-cancel", "manual", "manual-binding", "manual-healthy-binding", "manual-wait", "manual-native",
-		"manual-catalog-count", "manual-catalog-bytes"} {
+		"manual-catalog-count", "manual-catalog-bytes", "reply-error", "manual-reply-error"} {
 		t.Run(scenario, func(t *testing.T) {
 			fault, manualMode := strings.CutPrefix(scenario, "manual")
 			if manualMode {
@@ -440,6 +444,17 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 				return nil
 			}}
 			err = inv.run(ctx)
+			if fault == "reply-error" {
+				_, stageErr := os.Stat(filepath.Join(base, "work-8"))
+				if err != ErrInput || waits != 1 || releases != 1 || channel.closeCount != 1 ||
+					!j.closed || manualOpens != 0 || native.calls != 0 || !os.IsNotExist(stageErr) ||
+					strings.Join(rootFiles.trace, ",") != "Updating,Clean" {
+					t.Fatalf("failed reply: err=%v writes=%v native=%d waits=%d releases=%d closes=%d", err, rootFiles.trace, native.calls, waits, releases, channel.closeCount)
+				}
+				if !manualMode && s.state.Failure != "source-rejected" {
+					t.Fatal("failed feed reply lost the rejection record")
+				}
+			}
 			if fault == "catalog-count" || fault == "catalog-bytes" {
 				_, stageErr := os.Stat(filepath.Join(base, "work-8"))
 				if err != ErrInput || !released || !j.closed || j.work.sealed != nil || native.calls != 0 ||
@@ -562,7 +577,7 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 					t.Fatal("failurepublished")
 				}
 				if fault == "source" || fault == "binding" || fault == "readback" || fault == "prelaunch-cancel" ||
-					fault == "catalog-count" || fault == "catalog-bytes" ||
+					fault == "catalog-count" || fault == "catalog-bytes" || fault == "reply-error" ||
 					fault == "setup-cancel" || runFault || exchangeCanceled || postlaunchCanceled || compileCanceled || retireFault && fault != "retire-unknown" {
 					if s.state.Phase != "Clean" || rootFiles.lockHeld || native.calls != 0 {
 						t.Fatal("knownrejectionlostlastgood")

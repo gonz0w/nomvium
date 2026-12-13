@@ -54,6 +54,35 @@ func TestWorkerActualPreparationAndNegativeResult(t *testing.T) {
 	}
 }
 
+type failedWorkerRequest struct{ *workerChannel }
+
+func (c failedWorkerRequest) Read(p []byte) (int, error) {
+	n, err := c.request.Read(p)
+	if n > 0 && c.request.Len() == 0 {
+		return n, errors.Join(io.EOF, io.ErrUnexpectedEOF)
+	}
+	return n, err
+}
+
+func TestWorkerRequestReadError(t *testing.T) {
+	c := failedWorkerRequest{&workerChannel{}}
+	request := filtering.WorkerRequest{Version: 1,
+		Binding: filtering.Binding{Policy: strings.Repeat("a", 64), Incarnation: "cold-one", Generation: 5},
+		Sources: []filtering.EnrolledSource{{Source: filtering.Source{ID: "one", Format: "domains"}, URL: "https://feeds.example/list"}},
+	}
+	if err := filtering.WriteWorkerRequest(&c.request, request); err != nil {
+		t.Fatal(err)
+	}
+	called := false
+	prepare := func(context.Context, []filtering.EnrolledSource, [filtering.MaxSources]io.Writer) (filtering.Manifest, error) {
+		called = true
+		return filtering.Manifest{}, filtering.ErrInput
+	}
+	if err := worker(t.Context(), c, [filtering.MaxSources]io.Writer{}, prepare); err != filtering.ErrInput || called || c.response.Len() != 0 {
+		t.Fatalf("err=%v prepared=%t response=%d", err, called, c.response.Len())
+	}
+}
+
 type cancelWorkerRequest struct {
 	*workerChannel
 	cancel context.CancelFunc

@@ -1,5 +1,17 @@
 # Compatibility and evidence
 
+## Filter channel completion — 2026-12-13
+
+The [shared reader tests](../../internal/filtering/worker_protocol_test.go)
+cover fragmented reads and errors at header and payload boundaries. The
+[worker](../../internal/feedfetch/worker_test.go), [raw management channel](../../internal/adminauth/filter_management_darwin_test.go)
+and [publisher fixtures](../../internal/adminauth/filter_factory_darwin_test.go)
+exercise the [private channel contract](../milestones/M3/UPDATER-OWNERSHIP.md).
+An incomplete read that returns no bytes now fails immediately. A final
+read error invalidates an otherwise complete frame. The wire format is
+unchanged. These intercepted cases do not qualify native descriptors,
+physical timeouts, child retirement or installed recovery.
+
 ## Retained feed provenance — 2026-12-13
 
 The [compiler cases](../../internal/filtering/manual_test.go) compare fresh

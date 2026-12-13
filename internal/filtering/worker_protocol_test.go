@@ -4,9 +4,11 @@ package filtering
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"io"
 	"strings"
 	"testing"
+	"testing/iotest"
 )
 
 func TestWorkerPrivateBindingAndBounds(t *testing.T) {
@@ -86,3 +88,105 @@ func TestWorkerPrivateBindingAndBounds(t *testing.T) {
 type workerShortWriter struct{}
 
 func (workerShortWriter) Write(p []byte) (int, error) { return len(p) - 1, nil }
+
+// Return the specified status together with the bytes ending at offset.
+// A subsequent read would succeed or return ordinary EOF.
+type frameBoundaryReader struct {
+	*bytes.Reader
+	offset int
+	status error
+}
+
+func (r frameBoundaryReader) Read(p []byte) (int, error) {
+	n, err := r.Reader.Read(p)
+	if n > 0 && int(r.Size())-r.Len() == r.offset {
+		return n, r.status
+	}
+	return n, err
+}
+
+func TestFilterFrameReadBoundaries(t *testing.T) {
+	b := Binding{Policy: strings.Repeat("a", 64), Incarnation: "cold-one", Generation: 8}
+	mb := ManualBinding{Binding: b, Base: 7, Manual: testArtifact("").SHA256, Catalog: testArtifact(CatalogHeader)}
+	request := WorkerRequest{Version: 1, Binding: b, Sources: []EnrolledSource{{Source{"one", "domains"}, "https://feeds.example/list"}}}
+	hello := ManualHello{Version: 1, Binding: mb, Reference: "one", Principal: "admin"}
+	for _, tc := range []struct {
+		name  string
+		write func(io.Writer) error
+		read  func(io.Reader) error
+	}{
+		{"request", func(w io.Writer) error { return WriteWorkerRequest(w, request) },
+			func(r io.Reader) error { _, err := ReadWorkerRequest(r); return err }},
+		{"hello", func(w io.Writer) error { return WriteManualHello(w, hello) },
+			func(r io.Reader) error { _, err := ReadManualHello(r); return err }},
+		{"worker-reply", func(w io.Writer) error {
+			return WriteWorkerResponse(w, WorkerResponse{Version: 1, Binding: b, Kind: "Rejected"})
+		},
+			func(r io.Reader) error { _, err := ReadWorkerResponse(r, b); return err }},
+		{"manual-reply", func(w io.Writer) error {
+			return WriteManualResponse(w, ManualResponse{Version: 1, Binding: mb, Kind: "Rejected"})
+		},
+			func(r io.Reader) error { _, err := ReadManualResponse(r, mb); return err }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var buf bytes.Buffer
+			if err := tc.write(&buf); err != nil {
+				t.Fatal(err)
+			}
+			frame := buf.Bytes()
+			for _, end := range []int{12, len(frame)} {
+				for _, status := range []error{io.EOF, io.ErrUnexpectedEOF, errors.Join(io.EOF, io.ErrUnexpectedEOF)} {
+					for _, split := range []bool{false, true} {
+						var r io.Reader = frameBoundaryReader{bytes.NewReader(frame), end, status}
+						if split {
+							r = iotest.OneByteReader(r)
+						}
+						want := ErrInput
+						if status == io.EOF && end == len(frame) {
+							want = nil
+						}
+						if err := tc.read(r); err != want {
+							t.Fatalf("end=%d status=%v split=%t got %v, want %v", end, status, split, err, want)
+						}
+					}
+				}
+			}
+			if err := tc.read(iotest.OneByteReader(bytes.NewReader(frame))); err != nil {
+				t.Fatalf("fragmented message refused: %v", err)
+			}
+		})
+	}
+}
+
+func FuzzWorkerMessage(f *testing.F) {
+	b := Binding{Policy: strings.Repeat("a", 64), Incarnation: "cold-one", Generation: 8}
+	var request, response bytes.Buffer
+	if err := WriteWorkerRequest(&request, WorkerRequest{Version: 1, Binding: b, Sources: []EnrolledSource{
+		{Source{"one", "domains"}, "https://feeds.example/list"},
+	}}); err != nil {
+		f.Fatal(err)
+	}
+	if err := WriteWorkerResponse(&response, WorkerResponse{Version: 1, Binding: b, Kind: "Rejected"}); err != nil {
+		f.Fatal(err)
+	}
+	f.Add(request.Bytes())
+	f.Add(response.Bytes())
+	f.Add([]byte(workerMagic))
+	f.Fuzz(func(t *testing.T, data []byte) {
+		if len(data) > workerFrameLimit+13 {
+			return
+		}
+		if req, err := ReadWorkerRequest(bytes.NewReader(data)); err == nil {
+			var out bytes.Buffer
+			if WriteWorkerRequest(&out, req) != nil || !bytes.HasPrefix(data, out.Bytes()) {
+				t.Fatal("request did not round trip")
+			}
+		}
+		if resp, err := ReadWorkerResponse(bytes.NewReader(data), b); err == nil {
+			var out bytes.Buffer
+			if WriteWorkerResponse(&out, resp) != nil || !bytes.Equal(data, out.Bytes()) {
+				t.Fatal("response did not round trip exactly")
+			}
+		}
+	})
+}
