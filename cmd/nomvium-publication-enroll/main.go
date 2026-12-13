@@ -3,6 +3,7 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"os"
 
 	"github.com/gonz0w/nomvium/internal/adminauth"
@@ -16,5 +17,13 @@ func main() {
 		fmt.Fprintln(os.Stderr, "initial publication enrollment unavailable; retain partial state")
 		os.Exit(77)
 	}
-	fmt.Fprint(os.Stdout, "NOMVIUM-PUBLICATION/1 RECOVERY\n")
+	if !writeRecovery(os.Stdout) {
+		os.Exit(77)
+	}
+}
+
+func writeRecovery(out io.Writer) bool {
+	const line = "NOMVIUM-PUBLICATION/1 RECOVERY\n"
+	n, err := io.WriteString(out, line)
+	return err == nil && n == len(line)
 }

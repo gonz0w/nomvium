@@ -137,7 +137,7 @@ func enrollInitialPublication(root *publisherStore, openErr error, files ownerFi
 		return management, ErrConfiguration
 	}
 	root.disk.staged = publisherStateBytes(next)
-	if len(root.disk.staged) == 0 || root.disk.commit() != nil {
+	if len(root.disk.staged) == 0 || root.disk.commitBound(management) != nil {
 		return management, ErrUnavailable
 	}
 	root.state = next
