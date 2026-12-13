@@ -171,58 +171,99 @@ func (w *artifactWriter) artifact() Artifact {
 	return Artifact{w.size, hex.EncodeToString(w.sum.Sum(nil))}
 }
 
+// ValidateReceipts checks the ordered declarations shared by the compiler
+// and durable state. It cannot attest the original HTTPS response.
+func (p Policy) ValidateReceipts(receipts []Receipt) error {
+	if !p.valid() || len(receipts) != len(p.Sources) {
+		return ErrInput
+	}
+	var raw int64
+	for i, s := range receipts {
+		if s.Source != p.Sources[i] || s.Bytes < 1 || s.Bytes > MaxSourceBytes || !receiptDigest(s.SHA256) || s.Names < 1 {
+			return ErrInput
+		}
+		nameBytes := feedNameBudget(s.Source.Format, s.Bytes)
+		if nameBytes < 0 || s.Names > uint64(nameBytes/minFeedNameBytes) {
+			return ErrInput
+		}
+		raw += s.Bytes
+	}
+	if raw > MaxInputBytes {
+		return ErrLimit
+	}
+	return nil
+}
+
+func receiptDigest(s string) bool {
+	// Durable publication reserves all-zero digests for missing evidence.
+	return canonicalDigest(s) && s != strings.Repeat("0", sha256.Size*2)
+}
+
+// ValidateManifest checks feed declarations only. The original run files
+// still require independent length, content, ordering and digest checks.
+func (p Policy) ValidateManifest(m Manifest) error {
+	if err := p.ValidateReceipts(m.Sources); err != nil {
+		return err
+	}
+	if len(m.Runs) < 1 || len(m.Runs) > MaxSources {
+		return ErrInput
+	}
+	var names uint64
+	for _, s := range m.Sources {
+		names += s.Names
+	}
+	// Validate the entire declaration before opening the streams. A run is
+	// a de-duplicated sort chunk and cannot exceed the producer's chunk bound.
+	var runBytes int64
+	var runRows uint64
+	for _, r := range m.Runs {
+		if r.Bytes < 1 || r.Bytes > MaxRunBytes || r.Rows < 1 || !receiptDigest(r.SHA256) {
+			return ErrInput
+		}
+		if r.Rows > chunkRecords {
+			return ErrLimit
+		}
+		// Each row is an absolute name, tab, one source digit and LF.
+		const minRowBytes = int64(len("a.b.\t0\n"))
+		const maxRowBytes = int64(254 + len("\t0\n"))
+		if r.Bytes < int64(r.Rows)*minRowBytes || r.Bytes > int64(r.Rows)*maxRowBytes {
+			return ErrInput
+		}
+		runBytes += r.Bytes
+		runRows += r.Rows
+	}
+	if runBytes > MaxInputBytes || runRows > names {
+		return ErrLimit
+	}
+	if runRows < uint64(len(p.Sources)) {
+		return ErrInput
+	}
+	return nil
+}
+
 // Compile runs in P after actual F retirement. It validates every supplied run
 // and independently merges the ACTUAL trusted manual stream, not an F-claimed
 // override revision. Outputs are unpublished staging on failure. No native call,
 // process admission, freshness/HTTPS or durable publication is implied.
 func Compile(p Policy, m Manifest, runs []io.Reader, manual io.Reader, catalog, rpz io.Writer, generation uint32) (Candidate, error) {
 	var empty Candidate
-	if !p.valid() || generation == 0 || manual == nil || catalog == nil || rpz == nil || len(m.Sources) != len(p.Sources) || len(runs) < 1 || len(runs) > MaxSources || len(m.Runs) != len(runs) {
+	if generation == 0 || manual == nil || catalog == nil || rpz == nil || len(m.Runs) != len(runs) {
 		return empty, ErrInput
 	}
-	var raw int64
-	var names uint64
+	if err := p.ValidateManifest(m); err != nil {
+		return empty, err
+	}
+	for _, input := range runs {
+		if input == nil {
+			return empty, ErrInput
+		}
+	}
 	feeds := runFeeds{sourceCount: len(p.Sources)}
 	for i, s := range m.Sources {
-		b, e := hex.DecodeString(s.SHA256)
-		if s.Source != p.Sources[i] || s.Bytes < 1 || s.Bytes > MaxSourceBytes || e != nil || len(b) != 32 || hex.EncodeToString(b) != s.SHA256 || s.Names < 1 {
-			return empty, ErrInput
-		}
-		nameBytes := feedNameBudget(s.Source.Format, s.Bytes)
-		if nameBytes < 0 || s.Names > uint64(nameBytes/minFeedNameBytes) {
-			return empty, ErrInput
-		}
-		raw += s.Bytes
-		names += s.Names
 		feeds.budgets[i] = sourceRunBudget{
 			names:      s.Names,
-			extraBytes: nameBytes - int64(s.Names)*minFeedNameBytes,
+			extraBytes: feedNameBudget(s.Source.Format, s.Bytes) - int64(s.Names)*minFeedNameBytes,
 		}
-	}
-	if raw > MaxInputBytes {
-		return empty, ErrLimit
-	}
-	// Validate the entire declaration before opening the streams. A run is
-	// a de-duplicated sort chunk and cannot exceed the producer's chunk bound.
-	var runBytes int64
-	var runRows uint64
-	for i, r := range m.Runs {
-		digest, err := hex.DecodeString(r.SHA256)
-		if runs[i] == nil || r.Bytes < 1 || r.Bytes > MaxRunBytes || r.Rows < 1 ||
-			err != nil || len(digest) != sha256.Size || hex.EncodeToString(digest) != r.SHA256 {
-			return empty, ErrInput
-		}
-		if r.Rows > chunkRecords {
-			return empty, ErrLimit
-		}
-		if r.Rows > uint64(r.Bytes/int64(len("a.b.\t0\n"))) {
-			return empty, ErrInput
-		}
-		runBytes += r.Bytes
-		runRows += r.Rows
-	}
-	if runBytes > MaxInputBytes || runRows > names {
-		return empty, ErrLimit
 	}
 
 	for i, input := range runs {
@@ -338,7 +379,7 @@ func (f *retainedFeeds) next() (string, uint8, error) {
 // parsed bytes supply no caller, freshness or publication authority. This never
 // fetches feeds and never accepts legacy effective-only catalogs.
 func CompileRetained(p Policy, expected Artifact, current, manual io.Reader, catalog, rpz io.Writer, generation uint32) (Candidate, error) {
-	if !p.valid() || generation == 0 || current == nil || manual == nil || catalog == nil || rpz == nil || expected.Bytes < int64(len(CatalogHeader)) || expected.Bytes > MaxArtifactBytes || !manualDigest(expected.SHA256) {
+	if !p.valid() || generation == 0 || current == nil || manual == nil || catalog == nil || rpz == nil || expected.Bytes < int64(len(CatalogHeader)) || expected.Bytes > MaxArtifactBytes || !canonicalDigest(expected.SHA256) {
 		return Candidate{}, ErrInput
 	}
 	f := &retainedFeeds{lines: newLines(current, expected.Bytes), want: expected, sources: len(p.Sources)}

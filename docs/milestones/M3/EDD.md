@@ -121,6 +121,28 @@ Reserve the minimum byte charge for declared names missing after within-run
 deduplication. These bounds check consistency with the observed runs. The
 raw-byte receipt and hash come from F and confer no publication authority.
 
+### Feed receipts in durable state
+
+P checks declarations after known worker retirement, before requesting run
+readers, opening manual rules or creating compiler outputs. The compiler
+repeats the checks before reading a run. Require nonzero canonical SHA-256
+digests on source and run receipts. A run must contain 7 to 257 bytes per
+declared row in aggregate (absolute name, tab, one source digit and LF).
+The total row count must cover at least one row per enrolled source and
+cannot exceed the declared raw name count. The streamed merge still verifies
+actual coverage, content and provenance.
+
+At startup and on each state transition, check the acknowledged receipts
+against the enrolled order, formats, byte ceilings and minimum name sizes.
+For Pending feed updates also check the candidate source and run declarations.
+For manual changes require the exact acknowledged source receipts and no runs.
+Refuse inconsistent stored evidence without rewriting it or inferring cleanup.
+Valid Updating and Pending records still require recovery. A malformed new
+worker result takes the ordinary rejection path only after known retirement.
+Uncertain cleanup retains the owner.
+
+### Retained policy and manual rules
+
 Trusted manual rules use sorted unique `name. TAB block|except LF` records. Both
 input bytes and resulting catalog/RPZ are bounded64MiB and1M records. Protected
 suffixes and exact infrastructure names come from root policy; protection wins

@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"math"
+	"slices"
 
 	"github.com/gonz0w/nomvium/internal/filtering"
 )
@@ -117,21 +118,24 @@ type filterPrevious struct {
 func validFilterArtifact(a filtering.Artifact) bool {
 	return a.Bytes >= 0 && a.Bytes <= filtering.MaxArtifactBytes && digestText(a.SHA256)
 }
-func validFilterSources(sources []filtering.Receipt, p *filterPolicy) bool {
-	if len(sources) != len(p.Sources) {
-		return false
+func (s *filterState) validManifest(policy filtering.Policy, m filtering.Manifest) bool {
+	switch s.Operation {
+	case "":
+		return policy.ValidateManifest(m) == nil
+	case "Manual":
+		// Manual changes have no updater and must preserve the exact
+		// acknowledged receipts, including raw hashes and counts.
+		return len(m.Runs) == 0 && slices.Equal(m.Sources, s.Sources)
 	}
-	var total int64
-	for i, r := range sources {
-		if r.Source != p.Sources[i].Source || r.Bytes < 1 || r.Bytes > filtering.MaxSourceBytes || !digestText(r.SHA256) || r.Names < 1 || r.Names > filtering.MaxInputBytes {
-			return false
-		}
-		total += r.Bytes
-	}
-	return total <= filtering.MaxInputBytes
+	return false
 }
 func (s *filterState) validate(p *filterPolicy, policy string) bool {
-	if s == nil || s.Version != 1 || s.Policy != policy || s.Incarnation != p.Incarnation || s.MaxGeneration == 0 || s.AckGeneration == 0 || s.AckGeneration > s.MaxGeneration || !validFilterArtifact(s.Catalog) || !validFilterArtifact(s.RPZ) || s.RPZ.Bytes == 0 || s.LastSuccess > s.LastAttempt || !validFilterSources(s.Sources, p) || !digestText(s.Settlement) || !digestText(s.AckManual) {
+	compiler, err := p.compilerPolicy()
+	if err != nil || s == nil || s.Version != 1 || s.Policy != policy || s.Incarnation != p.Incarnation ||
+		s.MaxGeneration == 0 || s.AckGeneration == 0 || s.AckGeneration > s.MaxGeneration ||
+		!validFilterArtifact(s.Catalog) || !validFilterArtifact(s.RPZ) || s.RPZ.Bytes == 0 ||
+		s.LastSuccess > s.LastAttempt || compiler.ValidateReceipts(s.Sources) != nil ||
+		!digestText(s.Settlement) || !digestText(s.AckManual) {
 		return false
 	}
 	if s.Previous != nil && (s.Previous.Generation == 0 || s.Previous.Generation >= s.AckGeneration || !validFilterArtifact(s.Previous.Catalog) || !validFilterArtifact(s.Previous.RPZ) || !digestText(s.Previous.Manual)) {
@@ -147,7 +151,9 @@ func (s *filterState) validate(p *filterPolicy, policy string) bool {
 	case "Updating":
 		return s.MaxGeneration > s.AckGeneration && s.Pending == nil && s.Manifest == nil && s.Manual == "" && (s.Operation == "" || s.Operation == "Manual")
 	case "Pending":
-		return s.MaxGeneration > s.AckGeneration && s.Pending != nil && s.Pending.Generation == s.MaxGeneration && s.Pending.Records <= filtering.MaxRecords && validFilterArtifact(s.Pending.RPZ) && s.Pending.RPZ.Bytes > 0 && s.Pending.Catalog.Bytes >= 0 && s.Pending.Catalog.Bytes <= filtering.MaxArtifactBytes && digestText(s.Pending.Catalog.SHA256) && s.Manifest != nil && validFilterSources(s.Manifest.Sources, p) && (s.Operation == "" && len(s.Manifest.Runs) > 0 && len(s.Manifest.Runs) <= filtering.MaxSources || s.Operation == "Manual" && len(s.Manifest.Runs) == 0) && digestText(s.Manual)
+		return s.MaxGeneration > s.AckGeneration && s.Pending != nil && s.Pending.Generation == s.MaxGeneration &&
+			s.Pending.Records <= filtering.MaxRecords && validFilterArtifact(s.Pending.RPZ) && s.Pending.RPZ.Bytes > 0 &&
+			validFilterArtifact(s.Pending.Catalog) && s.Manifest != nil && s.validManifest(compiler, *s.Manifest) && digestText(s.Manual)
 	}
 	return false
 }

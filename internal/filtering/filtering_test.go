@@ -467,6 +467,45 @@ func TestCompileReconcilesRunProvenance(t *testing.T) {
 	}
 }
 
+func TestCompileManifestBounds(t *testing.T) {
+	source := Source{"one", "domains"}
+	long := strings.Repeat(strings.Repeat("a", 63)+".", 3) + strings.Repeat("b", 61)
+	for _, test := range []string{"maximum", "too-long", "zero-source", "zero-run", "too-few-rows"} {
+		t.Run(test, func(t *testing.T) {
+			p := Policy{Sources: []Source{source}, ProtectedNames: []string{long + "."}}
+			m, readers := prepareTest(t, []Input{{source, strings.NewReader(long)}})
+			if m.Runs[0].Bytes != 257 {
+				t.Fatal("fixture does not reach maximum row length")
+			}
+			switch test {
+			case "too-long":
+				m.Runs[0].Bytes++
+			case "zero-source":
+				m.Sources[0].SHA256 = strings.Repeat("0", 64)
+			case "zero-run":
+				m.Runs[0].SHA256 = strings.Repeat("0", 64)
+			case "too-few-rows":
+				other := m.Sources[0]
+				other.Source.ID = "two"
+				p.Sources = append(p.Sources, other.Source)
+				m.Sources = append(m.Sources, other)
+			}
+			if test != "maximum" {
+				readers[0] = unexpectedFilterRead{t}
+			}
+			var catalog, rpz bytes.Buffer
+			c, err := Compile(p, m, readers, strings.NewReader(""), &catalog, &rpz, 1)
+			if test == "maximum" {
+				if err != nil || c.Records != 0 || !strings.Contains(catalog.String(), long+".\t01\tprotected\n") {
+					t.Fatalf("maximum protected row lost: %v", err)
+				}
+			} else if err != ErrInput || c != (Candidate{}) || catalog.Len()+rpz.Len() != 0 {
+				t.Fatalf("invalid declaration reached staging: %v", err)
+			}
+		})
+	}
+}
+
 func TestCompileReceiptMinimumBytes(t *testing.T) {
 	for _, test := range []struct {
 		format, input string
