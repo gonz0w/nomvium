@@ -35,9 +35,12 @@ private directory, permanent empty lock, verifier and root policy/input; acquire
 the same nonblocking exclusive lifetime first. State and next must be absent.
 Write one O-CP generation-1 Ready checkpoint with the exact catalog, policy digest
 and incarnation, no historical acknowledgement or pending attempt. Reuse bounded
-exclusive next write, fsync/one close, rename, directory sync, exact readback and
-lock-last cleanup. Recheck state absence before rename under the permanent lock;
-all honest writers must obey that lock. Root/malicious same-UID/ABA/mount changes
+exclusive next write and fsync. Close the writer once. Reopen next read-only
+without following links, compare the synced inode and metadata, read the exact
+frame twice through EOF and close the reader once. Recheck the held inputs,
+lock, next name and state absence before rename. Then sync the directory,
+verify the committed file and complete lock-last cleanup. All honest writers
+must obey that lock. Root/malicious same-UID/ABA/mount changes
 remain outside the protected-ancestry assumptions. Never overwrite an existing
 state/next, auto-enroll during serve, retry, recover or delete evidence. Ordinary
 startup then durably advances generation before exposing an owner.

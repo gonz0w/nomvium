@@ -72,10 +72,22 @@ abandoned or refunded on deadline.
 Real files are synthetic Mac fixtures scoped to each test. Full enrollment
 success explicitly projects UID-0 root facts **and stable target directory-link
 facts**. Actual Mac no-follow/flock/write/fsync/rename/readback operations are
-exercised. APFS's unprojected link-count change is retained as a separate honest
-commit-unknown refusal; no production check is weakened. This qualifies neither
+exercised. The original APFS fixture observed a directory link-count change
+after rename and reported commit unknown. The pre-rename input check now
+detects that same change after creation and leaves only the staged file.
+The unprojected test still requires refusal when the link count changes.
+This qualifies neither
 APFS/OpenBSD durability, protected native ancestry, native link-count semantics,
 crash/power-loss behavior nor the strict **134217727-byte** process maximum.
+
+The [management faults](../../internal/adminauth/enrollment_files_darwin_test.go)
+and [publication faults](../../internal/adminauth/publisher_initial_darwin_test.go)
+exercise same-length write corruption, inconsistent second reads, uncertain
+reader close and same-content file replacement. Before rename, require absent
+state, retained next, no retry and lock retention on unknown reader cleanup.
+After ledger rename, replacing the held management checkpoint must leave
+the ledger on disk with an unknown outcome. The command tests inject short
+and failed status writes into each output helper without running the installer.
 
 Default network CLI and an operational listener remain withheld: numeric loopback
 does not authenticate a server, and optional appliance-peer HTTPS ADR0003 does

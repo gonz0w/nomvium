@@ -127,6 +127,9 @@ Record only sanitized stage outcomes and public artifact identities.
 | Completion loss | Drop the reply after durable writes or fail terminal cleanup. Keep the instance out of service even when management reported PREPARED. |
 | Installed acceptance | With all installation media detached, cold boot and restart the same disk. Check independent private A answers, a protected name, blocked and allowed lookups, observed policy generation and controller-independent serving. Retain relink/checksum, cleanup and recovery evidence under #73. |
 
-Only package staging has portable fixture coverage here. Exact native limits,
+Portable checks cover package staging and the existing offline commands'
+[enrollment failure paths](../../testing/operator-review.md). These include
+staged readback and lost status output. They do not exercise an installer
+channel, the actual role transition or target custody. Exact native limits,
 the stock integration, authority for a privileged setup entry and all installed
 observations remain outstanding.

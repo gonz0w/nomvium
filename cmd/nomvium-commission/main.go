@@ -3,6 +3,7 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"os"
 
 	"github.com/gonz0w/nomvium/internal/adminauth"
@@ -19,5 +20,13 @@ func main() {
 		fmt.Fprintln(os.Stderr, "commission unavailable; retain partial state")
 		os.Exit(77)
 	}
-	fmt.Fprint(os.Stdout, "NOMVIUM-COMMISSION/1 PREPARED\n")
+	if !writePrepared(os.Stdout) {
+		os.Exit(77)
+	}
+}
+
+func writePrepared(out io.Writer) bool {
+	const line = "NOMVIUM-COMMISSION/1 PREPARED\n"
+	n, err := io.WriteString(out, line)
+	return err == nil && n == len(line)
 }
