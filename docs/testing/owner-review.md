@@ -35,16 +35,17 @@ Do not claim a new independently executed pre-Go oracle. Existing independently
 frozen A-CORE/A-BOOT/A-HTTP/R-M03/O-CP literal files remain unchanged. Independent
 content review has no working executor; root file/check verification is separate.
 
-Focused Mac tests use newly created retained `.tools/owner-review-fixtures/`
-namespaces, synthetic policy/catalog/session patterns and projected UID-0 facts
+Mac tests use per-test temporary namespaces, synthetic policy/catalog/session
+patterns and projected UID-0 facts
 for synthetic root-role nodes. They exercise actual file descriptors, no-follow,
 flock contention, write/rename/sync/readback and generation 7→8→9, complete A-record
 review with zero candidate persistence, copied retirement, shared budgets and
 late auth refusal. Fault injection covers partial/error reads/writes, sync,
 rename/readback, close uncertainty and retirement ordering. Injected close errors
 occur after a known real fixture close; only the test harness has that independent
-proof. Its cleanup closes remaining known fixture descriptors once and preserves
-all files. This supplies no protected-root-chain or OpenBSD durability proof.
+proof. Its cleanup closes remaining known fixture descriptors once. The Go test
+harness removes the synthetic tree after assertions and descriptor cleanup.
+This supplies no protected-root-chain or OpenBSD durability proof.
 
 Remaining critical path: trusted bounded seed/import enrollment and exact native
 filesystem crash/durability/lifetime qualification; authenticated management
@@ -53,4 +54,4 @@ publisher caller/namespace/fencing contract and selected authoritative backend;
 native apply/query/recovery/stability and strict **134217727-byte** process gate.
 Unannounced VM rollback/live clone remain unsupported. No live credential,
 security setting, production store, DNS, recovery/fencing or deployment operation
-is performed. Draft219 remains a draft.
+is performed.

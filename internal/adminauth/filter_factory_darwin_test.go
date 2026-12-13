@@ -121,21 +121,13 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 			success := fault == "none" || fault == "channel-deadline"
 			s, rootFiles := newFilterStoreFixture(t)
 			var feedFailure string
-			// New retained fixture directory and bounded file handles only. All
-			// process/socket/wait/signal/limit/security boundaries are intercepted.
-			var base string
-			var e error
-			if runFault || fault == "prelaunch-cancel" || setupCanceled || exchangeCanceled || postlaunchCanceled || retireFault || compileCanceled {
-				base = t.TempDir()
-				if e = os.Chmod(base, 0o700); e != nil {
-					t.Fatal(e)
-				}
-			} else {
-				base, e = os.MkdirTemp(filepath.Join("..", "..", ".tools"), "filter-owned-")
-				if e != nil {
-					t.Fatal(e)
-				}
+			// Process, socket, wait, signal, limit and security boundaries are
+			// intercepted. Keep uncertain files until assertions finish.
+			base := t.TempDir()
+			if e := os.Chmod(base, 0o700); e != nil {
+				t.Fatal(e)
 			}
+			var e error
 			manual := filepath.Join(base, "manual")
 			if e = os.WriteFile(manual, []byte("alias.ads.example.\texcept\n"), 0o600); e != nil {
 				t.Fatal(e)
