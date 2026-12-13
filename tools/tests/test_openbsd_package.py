@@ -85,7 +85,9 @@ class OpenBSDPackageTests(unittest.TestCase):
             package.mkdir(parents=True)
             script = package / "build-go.sh"
             script.write_bytes((PACK / script.name).read_bytes())
-            (root / ".go-version").write_text("1.27.4\n")
+            version = (ROOT / ".go-version").read_text()
+            (root / ".go-version").write_text(version)
+            sdk = "go version go" + version.strip()
             tools = root / "bin"
             tools.mkdir()
             go = root / ".tools/go/bin/go"
@@ -110,18 +112,19 @@ class OpenBSDPackageTests(unittest.TestCase):
                 )
 
             cases = [
-                ("OpenBSD", "amd64", "1000", "go version go1.27.4 openbsd/amd64", 0),
-                ("OpenBSD", "arm64", "1000", "go version go1.27.4 openbsd/arm64", 0),
-                ("OpenBSD", "arm64", "1000", "go version go1.27.4 openbsd/amd64", 77),
+                ("OpenBSD", "amd64", "1000", f"{sdk} openbsd/amd64", 0),
+                ("OpenBSD", "arm64", "1000", f"{sdk} openbsd/arm64", 0),
+                ("OpenBSD", "arm64", "1000", f"{sdk} openbsd/amd64", 77),
+                ("OpenBSD", "arm64", "1000", "go version go1.27.4 openbsd/arm64", 77),
                 ("OpenBSD", "arm64", "1000", "go version go1.27.3 openbsd/arm64", 77),
-                ("OpenBSD", "arm64", "0", "go version go1.27.4 openbsd/arm64", 77),
-                ("Darwin", "arm64", "1000", "go version go1.27.4 darwin/arm64", 77),
+                ("OpenBSD", "arm64", "0", f"{sdk} openbsd/arm64", 77),
+                ("Darwin", "arm64", "1000", f"{sdk} darwin/arm64", 77),
             ]
             for *host, expected in cases:
                 with self.subTest(host=host):
                     result = run(*host)
                     self.assertEqual(result.returncode, expected, result.stderr)
-            result = run("OpenBSD", "arm64", "1000", "go version go1.27.4 openbsd/amd64", "stage")
+            result = run("OpenBSD", "arm64", "1000", f"{sdk} openbsd/amd64", "stage")
             self.assertEqual(result.returncode, 77, result.stderr)
             self.assertFalse((package / ".source-package").exists())
 

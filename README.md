@@ -114,8 +114,8 @@ make tools go-toolchain hooks
 make verify
 ```
 
-Python 3.14.7 and Go 1.27.4 are checksum-pinned development tools. The
-[security repair](docs/engineering/go-1.27.4-security-review.md) records official
+Python 3.14.7 and Go 1.27.5 are checksum-pinned development tools. The
+[security repair](docs/engineering/go-1.27.5-security-review.md) records official
 provenance and keeps native qualification separate. Bootstrap
 installs checksum-pinned development tools into ignored `.tools/`. Development-only
 fixtures cover toolchain smoke checks, synthetic signed zones,

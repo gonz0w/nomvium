@@ -92,6 +92,27 @@ class FoundationTests(unittest.TestCase):
         (self.repo / ".go-version").write_text("0.0.0\n")
         self.assertIn("toolchain, .go-version and archive version must agree", self.check().stderr)
 
+    def test_go_archive_pins_match_the_selected_version_and_target(self):
+        path = self.repo / "tools/go-artifacts.json"
+        original = path.read_text()
+        for fault in ("previous-sdk", "swapped-arch", "truncated-digest", "missing-target"):
+            with self.subTest(fault=fault):
+                manifest = json.loads(original)
+                pins = manifest["artifacts"]
+                pin = pins["openbsd_arm64"]
+                if fault == "previous-sdk":
+                    pin["url"] = pin["url"].replace(manifest["version"], "go1.27.4")
+                elif fault == "swapped-arch":
+                    pin["url"] = pins["openbsd_amd64"]["url"]
+                elif fault == "truncated-digest":
+                    pin["sha256"] = pin["sha256"][:-1]
+                else:
+                    del pins["freebsd_amd64"]
+                path.write_text(json.dumps(manifest) + "\n")
+                result = self.check()
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("Go pins:", result.stderr)
+
     def test_audit_profile_cannot_silently_drift_from_its_build_inputs(self):
         root = self.repo / "tools/bootstrap-authority-review"
         self.assertEqual(self.check().returncode, 0)
