@@ -210,6 +210,7 @@ paths, requirement IDs and source identities retain their recorded names.
 | Browser record review | [Operator review](../testing/operator-review.md) | In-memory tests cover no-JavaScript intended-record and before/after tables, exact JSON editor and review export, both revisions, unchanged external provenance, wrap points, escaped-output refusal, and no durable record changes. Native listener and browser accessibility acceptance remain open. |
 | EdgeWall DHCP synchronization | Versioned source/consumer contract | M4 contract and provider evidence pending. |
 | OpenBSD dhcpd export | Adapter candidate | Not implemented or qualified. |
+| Portable owner and filter fixtures | macOS Go tests for owner review, manual edits, factory and resolver staging | Each test uses a private temporary tree. Retention and uncertainty checks run before harness cleanup. Removing synthetic files supplies no native cleanup, durability or release evidence. |
 | Other DHCP providers / DHCPv6 facts | Per-adapter capability | Deferred qualification; no generic support claim. |
 | Management observations | Authorized Go management consumers | No qualified dashboard data contracts. Native fixture statistics, traces and query/publication observations remain research evidence. |
 | BSD Classic dashboards / uPlot | [Dashboard roadmap](../ui/dashboard-roadmap.md) | Draft planning only. No assets or collectors added. M2 status contracts precede the HTML attention view. Qualified aggregate and history contracts precede charts. Proposed budgets and DASH-T01–DASH-T16 remain untested. |

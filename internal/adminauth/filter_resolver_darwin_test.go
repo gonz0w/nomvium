@@ -73,16 +73,8 @@ func TestFilterActualResolverFiles(t *testing.T) {
 			resolverCanceled := strings.HasPrefix(fault, "resolver-cancel-")
 			beforeRotation := fault == "staged-after-readback" || fault == "late-backup-appearance" || fault == "staged-directory-drift" || fault == "staged-config-drift" || resolverCanceled
 			driftCase := strings.HasPrefix(fault, "settlement-") || rotationDrift || beforeRotation || midRotation
-			var base string
+			base := t.TempDir()
 			var e error
-			if driftCase || fault == "late-prior-drift" {
-				base = t.TempDir()
-			} else {
-				base, e = os.MkdirTemp(filepath.Join("..", "..", ".tools"), "filter-resolver-")
-				if e != nil {
-					t.Fatal(e)
-				}
-			}
 			paths := map[string]string{filterNames()[6]: filepath.Join(base, "db"), filterNames()[2]: filepath.Join(base, "manual"), "/var/unbound/nomvium": filepath.Join(base, "rpz"), "/var/unbound/etc": filepath.Join(base, "config")}
 			for _, p := range paths {
 				if e = os.Mkdir(p, 0o700); e != nil {
