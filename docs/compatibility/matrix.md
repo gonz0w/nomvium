@@ -1,5 +1,15 @@
 # Compatibility and evidence
 
+## Feed read limits — 2026-12-13
+
+[Synthetic HTTPS bodies](../../internal/feedfetch/completion_test.go)
+exercise the 16 MiB source and 64 MiB aggregate limits, exact final receipts,
+overflow and refusal before another request. The
+[compiler tests](../../internal/filtering/filtering_test.go) measure reads
+past a declared run or retained catalog length. Only one excess byte reaches
+the parser on overflow. Accepted sizes and formats are unchanged. These tests
+do not measure wire traffic, transport buffering or installed OpenBSD resources.
+
 ## Feed destinations — 2026-12-13
 
 [Intercepted destination checks](../../internal/feedfetch/destination_test.go)

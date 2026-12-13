@@ -61,6 +61,15 @@ failure even if the bytes match an expected digest. Discard the candidate
 and treat any staged output as unpublished. A known rejection after verified
 cleanup preserves the last acknowledged policy and records the failed attempt.
 
+Apply the smaller of 16 MiB and the remaining 64 MiB aggregate allowance
+before buffering each source. Skip the request and reject the job if even
+one name cannot fit (three bytes for `a.b`, six for `:: a.b`). Apply the
+same read discipline to declared run and retained catalog lengths and the
+manual input ceiling. Allow one extra byte solely to detect overflow and
+reject it. At the exact limit require actual EOF, including the final trailer
+and close checks. These bounds cover bytes delivered by the input readers.
+Transport framing and lower-layer buffering have separate costs.
+
 F checks its job context before each HTTPS body read and inherited run write,
 including buffered work after the response arrives. Cancellation observed during
 a read withholds those bytes from parsing. Cancellation during final output or

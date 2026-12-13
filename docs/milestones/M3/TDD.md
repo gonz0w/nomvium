@@ -23,6 +23,10 @@ Freeze independent literal expectations before implementation:
 | Ordinary chunked feed or unrelated timing trailer | accept the same body bytes and canonical run |
 | Final read fails alongside EOF, or body close returns EOF | close once, skip the next request and return a typed rejection without a manifest or error detail |
 | Wrapped or joined EOF after complete feed, run, manual rules or retained catalog | withhold receipts and candidate even when all bytes and digests match |
+| Unknown-length source exceeds 16 MiB or the remaining aggregate allowance | read at most one excess body byte, close once and withhold the manifest |
+| Four full feeds followed by another source, or only five bytes left for hosts | reject without issuing the fifth request |
+| Aggregate reaches exactly 64 MiB with a final `a.b` or `:: a.b` and no newline | require clean completion and preserve the last source identity, size, digest and count |
+| Matching run or retained catalog followed by excess data | read only the first trailing byte and return no candidate |
 | Retired run ends with a read failure after valid rows | record source rejection, preserve the acknowledged generation and provenance, and skip Pending and native apply |
 | Adblock, redirect hosts, wildcard, IP, bad labels, overlong line, truncated I/O | whole candidate rejected |
 | Exact exception on alias name | only that exact trigger removed; target trigger retained |

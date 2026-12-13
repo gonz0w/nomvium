@@ -156,6 +156,38 @@ func TestFeedTerminalReadFailure(t *testing.T) {
 	}
 }
 
+func TestCompilerReadBudgets(t *testing.T) {
+	source := Source{"one", "domains"}
+	p := Policy{Sources: []Source{source}}
+	m, readers := prepareTest(t, []Input{{source, strings.NewReader("a.b")}})
+	run, err := io.ReadAll(readers[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var catalog bytes.Buffer
+	c, err := Compile(p, m, []io.Reader{bytes.NewReader(run)}, strings.NewReader(""), &catalog, io.Discard, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, input := range []string{"run", "retained"} {
+		t.Run(input, func(t *testing.T) {
+			suffix := strings.Repeat("x", MaxLine)
+			var got Candidate
+			var r *strings.Reader
+			if input == "run" {
+				r = strings.NewReader(string(run) + suffix)
+				got, err = Compile(p, m, []io.Reader{r}, strings.NewReader(""), io.Discard, io.Discard, 2)
+			} else {
+				r = strings.NewReader(catalog.String() + suffix)
+				got, err = CompileRetained(p, c.Catalog, r, strings.NewReader(""), io.Discard, io.Discard, 2)
+			}
+			if !errors.Is(err, ErrLimit) || got != (Candidate{}) || r.Len() != len(suffix)-1 {
+				t.Fatalf("read %d trailing bytes, candidate %+v, error %v", len(suffix)-r.Len(), got, err)
+			}
+		})
+	}
+}
+
 func TestPIndependentlyRejectsRunsAndManual(t *testing.T) {
 	for _, wire := range []string{
 		"z.example.\t0\na.example.\t0\n", "a.example.\t0\na.example.\t0\n", "a.example.\t7\n",
