@@ -12,7 +12,23 @@ compression and unsupported source syntax. Hosts accepts only sink addresses
 0.0.0.0/127.0.0.1/::/::1 and explicit reserved localhost preamble names; domain
 lists have exactly one ASCII LDH name per noncomment line. Canonicalize case and
 an optional terminal dot; reject IP literals, wildcards and empty/root labels.
-Comments start with#; names never receive IDNA or permissive Adblock conversion.
+Names never receive IDNA or permissive Adblock conversion.
+
+## Feed fields and comments
+
+Accept LF, CRLF and a final line without a terminator. Reject bare CR, even
+in a comment. Before splitting fields or comparing reserved hosts aliases,
+require printable ASCII or tab in the data portion. Only space and tab
+separate fields. This prevents Unicode case folding and whitespace handling
+from silently accepting an unsupported record.
+
+The first `#` starts a comment, including directly after a name. Check for
+ambiguous rule syntax before discarding the comment. If the first two hashes
+are adjacent or separated solely by characters from `@?$%`, reject the entire
+feed. This includes `site.example##.advert`, `#@#.advert` and `## heading`.
+Allow divider lines containing only hashes, spaces and tabs. Ordinary comments
+such as `# heading` may contain non-ASCII text and later hashes. Include every
+raw byte in the source receipt. Never translate an element rule into a DNS block.
 
 ## HTTPS feed destinations
 

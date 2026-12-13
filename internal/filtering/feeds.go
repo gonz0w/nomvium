@@ -142,7 +142,11 @@ func (l *lines) next() (string, bool, error) {
 	if len(b) == 0 {
 		return "", false, nil
 	}
-	return strings.TrimSuffix(strings.TrimSuffix(string(b), "\n"), "\r"), true, nil
+	line, lf := strings.CutSuffix(string(b), "\n")
+	if lf {
+		line = strings.TrimSuffix(line, "\r")
+	}
+	return line, true, nil
 }
 func (l *lines) digest() string { return hex.EncodeToString(l.sum.Sum(nil)) }
 
@@ -155,8 +159,27 @@ func reservedHost(s string) bool {
 }
 
 func feedNames(line, format string) ([]string, error) {
-	line, _, _ = strings.Cut(line, "#")
-	fields := strings.Fields(line)
+	// A bare CR cannot separate records or hide one inside a comment.
+	if strings.ContainsRune(line, '\r') {
+		return nil, ErrInput
+	}
+	data, comment, _ := strings.Cut(line, "#")
+	// Never reinterpret site.example##.advert as a whole-site block, or
+	// drop an unscoped rule as a comment. Keep hash-only divider lines.
+	if marker, _, found := strings.Cut(comment, "#"); found && strings.Trim(marker, "@?$%") == "" {
+		if strings.Trim(data, " \t") == "" && strings.Trim(comment, "# \t") == "" {
+			return nil, nil
+		}
+		return nil, ErrInput
+	}
+	// Check bytes before Fields or reservedHost can normalize a Unicode
+	// separator or fold a non-ASCII alias into a reserved name.
+	for i := range len(data) {
+		if c := data[i]; c != '\t' && (c < ' ' || c > '~') {
+			return nil, ErrInput
+		}
+	}
+	fields := strings.Fields(data)
 	if len(fields) == 0 {
 		return nil, nil
 	}

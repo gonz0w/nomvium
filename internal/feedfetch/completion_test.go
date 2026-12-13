@@ -180,7 +180,7 @@ func TestFeedResponseTrailers(t *testing.T) {
 }
 
 func TestWorkerRejectsIncompleteFeedBeforeNextRequest(t *testing.T) {
-	for _, fault := range []string{"late-range", "read-failure", "close-failure"} {
+	for _, fault := range []string{"late-range", "read-failure", "close-failure", "element-rule"} {
 		t.Run(fault, func(t *testing.T) {
 			c := &workerChannel{}
 			binding := filtering.Binding{Policy: strings.Repeat("a", 64), Incarnation: "cold-one", Generation: 5}
@@ -228,6 +228,8 @@ type terminalBody struct {
 func (b *terminalBody) Read(p []byte) (int, error) {
 	n := copy(p, "ads.example\n")
 	switch b.fault {
+	case "element-rule":
+		return copy(p, "ads.example\nsite.example##.provider detail\n"), io.EOF
 	case "late-range":
 		b.resp.Trailer = http.Header{"Content-Range": {"bytes 0-11/24"}}
 	case "read-failure":

@@ -1,5 +1,18 @@
 # Compatibility and evidence
 
+## Feed syntax — 2026-12-13
+
+The [feed parser](../../internal/filtering/filtering_test.go) rejects ambiguous
+hash markers, bare carriage returns and non-ASCII fields before normalization.
+Feeds using `## heading` must use an ordinary `# heading` comment instead.
+Hash-only dividers, attached single-hash comments, UTF-8 comment text, tabs
+and CRLF retain their raw provenance. See the
+[field and comment rules](../milestones/M3/EDD.md#feed-fields-and-comments).
+The [worker](../../internal/feedfetch/completion_test.go) and
+[refresh fixtures](../../internal/adminauth/filter_refresh_test.go) check
+rejection before another request or a policy change. Actual provider syntax,
+installed update behavior and native recovery remain unqualified.
+
 ## Feed read limits — 2026-12-13
 
 [Synthetic HTTPS bodies](../../internal/feedfetch/completion_test.go)

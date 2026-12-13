@@ -91,6 +91,67 @@ func TestFeedStrictWholeCandidateFailure(t *testing.T) {
 	}
 }
 
+func TestFeedRuleBoundaries(t *testing.T) {
+	for _, tc := range []struct{ name, format, line string }{
+		{"element", "domains", "site.example##.advert"},
+		{"exception", "domains", "site.example#@#.advert"},
+		{"unscoped", "domains", "\t##.advert"},
+		{"unscoped-exception", "domains", "#@#.advert"},
+		{"extended", "domains", "site.example#?#div"},
+		{"style", "domains", "site.example#$#div"},
+		{"script", "domains", "site.example#@%#script"},
+		{"hosts-element", "hosts", ":: site.example alias.example##.advert"},
+		{"hosts-id", "hosts", ":: site.example###banner"},
+		{"reserved-fold", "hosts", ":: ip6-loopbacK site.example"},
+		{"unicode-space", "hosts", "::\u00a0site.example"},
+		{"unicode-line", "domains", "site.example\u2028# comment"},
+		{"vertical-tab", "domains", "\vsite.example"},
+		{"embedded-return", "hosts", ":: site.example\rother.example"},
+		{"bare-return", "domains", "site.example\r"},
+		{"hidden-record", "domains", "# heading\rsite.example"},
+		{"hash-suffix", "domains", "site.example##"},
+		{"ambiguous-heading", "domains", "## heading"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			good := "valid.example\n"
+			if tc.format == "hosts" {
+				good = "127.0.0.1 valid.example\n"
+			}
+			var out bytes.Buffer
+			in := []Input{
+				{Source{"first", "domains"}, strings.NewReader("first.example\n")},
+				{Source{"second", tc.format}, strings.NewReader(good + tc.line)},
+			}
+			m, err := Prepare(in, [MaxSources]io.Writer{&out})
+			if !errors.Is(err, ErrInput) || !reflect.DeepEqual(m, Manifest{}) || out.Len() != 0 {
+				t.Fatalf("invalid syntax produced %q, error %v", out.String(), err)
+			}
+		})
+	}
+}
+
+func TestFeedCommentProvenance(t *testing.T) {
+	for _, format := range []string{"domains", "hosts"} {
+		source := Source{"one", format}
+		head := "\t#comment with ## and café\r\n########\n \t\n"
+		if format == "hosts" {
+			head += "::1\tIP6-LOOPBACK. localhost\n0.0.0.0\t"
+		}
+		for _, tail := range []string{"#comment", " \t# inline ##.example\r\n", "\t# café\n"} {
+			raw := head + "Ad.Example." + tail
+			m, runs := prepareTest(t, []Input{{source, strings.NewReader(raw)}})
+			h := sha256.Sum256([]byte(raw))
+			want := Receipt{source, int64(len(raw)), hex.EncodeToString(h[:]), 1}
+			if len(m.Sources) != 1 || m.Sources[0] != want || len(runs) != 1 {
+				t.Fatalf("unexpected provenance: %+v", m)
+			}
+			if b, err := io.ReadAll(runs[0]); err != nil || string(b) != "ad.example.\t0\n" {
+				t.Fatalf("wrong run %q, error %v", b, err)
+			}
+		}
+	}
+}
+
 type errorReader struct{}
 
 func (errorReader) Read([]byte) (int, error) { return 0, io.ErrUnexpectedEOF }
@@ -317,28 +378,38 @@ func TestRPZReservedTriggerNamesRefuseWholeCandidate(t *testing.T) {
 }
 
 func FuzzFeedGrammar(f *testing.F) {
-	for _, s := range []string{"ads.example\n", "#comment\nA.Example\n", "||a.example^\n", "a..example\n"} {
+	for _, s := range []string{"ads.example\n", "#comment\nA.Example\n", "||a.example^\n", "a..example\n",
+		"site.example##.advert", "a.b\n#@#.advert", ":: ip6-loopbacK a.b", ":: a.b\t# comment\r\n"} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, data string) {
 		if len(data) > 16384 {
 			return
 		}
-		var buffers [MaxSources]bytes.Buffer
-		var endpoints [MaxSources]io.Writer
-		for i := range endpoints {
-			endpoints[i] = &buffers[i]
+		for _, format := range []string{"domains", "hosts"} {
+			var buffers [MaxSources]bytes.Buffer
+			var endpoints [MaxSources]io.Writer
+			for i := range endpoints {
+				endpoints[i] = &buffers[i]
+			}
+			s := Source{"one", format}
+			m, e := Prepare([]Input{{s, strings.NewReader(data)}}, endpoints)
+			if e != nil {
+				if len(m.Sources)+len(m.Runs) != 0 {
+					t.Fatal("rejected source retained receipts")
+				}
+				continue
+			}
+			h := sha256.Sum256([]byte(data))
+			if len(m.Sources) != 1 || m.Sources[0].Source != s || m.Sources[0].Bytes != int64(len(data)) || m.Sources[0].SHA256 != hex.EncodeToString(h[:]) {
+				t.Fatal("accepted source lost raw provenance")
+			}
+			r := make([]io.Reader, len(m.Runs))
+			for i := range r {
+				r[i] = bytes.NewReader(buffers[i].Bytes())
+			}
+			_, _ = Compile(Policy{Sources: []Source{s}}, m, r, strings.NewReader(""), io.Discard, io.Discard, 1)
 		}
-		s := Source{"one", "domains"}
-		m, e := Prepare([]Input{{s, strings.NewReader(data)}}, endpoints)
-		if e != nil {
-			return
-		}
-		r := make([]io.Reader, len(m.Runs))
-		for i := range r {
-			r[i] = bytes.NewReader(buffers[i].Bytes())
-		}
-		_, _ = Compile(Policy{Sources: []Source{s}}, m, r, strings.NewReader(""), io.Discard, io.Discard, 1)
 	})
 }
 
