@@ -21,16 +21,18 @@ func TestFeedChunkDeclarations(t *testing.T) {
 		{"six-spare-bytes", 40001, 40000, 8<<20 - 6},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			single := Policy{Sources: p.Sources[:1]}
 			m := Manifest{
-				Sources: []Receipt{
-					{p.Sources[0], MaxSourceBytes, strings.Repeat("1", 64), tc.names - 1},
-					{p.Sources[1], 3, strings.Repeat("2", 64), 1},
-				},
-				Runs: []RunReceipt{{tc.size, strings.Repeat("3", 64), tc.rows}},
+				Sources: []Receipt{{single.Sources[0], MaxSourceBytes, strings.Repeat("1", 64), tc.names - 1}},
+				Runs:    []RunReceipt{{tc.size, strings.Repeat("3", 64), tc.rows}},
 			}
+			if err := single.ValidateManifest(m); err != nil {
+				t.Fatal("exact capacity declaration refused", err)
+			}
+			m.Sources[0].Names++
 			var catalog, rpz bytes.Buffer
 			unread := unexpectedFilterRead{t}
-			if c, err := Compile(p, m, []io.Reader{unread}, unread, &catalog, &rpz, 1); err == nil ||
+			if c, err := Compile(single, m, []io.Reader{unread}, unread, &catalog, &rpz, 1); err == nil ||
 				c != (Candidate{}) || catalog.Len()+rpz.Len() != 0 {
 				t.Fatal("impossible chunk reached compilation")
 			}
