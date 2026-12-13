@@ -112,7 +112,10 @@ type lines struct {
 }
 
 func newLines(r io.Reader, limit int64) *lines {
-	return &lines{r: bufio.NewReaderSize(r, MaxLine+2), sum: sha256.New(), limit: limit}
+	// Limit before buffering. Leave one byte for next to detect overflow
+	// so an exact fit must still reach the underlying reader's real EOF.
+	bounded := io.LimitReader(r, limit+1)
+	return &lines{r: bufio.NewReaderSize(bounded, MaxLine+2), sum: sha256.New(), limit: limit}
 }
 func (l *lines) next() (string, bool, error) {
 	if l.done {
@@ -184,6 +187,17 @@ func feedNames(line, format string) ([]string, error) {
 	return out, nil
 }
 
+const minFeedNameBytes = int64(len("a.b "))
+
+// Count a separator per name, credit the optional final newline and
+// reserve the shortest possible sink and separator for a hosts source.
+func feedNameBudget(format string, size int64) int64 {
+	if format == "hosts" {
+		size -= int64(len(":: "))
+	}
+	return size + 1
+}
+
 // Prepare runs in F over enrolled input readers and P-precreated endpoints.
 // It opens no file or connection. On any failure all outputs are partial staging;
 // no Manifest is returned. The caller retains ownership, cleanup and last-good.
@@ -238,7 +252,12 @@ func Prepare(inputs []Input, endpoints [MaxSources]io.Writer) (Manifest, error) 
 		return nil
 	}
 	for i, in := range inputs {
-		l := newLines(in.Reader, MaxSourceBytes)
+		limit := min(MaxSourceBytes, MaxInputBytes-total)
+		if feedNameBudget(in.Source.Format, limit) < minFeedNameBytes {
+			// Even one name cannot fit. Do not start a lazy HTTPS request.
+			return empty, ErrLimit
+		}
+		l := newLines(in.Reader, limit)
 		names := uint64(0)
 		for {
 			line, ok, err := l.next()
@@ -247,9 +266,6 @@ func Prepare(inputs []Input, endpoints [MaxSources]io.Writer) (Manifest, error) 
 			}
 			if !ok {
 				break
-			}
-			if total+l.bytes > MaxInputBytes {
-				return empty, ErrLimit
 			}
 			parsed, err := feedNames(line, in.Source.Format)
 			if err != nil {

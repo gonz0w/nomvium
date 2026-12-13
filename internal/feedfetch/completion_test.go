@@ -5,6 +5,8 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"io"
 	"net/http"
@@ -29,6 +31,101 @@ func (b *countedBody) Read(p []byte) (int, error) {
 func (b *countedBody) Close() error {
 	b.closes++
 	return b.ReadCloser.Close()
+}
+
+// Stream one name followed by comment lines without allocating a full feed.
+type paddedFeed struct {
+	left          int64
+	line, comment string
+}
+
+func (f *paddedFeed) Read(p []byte) (int, error) {
+	if f.left == 0 {
+		return 0, io.EOF
+	}
+	if f.line == "" {
+		f.line = f.comment
+	}
+	n := copy(p[:min(int64(len(p)), f.left)], f.line)
+	f.left -= int64(n)
+	f.line = f.line[n:]
+	return n, nil
+}
+
+func TestFeedReadBudgets(t *testing.T) {
+	const full = filtering.MaxSourceBytes
+	for _, tc := range []struct {
+		name, format string
+		sizes        []int64
+		wantRequests int
+		wantRead     int64
+		valid        bool
+	}{
+		{"unknown source overflow", "domains", []int64{full + 4096}, 1, full + 1, false},
+		{"aggregate full", "domains", []int64{full, full, full, full, 99}, 4, full, false},
+		{"hosts cannot fit", "hosts", []int64{full, full, full, full - 5, 99}, 4, full - 5, false},
+		{"partial budget", "domains", []int64{full, full, full, full - 12, 4096}, 5, 13, false},
+		{"exact budget", "domains", []int64{full, full, full, full - 3, 3}, 5, 3, true},
+		{"exact hosts budget", "hosts", []int64{full, full, full, full - 6, 6}, 5, 6, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var sources []filtering.EnrolledSource
+			for i := range tc.sizes {
+				id := string(rune('a' + i))
+				s := filtering.Source{ID: id, Format: "domains"}
+				if i == len(tc.sizes)-1 {
+					s.Format = tc.format
+				}
+				sources = append(sources, filtering.EnrolledSource{Source: s, URL: "https://feeds.example/" + id})
+			}
+			var requests int
+			var last *paddedFeed
+			var bodies []*countedBody
+			factory := func(string) *http.Client {
+				return &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+					line := "a.b\n"
+					if sources[requests].Source.Format == "hosts" {
+						line = ":: a.b\n"
+					}
+					size := tc.sizes[requests]
+					requests++
+					last = &paddedFeed{left: size, line: line, comment: "#" + strings.Repeat("x", filtering.MaxLine-2) + "\n"}
+					body := &countedBody{ReadCloser: io.NopCloser(last)}
+					bodies = append(bodies, body)
+					return &http.Response{StatusCode: 200, ContentLength: -1, Body: body}, nil
+				})}
+			}
+			var out bytes.Buffer
+			m, err := prepareHTTPS(context.Background(), sources, [filtering.MaxSources]io.Writer{&out}, factory)
+			for _, b := range bodies {
+				if b.closes != 1 {
+					t.Errorf("body closed %d times", b.closes)
+				}
+			}
+			if requests != tc.wantRequests {
+				t.Fatalf("made %d requests, want %d", requests, tc.wantRequests)
+			}
+			if read := tc.sizes[requests-1] - last.left; read != tc.wantRead {
+				t.Errorf("last body read %d bytes, want %d", read, tc.wantRead)
+			}
+			if tc.valid {
+				if err != nil || len(m.Sources) != requests || len(m.Runs) != 1 {
+					t.Fatalf("exact budget refused: %+v %v", m, err)
+				}
+				raw := "a.b"
+				if tc.format == "hosts" {
+					raw = ":: a.b"
+				}
+				sum := sha256.Sum256([]byte(raw))
+				want := filtering.Receipt{Source: sources[requests-1].Source, Bytes: tc.wantRead, Names: 1, SHA256: hex.EncodeToString(sum[:])}
+				if got := m.Sources[requests-1]; got != want {
+					t.Errorf("incorrect final receipt: %+v", got)
+				}
+			} else if !errors.Is(err, filtering.ErrLimit) || len(m.Sources)+len(m.Runs)+out.Len() != 0 {
+				t.Fatalf("wrong rejection: %+v %v", m, err)
+			}
+		})
+	}
 }
 
 func TestFeedResponseTrailers(t *testing.T) {

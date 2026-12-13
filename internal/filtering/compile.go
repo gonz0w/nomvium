@@ -188,12 +188,7 @@ func Compile(p Policy, m Manifest, runs []io.Reader, manual io.Reader, catalog, 
 		if s.Source != p.Sources[i] || s.Bytes < 1 || s.Bytes > MaxSourceBytes || e != nil || len(b) != 32 || hex.EncodeToString(b) != s.SHA256 || s.Names < 1 {
 			return empty, ErrInput
 		}
-		// The shortest name is a.b. Count a separator per name and credit
-		// the optional final newline. Hosts also needs a sink and separator.
-		nameBytes := s.Bytes + 1
-		if s.Source.Format == "hosts" {
-			nameBytes -= int64(len(":: "))
-		}
+		nameBytes := feedNameBudget(s.Source.Format, s.Bytes)
 		if nameBytes < 0 || s.Names > uint64(nameBytes/minFeedNameBytes) {
 			return empty, ErrInput
 		}
@@ -246,8 +241,6 @@ func Compile(p Policy, m Manifest, runs []io.Reader, manual io.Reader, catalog, 
 }
 
 type feedStream interface{ next() (string, uint8, error) }
-
-const minFeedNameBytes = int64(len("a.b "))
 
 type sourceRunBudget struct {
 	names      uint64
