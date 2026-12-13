@@ -41,15 +41,41 @@ func (w filterStageWriter) WriteString(s string) (int, error) {
 	return io.WriteString(w.w, s)
 }
 
+// Copy a blocking file stream through its declared length. Never forward
+// an overflow byte or retry a read that made no progress.
+func copyFilterArtifact(dst io.Writer, src io.Reader, size int64) error {
+	if dst == nil || src == nil || size < 0 || size > filtering.MaxArtifactBytes {
+		return ErrUnavailable
+	}
+	var block [32 << 10]byte
+	for {
+		request := min(int64(len(block)), size)
+		// At the limit request one byte solely to establish EOF.
+		n, err := src.Read(block[:max(1, request)])
+		if n < 0 || int64(n) > request || n == 0 && err == nil || err != nil && err != io.EOF {
+			return ErrUnavailable
+		}
+		if n > 0 {
+			if written, e := dst.Write(block[:n]); e != nil || written != n {
+				return ErrUnavailable
+			}
+			size -= int64(n)
+		}
+		if err == io.EOF {
+			if size != 0 {
+				return ErrUnavailable
+			}
+			return nil
+		}
+	}
+}
+
 func filterReadback(r io.Reader, want filtering.Artifact) error {
 	if r == nil || !validFilterArtifact(want) {
 		return ErrUnavailable
 	}
 	h := sha256.New()
-	// One fixed small copy buffer; a 64MiB RPZ is never materialized in P.
-	var buffer [32768]byte
-	n, e := io.CopyBuffer(h, io.LimitReader(r, filtering.MaxArtifactBytes+1), buffer[:])
-	if e != nil || n != want.Bytes || hex.EncodeToString(h.Sum(nil)) != want.SHA256 {
+	if copyFilterArtifact(h, r, want.Bytes) != nil || hex.EncodeToString(h.Sum(nil)) != want.SHA256 {
 		return ErrUnavailable
 	}
 	return nil

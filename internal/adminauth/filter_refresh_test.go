@@ -325,7 +325,7 @@ func (j *filterJobFixture) verifySeal(filtering.Candidate) error {
 	}
 	return nil
 }
-func (j *filterJobFixture) artifacts(filtering.Candidate) (io.Reader, io.Reader, io.Reader, error) {
+func (j *filterJobFixture) artifacts(filtering.Candidate) (io.Reader, io.Reader, filterManualReader, error) {
 	if j.fault == "handoff-drift" {
 		return nil, nil, nil, ErrUnavailable
 	}

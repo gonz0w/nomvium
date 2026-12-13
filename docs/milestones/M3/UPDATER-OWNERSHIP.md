@@ -96,6 +96,10 @@ replaced or unexpected member stops cleanup.
 Recheck the configured base path against the held root during staging
 and disposal, and recheck each file before unlinking it. Native
 installation and settlement own the current and rollback files.
+The sealed manual section carries its verified length into the resolver
+alongside the catalog and RPZ sizes. Apply the [local file read limits](EDD.md#local-file-reads)
+before syncing each copy. Any length mismatch after Pending keeps the
+original owner and the partial stage for recovery.
 
 Freeze failure expectations: wrong role/FD count/type/access/size/ownership,
 limit cap+1, duplicate/replayed frame, wrong policy/incarnation/generation, short

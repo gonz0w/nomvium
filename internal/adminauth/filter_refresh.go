@@ -19,6 +19,13 @@ func RunManualFilterPublisher(context.Context, io.Reader, io.Writer) error {
 	return ErrNativeQualification
 }
 
+// The ledger stores the manual digest alone. Carry the length from the
+// verified held section so the resolver can also bound this copy exactly.
+type filterManualReader interface {
+	io.Reader
+	Size() int64
+}
+
 // Implementations belong to the fixed original-child/held-staging factory, not
 // HTTP/CLI request handlers. The factory/role/FD issuer remains unqualified.
 type filterUpdateIO interface {
@@ -32,7 +39,7 @@ type filterUpdateIO interface {
 	outputs() (io.Writer, io.Writer, error)
 	seal(context.Context, filtering.Candidate) error // exact readback, file+directory durability
 	verifySeal(filtering.Candidate) error
-	artifacts(filtering.Candidate) (io.Reader, io.Reader, io.Reader, error)
+	artifacts(filtering.Candidate) (io.Reader, io.Reader, filterManualReader, error)
 	close() error // one close per remaining owned descriptor, no file disposal
 }
 type filterPlan struct {

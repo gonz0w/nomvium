@@ -302,10 +302,14 @@ func TestFeedScaleStreamingAndMultiRun(t *testing.T) {
 	}
 	catSum, rpzSum := sha256.New(), sha256.New()
 	cat, rpz := &stagingProbe{dst: catSum}, &stagingProbe{dst: rpzSum}
-	c, e := Compile(Policy{Sources: []Source{s}}, m, []io.Reader{&first, &second}, strings.NewReader(""), cat, rpz, 123)
+	left, right := &fileReadProbe{src: &first}, &fileReadProbe{src: &second}
+	c, e := Compile(Policy{Sources: []Source{s}}, m, []io.Reader{left, right}, strings.NewReader(""), cat, rpz, 123)
 	if e != nil || c.Records != 500000 {
 		t.Fatalf("source-scale compile failed: %v", e)
 	}
+	t.Logf("run reads: %d+%d total=%d", left.calls, right.calls, left.calls+right.calls)
+	left.check(t, m.Runs[0].Bytes)
+	right.check(t, m.Runs[1].Bytes)
 	t.Logf("writes: runs=%d+%d catalog=%d rpz=%d total=%d", a.calls, b.calls, cat.calls, rpz.calls, a.calls+b.calls+cat.calls+rpz.calls)
 	t.Logf("runs=%+v catalog=%+v rpz=%+v", m.Runs, c.Catalog, c.RPZ)
 	a.check(t, m.Runs[0].Bytes, 0)

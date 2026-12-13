@@ -133,6 +133,24 @@ a ninth chunk. Skip the next HTTPS request when the eighth chunk has no row
 left or fewer than seven bytes free. At the exact limit, still require complete
 input, successful body closure and verified run output.
 
+### Local file reads
+
+Read sorted runs, retained catalogs and manual rules with a 32 KiB buffer
+per active stream. A fresh merge needs at most nine such buffers (eight
+runs and one manual reader, 288 KiB total). Retained replay uses two and
+manual editing uses one. These counts cover input buffers only. Keep the
+1,024-byte physical line limit and apply the stream limit plus one byte
+before buffering. The HTTPS parser keeps its 1,026-byte buffer.
+
+For artifact readback and resolver staging, copy in blocks of at most
+32 KiB through the expected byte count. The sealed manual reader supplies
+its length from the held section, including zero after removing the last
+rule. The ledger still records its digest. Require bare EOF at the exact
+length, either with the final bytes or on a one-byte probe. Never copy or
+hash an overflow byte. Reject a stalled file read, truncation, read error,
+short write or write error. These stream checks supplement the file
+identity, size and digest checks on the held and named files.
+
 ### Staging writes
 
 Use one 32 KiB output buffer for the active sorted run in F. P uses one

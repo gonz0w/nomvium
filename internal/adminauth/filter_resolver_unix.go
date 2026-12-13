@@ -87,10 +87,17 @@ func (n *filterResolverNative) apply(ctx context.Context, p filterPlan) ([32]byt
 	if e != nil {
 		return [32]byte{}, e
 	}
+	if cat == nil || rpz == nil || manual == nil {
+		return [32]byte{}, ErrUnavailable
+	}
 	s := p.owner
+	nextManual := filtering.Artifact{Bytes: manual.Size(), SHA256: s.state.Manual}
+	if !validFilterArtifact(nextManual) {
+		return [32]byte{}, ErrUnavailable
+	}
 	n.targets = [3]filterResolverTarget{
 		{name: "filter.catalog", mode: 0o600, current: s.state.Catalog, next: p.candidate.Catalog, input: cat},
-		{name: "filter.manual", mode: 0o600, current: filtering.Artifact{Bytes: -1, SHA256: s.state.AckManual}, next: filtering.Artifact{Bytes: -1, SHA256: s.state.Manual}, input: manual},
+		{name: "filter.manual", mode: 0o600, current: filtering.Artifact{Bytes: -1, SHA256: s.state.AckManual}, next: nextManual, input: manual},
 		{name: "filter.rpz", mode: 0o644, current: s.state.RPZ, next: p.candidate.RPZ, input: rpz},
 	}
 	paths := [3]string{filterNames()[6], filterNames()[2], "/var/unbound/nomvium"}
@@ -212,19 +219,11 @@ func (n *filterResolverNative) apply(ctx context.Context, p filterPlan) ([32]byt
 		if t.created.file.Chmod(t.mode) != nil {
 			return [32]byte{}, ErrUnavailable
 		}
-		var buffer [32768]byte
 		input := filterStageReader{ctx, t.input}
 		output := filterStageWriter{ctx, t.created.file}
-		count, e := io.CopyBuffer(output, io.LimitReader(input, filtering.MaxArtifactBytes), buffer[:])
-		if e != nil || t.next.Bytes >= 0 && count != t.next.Bytes {
+		if copyFilterArtifact(output, input, t.next.Bytes) != nil {
 			return [32]byte{}, ErrUnavailable
 		}
-		// Detect overflow without writing even a cap+1 byte to native staging.
-		var tail [1]byte
-		if extra, end := input.Read(tail[:]); extra != 0 || end != io.EOF {
-			return [32]byte{}, ErrUnavailable
-		}
-		t.next.Bytes = count
 		if ctx.Err() != nil || calls.sync(t.created.file) != nil || ctx.Err() != nil || calls.sync(t.dir.file) != nil {
 			return [32]byte{}, ErrUnavailable
 		}

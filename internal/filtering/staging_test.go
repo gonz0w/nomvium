@@ -52,17 +52,85 @@ func stagingRules() string {
 	return rules.String()
 }
 
+type fileReadProbe struct {
+	src            io.Reader
+	calls, largest int
+	bytes          int64
+}
+
+func (r *fileReadProbe) Read(p []byte) (int, error) {
+	r.calls++
+	r.largest = max(r.largest, len(p))
+	n, err := r.src.Read(p)
+	r.bytes += int64(n)
+	return n, err
+}
+
+// The fixtures fill every read until the last block. Allow one partial
+// line of carry per refill and a final call to establish real EOF.
+func (r *fileReadProbe) check(t *testing.T, size int64) {
+	t.Helper()
+	const block = 32 << 10
+	const usable = block - MaxLine
+	if r.bytes != size || r.largest > block || r.calls > int((size+usable-1)/usable)+1 {
+		t.Errorf("reads=%d largest=%d bytes=%d want=%d", r.calls, r.largest, r.bytes, size)
+	}
+}
+
+func TestFilterLocalInputBlocks(t *testing.T) {
+	s := Source{"one", "domains"}
+	p := Policy{Sources: []Source{s}}
+	feed := &fileReadProbe{src: &generatedNames{end: 2000}}
+	m, runs := prepareTest(t, []Input{{s, feed}})
+	if feed.largest > MaxLine+2 {
+		t.Fatal("local buffering increased feed read-ahead")
+	}
+	raw := stagingRules()
+	var catalog bytes.Buffer
+	rules := &fileReadProbe{src: strings.NewReader(raw)}
+	c, err := Compile(p, m, runs, rules, &catalog, io.Discard, 123)
+	if err != nil || c.Records != 2000 {
+		t.Fatalf("fresh compile failed: %v", err)
+	}
+	rules.check(t, int64(len(raw)))
+	current := &fileReadProbe{src: &catalog}
+	manual := &fileReadProbe{src: strings.NewReader(raw)}
+	got, err := CompileRetained(p, m.Sources, c.Catalog, current, manual, io.Discard, io.Discard, 123)
+	if err != nil || got != c {
+		t.Fatalf("retained replay changed: %+v %v", got, err)
+	}
+	current.check(t, c.Catalog.Bytes)
+	manual.check(t, int64(len(raw)))
+}
+
+func TestFilterLocalLineLimit(t *testing.T) {
+	// Put the overlong line across the first local block boundary.
+	const row = "n000000.ads.example.\tblock\n"
+	var rules strings.Builder
+	for i := range (32 << 10) / len(row) {
+		fmt.Fprintf(&rules, "n%06d.ads.example.\tblock\n", i)
+	}
+	rules.WriteString(strings.Repeat("z", MaxLine) + "\n")
+	raw := rules.String()
+	got, err := EditManual(strings.NewReader(raw), testArtifact(raw).SHA256, ManualEdit{"a.b.", "block"}, io.Discard)
+	if err != ErrLimit || got != (Artifact{}) {
+		t.Fatalf("lost physical line limit: %+v %v", got, err)
+	}
+}
+
 func TestFilterManualStaging(t *testing.T) {
 	raw := stagingRules()
 	want := strings.Replace(raw, "n001900.ads.example.\tblock", "n001900.ads.example.\texcept", 1)
 	var next bytes.Buffer
 	probe := &stagingProbe{dst: &next}
 	edit := ManualEdit{"n001900.ads.example.", "except"}
-	a, err := EditManual(strings.NewReader(raw), testArtifact(raw).SHA256, edit, probe)
+	input := &fileReadProbe{src: strings.NewReader(raw)}
+	a, err := EditManual(input, testArtifact(raw).SHA256, edit, probe)
 	if err != nil || next.String() != want || a != testArtifact(want) {
 		t.Fatalf("manual edit changed across output blocks: %v", err)
 	}
 	probe.check(t, a.Bytes, 0)
+	input.check(t, int64(len(raw)))
 
 	// A bad digest is known only after streaming the original rules.
 	// Never flush a pending tail on this path.
