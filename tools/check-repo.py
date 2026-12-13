@@ -128,12 +128,23 @@ if subprocess.run(["git", "rev-parse", "--is-inside-work-tree"], cwd=ROOT, captu
 
 try:
     version = (ROOT / ".go-version").read_text().strip()
-    artifact_version = json.loads((ROOT / "tools/go-artifacts.json").read_text())["version"]
+    manifest = json.loads((ROOT / "tools/go-artifacts.json").read_text())
+    artifact_version = manifest["version"]
     module = (ROOT / "go.mod").read_text()
     toolchain = re.search(r"^toolchain (\S+)$", module, re.MULTILINE)
     if artifact_version != f"go{version}" or not toolchain or toolchain[1] != artifact_version:
         error("go.mod", "toolchain, .go-version and archive version must agree")
-except (OSError, ValueError, KeyError) as exc:
+    targets = {"darwin_arm64", "freebsd_amd64", "freebsd_arm64", "linux_amd64",
+               "openbsd_amd64", "openbsd_arm64"}
+    archives = manifest["artifacts"]
+    if not isinstance(archives, dict) or set(archives) != targets:
+        error("Go pins", "expected the reviewed development and package targets")
+    else:
+        for target, archive in archives.items():
+            url = f"https://go.dev/dl/go{version}.{target.replace('_', '-')}.tar.gz"
+            if archive["url"] != url or not re.fullmatch(r"[0-9a-f]{64}", archive["sha256"]):
+                error("Go pins", f"invalid archive URL or checksum for {target}")
+except (OSError, ValueError, KeyError, TypeError) as exc:
     error("Go pins", f"unable to verify toolchain consistency: {exc}")
 
 try:

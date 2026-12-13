@@ -1,172 +1,145 @@
 GO PREPROFILE V1
 syscall.syscalln
 syscall.rawsyscalln
-2 464
+2 520
 compress/flate.(*decompressor).Read
 compress/flate.(*decompressor).huffmanBlock
-13 128
+13 61
 compress/flate.(*decompressor).huffmanBlock
 compress/flate.(*decompressor).huffSym
-16 103
-compress/flate.(*decompressor).huffmanBlock
-compress/flate.(*dictDecoder).tryWriteCopy
-127 37
+16 56
 runtime.(*mheap).allocSpan
 runtime.sysUsed
-180 37
+180 53
 runtime.sysUsed
 runtime.sysUsedOS
-2 37
+2 53
 runtime.sysUsedOS
 runtime.madvise
-4 37
-compress/flate.(*decompressor).nextBlock
+4 53
 compress/flate.(*decompressor).huffmanBlock
-26 35
-compress/flate.(*decompressor).huffSym
-bufio.(*Reader).ReadByte
-12 26
-crypto/internal/fips140/sha256.block
-crypto/internal/fips140/sha256.blockSHA2
-2 23
-compress/flate.(*decompressor).huffmanBlock
-compress/flate.(*dictDecoder).writeByte
-25 21
+compress/flate.(*dictDecoder).tryWriteCopy
+127 20
 compress/flate.(*dictDecoder).tryWriteCopy
 runtime.memmove
-11 16
-hash/crc32.archUpdateIEEE
-hash/crc32.ieeeUpdate
-5 13
+11 15
+compress/flate.(*decompressor).huffSym
+bufio.(*Reader).ReadByte
+12 14
 compress/flate.(*decompressor).huffmanBlock
 compress/flate.(*decompressor).huffSym
-86 11
+86 13
+compress/flate.(*decompressor).nextBlock
 compress/flate.(*decompressor).huffmanBlock
-compress/flate.(*dictDecoder).writeCopy
-129 8
-archive/tar.(*Reader).readHeader
-bytes.IndexFunc
-53 7
-bytes.IndexFunc
-bytes.indexFunc
-1 7
+26 12
+compress/flate.(*decompressor).huffmanBlock
+compress/flate.(*dictDecoder).writeByte
+25 10
+hash/crc32.archUpdateIEEE
+hash/crc32.ieeeUpdate
+5 9
 compress/flate.(*decompressor).huffmanBlock
 compress/flate.(*decompressor).moreBits
 100 7
 compress/flate.(*decompressor).huffmanBlock
-compress/flate.(*dictDecoder).availWrite
-133 6
-compress/flate.(*decompressor).huffmanBlock
-compress/flate.(*dictDecoder).histSize
-115 6
-compress/flate.(*decompressor).moreBits
-bufio.(*Reader).ReadByte
-1 6
-archive/tar.(*Reader).readHeader
-archive/tar.(*block).getFormat
-16 5
-archive/tar.(*block).getFormat
-archive/tar.(*block).computeChecksum
-4 5
-compress/flate.(*decompressor).Read
-runtime.memmove
-3 5
 compress/flate.(*dictDecoder).writeCopy
-runtime.memmove
-15 5
-compress/flate.(*decompressor).huffmanBlock
-compress/flate.(*dictDecoder).availWrite
-26 4
-compress/flate.(*decompressor).nextBlock
-compress/flate.(*decompressor).readHuffman
-21 3
-archive/tar.(*parser).parseOctal
-bytes.Trim
-6 2
+129 7
+crypto/internal/fips140/sha256.block
+crypto/internal/fips140/sha256.blockSHA2
+2 7
+archive/tar.(*Reader).readHeader
+bytes.IndexFunc
+53 5
+bytes.IndexFunc
 bytes.indexFunc
-archive/tar.(*Reader).readHeader.func1
-4 2
+1 5
 compress/flate.(*decompressor).readHuffman
 compress/flate.(*huffmanDecoder).init
-93 2
-internal/runtime/maps.(*table).split
-internal/runtime/maps.(*table).uncheckedPutSlot
-36 2
-runtime.mProf_Malloc
-runtime.stkbucket
-13 2
-runtime.netpoll
-runtime.kevent
-20 2
+93 5
+bytes.indexFunc
+unicode/utf8.DecodeRune
+3 3
+compress/flate.(*decompressor).Read
+runtime.memmove
+3 3
+compress/flate.(*decompressor).huffmanBlock
+compress/flate.(*dictDecoder).histSize
+115 3
+internal/runtime/maps.(*table).reset
+internal/runtime/maps.(*ctrlGroup).setEmpty
+8 3
+internal/runtime/maps.newTable
+internal/runtime/maps.(*table).reset
+21 3
+archive/tar.(*Reader).readHeader
+archive/tar.(*block).getFormat
+16 2
+archive/tar.(*block).getFormat
+archive/tar.(*block).computeChecksum
+4 2
+compress/flate.(*decompressor).huffmanBlock
+compress/flate.(*dictDecoder).availWrite
+26 2
+compress/flate.(*decompressor).huffmanBlock
+compress/flate.(*dictDecoder).availWrite
+133 2
+compress/flate.(*decompressor).moreBits
+bufio.(*Reader).ReadByte
+1 2
+compress/flate.(*decompressor).readHuffman
+compress/flate.(*decompressor).huffSym
+43 2
+compress/flate.(*dictDecoder).writeCopy
+runtime.memmove
+15 2
+runtime.(*mcentral).uncacheSpan
+runtime.(*spanSet).push
+40 2
 runtime.preemptM
 runtime.signalM
 17 2
+runtime.schedule
+runtime.execute
+95 2
 runtime.signalM
 runtime.pthread_kill
 1 2
-runtime.stkbucket
-internal/runtime/atomic.(*UnsafePointer).Load
-33 2
-archive/tar.(*Reader).readHeader
-archive/tar.(*parser).parseString
-48 1
-compress/flate.(*decompressor).huffSym
-runtime.asyncPreempt
-25 1
-compress/gzip.(*Reader).Read
-gcWriteBarrier
-6 1
-github.com/gonz0w/nomvium/tools/internal/bootstrapauthority.archiveName
-strings.Split
-14 1
-github.com/gonz0w/nomvium/tools/internal/bootstrapauthority.readAndCheck
-compress/gzip.(*Reader).Read
+bytes.IndexByte
+internal/bytealg.IndexByteString
 1 1
+compress/flate.(*dictDecoder).writeCopy
+runtime.memmove
+34 1
+github.com/gonz0w/nomvium/tools/internal/bootstrapauthority.(*Bundle).verifyAssets
+runtime.mapassign_faststr
+99 1
+github.com/gonz0w/nomvium/tools/internal/bootstrapauthority.applySourceDelta
+bytes.IndexByte
+30 1
 github.com/gonz0w/nomvium/tools/internal/bootstrapauthority.scanSources
 github.com/gonz0w/nomvium/tools/internal/bootstrapauthority.archiveName
 26 1
-internal/runtime/maps.(*table).uncheckedPutSlot
-internal/runtime/maps.(*ctrlGroup).set
-33 1
-runtime.(*mcentral).cacheSpan
-runtime.deductSweepCredit
-3 1
-runtime.(*mcentral).uncacheSpan
-runtime.(*spanSet).push
-40 1
-runtime.(*mheap).initSpan
-runtime.(*mspan).init
-3 1
-runtime.(*mspan).initHeapBits
-runtime.memclrNoHeapPointers
-8 1
-runtime.(*timers).check
-runtime.nanotime
-11 1
-runtime.findRunnable
-runtime.(*timers).check
-26 1
-runtime.mallocgc
-runtime.mallocgcSmallNoScanSC6
-15 1
-runtime.mallocgc
-runtime.mallocgcSmallNoscan
-58 1
-runtime.mallocgcSmallNoScanSC6
-runtime.(*mspan).base
-64 1
-runtime.markroot.func1
-runtime.suspendG
-18 1
-runtime.memclrNoHeapPointersChunked
-runtime.memclrNoHeapPointers
-15 1
-runtime.schedule
-runtime.findRunnable
-29 1
-runtime.semawakeup
-runtime.pthread_cond_signal
+runtime.bgscavenge
+runtime.(*scavengerState).run
 7 1
+runtime.findRunnable
+runtime.unlock
+88 1
+runtime.mallocgc
+runtime.mallocgcSmallNoScanSC2
+15 1
+runtime.pcvalue
+runtime.step
+69 1
 runtime.sweepone
-runtime.(*mheap).nextSpanForSweep
-19 1
+runtime.(*sweepLocked).sweep
+37 1
+runtime.unlock
+runtime.unlockWithRank
+1 1
+runtime.unlockWithRank
+runtime.unlock2
+1 1
+strconv.ParseUint
+internal/strconv.ParseUint
+1 1

@@ -1,5 +1,12 @@
 # Compatibility and evidence
 
+## Commissioning toolchain — 2026-12-13
+
+The [Go 1.27.5 review](../engineering/go-1.27.5-security-review.md) covers
+six SDK pins and the Darwin arm64 profile capture. Package preflight fixtures
+accept the selected SDK for the matching OpenBSD architecture and reject
+1.27.4. Native package and installed qualification remain open.
+
 ## Runtime resource policy rebaseline —2026-10-22
 
 The [adopted runtime contract](../milestones/M2/publisher-runtime-rebaseline.md)
