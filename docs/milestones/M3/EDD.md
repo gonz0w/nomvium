@@ -139,10 +139,22 @@ both its unused rows and its remaining encoded bytes. Before reading a run,
 bound the shortest row by seven bytes and by the bytes left if every other
 row used 257 bytes. A one-row run gives the exact length.
 
-After verifying each run, use the shortest observed row for each source in
-that run. A source can claim duplicate space only in runs that contain it.
-Also check the total omitted count against the combined free space using
-each run's shortest row. Retained catalogs lack run boundaries. For those,
+After verifying each run, retain its receipt and the shortest observed row
+for each source in it. At the end of the merge, compute a lower bound on the
+encoded bytes needed by each source's omitted copies. Use the shortest rows
+first, up to that run's free row and byte limits. A longer row must be charged
+when the cheaper slots run out. Subtract the tab, source digit and LF per copy
+to check the remaining raw input allowance.
+
+Check each nonempty group of sources claiming duplicates. Eight sources give
+at most 255 groups. For each group, count a run's spare space once and only
+if the run contains a member of the group. Use its shortest row from that
+group to bound the number of copies. Also compare the sum of the members'
+minimum encoded costs with the available bytes. This catches competing claims
+even when other runs have spare capacity. The check uses at most eight run
+summaries and needs no further file reads.
+
+Retained catalogs lack run boundaries. For those,
 charge every observed source bit its encoded row length and reserve at least
 the shortest row seen for that source per missing copy across the 64 MiB
 combined sort budget. These are necessary bounds. They cannot reconstruct

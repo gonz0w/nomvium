@@ -43,6 +43,9 @@ Freeze independent literal expectations before implementation:
 | Two million raw names compact to one row per chunk | verify all eight runs and merge to one trigger, skip any further source request and reject the first excess name |
 | Raw names exceed eight chunks, or omitted names cannot fit the declared runs' remaining rows and bytes | refuse inconsistent receipts at startup and reject an invalid manifest before reading runs or staging compiler output |
 | A source would have to borrow space in a run where it has no row, or multiple sources jointly exceed the available space | reject during merge, withhold sealing, preserve last-good policy and skip native apply |
+| Two sources fill 250,000 rows while another run has space, including a pair among eight sources | accept the exact fit with all source bits and refuse one extra claimed name in the pair |
+| Mixed 32-byte and 64-byte rows fill 8 MiB before compaction | accept the exact fit and reject an extra copy even with free row slots |
+| The source's shortest name occurs only in a full chunk | charge the longer duplicates in another chunk, accept the exact raw length and reject one byte less regardless of merge order |
 | Long duplicate names at the exact encoded byte ceiling or one copy over | accept the exact fit and reject excess copies in fresh and retained compilation, including all eight source bits |
 | Invalid later run declaration or overlarge chunk | refuse before reading any run |
 | Retired endpoint changes before reader handoff, a declared size differs, or an unused endpoint contains data | reject before opening manual rules or creating compiler artifacts |
