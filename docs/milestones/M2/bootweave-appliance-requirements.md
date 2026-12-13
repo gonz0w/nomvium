@@ -96,23 +96,23 @@ output does not establish a complete appliance audit/health service.
 
 ## Bootweave handoff for the first OpenBSD 8.0 target
 
-On 2026-11-29 Cam selected Bootweave's production handoff for the first
-Nomvium installer investigation. Resume integration when Bootweave's
-[first usable installer](https://github.com/gonz0w/bootweave/issues/96)
-delivers its authenticated entry and same-target package/setup handoff for
-the OpenBSD 8.0/amd64 BIOS VM. Follow [installer PR #94](https://github.com/gonz0w/bootweave/pull/94)
-and the [Nomvium consumer issue](https://github.com/gonz0w/bootweave/issues/98).
-Bootweave's [main-branch planner syntax](https://github.com/gonz0w/Bootweave/blob/5b0dd8a75280e90aa88f4e2254f587203cd1b1c9/docs/configuration/author-guide.md)
-accepts 7.9/amd64 metadata and prints an advisory.
+Cam selected Bootweave's production handoff on 2026-11-29.
+[Bootweave PR #94](https://github.com/gonz0w/bootweave/pull/94) delivered
+the generic installer for an OpenBSD 8.0/amd64 BIOS VM. The
+[reference installation](https://github.com/gonz0w/bootweave/pull/94#issuecomment-7264603727)
+used Arxwall. The [Nomvium consumer](https://github.com/gonz0w/bootweave/issues/98)
+requires its own package, setup, first boot and restart evidence.
 
-The [stock installer candidate](https://github.com/gonz0w/bootweave/blob/92dd352704f180358c81fa03ffa857db501ed0ee/docs/design/stock-installer-source.md)
-defines a consumer package, a package-owned setup executable, its measured
-digest and fixed arguments. The supervisor holds the original target from
-before the stock install and offers its mounted root on the private setup
-channel. The candidate restricts descriptor 7 to the reviewed setup step.
-Completion requires durable writes, retirement, the supervisor's reply and
-terminal checks. At this revision, the production media entry and consumer
-handshake still need integration.
+Use the [merged stock setup contract](https://github.com/gonz0w/bootweave/blob/304b6dc2c058af43d89306082c9a69433e8d03cd/docs/design/stock-installer-source.md)
+for the consumer review. The public setup declaration identifies a package,
+a package-owned executable, its measured digest and fixed arguments.
+The supervisor retains the original target and offers the held mounted root
+once on the private setup channel. Only the reviewed setup may retain that
+channel on descriptor 7. Nomvium must verify the live handoff before writes,
+complete durable writes, readback and resource retirement, and wait for the
+supervisor's confirmation. Missing acknowledgement leaves a partial install.
+The supervisor separately checks channel closure, original child exit and
+target release. A successful reference boot supplies no authority to retry.
 
 Nomvium's existing commission command is a nonroot, zero-argument management
 operation. Selecting it directly as Bootweave's privileged setup executable

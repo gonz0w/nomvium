@@ -20,3 +20,31 @@ Each milestone retains previous accepted behavior. Add design/test packets as a
 milestone becomes active; avoid speculative detailed future APIs. M1 answers the
 native questions that determine M2's apply, privilege and persistence contracts.
 M5 acceptance does not automatically authorize installing or migrating live DNS.
+
+## Release sequence
+
+Use the [execution queue](https://github.com/users/gonz0w/projects/3/views/6)
+for open work and the [Ready view](https://github.com/users/gonz0w/projects/3/views/3)
+for authorized pickup. Check native prerequisites before starting. Queue position
+alone grants no execution authority.
+
+M1 has two paths that can advance independently. The protocol and namespace
+matrix feeds recovery testing. Native bootstrap and matched probes feed
+collector and continuity testing. Both paths must supply their evidence
+before the reference load, soak and backend decision. The
+[frozen profile](M1/QUALIFICATION-PROFILE.md) defines the comparison.
+The [installer handoff](M2/bootweave-appliance-requirements.md) has its own
+package, commissioning and restart checks.
+
+## Dashboard pickup
+
+The [dashboard roadmap](../ui/dashboard-roadmap.md) is documentation-only planning
+with uPlot selected for future qualified time series. No public management contract
+or product telemetry is qualified today; M1 remains native research, not UI work.
+After backend/apply adoption and an approved M2 PRD/EDD/Test Design, start with a
+bounded HTML service/publication attention snapshot. A first uPlot resolution panel
+requires separately approved aggregate/history semantics and dependency review.
+Zone/activity views follow M2 contracts; filtering and DHCP views follow M3/M4
+contracts and native evidence. M5 retains combined stability and explicit acceptance.
+The plan owns proposed budgets and stable DASH requirement/test IDs; it neither
+approves implementation nor chooses future API routes, storage or collectors.

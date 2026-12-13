@@ -211,6 +211,8 @@ paths, requirement IDs and source identities retain their recorded names.
 | EdgeWall DHCP synchronization | Versioned source/consumer contract | M4 contract and provider evidence pending. |
 | OpenBSD dhcpd export | Adapter candidate | Not implemented or qualified. |
 | Other DHCP providers / DHCPv6 facts | Per-adapter capability | Deferred qualification; no generic support claim. |
+| Management observations | Authorized Go management consumers | No qualified dashboard data contracts. Native fixture statistics, traces and query/publication observations remain research evidence. |
+| BSD Classic dashboards / uPlot | [Dashboard roadmap](../ui/dashboard-roadmap.md) | Draft planning only. No assets or collectors added. M2 status contracts precede the HTML attention view. Qualified aggregate and history contracts precede charts. Proposed budgets and DASH-T01–DASH-T16 remain untested. |
 | Personal deployment | Identified release candidate | Prohibited until stability acceptance. |
 | Public authoritative hosting | Later independent scope | Deferred. |
 | Initial serviced-query timer probes | [Cumulative six-target research patch](../testing/initial-timer-placement.md) | Portable actual-source fixtures verify initial timer tagging, real library-return capture, generation/re-arm/cancellation, saved dispatch/initial callbacks and retirement/reuse/fault paths. The core and earlier service-only artifact remain unchanged. Response/delay/pending/socket/reply/action placement, native diagnostic compilation/emission, collector and complete matrix remain pending. No native support, runtime fix or broader acceptance. |

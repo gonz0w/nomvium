@@ -38,9 +38,10 @@ allocation, serialization, persistence and recovery are not implemented here.
 The broader M2 packet and M1 backend/publication/privilege/recovery decisions
 remain incomplete. #63 is materially advanced, not wholly closed. #64 gains a
 bounded implementation after scoped review; its native publication and ownership
-acceptance remains open. #177's closed issue state does not establish its unchecked
-bootstrap criteria. #212's denied metadata is untouched. Native construction,
-ownership/lifetime/memory and the strict 134217727-byte gate remain unchanged.
+acceptance remains open. The [portable cleanup repair](https://github.com/gonz0w/nomvium/pull/213)
+covers #212. [Bootstrap qualification](https://github.com/gonz0w/nomvium/issues/177)
+still requires native construction, ownership, lifetime and memory evidence
+within the strict 134217727-byte gate.
 
 The [administrator access decision](admin-access-decision.md) and its scoped
 [PRD](admin-access-PRD.md), [EDD](admin-access-EDD.md) and
