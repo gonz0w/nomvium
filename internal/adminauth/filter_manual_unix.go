@@ -5,6 +5,8 @@ package adminauth
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"io"
 	"os"
 	"syscall"
@@ -86,14 +88,38 @@ func (w *filterWork) compileManual(ctx context.Context, s *filterStore, expected
 	if e = ctx.Err(); e != nil {
 		return empty, filtering.Artifact{}, e
 	}
+	// Hash the manual bytes consumed in each pass. A later readback alone
+	// cannot detect a different valid rule restored before sealing.
+	compile := func(file *os.File, rules filtering.Artifact, generation uint32, catalog, rpz io.Writer) (filtering.Candidate, error) {
+		sum := sha256.New()
+		input := io.TeeReader(io.NewSectionReader(file, 0, rules.Bytes), sum)
+		c, err := filtering.CompileRetained(policy, s.state.Sources, expected.catalog,
+			filterStageReader{ctx, io.NewSectionReader(w.currentCatalog.file, 0, f.size)},
+			filterStageReader{ctx, input}, filterStageWriter{ctx, catalog}, filterStageWriter{ctx, rpz}, generation)
+		if err != nil {
+			return empty, err
+		}
+		if ctx.Err() != nil || hex.EncodeToString(sum.Sum(nil)) != rules.SHA256 {
+			return empty, ErrUnavailable
+		}
+		return c, nil
+	}
+	// Replay the acknowledged generation from the held catalog and original
+	// rules. This checks their joint meaning, including manual-only rows,
+	// protection and the RPZ serial, without creating another output file.
+	original := filtering.Artifact{Bytes: w.manualFacts.size, SHA256: expected.manual}
+	prior, e := compile(w.manual.file, original, expected.generation, io.Discard, io.Discard)
+	if e != nil {
+		return empty, filtering.Artifact{}, e
+	}
+	if prior.Catalog != expected.catalog || prior.RPZ != s.state.RPZ {
+		return empty, filtering.Artifact{}, ErrUnavailable
+	}
 	cat, rpz, e := w.outputs()
 	if e != nil {
 		return empty, filtering.Artifact{}, e
 	}
-	candidate, e := filtering.CompileRetained(policy, s.state.Sources, expected.catalog,
-		filterStageReader{ctx, io.NewSectionReader(w.currentCatalog.file, 0, f.size)},
-		filterStageReader{ctx, io.NewSectionReader(w.manualNext.file, 0, w.manualArtifact.Bytes)},
-		filterStageWriter{ctx, cat}, filterStageWriter{ctx, rpz}, s.state.MaxGeneration)
+	candidate, e := compile(w.manualNext.file, w.manualArtifact, s.state.MaxGeneration, cat, rpz)
 	if e != nil {
 		return empty, filtering.Artifact{}, e
 	}

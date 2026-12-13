@@ -122,6 +122,10 @@ func TestFilterWorkspaceCleanupPreservesUncertainStage(t *testing.T) {
 	}
 }
 
+// Independent expected bytes for the acknowledged generation in both the
+// held-file and connected manual publisher fixtures.
+const filterGenerationSeven = "$ORIGIN nomvium-rpz.\n$TTL 60\n@ IN SOA localhost. hostmaster.localhost. ( 7 60 60 86400 60 )\n@ IN NS localhost.\n"
+
 func TestFilterManualHeldFiles(t *testing.T) {
 	for _, fault := range []string{"none", "stale", "catalog-hash", "manual-drift", "legacy", "manual-readback", "missing-catalog-source", "late-catalog", "late-rpz", "late-manual-next", "late-current", "late-manual", "handoff-rpz", "handoff-manual", "handoff-current"} {
 		t.Run(fault, func(t *testing.T) {
@@ -151,6 +155,7 @@ func TestFilterManualHeldFiles(t *testing.T) {
 				t.Fatal(e)
 			}
 			s.state.Catalog = filtering.Artifact{Bytes: int64(len(catalog)), SHA256: publisherDigest([]byte(catalog))}
+			s.state.RPZ = filtering.Artifact{Bytes: int64(len(filterGenerationSeven)), SHA256: publisherDigest([]byte(filterGenerationSeven))}
 			if fault == "catalog-hash" {
 				s.state.Catalog.SHA256 = strings.Repeat("e", 64)
 			}

@@ -85,6 +85,10 @@ Freeze independent literal expectations before implementation:
 | Rollback | new generation, same validation/settlement/cleanup gates |
 | Remove exact exception with a retained feed entry | restore that feed trigger without downloading feeds |
 | Remove manual-only block | remove it, never turn it into feed provenance |
+| Acknowledged catalog digest matches but a reason, protected name or manual-only row conflicts with the original rules | refuse before creating candidate catalog or RPZ files and preserve the acknowledged inputs |
+| Acknowledged RPZ names a different trigger or uses the proposed generation instead of the acknowledged one | reject replay before Pending and make no resolver call |
+| Staged manual block changes to a different valid same-length block during compilation and would be restored at sync | refuse before sealing, retire once, clean verified staging and preserve feed health |
+| Consistent acknowledged policy followed by block, exception, removal of a feed exception or removal of a manual-only rule | acknowledge only the new manual digest and exact generation-specific RPZ after settlement, retaining original feed receipts |
 | Legacy effective-only/wrong-hash/unsorted retained catalog | refuse manual recompilation; current files unchanged |
 | Matching retained hash with missing enrolled-source bits | refuse candidate and preserve acknowledged files |
 | Matching retained hash but one source has too many names or too few bytes | refuse before sealing, preserve current catalog, manual file, receipts and feed health, clean up verified staging and skip Pending and native calls |

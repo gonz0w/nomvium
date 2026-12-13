@@ -210,6 +210,23 @@ by the current owner.
 One exact-name block/except/remove streams over the actual acknowledged manual
 file, binding policy/incarnation/current generation/catalog/manual hashes. It
 stages a fresh snapshot and recompiles from retained feed bits without F/network.
+Before creating the candidate catalog or RPZ, P replays the acknowledged
+generation from the held catalog, source receipts and original manual rules.
+Discard the rendered output and compare both computed lengths and SHA-256
+digests with the acknowledged catalog and RPZ. This checks the reasons for
+retained rows, including protected names and manual-only rows, and binds
+the effective triggers to the acknowledged SOA serial.
+
+Hash the manual bytes the compiler consumes in each pass. Require the original
+digest during replay and the staged edit digest during candidate generation.
+Final sealed-file readback still applies. A change restored before readback
+can otherwise leave the compiled policy inconsistent with the manual file.
+Replay adds one bounded read of each held input (up to 64 MiB each) and one
+render to discard under the same deadline. It opens no additional files and
+stores no extra copy. A mismatch rejects the edit before Pending. This checks
+consistency with the ledger. The resolver adapter still has to verify the
+actual installed files and establish settlement.
+
 Old manual-only rows never become feed input. Both current files remain unchanged
 until the separate Pending/native transaction installs and settles the candidate.
 P renders an RPZ using relative QNAME owners with CNAME root (NXDOMAIN), never
