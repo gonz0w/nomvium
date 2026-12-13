@@ -167,6 +167,22 @@ the full byte count, withholds the result. Do not flush remaining bytes on
 failure. Already written blocks remain unpublished staging. These buffers
 do not change the file limits, sync, readback or cleanup requirements.
 
+### Streaming policy rows
+
+Before writing any field of a catalog, RPZ or manual row, check that the
+entire row including its LF fits the remaining artifact allowance. Write
+the fields into the existing block buffer without building a formatted
+string for each row. A failure partway through a block still invalidates
+the entire candidate.
+
+Each `NVFILTER2` row has three tab-separated fields. The middle field uses
+exactly two lowercase hexadecimal digits, including any leading zero.
+Bit zero identifies the first enrolled source and bit seven the eighth.
+On replay, split at the two tabs and check the complete reason field.
+Reject any bit outside the enrolled set and any `feed` row with mask
+`00`. Keep the mask when a manual rule or protection suppresses a feed
+trigger so a later replay can apply the current policy.
+
 ### Source and run sizes
 
 Source and run counts must fit their declared byte sizes. Each raw name needs

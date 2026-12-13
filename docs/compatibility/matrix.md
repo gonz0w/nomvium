@@ -1,5 +1,15 @@
 # Compatibility and evidence
 
+## Streaming policy rows — 2026-12-13
+
+The [eight-source fixture](../../internal/filtering/policy_rows_test.go)
+checks all 256 provenance masks against expected catalog and RPZ bytes,
+then replays the catalog. [Writing fields directly](../milestones/M3/EDD.md#streaming-policy-rows)
+and parsing the two mask digits in place reduced allocations for 1,024
+synthetic rows on macOS arm64 from 6,189 to 2,093 for fresh compilation
+and from 8,235 to 2,091 for retained replay. The catalog format and output
+limits are unchanged. OpenBSD peak memory and resource fit remain unverified.
+
 ## Protected name lookups — 2026-12-13
 
 With 128 private suffixes and 128 exact names, the [1,024-row fixture](../../internal/filtering/protection_test.go)
