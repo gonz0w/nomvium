@@ -1,5 +1,17 @@
 # Compatibility and evidence
 
+## Manual edits against retained feeds — 2026-12-13
+
+The [publisher fixtures](../../internal/adminauth/filter_factory_darwin_test.go)
+and [held-file tests](../../internal/adminauth/filter_manual_darwin_test.go)
+exercise [replay of the acknowledged generation](../milestones/M3/EDD.md#retained-policy-and-manual-rules).
+They cover mismatched catalog reasons, missing and extra manual rows,
+unexpected RPZ triggers or serials and a staged rule substitution. Valid
+edits preserve feed health and receipts. The formats are unchanged. Manual
+edits now require one extra bounded pass over the existing catalog and rules.
+These checks use synthetic inputs and intercepted resolver calls. Native
+resource costs, file custody, installed recovery and settlement remain open.
+
 ## Feed sort capacity — 2026-12-13
 
 The [HTTPS fixtures](../../internal/feedfetch/completion_test.go) exercise

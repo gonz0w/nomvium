@@ -109,6 +109,8 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 		"compile-seal-cancel", "manual-compile-edit-cancel",
 		"prelaunch-cancel", "manual-prelaunch-cancel", "manual", "manual-binding", "manual-healthy-binding", "manual-wait", "manual-native",
 		"manual-catalog-count", "manual-catalog-bytes", "reply-error", "manual-reply-error",
+		"manual-catalog-reason", "manual-catalog-protection", "manual-catalog-extra-rule", "manual-catalog-missing-rule",
+		"manual-catalog-rpz", "manual-catalog-serial", "manual-staged-rules", "manual-block", "manual-except", "manual-only-remove",
 		"manual-reject-sync", "manual-complete-sync"} {
 		t.Run(scenario, func(t *testing.T) {
 			fault, manualMode := strings.CutPrefix(scenario, "manual")
@@ -119,12 +121,13 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 				}
 			}
 			runFault := strings.HasPrefix(fault, "run-")
+			catalogFault := strings.HasPrefix(fault, "catalog-")
 			setupCanceled := strings.HasPrefix(fault, "setup-cancel")
 			exchangeCanceled := strings.HasPrefix(fault, "exchange-")
 			postlaunchCanceled := fault == "postlaunch-cancel"
 			retireFault := strings.HasPrefix(fault, "retire-")
 			compileCanceled := strings.HasPrefix(fault, "compile-")
-			success := fault == "none" || fault == "channel-deadline"
+			success := fault == "none" || fault == "channel-deadline" || fault == "block" || fault == "except" || fault == "only-remove"
 			s, rootFiles := filterStoreWithRoles(t, manualMode)
 			var feedFailure string
 			var receipt filtering.Receipt
@@ -146,6 +149,7 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 				}
 				s.state.Failure = feedFailure
 				catalog := "NVFILTER2\nalias.ads.example.\t01\texcept\ntarget.ads.example.\t01\tfeed\n"
+				rpz := filterGenerationSeven + "target.ads.example CNAME .\n"
 				raw := "alias.ads.example\ntarget.ads.example"
 				names := uint64(2)
 				switch fault {
@@ -153,10 +157,27 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 					raw, names = "alias.ads.example", 1
 				case "catalog-bytes":
 					raw = "alias.ads.example\na.b"
+				case "catalog-reason":
+					catalog = strings.Replace(catalog, "except", "manual", 1)
+				case "catalog-protection":
+					catalog = strings.Replace(catalog, "feed", "protected", 1)
+				case "catalog-extra-rule":
+					catalog += "z.ads.example.\t00\texcept\n"
+				case "catalog-missing-rule":
+					raw, names = "target.ads.example", 1
+					catalog = "NVFILTER2\ntarget.ads.example.\t01\tfeed\n"
+				case "only-remove":
+					raw, names = "target.ads.example", 1
+					catalog = strings.Replace(catalog, "01\texcept", "00\texcept", 1)
+				case "catalog-rpz":
+					rpz = strings.Replace(rpz, "target", "absent", 1)
+				case "catalog-serial":
+					rpz = strings.Replace(rpz, "( 7 ", "( 8 ", 1)
 				}
 				receipt = filtering.Receipt{Source: s.policy.Sources[0].Source, Bytes: int64(len(raw)), SHA256: publisherDigest([]byte(raw)), Names: names}
 				s.state.Sources[0] = receipt
 				s.state.Catalog = filtering.Artifact{Bytes: int64(len(catalog)), SHA256: publisherDigest([]byte(catalog))}
+				s.state.RPZ = filtering.Artifact{Bytes: int64(len(rpz)), SHA256: publisherDigest([]byte(rpz))}
 				if e = os.WriteFile(filepath.Join(base, "filter.catalog"), []byte(catalog), 0o600); e != nil {
 					t.Fatal(e)
 				}
@@ -215,6 +236,7 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 			}
 			manualOpens, lastRunObservations := 0, 0
 			rpzSyncs := 0
+			changedRules := false
 			released, retiredDrift := false, false
 			j.workCalls = &filterWorkCalls{openBase: func() (*os.Root, error) { return os.OpenRoot(base) }, statBase: func() (os.FileInfo, error) { return os.Stat(base) }, openManual: func() (*os.File, error) {
 				manualOpens++
@@ -239,6 +261,21 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 				return facts, err
 			}, sync: func(f *os.File) error {
 				name := filepath.Base(f.Name())
+				if fault == "staged-rules" {
+					// Substitute a valid same-length rule for compilation, then
+					// restore the intended bytes before the seal reads them back.
+					switch name {
+					case "manual-next":
+						if _, err := f.WriteAt([]byte("z"), 0); err != nil {
+							t.Fatal(err)
+						}
+						changedRules = true
+					case "catalog":
+						if _, err := j.work.manualNext.file.WriteAt([]byte("a"), 0); err != nil {
+							t.Fatal(err)
+						}
+					}
+				}
 				if name == "rpz" {
 					rpzSyncs++
 				}
@@ -301,6 +338,12 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 						h.Binding.Base--
 					}
 					request := filterManualInput{Version: 1, Current: h.Binding, Edit: filtering.ManualEdit{Name: "alias.ads.example.", Action: "remove"}}
+					switch fault {
+					case "staged-rules", "block":
+						request.Edit.Action = "block"
+					case "except":
+						request.Edit = filtering.ManualEdit{Name: "target.ads.example.", Action: "except"}
+					}
 					body, _ := json.Marshal(request)
 					secret := publicPattern("ascending")
 					if _, e = j.input.WriteString(base64.RawURLEncoding.EncodeToString(secret[:]) + "\n" + string(body)); e != nil {
@@ -453,11 +496,17 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 					t.Fatal("failed feed reply lost the rejection record")
 				}
 			}
-			if fault == "catalog-count" || fault == "catalog-bytes" {
+			if catalogFault || fault == "staged-rules" {
 				_, stageErr := os.Stat(filepath.Join(base, "work-8"))
-				if err != ErrInput || !released || !j.closed || j.work.sealed != nil || native.calls != 0 ||
+				if err != ErrInput || !released || !j.closed || j.work.sealed != nil || native.calls != 0 || rpzSyncs != 0 ||
 					rootFiles.lockHeld || !os.IsNotExist(stageErr) || strings.Join(rootFiles.trace, ",") != "Updating,Clean" {
-					t.Fatalf("inconsistent catalog: err=%v writes=%v native=%d stage=%v", err, rootFiles.trace, native.calls, stageErr)
+					t.Fatalf("inconsistent manual inputs: err=%v writes=%v native=%d stage=%v", err, rootFiles.trace, native.calls, stageErr)
+				}
+				if fault == "staged-rules" && (!changedRules || j.work.catalog.file == nil || j.work.rpz.file == nil) {
+					t.Fatal("staged substitution did not reach the compiler")
+				}
+				if catalogFault && (j.work.catalog.file != nil || j.work.rpz.file != nil) {
+					t.Fatal("created candidate outputs before validating the acknowledged policy")
 				}
 				for path, want := range map[string]string{manual: s.state.AckManual, filepath.Join(base, "filter.catalog"): s.state.Catalog.SHA256} {
 					data, readErr := os.ReadFile(path)
@@ -545,8 +594,23 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 					t.Fatalf("run handoff crossed the manual-input boundary: err=%v opened=%d released=%t closed=%t", err, manualOpens, released, j.closed)
 				}
 			}
-			if manualMode && success && s.state.AckManual != publisherDigest(nil) {
-				t.Fatal("manual removal not acknowledged")
+			if manualMode && success {
+				rules := ""
+				triggers := "alias.ads.example CNAME .\ntarget.ads.example CNAME .\n"
+				switch fault {
+				case "block":
+					rules = "alias.ads.example.\tblock\n"
+				case "except":
+					rules = "alias.ads.example.\texcept\ntarget.ads.example.\texcept\n"
+					triggers = ""
+				case "only-remove":
+					triggers = "target.ads.example CNAME .\n"
+				}
+				nextRPZ := strings.Replace(filterGenerationSeven, "( 7 ", "( 8 ", 1) + triggers
+				if s.state.AckManual != publisherDigest([]byte(rules)) || s.state.RPZ.SHA256 != publisherDigest([]byte(nextRPZ)) ||
+					native.calls != 1 || manualOpens != 1 {
+					t.Fatalf("wrong manual result: err=%v native=%d opens=%d", err, native.calls, manualOpens)
+				}
 			}
 			if manualMode {
 				if _, e = j.input.Stat(); e != nil {
@@ -575,7 +639,7 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 					t.Fatal("failurepublished")
 				}
 				if fault == "source" || fault == "binding" || fault == "readback" || fault == "prelaunch-cancel" ||
-					fault == "catalog-count" || fault == "catalog-bytes" || fault == "reply-error" ||
+					catalogFault || fault == "staged-rules" || fault == "reply-error" ||
 					fault == "setup-cancel" || runFault || exchangeCanceled || postlaunchCanceled || compileCanceled || retireFault && fault != "retire-unknown" {
 					if s.state.Phase != "Clean" || rootFiles.lockHeld || native.calls != 0 {
 						t.Fatal("knownrejectionlostlastgood")
