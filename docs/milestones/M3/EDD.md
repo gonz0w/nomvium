@@ -117,8 +117,10 @@ Each enrolled source must appear in the merged input. Count every run row agains
 its own source's declared raw name count, including duplicates across runs.
 Charge each observed name's minimum raw length and separator to the same
 source's byte allowance. A canonical final dot accounts for that separator.
-Reserve the minimum byte charge for declared names missing after within-run
-deduplication. These bounds check consistency with the observed runs. The
+At end of input, reserve at least the length of the shortest canonical name
+seen in that source for each remaining declared duplicate. A shorter name
+may appear late in the merge. No source can lend another its unused bytes.
+These bounds check consistency with the observed runs. The
 raw-byte receipt and hash come from F and confer no publication authority.
 
 ### Feed receipts in durable state
@@ -158,6 +160,14 @@ must persist the complete acknowledged catalog as protected
 remain bound to current policy/state. Manual recompilation requires the complete
 acknowledged feed catalog, with at least one retained provenance bit for every
 enrolled source. Suppressed and protected rows count toward that coverage.
+P supplies the ordered receipts from the acknowledged state. Check each set
+bit against its own source's raw name count and byte allowance, using the same
+separator, hosts prefix and duplicate accounting as the run merge. A retained
+name counts once per set bit, including when several sources share it. A
+manual-only row has no set bits and consumes no feed allowance. Keep only
+per-source counters and the shortest observed length alongside the stream.
+Reject inconsistent input before sealing, even when the catalog digest matches.
+This cannot reconstruct the original feed or independently verify its hash.
 Validate digest syntax before reading the files and enforce the declared catalog
 byte limit during streamed verification. Matching bytes remain evidence supplied
 by the current owner.

@@ -15,6 +15,11 @@ func testArtifact(s string) Artifact {
 	return Artifact{int64(len(s)), hex.EncodeToString(h[:])}
 }
 
+func retainedReceipt(source Source, raw string, names uint64) Receipt {
+	a := testArtifact(raw)
+	return Receipt{Source: source, Bytes: a.Bytes, SHA256: a.SHA256, Names: names}
+}
+
 func TestManualRetainedExceptionRemoval(t *testing.T) {
 	// Independent current-state literal includes a suppressed feed name and a
 	// manual-only block. Removing the exception MUST restore the feed block;
@@ -22,6 +27,10 @@ func TestManualRetainedExceptionRemoval(t *testing.T) {
 	current := "NVFILTER2\nads.example.\t03\texcept\nmanual.example.\t00\tmanual\nprivate.lan.\t01\tprotected\ntarget.example.\t02\tfeed\n"
 	p := Policy{Sources: []Source{{"a", "domains"}, {"b", "domains"}}, ProtectedSuffixes: []string{"lan."}}
 	manual := "ads.example.\texcept\nmanual.example.\tblock\n"
+	receipts := []Receipt{
+		retainedReceipt(p.Sources[0], "ads.example\nprivate.lan", 2),
+		retainedReceipt(p.Sources[1], "ads.example\ntarget.example", 2),
+	}
 	for _, tc := range []struct {
 		edit                               ManualEdit
 		wantManual, wantCatalog, wantRules string
@@ -36,7 +45,7 @@ func TestManualRetainedExceptionRemoval(t *testing.T) {
 			if e != nil || next.String() != tc.wantManual || a != testArtifact(tc.wantManual) {
 				t.Fatalf("manual mismatch %q %v", next.String(), e)
 			}
-			c, e := CompileRetained(p, testArtifact(current), strings.NewReader(current), &next, &cat, &rpz, 9)
+			c, e := CompileRetained(p, receipts, testArtifact(current), strings.NewReader(current), &next, &cat, &rpz, 9)
 			if e != nil || cat.String() != tc.wantCatalog || c.Catalog != testArtifact(tc.wantCatalog) {
 				t.Fatalf("retained mismatch %q %v", cat.String(), e)
 			}
@@ -49,16 +58,17 @@ func TestManualRetainedExceptionRemoval(t *testing.T) {
 }
 
 func TestManualCurrentBindingAndGrammar(t *testing.T) {
+	p := Policy{Sources: []Source{{"one", "domains"}}}
+	receipts := []Receipt{retainedReceipt(p.Sources[0], "a.example\nz.example", 2)}
 	for _, current := range []string{"ads.example.\t01\tfeed\n", "NVFILTER2\nads.example.\t04\tfeed\n", "NVFILTER2\nz.example.\t01\tfeed\na.example.\t01\tfeed\n", "NVFILTER2\na.example.\t00\tfeed\n", "NVFILTER2\na.example.\t01\tfeed", "NVFILTER2\na.example.\t01\tunknown\n"} {
-		p := Policy{Sources: []Source{{"one", "domains"}}}
-		if _, e := CompileRetained(p, testArtifact(current), strings.NewReader(current), strings.NewReader(""), io.Discard, io.Discard, 2); e == nil {
+		if _, e := CompileRetained(p, receipts, testArtifact(current), strings.NewReader(current), strings.NewReader(""), io.Discard, io.Discard, 2); e == nil {
 			t.Fatalf("invalid retained catalog accepted %q", current)
 		}
 	}
 	current := "NVFILTER2\na.example.\t01\tfeed\n"
-	p := Policy{Sources: []Source{{"one", "domains"}}}
+	receipts[0] = retainedReceipt(p.Sources[0], "a.example", 1)
 	for _, expected := range []Artifact{{int64(len(current)) + 1, testArtifact(current).SHA256}, {int64(len(current)), strings.Repeat("0", 64)}} {
-		if _, e := CompileRetained(p, expected, strings.NewReader(current), strings.NewReader(""), io.Discard, io.Discard, 2); e == nil {
+		if _, e := CompileRetained(p, receipts, expected, strings.NewReader(current), strings.NewReader(""), io.Discard, io.Discard, 2); e == nil {
 			t.Fatal("wrong retained digest/length accepted")
 		}
 	}
@@ -80,6 +90,7 @@ func TestManualCurrentBindingAndGrammar(t *testing.T) {
 func TestCompileRetainedRequiresCompleteProvenance(t *testing.T) {
 	p := Policy{Sources: []Source{{"a", "domains"}, {"b", "domains"}}, ProtectedSuffixes: []string{"lan."}}
 	const valid = "NVFILTER2\nads.example.\t01\texcept\nprivate.lan.\t02\tprotected\n"
+	receipts := []Receipt{retainedReceipt(p.Sources[0], "ads.example", 1), retainedReceipt(p.Sources[1], "private.lan", 1)}
 	for _, tc := range []struct {
 		name, current string
 	}{
@@ -89,7 +100,7 @@ func TestCompileRetainedRequiresCompleteProvenance(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var catalog, rpz bytes.Buffer
-			c, err := CompileRetained(p, testArtifact(tc.current), strings.NewReader(tc.current),
+			c, err := CompileRetained(p, receipts, testArtifact(tc.current), strings.NewReader(tc.current),
 				strings.NewReader(""), &catalog, &rpz, 2)
 			if tc.name == "complete" {
 				if err != nil || c.Records != 1 ||
@@ -105,13 +116,69 @@ func TestCompileRetainedRequiresCompleteProvenance(t *testing.T) {
 	}
 }
 
+func TestRetainedSourceBudgets(t *testing.T) {
+	// The shortest duplicate sorts last. Every source owns both names,
+	// including the protected name and the name hidden by an exception.
+	p := Policy{ProtectedNames: []string{"z.bb."}}
+	var inputs []Input
+	for i := range MaxSources {
+		s := Source{string(rune('a' + i)), "domains"}
+		raw := "# extra space\na.example\nz.bb\nz.bb"
+		if i == MaxSources-1 {
+			s.Format = "hosts"
+			raw = ":: a.example z.bb z.bb"
+		}
+		p.Sources = append(p.Sources, s)
+		inputs = append(inputs, Input{s, strings.NewReader(raw)})
+	}
+	m, runs := prepareTest(t, inputs)
+	const manual = "a.example.\texcept\nmanual.example.\tblock\n"
+	const current = "NVFILTER2\na.example.\tff\texcept\nmanual.example.\t00\tmanual\nz.bb.\tff\tprotected\n"
+	var catalog bytes.Buffer
+	fresh, err := Compile(p, m, runs, strings.NewReader(manual), &catalog, io.Discard, 4)
+	if err != nil || catalog.String() != current || fresh.Records != 1 {
+		t.Fatalf("unexpected fresh catalog: %q %v", catalog.String(), err)
+	}
+	for _, fault := range []string{"none", "count", "bytes", "duplicate", "order", "missing"} {
+		t.Run(fault, func(t *testing.T) {
+			receipts := append([]Receipt(nil), m.Sources...)
+			last := &receipts[len(receipts)-1]
+			var input io.Reader = strings.NewReader(current)
+			switch fault {
+			case "count":
+				last.Names = 1
+			case "bytes":
+				last.Names = 2
+				last.Bytes = int64(len(":: a.example z.bb") - 1)
+			case "duplicate":
+				last.Bytes--
+			case "order":
+				receipts[0], receipts[1] = receipts[1], receipts[0]
+				input = unexpectedFilterRead{t}
+			case "missing":
+				receipts = receipts[:len(receipts)-1]
+				input = unexpectedFilterRead{t}
+			}
+			got, err := CompileRetained(p, receipts, testArtifact(current), input, strings.NewReader(manual), io.Discard, io.Discard, 4)
+			if fault == "none" {
+				if err != nil || got != fresh {
+					t.Fatalf("valid multi-source replay changed policy: %+v %v", got, err)
+				}
+			} else if err != ErrInput || got != (Candidate{}) {
+				t.Fatalf("inconsistent retained receipts accepted: %+v %v", got, err)
+			}
+		})
+	}
+}
+
 func TestManualArtifactDigestSyntaxPrecedesIO(t *testing.T) {
 	p := Policy{Sources: []Source{{"a", "domains"}}}
+	receipts := []Receipt{retainedReceipt(p.Sources[0], "a.b", 1)}
 	for _, digest := range []string{"", strings.Repeat("A", 64)} {
 		var catalog, rpz, manual bytes.Buffer
 		unread := unexpectedFilterRead{t}
 		expected := Artifact{Bytes: int64(len(CatalogHeader)), SHA256: digest}
-		if c, err := CompileRetained(p, expected, unread, unread, &catalog, &rpz, 2); err == nil || c != (Candidate{}) {
+		if c, err := CompileRetained(p, receipts, expected, unread, unread, &catalog, &rpz, 2); err == nil || c != (Candidate{}) {
 			t.Fatal("invalid catalog digest admitted")
 		}
 		if a, err := EditManual(unread, digest, ManualEdit{"ads.example.", "remove"}, &manual); err == nil || a != (Artifact{}) {

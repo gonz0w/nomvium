@@ -135,6 +135,8 @@ func TestFilterManualHeldFiles(t *testing.T) {
 			var e error
 			manual := "alias.ads.example.\texcept\n"
 			catalog := "NVFILTER2\nalias.ads.example.\t01\texcept\nx.home.arpa.\t01\tprotected\n"
+			raw := "alias.ads.example\nx.home.arpa"
+			s.state.Sources[0] = filtering.Receipt{Source: s.policy.Sources[0].Source, Bytes: int64(len(raw)), SHA256: publisherDigest([]byte(raw)), Names: 2}
 			if fault == "missing-catalog-source" {
 				catalog = "NVFILTER2\nalias.ads.example.\t00\texcept\n"
 			}

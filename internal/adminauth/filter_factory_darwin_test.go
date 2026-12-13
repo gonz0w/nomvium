@@ -103,7 +103,8 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 		"postlaunch-cancel", "manual-postlaunch-cancel", "exchange-read-cancel", "manual-exchange-write-cancel",
 		"retire-cancel", "manual-retire-cancel", "retire-timeout", "retire-unknown",
 		"compile-seal-cancel", "manual-compile-edit-cancel",
-		"prelaunch-cancel", "manual-prelaunch-cancel", "manual", "manual-binding", "manual-healthy-binding", "manual-wait", "manual-native"} {
+		"prelaunch-cancel", "manual-prelaunch-cancel", "manual", "manual-binding", "manual-healthy-binding", "manual-wait", "manual-native",
+		"manual-catalog-count", "manual-catalog-bytes"} {
 		t.Run(scenario, func(t *testing.T) {
 			fault, manualMode := strings.CutPrefix(scenario, "manual")
 			if manualMode {
@@ -121,6 +122,7 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 			success := fault == "none" || fault == "channel-deadline"
 			s, rootFiles := newFilterStoreFixture(t)
 			var feedFailure string
+			var receipt filtering.Receipt
 			// Process, socket, wait, signal, limit and security boundaries are
 			// intercepted. Keep uncertain files until assertions finish.
 			base := t.TempDir()
@@ -147,6 +149,16 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 				s.policyHash = publisherDigest(pb)
 				s.state.Policy = s.policyHash
 				catalog := "NVFILTER2\nalias.ads.example.\t01\texcept\ntarget.ads.example.\t01\tfeed\n"
+				raw := "alias.ads.example\ntarget.ads.example"
+				names := uint64(2)
+				switch fault {
+				case "catalog-count":
+					raw, names = "alias.ads.example", 1
+				case "catalog-bytes":
+					raw = "alias.ads.example\na.b"
+				}
+				receipt = filtering.Receipt{Source: p.Sources[0].Source, Bytes: int64(len(raw)), SHA256: publisherDigest([]byte(raw)), Names: names}
+				s.state.Sources[0] = receipt
 				s.state.Catalog = filtering.Artifact{Bytes: int64(len(catalog)), SHA256: publisherDigest([]byte(catalog))}
 				if e = os.WriteFile(filepath.Join(base, "filter.catalog"), []byte(catalog), 0o600); e != nil {
 					t.Fatal(e)
@@ -428,6 +440,19 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 				return nil
 			}}
 			err = inv.run(ctx)
+			if fault == "catalog-count" || fault == "catalog-bytes" {
+				_, stageErr := os.Stat(filepath.Join(base, "work-8"))
+				if err != ErrInput || !released || !j.closed || j.work.sealed != nil || native.calls != 0 ||
+					rootFiles.lockHeld || !os.IsNotExist(stageErr) || strings.Join(rootFiles.trace, ",") != "Updating,Clean" {
+					t.Fatalf("inconsistent catalog: err=%v writes=%v native=%d stage=%v", err, rootFiles.trace, native.calls, stageErr)
+				}
+				for path, want := range map[string]string{manual: s.state.AckManual, filepath.Join(base, "filter.catalog"): s.state.Catalog.SHA256} {
+					data, readErr := os.ReadFile(path)
+					if readErr != nil || publisherDigest(data) != want {
+						t.Fatal("rejection changed an acknowledged file")
+					}
+				}
+			}
 			if compileCanceled {
 				_, stageErr := os.Stat(filepath.Join(base, "work-8"))
 				if ctx.Err() == nil || err != ErrInput || native.calls != 0 || rootFiles.lockHeld ||
@@ -537,6 +562,7 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 					t.Fatal("failurepublished")
 				}
 				if fault == "source" || fault == "binding" || fault == "readback" || fault == "prelaunch-cancel" ||
+					fault == "catalog-count" || fault == "catalog-bytes" ||
 					fault == "setup-cancel" || runFault || exchangeCanceled || postlaunchCanceled || compileCanceled || retireFault && fault != "retire-unknown" {
 					if s.state.Phase != "Clean" || rootFiles.lockHeld || native.calls != 0 {
 						t.Fatal("knownrejectionlostlastgood")
@@ -559,6 +585,9 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 				var durable filterState
 				if e := json.Unmarshal(rootFiles.nodes[filterNames()[8]].data, &durable); e != nil {
 					t.Fatal(e)
+				}
+				if len(durable.Sources) != 1 || durable.Sources[0] != receipt {
+					t.Fatal("manual update changed the acknowledged feed receipt")
 				}
 				if durable.LastAttempt != 90000 || durable.LastSuccess != 4000 || durable.Failure != feedFailure {
 					t.Fatalf("manual update changed feed health: attempt=%d success=%d failure=%q, expected failure %q",

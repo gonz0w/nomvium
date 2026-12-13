@@ -258,13 +258,7 @@ func Compile(p Policy, m Manifest, runs []io.Reader, manual io.Reader, catalog, 
 			return empty, ErrInput
 		}
 	}
-	feeds := runFeeds{sourceCount: len(p.Sources)}
-	for i, s := range m.Sources {
-		feeds.budgets[i] = sourceRunBudget{
-			names:      s.Names,
-			extraBytes: feedNameBudget(s.Source.Format, s.Bytes) - int64(s.Names)*minFeedNameBytes,
-		}
-	}
+	feeds := runFeeds{budgets: newSourceBudgets(m.Sources)}
 
 	for i, input := range runs {
 		r := m.Runs[i]
@@ -283,21 +277,56 @@ func Compile(p Policy, m Manifest, runs []io.Reader, manual io.Reader, catalog, 
 
 type feedStream interface{ next() (string, uint8, error) }
 
-type sourceRunBudget struct {
-	names      uint64
-	extraBytes int64
+type sourceBudget struct {
+	names    uint64
+	bytes    int64
+	shortest int64
+}
+
+type sourceBudgets []sourceBudget
+
+// Call only after ValidateReceipts bounds the source count and sizes.
+func newSourceBudgets(receipts []Receipt) sourceBudgets {
+	budgets := make(sourceBudgets, len(receipts))
+	for i, s := range receipts {
+		budgets[i] = sourceBudget{names: s.Names, bytes: feedNameBudget(s.Source.Format, s.Bytes)}
+	}
+	return budgets
+}
+
+func (b *sourceBudget) charge(name string) bool {
+	// The canonical final dot stands in for a raw field separator.
+	size := int64(len(name))
+	if b.names == 0 || b.bytes < size {
+		return false
+	}
+	b.names--
+	b.bytes -= size
+	if b.shortest == 0 || size < b.shortest {
+		b.shortest = size
+	}
+	return b.bytes >= int64(b.names)*minFeedNameBytes
+}
+
+func (budgets sourceBudgets) complete() bool {
+	// Every source must occur. Any names lost to deduplication must be
+	// copies of names we actually saw. Only EOF establishes the shortest.
+	for _, b := range budgets {
+		if b.shortest == 0 || b.bytes < int64(b.names)*b.shortest {
+			return false
+		}
+	}
+	return true
 }
 
 type runFeeds struct {
-	heap        runHeap
-	budgets     [MaxSources]sourceRunBudget
-	sourceCount int
-	seen        uint8
+	heap    runHeap
+	budgets sourceBudgets
 }
 
 func (f *runFeeds) next() (string, uint8, error) {
 	if f.heap.Len() == 0 {
-		if f.seen != uint8((1<<f.sourceCount)-1) {
+		if !f.budgets.complete() {
 			return "", 0, ErrInput
 		}
 		return "", 0, nil
@@ -305,16 +334,10 @@ func (f *runFeeds) next() (string, uint8, error) {
 	name, mask := f.heap[0].name, uint8(0)
 	for f.heap.Len() > 0 && f.heap[0].name == name {
 		r := heap.Pop(&f.heap).(*runReader)
-		// Charge each run row to its source before merging provenance.
-		// The canonical final dot stands in for the raw field separator.
-		// Unobserved names removed by deduplication retain the base charge.
-		budget := &f.budgets[r.source]
-		extraBytes := int64(len(name)) - minFeedNameBytes
-		if budget.names == 0 || extraBytes > budget.extraBytes {
+		// Cross-run duplicates still represent separate raw names.
+		if !f.budgets[r.source].charge(name) {
 			return "", 0, ErrInput
 		}
-		budget.names--
-		budget.extraBytes -= extraBytes
 		mask |= 1 << r.source
 		ok, e := r.next()
 		if e != nil {
@@ -324,17 +347,15 @@ func (f *runFeeds) next() (string, uint8, error) {
 			heap.Push(&f.heap, r)
 		}
 	}
-	f.seen |= mask
 	return name, mask, nil
 }
 
 type retainedFeeds struct {
 	lines   *lines
 	want    Artifact
-	sources int
+	budgets sourceBudgets
 	prior   string
 	rows    uint64
-	seen    uint8
 }
 
 func (f *retainedFeeds) next() (string, uint8, error) {
@@ -345,7 +366,7 @@ func (f *retainedFeeds) next() (string, uint8, error) {
 		}
 		if !ok {
 			if f.lines.bytes != f.want.Bytes || f.lines.digest() != f.want.SHA256 ||
-				f.seen != uint8((1<<f.sources)-1) {
+				!f.budgets.complete() {
 				return "", 0, ErrInput
 			}
 			return "", 0, nil
@@ -357,7 +378,7 @@ func (f *retainedFeeds) next() (string, uint8, error) {
 		name, err := Name(fields[0])
 		mask, me := strconv.ParseUint(fields[1], 16, 8)
 		flag := fields[2]
-		if err != nil || name != fields[0] || name <= f.prior || me != nil || fmt.Sprintf("%02x", mask) != fields[1] || mask >= 1<<f.sources || flag != "feed" && flag != "manual" && flag != "except" && flag != "protected" || mask == 0 && flag == "feed" {
+		if err != nil || name != fields[0] || name <= f.prior || me != nil || fmt.Sprintf("%02x", mask) != fields[1] || mask >= 1<<len(f.budgets) || flag != "feed" && flag != "manual" && flag != "except" && flag != "protected" || mask == 0 && flag == "feed" {
 			return "", 0, ErrInput
 		}
 		f.prior = name
@@ -368,21 +389,30 @@ func (f *retainedFeeds) next() (string, uint8, error) {
 		// Prior manual-only rows are not feed input. Current manual rules are
 		// independently read again, so removal cannot preserve a stale block.
 		if mask != 0 {
-			f.seen |= uint8(mask)
+			// Each bit attributes this name to a distinct enrolled source,
+			// even if manual or protected policy suppressed the trigger.
+			for i := range f.budgets {
+				if mask&(1<<i) != 0 && !f.budgets[i].charge(name) {
+					return "", 0, ErrInput
+				}
+			}
 			return name, uint8(mask), nil
 		}
 	}
 }
 
 // CompileRetained recompiles the actual acknowledged catalog with a new trusted
-// manual snapshot. expected must come from the held current owner; hashes and
-// parsed bytes supply no caller, freshness or publication authority. This never
-// fetches feeds and never accepts legacy effective-only catalogs.
-func CompileRetained(p Policy, expected Artifact, current, manual io.Reader, catalog, rpz io.Writer, generation uint32) (Candidate, error) {
-	if !p.valid() || generation == 0 || current == nil || manual == nil || catalog == nil || rpz == nil || expected.Bytes < int64(len(CatalogHeader)) || expected.Bytes > MaxArtifactBytes || !canonicalDigest(expected.SHA256) {
+// manual snapshot. Both receipts and expected must come from the held owner.
+// Parsed data supplies no caller, freshness or publication authority. This
+// never fetches feeds or accepts legacy effective-only catalogs.
+func CompileRetained(p Policy, receipts []Receipt, expected Artifact, current, manual io.Reader, catalog, rpz io.Writer, generation uint32) (Candidate, error) {
+	if err := p.ValidateReceipts(receipts); err != nil {
+		return Candidate{}, err
+	}
+	if generation == 0 || current == nil || manual == nil || catalog == nil || rpz == nil || expected.Bytes < int64(len(CatalogHeader)) || expected.Bytes > MaxArtifactBytes || !canonicalDigest(expected.SHA256) {
 		return Candidate{}, ErrInput
 	}
-	f := &retainedFeeds{lines: newLines(current, expected.Bytes), want: expected, sources: len(p.Sources)}
+	f := &retainedFeeds{lines: newLines(current, expected.Bytes), want: expected, budgets: newSourceBudgets(receipts)}
 	header, ok, e := f.lines.next()
 	if e != nil {
 		return Candidate{}, e

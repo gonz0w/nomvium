@@ -208,7 +208,7 @@ func TestFeedTerminalReadFailure(t *testing.T) {
 			case "manual":
 				next, err = Compile(p, m, []io.Reader{bytes.NewReader(run)}, broken("ads.example.\texcept\n"), io.Discard, io.Discard, 2)
 			case "retained":
-				next, err = CompileRetained(p, c.Catalog, broken(catalog.String()), strings.NewReader(""), io.Discard, io.Discard, 2)
+				next, err = CompileRetained(p, m.Sources, c.Catalog, broken(catalog.String()), strings.NewReader(""), io.Discard, io.Discard, 2)
 			}
 			if !errors.Is(err, failure) || next != (Candidate{}) {
 				t.Errorf("%s returned a candidate or lost its failure: %v", input, err)
@@ -240,7 +240,7 @@ func TestCompilerReadBudgets(t *testing.T) {
 				got, err = Compile(p, m, []io.Reader{r}, strings.NewReader(""), io.Discard, io.Discard, 2)
 			} else {
 				r = strings.NewReader(catalog.String() + suffix)
-				got, err = CompileRetained(p, c.Catalog, r, strings.NewReader(""), io.Discard, io.Discard, 2)
+				got, err = CompileRetained(p, m.Sources, c.Catalog, r, strings.NewReader(""), io.Discard, io.Discard, 2)
 			}
 			if !errors.Is(err, ErrLimit) || got != (Candidate{}) || r.Len() != len(suffix)-1 {
 				t.Fatalf("read %d trailing bytes, candidate %+v, error %v", len(suffix)-r.Len(), got, err)
@@ -379,7 +379,8 @@ func TestRPZReservedTriggerNamesRefuseWholeCandidate(t *testing.T) {
 
 func FuzzFeedGrammar(f *testing.F) {
 	for _, s := range []string{"ads.example\n", "#comment\nA.Example\n", "||a.example^\n", "a..example\n",
-		"site.example##.advert", "a.b\n#@#.advert", ":: ip6-loopbacK a.b", ":: a.b\t# comment\r\n"} {
+		"site.example##.advert", "a.b\n#@#.advert", ":: ip6-loopbacK a.b", ":: a.b\t# comment\r\n",
+		"a.example\nz.b\nz.b", ":: a.example z.b z.b"} {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, data string) {
@@ -408,7 +409,15 @@ func FuzzFeedGrammar(f *testing.F) {
 			for i := range r {
 				r[i] = bytes.NewReader(buffers[i].Bytes())
 			}
-			_, _ = Compile(Policy{Sources: []Source{s}}, m, r, strings.NewReader(""), io.Discard, io.Discard, 1)
+			p := Policy{Sources: []Source{s}}
+			var catalog bytes.Buffer
+			fresh, err := Compile(p, m, r, strings.NewReader(""), &catalog, io.Discard, 1)
+			if err == nil {
+				replay, err := CompileRetained(p, m.Sources, fresh.Catalog, &catalog, strings.NewReader(""), io.Discard, io.Discard, 1)
+				if err != nil || replay != fresh {
+					t.Fatalf("retained compilation disagrees with fresh policy: %v", err)
+				}
+			}
 		}
 	})
 }
@@ -553,6 +562,7 @@ func TestCompileReconcilesObservedSourceBytes(t *testing.T) {
 		{"domain-length", "domains", longName, 3, false},
 		{"hosts-length", "hosts", ":: " + longName, 6, false},
 		{"deduplicated-names", "domains", longName + "\n" + longName, int64(len(longName) + 3), false},
+		{"deduplicated-one-byte-short", "domains", longName + "\n" + longName, int64(2 * len(longName)), false},
 		{"duplicate-across-runs", "domains", longName + "\n" + longName, int64(2 * len(longName)), true},
 	}
 	for _, test := range tests {

@@ -90,7 +90,7 @@ func (w *filterWork) compileManual(ctx context.Context, s *filterStore, expected
 	if e != nil {
 		return empty, filtering.Artifact{}, e
 	}
-	candidate, e := filtering.CompileRetained(policy, expected.catalog,
+	candidate, e := filtering.CompileRetained(policy, s.state.Sources, expected.catalog,
 		filterStageReader{ctx, io.NewSectionReader(w.currentCatalog.file, 0, f.size)},
 		filterStageReader{ctx, io.NewSectionReader(w.manualNext.file, 0, w.manualArtifact.Bytes)},
 		filterStageWriter{ctx, cat}, filterStageWriter{ctx, rpz}, s.state.MaxGeneration)
