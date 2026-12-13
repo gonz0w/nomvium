@@ -264,6 +264,24 @@ flush_zone success is insufficient: retained flush_zone only expires selected
 entries and is not proved complete cache/in-flight/all-worker settlement.
 No positive installed native capability is supplied by these source changes.
 
+### Filter ledger replacement
+
+Before a feed refresh or manual edit reserves a generation, require the
+in-memory Clean record to match the canonical bytes read at startup.
+Subsequent transitions, including rejection and cancellation restore,
+require the current writer's confirmed Updating or Pending bytes. Reopening
+an unfinished record cannot authorize a return to Clean. On every transition,
+compare the reopened policy, ledger and enrollment files with their prior
+observations. A byte-identical replacement still stops the write.
+
+After writing, syncing and closing `filter.next`, reopen it without following
+links in the vacated ledger descriptor slot. Verify its identity and read the
+exact proposed bytes twice, checking EOF within the 32 KiB ledger bound plus
+one byte. Close that reader once. Before rename, recheck the held inputs,
+the staged name and the original destination. A mismatch leaves the stage
+and destination in place for recovery. These checks assume exclusive ownership
+and do not remove the need for directory sync and post-rename readback.
+
 During a feed refresh or manual edit, a failed ledger replacement keeps
 the original writer and prevents reuse of its last confirmed state. A failed
 write or file sync can leave a staged file. From the rename attempt through

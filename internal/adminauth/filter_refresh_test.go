@@ -31,9 +31,11 @@ type filterFilesFixture struct {
 	next              int
 	lockHeld          bool
 	lockFD            int
+	nextReader        int
 	faultPhase, fault string
 	trace             []string
 	afterRename       func(string)
+	afterNextClose    func(string)
 }
 
 func (f *filterFilesFixture) effectiveUID() int64 { return 0 }
@@ -50,15 +52,24 @@ func (f *filterFilesFixture) fstat(fd int) (verifierFacts, error) {
 	return verifierFacts{}, ErrUnavailable
 }
 func (f *filterFilesFixture) open(n string, _ bool) (int, error) {
+	if n == filterNext && f.failing("stage-open") {
+		return -1, ErrUnavailable
+	}
 	v, ok := f.nodes[n]
 	if !ok {
 		return -1, fs.ErrNotExist
 	}
 	f.next++
 	f.fd[f.next] = v
+	if n == filterNext {
+		f.nextReader = f.next
+	}
 	return f.next, nil
 }
 func (f *filterFilesFixture) pread(fd int, b []byte, off int64) (int, error) {
+	if fd == f.nextReader && f.failing("stage-read") {
+		return 0, ErrUnavailable
+	}
 	v, ok := f.fd[fd]
 	if !ok {
 		return 0, ErrUnavailable
@@ -78,7 +89,14 @@ func (f *filterFilesFixture) close(fd int) error {
 	if fd == f.lockFD {
 		f.lockHeld = false
 	}
+	next := f.fd[fd] == f.nodes[filterNext]
 	delete(f.fd, fd)
+	if next && f.afterNextClose != nil {
+		f.afterNextClose(f.trace[len(f.trace)-1])
+	}
+	if fd == f.nextReader && f.failing("stage-close") {
+		return ErrUnavailable
+	}
 	return nil
 }
 func (f *filterFilesFixture) openLock() (int, error) { return f.open(filterNames()[7], false) }
@@ -612,7 +630,7 @@ func TestFilterLedgerFailureRetainsWriter(t *testing.T) {
 		{"pending", "Pending", "Updating", "Updating,Pending", 0, 0},
 		{"complete", "Clean", "Pending", "Updating,Pending,Clean", 1, 1},
 	} {
-		for _, fault := range []string{"write", "sync", "rename", "dir-sync", "readback"} {
+		for _, fault := range []string{"write", "sync", "stage-open", "stage-read", "stage-close", "rename", "dir-sync", "readback"} {
 			t.Run(step.name+"/"+fault, func(t *testing.T) {
 				s, f := newFilterStoreFixture(t)
 				owner := s.disk.held[7]
@@ -636,8 +654,11 @@ func TestFilterLedgerFailureRetainsWriter(t *testing.T) {
 					t.Fatalf("err=%v writes=%v job=%v closes=%d native=%d", err, f.trace, j.trace, j.closed, n.calls)
 				}
 				want := checkpointCommitUnknown
-				if fault == "write" || fault == "sync" {
+				if fault == "write" || fault == "sync" || strings.HasPrefix(fault, "stage-") {
 					want = checkpointUnchanged
+				}
+				if strings.HasPrefix(fault, "stage-") && f.nodes[filterNext] == nil {
+					t.Fatal("readback failure lost the staged record")
 				}
 				if s.disk.outcome != want || s.state.Phase != step.confirmed || s.state.AckGeneration != 7 || s.ready() {
 					t.Fatalf("outcome=%v phase=%s ack=%d ready=%t", s.disk.outcome, s.state.Phase, s.state.AckGeneration, s.ready())
@@ -707,6 +728,142 @@ func TestFilterPendingReplacementDuringCleanup(t *testing.T) {
 	if err != ErrUnavailable || n.calls != 1 || j.closed != 1 || !f.lockHeld || s.state.Phase != "Pending" ||
 		s.state.AckGeneration != 7 || f.nodes[filterNames()[8]] != replacement || strings.Join(f.trace, ",") != "Updating,Pending" {
 		t.Fatalf("replacement during cleanup: err=%v writes=%v native=%d closed=%d", err, f.trace, n.calls, j.closed)
+	}
+}
+
+func TestFilterLedgerReopenedUpdatingCannotReject(t *testing.T) {
+	s, f := newFilterStoreFixture(t)
+	updating := *s.state
+	updating.Phase = "Updating"
+	updating.MaxGeneration++
+	updating.LastAttempt = 100000
+	if err := s.put(updating); err != nil {
+		t.Fatal(err)
+	}
+	s.disk.closeLock()
+	reopened, err := openFilterStore(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.disk.closeLock()
+	original := f.nodes[filterNames()[8]]
+	rejected := updating
+	rejected.Phase, rejected.Failure = "Clean", "source-rejected"
+	if err := reopened.put(rejected); err != ErrUnavailable || f.nodes[filterNames()[8]] != original ||
+		strings.Join(f.trace, ",") != "Updating" || reopened.ready() || !f.lockHeld {
+		t.Fatalf("reopened reservation allowed cleanup: err=%v writes=%v", err, f.trace)
+	}
+}
+
+func TestFilterLedgerInputsBeforeReplacement(t *testing.T) {
+	for _, phase := range []string{"reserve", "reject", "manual-reject"} {
+		for _, input := range []string{"policy", "state", "enrollment", "memory"} {
+			t.Run(phase+"/"+input, func(t *testing.T) {
+				s, f := filterStoreWithRoles(t, true)
+				owner := s.disk.held[7]
+				j, n := &filterJobFixture{store: s, fault: "source"}, &filterNativeFixture{}
+				var expected *filterNode
+				change := func() {
+					if input == "memory" {
+						s.state.Sources[0].SHA256 = publisherDigest([]byte("other"))
+					} else {
+						name := filterNames()[map[string]int{"policy": 3, "state": 8, "enrollment": 9}[input]]
+						replacement := *f.nodes[name]
+						replacement.facts.inode += 10000
+						f.nodes[name] = &replacement
+					}
+					expected = f.nodes[filterNames()[8]]
+				}
+				if phase == "reserve" {
+					change()
+				} else {
+					j.onClose = change
+				}
+				ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+				defer cancel()
+				err := runFilterUpdate(ctx, s, j, n, 100000, phase == "manual-reject")
+				if err != ErrUnavailable || expected == nil || f.nodes[filterNames()[8]] != expected ||
+					f.nodes[filterNext] != nil || n.calls != 0 {
+					t.Fatalf("ledger drift accepted: err=%v writes=%v native=%d", err, f.trace, n.calls)
+				}
+				if phase == "reserve" {
+					if len(j.trace) != 0 || len(f.trace) != 0 || f.lockHeld || len(f.fd) != 0 {
+						t.Fatal("started work or retained handles before reservation")
+					}
+				} else if j.closed != 1 || strings.Join(f.trace, ",") != "Updating" || !f.lockHeld ||
+					s.disk.held[7] != owner || len(f.fd) != 1 || s.ready() {
+					t.Fatal("lost original writer or rewrote the reservation during rejection")
+				}
+			})
+		}
+	}
+}
+
+func TestFilterLedgerBeforeRename(t *testing.T) {
+	for _, step := range []struct {
+		name, phase, prior, renames string
+		closed, applied             int
+	}{
+		{"reserve", "Updating", "Clean", "", 0, 0},
+		{"restore", "Clean", "Updating", "Updating", 0, 0},
+		{"reject", "Clean", "Updating", "Updating", 1, 0},
+		{"pending", "Pending", "Updating", "Updating", 0, 0},
+		{"complete", "Clean", "Pending", "Updating,Pending", 1, 1},
+	} {
+		for _, input := range []string{"destination", "bytes", "stage", "policy", "after-read"} {
+			t.Run(step.name+"/"+input, func(t *testing.T) {
+				s, f := newFilterStoreFixture(t)
+				owner := s.disk.held[7]
+				j, n := &filterJobFixture{store: s}, &filterNativeFixture{}
+				ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+				defer cancel()
+				if step.name == "reject" {
+					j.fault = "source"
+				}
+				var renamed []string
+				f.afterRename = func(phase string) {
+					renamed = append(renamed, phase)
+					if step.name == "restore" && phase == "Updating" {
+						cancel()
+					}
+				}
+				var destination, stage *filterNode
+				closes := 0
+				f.afterNextClose = func(phase string) {
+					if phase != step.phase || stage != nil {
+						return
+					}
+					closes++
+					if input == "after-read" && closes != 2 {
+						return
+					}
+					if input == "bytes" {
+						f.nodes[filterNext].data[0] = '['
+					} else {
+						name := filterNext
+						if input == "destination" {
+							name = filterNames()[8]
+						} else if input == "policy" {
+							name = filterNames()[3]
+						}
+						replacement := *f.nodes[name]
+						replacement.facts.inode += 10000
+						f.nodes[name] = &replacement
+					}
+					destination, stage = f.nodes[filterNames()[8]], f.nodes[filterNext]
+				}
+				err := runFilterRefresh(ctx, s, j, n, 100000)
+				if err != ErrUnavailable || stage == nil || f.nodes[filterNext] != stage ||
+					f.nodes[filterNames()[8]] != destination || strings.Join(renamed, ",") != step.renames {
+					t.Fatalf("advanced past drift: err=%v renames=%v", err, renamed)
+				}
+				if !s.disk.uncertain || s.disk.outcome != checkpointUnchanged || !f.lockHeld ||
+					len(f.fd) != 1 || s.disk.held[7] != owner || s.ready() || s.state.Phase != step.prior ||
+					s.state.AckGeneration != 7 || j.closed != step.closed || n.calls != step.applied {
+					t.Fatalf("lost ownership or advanced work: phase=%s closed=%d native=%d", s.state.Phase, j.closed, n.calls)
+				}
+			})
+		}
 	}
 }
 
