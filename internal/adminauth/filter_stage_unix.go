@@ -253,11 +253,12 @@ func (w *filterWork) runs(receipts []filtering.RunReceipt) []io.Reader {
 				return nil
 			}
 		}
-		name := "run" + strconv.Itoa(i)
-		if observed.size != size ||
-			!w.stableInput(w.readers[i].file, func() (os.FileInfo, error) { return w.dir.Lstat(name) }, observed) {
+		if observed.size != size {
 			return nil
 		}
+	}
+	if !w.stableRuns() {
+		return nil
 	}
 	out := make([]io.Reader, len(receipts))
 	for i := range out {
@@ -265,8 +266,27 @@ func (w *filterWork) runs(receipts []filtering.RunReceipt) []io.Reader {
 	}
 	return out
 }
+
+// A digest covers only bytes consumed by the compiler. Keep checking the
+// retirement observations for the whole set, including unused endpoints.
+// Manual jobs have no run files.
+func (w *filterWork) stableRuns() bool {
+	for i, observed := range w.runFacts {
+		name := "run" + strconv.Itoa(i)
+		if !w.stableInput(w.readers[i].file, func() (os.FileInfo, error) { return w.dir.Lstat(name) }, observed) {
+			return false
+		}
+	}
+	return true
+}
+
 func (w *filterWork) openManual() (io.Reader, error) {
 	if !w.retired || w.guard() != nil || w.manual.file != nil {
+		return nil, ErrUnavailable
+	}
+	// Both roles pass here after retirement and before protected rule
+	// access. Only feed updates should have any workspace members yet.
+	if _, err := w.stageEntries(); err != nil {
 		return nil, ErrUnavailable
 	}
 	n, e := w.calls.manualStat()
@@ -407,7 +427,7 @@ func (w *filterWork) verifySeal(c filtering.Candidate) error {
 }
 
 func (w *filterWork) verifyObservations(c filtering.Candidate, observed [3]verifierFacts) error {
-	if w.guard() != nil {
+	if w.guard() != nil || !w.stableRuns() {
 		return ErrUnavailable
 	}
 	if !w.stableInput(w.manual.file, w.calls.manualStat, w.manualFacts) {
@@ -422,6 +442,9 @@ func (w *filterWork) verifyObservations(c filtering.Candidate, observed [3]verif
 		if err != nil || facts != observed[i] {
 			return ErrUnavailable
 		}
+	}
+	if _, err := w.stageEntries(); err != nil {
+		return ErrUnavailable
 	}
 	return w.guard()
 }
@@ -451,6 +474,28 @@ func (w *filterWork) artifacts(c filtering.Candidate) (io.Reader, io.Reader, io.
 	return io.NewSectionReader(w.catalog.file, 0, c.Catalog.Bytes), io.NewSectionReader(w.rpz.file, 0, c.RPZ.Bytes), io.NewSectionReader(manual, 0, size), nil
 }
 
+// Rewind the held directory for every observation. A prior successful scan
+// cannot establish membership at sealing, handoff or disposal. Read at most
+// one entry beyond the fixed set of files created by this invocation.
+func (w *filterWork) stageEntries() ([]os.DirEntry, error) {
+	if pos, err := w.dirSync.file.Seek(0, io.SeekStart); err != nil || pos != 0 {
+		return nil, ErrUnavailable
+	}
+	entries, err := w.dirSync.file.ReadDir(len(w.created) + 1)
+	if err != nil && err != io.EOF || len(entries) != len(w.created) {
+		return nil, ErrUnavailable
+	}
+	seen := make(map[string]bool, len(entries))
+	for _, entry := range entries {
+		name := entry.Name()
+		if _, owned := w.created[name]; !owned || seen[name] {
+			return nil, ErrUnavailable
+		}
+		seen[name] = true
+	}
+	return entries, nil
+}
+
 // Disposal is limited to exact files created by THIS original job, after known
 // F retirement. No RemoveAll, historical scan, adoption or failed-close retry.
 func (w *filterWork) close() error {
@@ -458,10 +503,9 @@ func (w *filterWork) close() error {
 		return ErrUnavailable
 	}
 	w.closed = true
-	// Read at most one entry beyond the exclusive job's bounded file set.
 	// Confirm the whole inventory before relinquishing handles or removing files.
-	entries, err := w.dirSync.file.ReadDir(len(w.created) + 1)
-	if err != nil && err != io.EOF || len(entries) != len(w.created) {
+	entries, err := w.stageEntries()
+	if err != nil {
 		w.uncertain = true
 		return ErrUnavailable
 	}

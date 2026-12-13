@@ -347,8 +347,9 @@ func (j *filterJobFixture) close() error {
 }
 
 type filterNativeFixture struct {
-	calls int
-	fault bool
+	calls    int
+	fault    bool
+	received bool
 }
 
 func (*filterNativeFixture) admission(*filterStore) error { return nil }
@@ -361,6 +362,7 @@ func (n *filterNativeFixture) apply(_ context.Context, p filterPlan) ([32]byte, 
 		return [32]byte{}, ErrUnavailable
 	}
 	catalog, rpz, manual, e := p.artifacts.artifacts(p.candidate)
+	n.received = catalog != nil || rpz != nil || manual != nil
 	if e != nil || filterReadback(catalog, p.candidate.Catalog) != nil || filterReadback(rpz, p.candidate.RPZ) != nil {
 		return [32]byte{}, ErrUnavailable
 	}

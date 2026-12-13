@@ -15,6 +15,39 @@ import (
 	"github.com/gonz0w/nomvium/internal/filtering"
 )
 
+// Only for handles on test-owned temporary files retained after assertions.
+func closeFilterWorkFixture(t *testing.T, work *filterWork) {
+	t.Helper()
+	if work == nil {
+		return
+	}
+	closeFile := func(item *filterHeldFile) {
+		if !item.attempted {
+			if err := item.close(); err != nil {
+				t.Error(err)
+			}
+		}
+	}
+	for _, group := range [][]filterHeldFile{work.writers, work.readers} {
+		for i := range group {
+			closeFile(&group[i])
+		}
+	}
+	for _, item := range []*filterHeldFile{&work.catalog, &work.rpz, &work.manualNext, &work.manual, &work.currentCatalog, &work.dirSync, &work.baseSync} {
+		closeFile(item)
+	}
+	if work.dir != nil && !work.dirCloseTried {
+		if err := work.dir.Close(); err != nil {
+			t.Error(err)
+		}
+	}
+	if work.base != nil && !work.baseCloseTried {
+		if err := work.base.Close(); err != nil {
+			t.Error(err)
+		}
+	}
+}
+
 func TestFilterWorkspaceCleanupPreservesUncertainStage(t *testing.T) {
 	for _, fault := range []string{"unexpected", "missing", "replaced", "detached-base"} {
 		t.Run(fault, func(t *testing.T) {
@@ -57,35 +90,7 @@ func TestFilterWorkspaceCleanupPreservesUncertainStage(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			t.Cleanup(func() {
-				// Dispose only of handles owned by this temporary fixture.
-				for _, group := range [][]filterHeldFile{work.writers, work.readers} {
-					for _, item := range group {
-						if item.file != nil && !item.attempted {
-							if err := item.file.Close(); err != nil {
-								t.Error(err)
-							}
-						}
-					}
-				}
-				for _, item := range []*filterHeldFile{&work.dirSync, &work.baseSync} {
-					if !item.attempted {
-						if err := item.close(); err != nil {
-							t.Error(err)
-						}
-					}
-				}
-				if !work.dirCloseTried {
-					if err := work.dir.Close(); err != nil {
-						t.Error(err)
-					}
-				}
-				if !work.baseCloseTried {
-					if err := work.base.Close(); err != nil {
-						t.Error(err)
-					}
-				}
-			})
+			t.Cleanup(func() { closeFilterWorkFixture(t, work) })
 			if work.closeWriters() != nil || work.markRetired() != nil {
 				t.Fatal("fixture retirement failed")
 			}
