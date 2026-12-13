@@ -210,7 +210,11 @@ func (j *filterJobFixture) produce(context.Context) (filtering.Manifest, error) 
 		endpoints[i] = &j.buffers[i]
 	}
 	s := j.store.policy.Sources[0].Source
-	m, e := filtering.Prepare([]filtering.Input{{Source: s, Reader: strings.NewReader("alias.ads.example\ntarget.ads.example\nx.home.arpa\nfeeds.example\n")}}, endpoints)
+	raw := "alias.ads.example\ntarget.ads.example\nx.home.arpa\nfeeds.example\n"
+	if j.fault == "element-rule" {
+		raw += "site.example##.advert\n"
+	}
+	m, e := filtering.Prepare([]filtering.Input{{Source: s, Reader: strings.NewReader(raw)}}, endpoints)
 	j.manifest = m
 	return m, e
 }
@@ -308,7 +312,7 @@ func (n *filterNativeFixture) apply(_ context.Context, p filterPlan) ([32]byte, 
 }
 
 func TestFilterConnectedRefreshAndFailures(t *testing.T) {
-	for _, fault := range []string{"none", "source", "run-read-failure", "manual-drift", "retire", "seal", "seal-drift", "handoff-drift", "close", "native", "pending-write", "pending-sync", "completion-sync"} {
+	for _, fault := range []string{"none", "source", "element-rule", "run-read-failure", "manual-drift", "retire", "seal", "seal-drift", "handoff-drift", "close", "native", "pending-write", "pending-sync", "completion-sync"} {
 		t.Run(fault, func(t *testing.T) {
 			s, f := newFilterStoreFixture(t)
 			if fault == "none" {
@@ -359,7 +363,7 @@ func TestFilterConnectedRefreshAndFailures(t *testing.T) {
 				if len(s.state.Sources) != 1 || s.state.Sources[0].SHA256 != strings.Repeat("1", 64) || s.state.Settlement != strings.Repeat("9", 64) || s.state.AckManual != publisherDigest([]byte("alias.ads.example.\texcept\n")) {
 					t.Fatal("failure replaced last-good provenance")
 				}
-				if fault == "source" || fault == "run-read-failure" || fault == "seal" || fault == "seal-drift" || fault == "manual-drift" {
+				if fault == "source" || fault == "element-rule" || fault == "run-read-failure" || fault == "seal" || fault == "seal-drift" || fault == "manual-drift" {
 					if s.state.Phase != "Clean" || s.state.Failure != "source-rejected" || f.lockHeld || n.calls != 0 || strings.Join(f.trace, ",") != "Updating,Clean" {
 						t.Fatal("known pre-effect failure mishandled")
 					}

@@ -6,6 +6,12 @@ Freeze independent literal expectations before implementation:
 | --- | --- |
 | Hosts sink+mixed-case name, duplicate feed names | canonical unique name with merged source provenance |
 | Complete plain feed, blank/comment lines | accepted; raw byte hash includes all input |
+| Single-hash comments, hash-only dividers, tabs, CRLF and mixed-case reserved hosts aliases | keep the exact raw digest and size, emit only the ordinary canonical names |
+| Domain or hosts name followed by an element selector, exception, style or script marker | reject the whole input, including when earlier sources were valid |
+| Unscoped selector or ambiguous double-hash heading mixed with valid names | reject without dropping the line as a comment |
+| Non-ASCII reserved alias, Unicode space or vertical tab in data, or a bare CR anywhere | reject before accepting a normalized field or a hidden record |
+| Element rule in an otherwise complete HTTPS body | close once, skip subsequent requests and return a typed rejection with no manifest or provider detail |
+| Refresh encounters an element rule | preserve the prior acknowledged generation, settlement and source receipts, record source rejection and skip Pending and native apply |
 | Wrong network, host or port, or cancellation visible before lookup | no resolver call or TCP dial |
 | Cancellation of job or transport during lookup | no TCP dial after observation |
 | Failed lookup with a partial result, zero or 33 addresses, or one invalid or nonpublic address | no dial, even if a public address comes first |
