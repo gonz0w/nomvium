@@ -2,12 +2,14 @@
 package filtering
 
 import (
+	"cmp"
 	"container/heap"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
 	"hash"
 	"io"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -343,41 +345,86 @@ func (budgets sourceBudgets) complete() bool {
 }
 
 type runFeeds struct {
-	heap    runHeap
-	budgets sourceBudgets
-	spare   [MaxSources]uint64
-	total   uint64
+	heap     runHeap
+	budgets  sourceBudgets
+	finished []verifiedRun
 }
 
-// Deduplication happens within a run and includes the source index.
-// Only runs containing that source could have removed its duplicates.
-// Also bound all sources together so they cannot each claim the same space.
-func (f *runFeeds) finishRun(r *runReader) {
-	var shortest int64
-	for i, size := range r.shortest {
+type verifiedRun struct {
+	receipt  RunReceipt
+	shortest [MaxSources]int64
+}
+
+// Only a run containing this source could have removed its duplicates.
+// Fill the cheapest eligible slots first, giving this source all the space
+// for now. Even this optimistic cost must fit its raw byte allowance.
+func (f *runFeeds) duplicateBytes(source int, names uint64) (int64, bool) {
+	slices.SortFunc(f.finished, func(a, b verifiedRun) int {
+		return cmp.Compare(a.shortest[source], b.shortest[source])
+	})
+	var cost int64
+	for _, r := range f.finished {
+		size := r.shortest[source]
 		if size == 0 {
 			continue
 		}
-		f.spare[i] += r.receipt.duplicateCapacity(size)
-		if shortest == 0 || size < shortest {
-			shortest = size
+		count := min(names, r.receipt.duplicateCapacity(size))
+		cost += int64(count) * size
+		names -= count
+	}
+	return cost, names == 0
+}
+
+func (f *runFeeds) duplicatesFit() bool {
+	var active int
+	var costs [MaxSources]int64
+	for i, b := range f.budgets {
+		if b.names == 0 {
+			continue
+		}
+		cost, ok := f.duplicateBytes(i, b.names)
+		// The canonical final dot covers the raw separator. Only the
+		// tab, source digit and LF are exclusive to the encoded row.
+		if !ok || cost-int64(b.names)*runRowSuffix > b.bytes {
+			return false
+		}
+		costs[i] = cost
+		active |= 1 << i
+	}
+	// Check every nonempty group of claimants (at most 255). Count each
+	// eligible run once per group. Its shortest eligible row bounds the
+	// count, while the separate byte check accounts for mixed row lengths.
+	for group := active; group != 0; group = (group - 1) & active {
+		var names, slots uint64
+		var needed, available int64
+		for i, b := range f.budgets {
+			if group&(1<<i) != 0 {
+				names += b.names
+				needed += costs[i]
+			}
+		}
+		for _, r := range f.finished {
+			var shortest int64
+			for i, size := range r.shortest {
+				if group&(1<<i) != 0 && size != 0 && (shortest == 0 || size < shortest) {
+					shortest = size
+				}
+			}
+			if shortest != 0 {
+				slots += r.receipt.duplicateCapacity(shortest)
+				available += MaxRunBytes - r.receipt.Bytes
+			}
+		}
+		if names > slots || needed > available {
+			return false
 		}
 	}
-	if shortest > 0 {
-		f.total += r.receipt.duplicateCapacity(shortest)
-	}
+	return true
 }
 
 func (f *runFeeds) next() (string, uint8, error) {
 	if f.heap.Len() == 0 {
-		var duplicates uint64
-		for i, b := range f.budgets {
-			if b.names > f.spare[i] {
-				return "", 0, ErrInput
-			}
-			duplicates += b.names
-		}
-		if duplicates > f.total || !f.budgets.complete() {
+		if !f.budgets.complete() || !f.duplicatesFit() {
 			return "", 0, ErrInput
 		}
 		return "", 0, nil
@@ -397,7 +444,7 @@ func (f *runFeeds) next() (string, uint8, error) {
 		if ok {
 			heap.Push(&f.heap, r)
 		} else {
-			f.finishRun(r)
+			f.finished = append(f.finished, verifiedRun{r.receipt, r.shortest})
 		}
 	}
 	return name, mask, nil

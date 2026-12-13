@@ -115,6 +115,67 @@ func TestFeedChunkSharedCapacity(t *testing.T) {
 	}
 }
 
+func TestFeedDuplicateGroups(t *testing.T) {
+	// All eight sources need duplicates. The last two share one run.
+	// The other six have space, but none of it belongs to that pair.
+	var p Policy
+	var m Manifest
+	for i := range MaxSources {
+		source := Source{string(rune('a' + i)), "domains"}
+		p.Sources = append(p.Sources, source)
+		m.Sources = append(m.Sources, Receipt{source, 1 << 20, strings.Repeat("1", 64), 3})
+	}
+	wires := []string{"a.b.\t0\n", "a.b.\t0\n", "a.b.\t1\n", "a.b.\t2\n", "a.b.\t3\n", "a.b.\t4\n", "a.b.\t5\n", "a.b.\t6\na.b.\t7\n"}
+	for _, wire := range wires {
+		a := testArtifact(wire)
+		m.Runs = append(m.Runs, RunReceipt{a.Bytes, a.SHA256, uint64(strings.Count(wire, "\n"))})
+	}
+	m.Sources[6].Names, m.Sources[7].Names = chunkRecords/2, chunkRecords/2
+	for _, excess := range []bool{false, true} {
+		if excess {
+			m.Sources[7].Names++
+		}
+		var readers []io.Reader
+		for _, wire := range wires {
+			readers = append(readers, strings.NewReader(wire))
+		}
+		var catalog bytes.Buffer
+		c, err := Compile(p, m, readers, strings.NewReader(""), &catalog, io.Discard, 1)
+		if excess {
+			if err != ErrInput || c != (Candidate{}) {
+				t.Fatal("shared claims borrowed an unrelated run")
+			}
+		} else if err != nil || c.Records != 1 || catalog.String() != CatalogHeader+"a.b.\tff\tfeed\n" {
+			t.Fatalf("exact shared claims lost provenance: %q %v", catalog.String(), err)
+		}
+	}
+}
+
+func TestFeedDuplicateByteFloor(t *testing.T) {
+	// The cheaper row is in the last run and sorts last in the merge.
+	// Its chunk can hold 250000 names, so two longer names are required.
+	long := strings.Repeat("a", 58) + ".b."
+	p := Policy{Sources: []Source{{"one", "domains"}}}
+	raw := int64(2*len(long) + chunkRecords*len("z.b.") - 1)
+	m := Manifest{Sources: []Receipt{{p.Sources[0], raw, strings.Repeat("1", 64), chunkRecords + 2}}}
+	wires := []string{long + "\t0\n", "z.b.\t0\n"}
+	for _, wire := range wires {
+		a := testArtifact(wire)
+		m.Runs = append(m.Runs, RunReceipt{a.Bytes, a.SHA256, 1})
+	}
+	compile := func() (Candidate, error) {
+		readers := []io.Reader{strings.NewReader(wires[0]), strings.NewReader(wires[1])}
+		return Compile(p, m, readers, strings.NewReader(""), io.Discard, io.Discard, 1)
+	}
+	if c, err := compile(); err != nil || c.Records != 2 {
+		t.Fatalf("shortest available duplicates refused: %+v %v", c, err)
+	}
+	m.Sources[0].Bytes--
+	if c, err := compile(); err != ErrInput || c != (Candidate{}) {
+		t.Fatal("short run lent more copies than fit")
+	}
+}
+
 func TestRetainedChunkCapacity(t *testing.T) {
 	long := strings.Repeat("a", 58) + ".b"
 	catalog := CatalogHeader + long + ".\tff\tfeed\n"

@@ -1,5 +1,17 @@
 # Compatibility and evidence
 
+## Shared feed run capacity — 2026-12-13
+
+The [compiler tests](../../internal/filtering/capacity_test.go) and
+[publisher fixtures](../../internal/adminauth/filter_refresh_test.go)
+check [duplicate counts across shared runs](../milestones/M3/EDD.md#sort-capacity-and-duplicate-counts).
+They cover eight sources, mixed row lengths, exact row and byte limits and
+a short name whose run is full. Inconsistent claims stop before sealing and
+preserve the last acknowledged policy. The publisher uses bounded summaries
+of the existing run reads. Formats and retained catalog handling are unchanged.
+Synthetic results do not verify remote content or qualify OpenBSD resources,
+durability or resolver settlement.
+
 ## Filter ledger replacement — 2026-12-13
 
 The [transaction fixtures](../../internal/adminauth/filter_refresh_test.go)

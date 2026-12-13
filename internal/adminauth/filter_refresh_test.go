@@ -11,6 +11,7 @@ import (
 	"io"
 	"io/fs"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 	"testing/iotest"
@@ -160,7 +161,7 @@ func newFilterStoreFixture(t *testing.T) (*filterStore, *filterFilesFixture) {
 	return filterStoreWithRoles(t, false)
 }
 
-func filterStoreWithRoles(t *testing.T, manual bool) (*filterStore, *filterFilesFixture) {
+func filterStoreWithRoles(t *testing.T, manual bool, extra ...filtering.EnrolledSource) (*filterStore, *filterFilesFixture) {
 	t.Helper()
 	p := filterPolicy{Version: 1, Reference: "filter-admin", Incarnation: "filter-cold-a", Profile: strings.Repeat("a", 64), ClientScope: strings.Repeat("b", 64), ResolverConfig: strings.Repeat("c", 64), UpdaterUID: 123, UpdaterGID: 123, UpdaterSHA256: strings.Repeat("d", 64), Sources: []filtering.EnrolledSource{{Source: filtering.Source{ID: "one", Format: "domains"}, URL: "https://feeds.example/list"}}, Private: []string{"home.arpa.", "lan."}, Infrastructure: []string{"ns.example."}}
 	if manual {
@@ -168,9 +169,12 @@ func filterStoreWithRoles(t *testing.T, manual bool) (*filterStore, *filterFiles
 		p.ManagementUID, p.ManagementGID = 124, 124
 		p.ManagementSHA256 = strings.Repeat("7", 64)
 	}
+	p.Sources = append(p.Sources, extra...)
 	pb, _ := json.Marshal(p)
 	s := filterState{Version: 1, Policy: publisherDigest(pb), Incarnation: p.Incarnation, Phase: "Clean", MaxGeneration: 7, AckGeneration: 7, Catalog: filtering.Artifact{Bytes: 10, SHA256: strings.Repeat("e", 64)}, RPZ: filtering.Artifact{Bytes: 20, SHA256: strings.Repeat("f", 64)}}
-	s.Sources = []filtering.Receipt{{Source: p.Sources[0].Source, Bytes: 10, SHA256: strings.Repeat("1", 64), Names: 1}}
+	for _, source := range p.Sources {
+		s.Sources = append(s.Sources, filtering.Receipt{Source: source.Source, Bytes: 10, SHA256: strings.Repeat("1", 64), Names: 1})
+	}
 	s.Settlement = strings.Repeat("9", 64)
 	s.AckManual = publisherDigest([]byte("alias.ads.example.\texcept\n"))
 	sb, _ := json.Marshal(s)
@@ -368,6 +372,87 @@ func (n *filterNativeFixture) apply(_ context.Context, p filterPlan) ([32]byte, 
 		return [32]byte{}, ErrUnavailable
 	}
 	return [32]byte{1}, nil
+}
+
+type filterCapacityJob struct {
+	*filterJobFixture
+	raw []string
+}
+
+func (j *filterCapacityJob) produce(context.Context) (filtering.Manifest, error) {
+	j.trace = append(j.trace, "produce")
+	var endpoints [filtering.MaxSources]io.Writer
+	for i := range endpoints {
+		endpoints[i] = &j.buffers[i]
+	}
+	var inputs []filtering.Input
+	for i, raw := range j.raw {
+		inputs = append(inputs, filtering.Input{Source: j.store.policy.Sources[i].Source, Reader: strings.NewReader(raw)})
+	}
+	m, err := filtering.Prepare(inputs, endpoints)
+	if err == nil {
+		switch j.fault {
+		case "extra-name":
+			m.Sources[1].Names++
+		case "missing-byte":
+			m.Sources[0].Bytes--
+		}
+	}
+	j.manifest = m
+	return m, err
+}
+
+func TestFilterSharedRunBudgets(t *testing.T) {
+	extra := []filtering.EnrolledSource{
+		{Source: filtering.Source{ID: "two", Format: "domains"}, URL: "https://second.example/list"},
+		{Source: filtering.Source{ID: "three", Format: "domains"}, URL: "https://third.example/list"},
+	}
+	// These encode to 64 and 32 bytes per sort row respectively.
+	long, short := strings.Repeat("a", 58)+".b", strings.Repeat("z", 26)+".b"
+	for _, tc := range []struct {
+		name, fault string
+		raw         []string
+		runs        int
+	}{
+		// Two sources fill one chunk. Only the third has space in the next.
+		{"rows", "extra-name", []string{strings.Repeat("a.b\n", 125000), strings.Repeat("a.b\n", 125000) + "# padding", "c.d"}, 2},
+		// The row count fits, but the original rows use all 8 MiB.
+		{"widths", "extra-name", []string{strings.Repeat(long+"\n", 65536), strings.Repeat(short+"\n", 131072) + "# " + short}, 1},
+		// The short row's chunk is full. Both long names must be charged.
+		{"raw", "missing-byte", []string{strings.Repeat("a.b\n", 250000) + long + "\n" + long}, 2},
+	} {
+		for _, fault := range []string{"exact", tc.fault} {
+			t.Run(tc.name+"/"+fault, func(t *testing.T) {
+				s, files := filterStoreWithRoles(t, false, extra[:len(tc.raw)-1]...)
+				prior := *s.state
+				j := &filterCapacityJob{&filterJobFixture{store: s, fault: fault}, tc.raw}
+				n := &filterNativeFixture{}
+				ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+				defer cancel()
+				err := runFilterRefresh(ctx, s, j, n, 100000)
+				if len(j.manifest.Runs) != tc.runs || !j.runsRequested || j.closed != 1 || files.lockHeld {
+					t.Fatalf("unexpected run handoff or cleanup: err=%v runs=%d job=%v", err, len(j.manifest.Runs), j.trace)
+				}
+				if fault == "exact" {
+					if err != nil || n.calls != 1 || s.state.Phase != "Clean" || s.state.AckGeneration != 8 ||
+						!slices.Equal(s.state.Sources, j.manifest.Sources) {
+						t.Fatalf("exact run budget rejected: err=%v job=%v", err, j.trace)
+					}
+					if tc.name == "rows" && !strings.Contains(j.catalog.String(), "a.b.\t03\tfeed\n") {
+						t.Fatal("shared trigger lost a source")
+					}
+					return
+				}
+				if err != ErrInput || n.calls != 0 || strings.Join(j.trace, ",") != "produce,retire,manual,close" ||
+					strings.Join(files.trace, ",") != "Updating,Clean" || s.state.Failure != "source-rejected" ||
+					s.state.LastAttempt != 100000 || s.state.LastSuccess != prior.LastSuccess || s.state.MaxGeneration != 8 ||
+					s.state.AckGeneration != prior.AckGeneration || !slices.Equal(s.state.Sources, prior.Sources) ||
+					s.state.Catalog != prior.Catalog || s.state.RPZ != prior.RPZ || s.state.Settlement != prior.Settlement {
+					t.Fatalf("impossible duplicate claims: err=%v native=%d job=%v writes=%v", err, n.calls, j.trace, files.trace)
+				}
+			})
+		}
+	}
 }
 
 func TestFilterReceiptRejectionAfterRetirement(t *testing.T) {
