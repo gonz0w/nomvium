@@ -74,6 +74,10 @@ Freeze independent literal expectations before implementation:
 | Remove manual-only block | remove it, never turn it into feed provenance |
 | Legacy effective-only/wrong-hash/unsorted retained catalog | refuse manual recompilation; current files unchanged |
 | Matching retained hash with missing enrolled-source bits | refuse candidate and preserve acknowledged files |
+| Matching retained hash but one source has too many names or too few bytes | refuse before sealing, preserve current catalog, manual file, receipts and feed health, clean up verified staging and skip Pending and native calls |
+| Missing or reordered acknowledged source receipts | refuse before reading the retained catalog |
+| Shared protected and excepted names across eight sources, a manual-only row and a shorter duplicate that sorts last | charge each set bit independently, ignore the manual-only row for feed counts and reproduce the fresh candidate with the same manual policy and generation |
+| Duplicates collapse into one name but the source cannot fit a repeat of its shortest observed name | refuse fresh or retained compilation even if another source has spare bytes |
 | Malformed catalog/manual digest declaration | refuse before input or staging I/O |
 | Wrong current revision/manual drift/new-manual readback failure | no sealed candidate or native publication |
 | Sealed artifact handoff | consume actual still-owned readers, reject after close; no digest-selected input |

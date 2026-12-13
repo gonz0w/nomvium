@@ -1,5 +1,17 @@
 # Compatibility and evidence
 
+## Retained feed provenance — 2026-12-13
+
+The [compiler cases](../../internal/filtering/manual_test.go) compare fresh
+and retained policy for all eight source bits. The
+[publisher fixture](../../internal/adminauth/filter_factory_darwin_test.go)
+exercises [manual edits](../milestones/M3/EDD.md#retained-policy-and-manual-rules)
+against catalogs whose digests match but whose names exceed an acknowledged
+source's count or bytes. The publisher rejects the edit before sealing and
+leaves the current files and feed health unchanged. Existing file formats
+remain unchanged. The checks establish consistency bounds only. Actual
+provider data, native file custody and installed recovery remain unqualified.
+
 ## Feed receipt validation — 2026-12-13
 
 The [compiler](../../internal/filtering/filtering_test.go) and
