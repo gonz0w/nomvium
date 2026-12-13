@@ -17,7 +17,7 @@ func filterNames() [10]string {
 	return [10]string{"/", "/etc", "/etc/nomvium", "/etc/nomvium/filter.policy", "/var", "/var/db", "/var/db/nomvium-filter", "/var/db/nomvium-filter/filter.lock", "/var/db/nomvium-filter/filter.state", "/etc/nomvium/filter.enrollment"}
 }
 func filterLayout() *recordLayout {
-	return &recordLayout{names: filterNames(), next: filterNext, role: func(f verifierFacts, i int, empty bool) bool {
+	return &recordLayout{names: filterNames(), next: filterNext, verifyReplacement: true, role: func(f verifierFacts, i int, empty bool) bool {
 		if f.uid != 0 || f.mode&0o7000 != 0 {
 			return false
 		}
@@ -228,9 +228,10 @@ func openFilterStore(files ownerFiles) (*filterStore, error) {
 // Only this writer's confirmed replacement can authorize the next step.
 // A record parsed at startup is evidence for recovery, even if its bytes match.
 func (s *filterStore) matchesCommit(state filterState) bool {
-	if s.disk.outcome != checkpointConfirmed {
-		return false
-	}
+	return s.disk.outcome == checkpointConfirmed && s.matchesLedger(state)
+}
+
+func (s *filterStore) matchesLedger(state filterState) bool {
 	b, err := json.Marshal(&state)
 	return err == nil && bytes.Equal(b, s.disk.staged)
 }
@@ -268,7 +269,22 @@ func (s *filterStore) put(next filterState) error {
 			return ErrUnavailable
 		}
 	}
-	if s.state.Phase == "Pending" && !s.pendingCurrent() {
+	// Startup may supply Clean. Only this writer's own confirmed Updating
+	// or Pending can authorize further writes, even a rejection or restore.
+	switch s.state.Phase {
+	case "Clean":
+		if !s.matchesLedger(*s.state) {
+			return ErrUnavailable
+		}
+	case "Updating":
+		if !s.matchesCommit(*s.state) {
+			return ErrUnavailable
+		}
+	case "Pending":
+		if !s.pendingCurrent() {
+			return ErrUnavailable
+		}
+	default:
 		return ErrUnavailable
 	}
 	b, e := json.Marshal(&next)
@@ -279,9 +295,9 @@ func (s *filterStore) put(next filterState) error {
 	// or cold-recovery enrollment while retaining the old parsed authority.
 	prior := s.disk.facts
 	e = s.disk.reopenHeld(s.disk.staged)
-	if e == nil && (next.Phase == "Pending" || s.state.Phase == "Pending") {
+	if e == nil {
 		// Reopening refreshes the observations. An identical copy cannot
-		// replace any input to the original reservation or publication.
+		// replace any input, including before reservation or on rejection.
 		for _, i := range [...]int{3, 8, 9} {
 			if s.disk.facts[i] != prior[i] {
 				e = ErrUnavailable

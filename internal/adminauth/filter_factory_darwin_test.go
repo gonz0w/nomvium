@@ -184,7 +184,6 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 				sb, _ := json.Marshal(s.state)
 				node := rootFiles.nodes[filterNames()[8]]
 				node.data, node.facts.size = sb, int64(len(sb))
-				s.disk.staged = bytes.Clone(sb)
 			}
 			project := func(info os.FileInfo) (verifierFacts, error) {
 				f, e := filterFileFacts(info)
@@ -207,7 +206,11 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 				t.Fatal(e)
 			}
 			rootFiles.nodes[filterNames()[6]].facts = facts
-			s.disk.facts[6] = facts
+			s.disk.closeLock()
+			s, e = openFilterStore(rootFiles)
+			if e != nil {
+				t.Fatal(e)
+			}
 			install, err := acceptPublisherInstallation(newInstallFixture(), &entryQualificationFixture{})
 			if err != nil {
 				t.Fatal(err)

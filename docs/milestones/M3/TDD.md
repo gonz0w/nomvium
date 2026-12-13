@@ -66,6 +66,10 @@ Freeze independent literal expectations before implementation:
 | Candidate failure before Pending | last-good state retained; no native call |
 | Cancellation before Updating or during its commit | skip worker launch and retain last-good state and feed health. If Updating committed, durably restore Clean with the generation spent |
 | Clean restore fails after a canceled Updating commit | retain Updating and its owner for recovery with no worker or native effects |
+| Policy, ledger or enrollment is replaced with identical bytes, or in-memory receipts change, before reservation or during feed or manual rejection | refuse before staging a ledger write. Before reservation start no job. After reservation retain Updating and the original writer |
+| Reopened Updating record followed by an attempted rejection | refuse the Clean write and leave recovery evidence unchanged |
+| Destination, policy or staged ledger changes after writer close, or stage reappears under a different identity after reader close | stop before rename, preserve both names and retain the original writer |
+| Staged ledger open, read or reader close fails during reservation, cancellation restore, rejection, Pending or completion | no rename attempt, keep the stage and original writer and withhold further effects |
 | Write, file sync, rename, directory sync or readback fails during reservation, cancellation restore, rejection, Pending or completion | retain the original writer and last confirmed acknowledgement, refuse reuse and block a competing opener even when a replacement Clean file is visible |
 | Policy changes during cleanup after rejection or settlement | refuse the Clean write before replacement and retain the original owner |
 | Manual rejection or completion loses directory sync after rename | preserve feed health and the prior in-memory acknowledgement, retain the owner after one child retirement and withhold success |

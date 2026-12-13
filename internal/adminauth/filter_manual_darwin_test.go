@@ -162,7 +162,6 @@ func TestFilterManualHeldFiles(t *testing.T) {
 			b, _ := json.Marshal(s.state)
 			disk.nodes[filterNames()[8]].data = bytes.Clone(b)
 			disk.nodes[filterNames()[8]].facts.size = int64(len(b))
-			s.disk.staged = bytes.Clone(b)
 			project := func(info os.FileInfo) (verifierFacts, error) {
 				f, e := filterFileFacts(info)
 				f.uid, f.gid = 0, 0
@@ -180,7 +179,11 @@ func TestFilterManualHeldFiles(t *testing.T) {
 				t.Fatal(e)
 			}
 			disk.nodes[filterNames()[6]].facts = facts
-			s.disk.facts[6] = facts
+			s.disk.closeLock()
+			s, e = openFilterStore(disk)
+			if e != nil {
+				t.Fatal(e)
+			}
 			expected := s.manualRevision()
 			next := *s.state
 			next.Phase = "Updating"

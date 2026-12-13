@@ -1,5 +1,16 @@
 # Compatibility and evidence
 
+## Filter ledger replacement — 2026-12-13
+
+The [transaction fixtures](../../internal/adminauth/filter_refresh_test.go)
+exercise [filter ledger replacement](../milestones/M3/EDD.md#filter-ledger-replacement)
+under input drift, interrupted updates and staged readback failures. A changed
+destination or stage stops the rename. Reopening an unfinished reservation
+cannot authorize cleanup. The filter writer reuses the ledger descriptor
+slot for two bounded reads before rename. Ledger formats, enrollment behavior
+and other writers are unchanged. Intercepted file operations do not establish
+OpenBSD file custody, resource fit, durability or post-exit recovery.
+
 ## Resolver file rotation — 2026-12-13
 
 The [resolver fixtures](../../internal/adminauth/filter_resolver_darwin_test.go)

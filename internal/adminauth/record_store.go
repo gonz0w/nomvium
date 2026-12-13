@@ -303,9 +303,20 @@ func (s *recordStore) commitBound(management *recordStore) error {
 	if !s.closeOne(8) {
 		return ErrUnavailable
 	}
-	if s.enrolling && (!s.checkEnrollmentNext(facts) || !sourceCurrent() || !s.consistent(true) ||
+	if s.enrolling && (!s.checkClosedNext(facts) || !sourceCurrent() || !s.consistent(true) ||
 		!s.nextMatches(facts) || !s.stateAbsent()) {
 		return ErrUnavailable
+	}
+	if !s.enrolling && s.layout != nil && s.layout.verifyReplacement {
+		// Slot 8 no longer holds the original destination. Its observation
+		// survives the temporary reader used to check the closed stage.
+		if !s.checkClosedNext(facts) || !s.consistent(true) || !s.nextMatches(facts) {
+			return ErrUnavailable
+		}
+		current, err := s.files.lstat(s.names()[8])
+		if err != nil || current != s.facts[8] {
+			return ErrUnavailable
+		}
 	}
 	s.outcome = checkpointCommitUnknown
 	if s.files.renameNext() != nil || s.files.sync(s.held[6]) != nil {
@@ -333,10 +344,10 @@ func (s *recordStore) nextMatches(want verifierFacts) bool {
 	return err == nil && named == want
 }
 
-// Enrollment creates next write-only. After sync and close, borrow the empty
-// state slot for one no-follow reader. Even failed readback must retire it
-// exactly once before any rename. The caller checks the name again afterward.
-func (s *recordStore) checkEnrollmentNext(want verifierFacts) bool {
+// Enrollment and filter updates create next write-only. After sync and
+// close, borrow the empty state slot for one no-follow reader. Even failed
+// readback must retire it once. The caller checks the name again afterward.
+func (s *recordStore) checkClosedNext(want verifierFacts) bool {
 	if !s.nextMatches(want) {
 		return false
 	}
@@ -351,12 +362,13 @@ func (s *recordStore) checkEnrollmentNext(want verifierFacts) bool {
 	return s.closeOne(8) && ok && err == nil && after == want
 }
 
-// The two fixed layouts share the audited replacement/cleanup sequence; neither
+// The fixed layouts share the audited replacement/cleanup sequence; neither
 // file names nor ownership predicates come from a publication request.
 type recordLayout struct {
-	names [10]string
-	next  string
-	role  func(verifierFacts, int, bool) bool
+	names             [10]string
+	next              string
+	role              func(verifierFacts, int, bool) bool
+	verifyReplacement bool
 }
 
 func (s *recordStore) names() [10]string {
