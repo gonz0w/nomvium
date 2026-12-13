@@ -295,19 +295,22 @@ It verifies the old `.previous` set against durable Previous metadata before
 retiring only those superseded product files and rechecks each verified backup
 observation immediately before removal. Sync each staged file and its directory
 before hashing the staged bytes. Match the held writer to that exact readback
-observation and recheck the named stage and backup absence before rotation.
-Rename each current file to `.previous` and sync its directory. Retain the
-backup observation from immediately after the rename, allowing the rename's
-change time to differ. Before installing the sealed `.next`, confirm the
-backup, staged file, enrolled configuration and directory observations. Require
-the current name to be absent and honor observed cancellation. Pending spans
-all three files.
+observation. Track the current, `.previous` and `.next` names for the catalog,
+manual rules and RPZ together. Before removing a superseded backup, creating a
+stage or rotating a file, compare all nine names with their last verified
+observations or required absence. Refuse even a byte-identical replacement.
+Rename each current file to `.previous`, then its sealed `.next` to current.
+After each rename, record the destination metadata, allowing only the change
+time to differ from the source. Sync its directory and recheck the complete
+set, including absence of the vacated name. Observed drift or cancellation
+stops further rotation. Pending spans all three files.
 After all rotations and syncs, verify both the installed set
 and the immediately prior rollback set against their expected digests and file
-identities, including stability of the renamed backups. This reads at most
+identities, including stability of both rename observations. This reads at most
 three additional bounded artifacts and writes no
 extra copies. Compare those file observations and the enrolled configuration
-observation immediately before and after settlement. The final comparisons use
+observation immediately before and after settlement. Require every `.next`
+name to remain absent at both checks. The final comparisons use
 metadata without another full-file hash. Recheck the enrolled configuration
 observation before staging each artifact and before each rename. At the same
 boundaries and around settlement, resolve the installed directory paths and

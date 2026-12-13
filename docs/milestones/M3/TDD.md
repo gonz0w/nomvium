@@ -119,6 +119,12 @@ Freeze independent literal expectations before implementation:
 | Cancellation during resolver copy, staged sync or readback after Pending | stop the next data or sync operation, retain the owned stage and keep Pending without settlement |
 | Owned native stage changes just after readback | keep the current file and retain Pending without settlement |
 | Superseded backup changes after verification or an unexpected backup appears before rotation | preserve the file at that backup path and retain Pending without settlement |
+| Superseded RPZ backup changes before the first removal on a second update | keep the earlier catalog backup and the changed RPZ backup, retain Pending |
+| Byte-identical current RPZ replacement during catalog staging | retain the owned stage, withhold manual staging and settlement |
+| RPZ stage changes or unexpected RPZ backup appears before catalog rotation | leave current catalog and manual rules in place, preserve unexpected files |
+| RPZ stage changes during the catalog backup sync | keep the catalog stage and withhold its installation and manual rotation |
+| Installed catalog bytes or timestamp, rollback copy or vacant stage name changes during catalog installation sync | retain Pending and stop before manual rotation or settlement |
+| RPZ stage reappears during settlement | preserve the unexpected file and withhold acknowledgement |
 | Enrolled configuration changes during staged file sync | keep the current catalog and owned stage, withhold later staging and settlement, and retain Pending |
 | Staged file, backup file or enrolled configuration changes, current name reappears, or cancellation is observed during the backup rename sync | keep the staged file and retain Pending without installing it or calling settlement |
 | Earlier installed file changes during a later rotation | retain Pending and withhold settlement |
