@@ -44,6 +44,11 @@ Freeze independent literal expectations before implementation:
 | Retired endpoint changes before reader handoff, a declared size differs, or an unused endpoint contains data | reject before opening manual rules or creating compiler artifacts |
 | Source name count or run row count exceeds the declared byte capacity | refuse before reading any run or writing candidate artifacts |
 | Shortest domain names or hosts aliases without a final newline | accept exact source and canonical run byte bounds |
+| All-zero source or run digest, fewer total rows than sources or over 257 bytes per row | refuse the declaration before reading a run or writing any compiler output |
+| A 257-byte canonical run row with a protected name | retain the source bit in the catalog and emit no trigger |
+| Known-retired worker reports a zero source digest, impossible source count or excess run count | skip manual input and sealing, close once, record rejection, spend the generation and preserve the prior acknowledged policy |
+| Impossible acknowledged counts in Clean or Updating, invalid Pending source or run receipts, or substituted manual provenance | refuse startup and leave stored evidence unchanged |
+| Valid feed or manual Pending state | read for recovery only, refuse normal operation |
 | Observed names exceed one source's declared bytes, including repeat rows across runs and the minimum reserve for deduplicated names | reject the candidate even when other sources have spare bytes and all run digests match |
 | Source failure after earlier runs | no accepted result; existing native policy untouched |
 | Input/canonical/RPZ/record/run limit+1 | reject without unbounded allocation |

@@ -133,7 +133,7 @@ func runFilterUpdate(ctx context.Context, s *filterStore, job filterUpdateIO, na
 		}
 		return ErrInput
 	}
-	if produceErr != nil || discard || ctx.Err() != nil {
+	if produceErr != nil || discard || ctx.Err() != nil || !s.state.validManifest(policy, manifest) {
 		return reject()
 	}
 	var candidate filtering.Candidate

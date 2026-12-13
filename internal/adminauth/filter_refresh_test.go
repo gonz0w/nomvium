@@ -179,6 +179,7 @@ type filterJobFixture struct {
 	buffers        [filtering.MaxSources]bytes.Buffer
 	manifest       filtering.Manifest
 	catalog, rpz   bytes.Buffer
+	runsRequested  bool
 	trace          []string
 	closed         int
 	afterRetire    func()
@@ -215,6 +216,16 @@ func (j *filterJobFixture) produce(context.Context) (filtering.Manifest, error) 
 		raw += "site.example##.advert\n"
 	}
 	m, e := filtering.Prepare([]filtering.Input{{Source: s, Reader: strings.NewReader(raw)}}, endpoints)
+	if e == nil {
+		switch j.fault {
+		case "zero-digest":
+			m.Sources[0].SHA256 = strings.Repeat("0", 64)
+		case "source-count":
+			m.Sources[0].Names = uint64(m.Sources[0].Bytes)
+		case "run-count":
+			m.Runs[0].Rows++
+		}
+	}
 	j.manifest = m
 	return m, e
 }
@@ -229,6 +240,7 @@ func (j *filterJobFixture) retire(context.Context) (bool, error) {
 	return false, nil
 }
 func (j *filterJobFixture) runs() []io.Reader {
+	j.runsRequested = true
 	r := make([]io.Reader, len(j.manifest.Runs))
 	for i := range r {
 		r[i] = bytes.NewReader(j.buffers[i].Bytes())
@@ -309,6 +321,95 @@ func (n *filterNativeFixture) apply(_ context.Context, p filterPlan) ([32]byte, 
 		return [32]byte{}, ErrUnavailable
 	}
 	return [32]byte{1}, nil
+}
+
+func TestFilterReceiptRejectionAfterRetirement(t *testing.T) {
+	for _, fault := range []string{"zero-digest", "source-count", "run-count"} {
+		t.Run(fault, func(t *testing.T) {
+			s, files := newFilterStoreFixture(t)
+			prior := *s.state
+			j := &filterJobFixture{store: s, fault: fault}
+			n := &filterNativeFixture{}
+			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+			defer cancel()
+			err := runFilterRefresh(ctx, s, j, n, 100000)
+			if !errors.Is(err, ErrInput) || n.calls != 0 || files.lockHeld || j.runsRequested ||
+				strings.Join(j.trace, ",") != "produce,retire,close" || strings.Join(files.trace, ",") != "Updating,Clean" {
+				t.Fatalf("err=%v job=%v runs=%v writes=%v held=%v native=%d", err, j.trace, j.runsRequested, files.trace, files.lockHeld, n.calls)
+			}
+			var state filterState
+			if json.Unmarshal(files.nodes[filterNames()[8]].data, &state) != nil ||
+				state.Failure != "source-rejected" || state.LastAttempt != 100000 || state.LastSuccess != prior.LastSuccess ||
+				state.AckGeneration != prior.AckGeneration || state.MaxGeneration != prior.MaxGeneration+1 ||
+				state.Catalog != prior.Catalog || state.RPZ != prior.RPZ || state.Settlement != prior.Settlement ||
+				len(state.Sources) != 1 || state.Sources[0] != prior.Sources[0] {
+				t.Fatal("rejection did not preserve acknowledged policy and provenance")
+			}
+		})
+	}
+}
+
+func TestFilterStoreReceiptValidation(t *testing.T) {
+	for _, test := range []string{"clean", "bad-clean", "bad-updating", "pending", "bad-source", "bad-rows", "bad-size", "bad-digest", "manual", "manual-substitution"} {
+		t.Run(test, func(t *testing.T) {
+			s, files := newFilterStoreFixture(t)
+			s.disk.closeLock()
+			state := *s.state
+			switch test {
+			case "clean":
+			case "bad-clean", "bad-updating":
+				state.Sources[0].Names = 3 // Ten bytes cannot hold three domain names.
+				if test == "bad-updating" {
+					state.MaxGeneration++
+					state.Phase = "Updating"
+				}
+			default:
+				state.MaxGeneration++
+				state.Phase = "Pending"
+				state.Pending = &filtering.Candidate{Generation: state.MaxGeneration, Catalog: state.Catalog, RPZ: state.RPZ}
+				state.Manual = state.AckManual
+				m := &filtering.Manifest{Sources: []filtering.Receipt{state.Sources[0]}}
+				state.Manifest = m
+				if strings.HasPrefix(test, "manual") {
+					state.Operation = "Manual"
+				} else {
+					m.Runs = []filtering.RunReceipt{{Bytes: 7, Rows: 1, SHA256: publisherDigest([]byte("a.b.\t0\n"))}}
+				}
+				switch test {
+				case "bad-source":
+					m.Sources[0].Bytes = 2
+				case "bad-rows":
+					m.Runs[0].Rows = 2
+					m.Runs[0].Bytes = 14
+				case "bad-size":
+					m.Runs[0].Bytes = 6
+				case "bad-digest":
+					m.Runs[0].SHA256 = "invalid"
+				case "manual-substitution":
+					m.Sources[0].SHA256 = strings.Repeat("2", 64)
+				}
+			}
+			data, err := json.Marshal(state)
+			if err != nil {
+				t.Fatal(err)
+			}
+			node := files.nodes[filterNames()[8]]
+			node.data, node.facts.size = bytes.Clone(data), int64(len(data))
+			got, err := openFilterStore(files)
+			defer got.disk.closeLock()
+			defer got.disk.closeStartup()
+			if test == "clean" || test == "pending" || test == "manual" {
+				if err != nil || got.ready() != (test == "clean") {
+					t.Fatalf("wrong startup admission: %v", err)
+				}
+			} else if !errors.Is(err, ErrConfiguration) {
+				t.Fatalf("malformed durable state admitted: %v", err)
+			}
+			if len(files.trace) != 0 || !bytes.Equal(node.data, data) {
+				t.Fatal("validation rewrote the ledger")
+			}
+		})
+	}
 }
 
 func TestFilterConnectedRefreshAndFailures(t *testing.T) {

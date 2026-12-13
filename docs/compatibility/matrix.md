@@ -1,5 +1,17 @@
 # Compatibility and evidence
 
+## Feed receipt validation — 2026-12-13
+
+The [compiler](../../internal/filtering/filtering_test.go) and
+[publisher fixtures](../../internal/adminauth/filter_refresh_test.go)
+exercise shared [receipt checks](../milestones/M3/EDD.md#feed-receipts-in-durable-state).
+The on-disk format is unchanged. Startup now refuses inconsistent declarations
+previously accepted by the state reader. Preserve such evidence for recovery.
+A newly returned invalid manifest after known retirement is rejected before
+compiler staging. Tests cover the prior acknowledged policy, failure record
+and lock release with simulated storage. Installed recovery, real worker
+retirement and native resolver settlement remain unqualified.
+
 ## Feed syntax — 2026-12-13
 
 The [feed parser](../../internal/filtering/filtering_test.go) rejects ambiguous

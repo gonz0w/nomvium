@@ -29,7 +29,7 @@ type ManualResponse struct {
 	Edit    *ManualEdit   `json:"edit,omitempty"`
 }
 
-func manualDigest(s string) bool {
+func canonicalDigest(s string) bool {
 	if len(s) != 64 {
 		return false
 	}
@@ -48,7 +48,7 @@ func manualLabel(s string) bool {
 	return true
 }
 func (b ManualBinding) Valid() bool {
-	return b.Binding.valid() && b.Base > 0 && b.Base < b.Binding.Generation && manualDigest(b.Manual) && b.Catalog.Bytes >= int64(len(CatalogHeader)) && b.Catalog.Bytes <= MaxArtifactBytes && manualDigest(b.Catalog.SHA256)
+	return b.Binding.valid() && b.Base > 0 && b.Base < b.Binding.Generation && canonicalDigest(b.Manual) && b.Catalog.Bytes >= int64(len(CatalogHeader)) && b.Catalog.Bytes <= MaxArtifactBytes && canonicalDigest(b.Catalog.SHA256)
 }
 func (h ManualHello) Valid() bool {
 	return h.Version == 1 && h.Binding.Valid() && manualLabel(h.Reference) && manualLabel(h.Principal)
