@@ -11,6 +11,12 @@ Freeze independent literal expectations before implementation:
 | F cancellation during the final run write | keep partial unpublished output and withhold the manifest |
 | F cancellation during request decoding or preparation | skip preparation or withhold the worker response, respectively; original-child retirement remains required |
 | Inconsistent HTTPS length, range metadata, or multiple coding fields | refuse the feed without producing a candidate or skipping body cleanup |
+| Chunked feed declares a range or coding trailer | refuse before the first application read and close the body once |
+| Range, coding, length, transfer coding or a trailer declaration appears only at EOF | reject even with valid final bytes and no advance declaration |
+| Ordinary chunked feed or unrelated timing trailer | accept the same body bytes and canonical run |
+| Final read fails alongside EOF, or body close returns EOF | close once, skip the next request and return a typed rejection without a manifest or error detail |
+| Wrapped or joined EOF after complete feed, run, manual rules or retained catalog | withhold receipts and candidate even when all bytes and digests match |
+| Retired run ends with a read failure after valid rows | record source rejection, preserve the acknowledged generation and provenance, and skip Pending and native apply |
 | Adblock, redirect hosts, wildcard, IP, bad labels, overlong line, truncated I/O | whole candidate rejected |
 | Exact exception on alias name | only that exact trigger removed; target trigger retained |
 | Protected private suffix or infrastructure name | no RPZ trigger, including manual block |

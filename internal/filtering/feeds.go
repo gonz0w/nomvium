@@ -122,7 +122,9 @@ func (l *lines) next() (string, bool, error) {
 	if len(b) > MaxLine || errors.Is(err, bufio.ErrBufferFull) {
 		return "", false, ErrLimit
 	}
-	if err != nil && !errors.Is(err, io.EOF) {
+	// Only bare EOF is a clean terminator. A wrapped or joined EOF can
+	// carry a read failure even when all expected bytes were delivered.
+	if err != nil && err != io.EOF {
 		return "", false, err
 	}
 	if l.bytes+int64(len(b)) > l.limit {
@@ -131,7 +133,7 @@ func (l *lines) next() (string, bool, error) {
 	l.bytes += int64(len(b))
 	_, _ = l.sum.Write(b)
 	l.canonicalLine = len(b) > 0 && b[len(b)-1] == '\n' && (len(b) < 2 || b[len(b)-2] != '\r')
-	if errors.Is(err, io.EOF) {
+	if err == io.EOF {
 		l.done = true
 	}
 	if len(b) == 0 {

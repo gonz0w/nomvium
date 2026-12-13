@@ -1,5 +1,16 @@
 # Compatibility and evidence
 
+## Feed completion — 2026-12-13
+
+The [in-memory HTTP tests](../../internal/feedfetch/completion_test.go)
+use Go's chunked response parser and a synthetic worker channel. They cover
+conflicting trailers, failed final reads, body closure and refusal before
+the next request. The [compiler](../../internal/filtering/filtering_test.go)
+and [refresh tests](../../internal/adminauth/filter_refresh_test.go) check
+that a terminal read error invalidates otherwise complete inputs and preserves
+the prior acknowledged policy. Live HTTPS, native child retirement, resolver
+settlement and installed recovery remain unqualified.
+
 ## Commissioning toolchain — 2026-12-13
 
 The [Go 1.27.5 review](../engineering/go-1.27.5-security-review.md) covers

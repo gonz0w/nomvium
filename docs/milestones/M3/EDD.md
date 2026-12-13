@@ -22,6 +22,19 @@ rules apply before a source receipt can contribute to a candidate.
 [HTTP content coding](https://www.rfc-editor.org/rfc/rfc9110.html#section-8.4),
 [range metadata](https://www.rfc-editor.org/rfc/rfc9110.html#section-14.4)
 
+Check [response trailers](https://pkg.go.dev/net/http#Response) before the
+first body read and again when the body ends. A declared key can have no
+value yet, and an undeclared key can appear only at EOF. Reject
+`Content-Range`, `Content-Encoding`, `Content-Length`, `Transfer-Encoding`
+and `Trailer` in that map. Ignore unrelated trailers. Require successful
+body closure before requesting the next source. An EOF from Close is a failure.
+
+Only [bare io.EOF](https://pkg.go.dev/io#EOF) ends a feed, sorted run, manual
+input or retained catalog successfully. A wrapped or joined EOF is a read
+failure even if the bytes match an expected digest. Discard the candidate
+and treat any staged output as unpublished. A known rejection after verified
+cleanup preserves the last acknowledged policy and records the failed attempt.
+
 F checks its job context before each HTTPS body read and inherited run write,
 including buffered work after the response arrives. Cancellation observed during
 a read withholds those bytes from parsing. Cancellation during final output or

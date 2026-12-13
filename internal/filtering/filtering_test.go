@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"testing/iotest"
 )
 
 func prepareTest(t *testing.T, inputs []Input) (Manifest, []io.Reader) {
@@ -108,6 +109,50 @@ func TestFeedIOFailure(t *testing.T) {
 	endpoints[0] = shortWriter{}
 	if _, e = Prepare([]Input{{Source{"one", "domains"}, strings.NewReader("ads.example\n")}}, endpoints); !errors.Is(e, io.ErrShortWrite) {
 		t.Fatal("short output accepted")
+	}
+}
+
+// A complete-looking prefix and a matching digest do not override a
+// terminal read failure. Only bare io.EOF means a clean end of input.
+func TestFeedTerminalReadFailure(t *testing.T) {
+	source := Source{"one", "domains"}
+	p := Policy{Sources: []Source{source}}
+	const feed = "ads.example\n"
+	m, runs := prepareTest(t, []Input{{source, strings.NewReader(feed)}})
+	run, err := io.ReadAll(runs[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var catalog bytes.Buffer
+	c, err := Compile(p, m, []io.Reader{bytes.NewReader(run)}, strings.NewReader(""), &catalog, io.Discard, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	for _, failure := range []error{fmt.Errorf("stream failed: %w", io.EOF), errors.Join(io.EOF, io.ErrUnexpectedEOF)} {
+		broken := func(data string) io.Reader {
+			return io.MultiReader(strings.NewReader(data), iotest.ErrReader(failure))
+		}
+		for _, text := range []string{feed, strings.TrimSuffix(feed, "\n")} {
+			got, err := Prepare([]Input{{source, broken(text)}}, [MaxSources]io.Writer{io.Discard})
+			if !errors.Is(err, failure) || !reflect.DeepEqual(got, Manifest{}) {
+				t.Errorf("source returned a receipt or lost its failure: %v", err)
+			}
+		}
+		for _, input := range []string{"run", "manual", "retained"} {
+			var next Candidate
+			switch input {
+			case "run":
+				next, err = Compile(p, m, []io.Reader{broken(string(run))}, strings.NewReader(""), io.Discard, io.Discard, 2)
+			case "manual":
+				next, err = Compile(p, m, []io.Reader{bytes.NewReader(run)}, broken("ads.example.\texcept\n"), io.Discard, io.Discard, 2)
+			case "retained":
+				next, err = CompileRetained(p, c.Catalog, broken(catalog.String()), strings.NewReader(""), io.Discard, io.Discard, 2)
+			}
+			if !errors.Is(err, failure) || next != (Candidate{}) {
+				t.Errorf("%s returned a candidate or lost its failure: %v", input, err)
+			}
+		}
 	}
 }
 
