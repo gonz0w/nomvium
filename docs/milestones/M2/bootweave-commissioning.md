@@ -1,0 +1,132 @@
+# Nomvium commissioning on the first Bootweave VM
+
+**Design for review · 2026-12-13** · [#71](https://github.com/gonz0w/nomvium/issues/71)
+under [#24](https://github.com/gonz0w/nomvium/issues/24).
+Cam selected separate protected per-instance media for the site policy, initial
+catalog and administrator verifier. The operator retains the administrator
+secret under [model A](admin-access-decision.md). The delivery mechanism below
+is proposed. The installed [commission gate](../../../internal/adminauth/commission.go)
+stays closed. No private media, credential or target was created for this review.
+
+## Operator outcome and scope
+
+The first installation should produce an offline OpenBSD 8.0/amd64 BIOS VM with one
+administrator and a generation-one manual catalog bound to exactly the assigned
+private zones. A failed or interrupted attempt leaves the target out of service
+for inspection. DNS, feed updates and management listeners stay stopped during
+commissioning. The [appliance requirements](bootweave-appliance-requirements.md)
+also require installed resolution, filtering, private publication and restart.
+Those later observations remain mandatory for #71 and #73.
+
+## Reconcile the two package sources before building media
+
+| Boundary | Merged package | Stock-backend working source | Required integration |
+| --- | --- | --- | --- |
+| Native closure | [Recipe](../../../packaging/openbsd/Makefile) requires the local patched NSD package. | The [stock checkpoint](https://github.com/gonz0w/nomvium/issues/71#issuecomment-6563868182) uses base NSD and adds a foreground resolver owner. | Port the stock paths, owner and dependencies together. Preserve main's SDK preflight, tagged builds, stage checks and cancellation fixes. Verify the built package against its actual base and loader. |
+| Commissioning | [Public contract](../../../packaging/openbsd/commissioning.json) covers nonroot management enrollment. Publication has a separate [Recovery ledger](../../../packaging/openbsd/README.md#initial-publication-ledger-source-6580). | The expanded draft also describes offline filter seed preparation, first load and restart. | Keep those lifecycle steps separate. A management checkpoint cannot satisfy them. Never mix either package with the other's contract, even if the filenames match. |
+| Installer entry | The [packing list](../../../packaging/openbsd/PLIST) contains no privileged Bootweave consumer. | The older package-only adapter passes `setup=None` and omits the fresh-target consumer key. | Supply a separately reviewed package-owned setup executable. Do not select the nonroot commission command, feed worker, or publisher as the privileged entry. |
+
+Use [Bootweave's shipped builder](https://github.com/gonz0w/bootweave/blob/304b6dc2c058af43d89306082c9a69433e8d03cd/tools/stock_site.py)
+with independently authenticated package bytes, expected digests, trust domains,
+the exact root package, an independently pinned consumer public key for a fresh
+target and the reviewed setup declaration. Bind that declaration to the owning
+package, canonical libexec path, built executable digest and empty argument list.
+Keep the bootstrap generic. The [shipped hook](https://github.com/gonz0w/bootweave/blob/304b6dc2c058af43d89306082c9a69433e8d03cd/installer/stock/install.site)
+refuses an empty setup path before package installation. Verify the signed
+companion and package trust separately.
+
+## Private inputs and target custody
+
+Reserve the boot and companion drives for the [stock installer](https://github.com/gonz0w/bootweave/blob/304b6dc2c058af43d89306082c9a69433e8d03cd/docs/configuration/stock-install.md).
+The [companion reader](https://github.com/gonz0w/bootweave/blob/304b6dc2c058af43d89306082c9a69433e8d03cd/src/stock_media.c)
+uses `cd1c`. Propose a third read-only optical medium for this one installation.
+The [single-disk check](https://github.com/gonz0w/bootweave/blob/304b6dc2c058af43d89306082c9a69433e8d03cd/src/stock_target.c)
+permits optical names alongside the sole writable target. That check cannot
+establish that the VM, ramdisk or chroot exposes a usable third drive.
+Prove availability, exclusive access and read-only handling in a disposable VM
+before adopting the transport. Never add a second writable disk as a fallback.
+
+Keep the medium under the operator's access controls from preparation through
+detachment. Read-only access prevents writes but supplies neither confidentiality
+nor authenticity. Before placement, require a separately trusted binding of the
+exact inputs to this installation, target and fresh instance. A digest or key
+supplied only by that same medium cannot establish the binding. Reject missing,
+substituted, stale, reused or ambiguous input. The binding, independent trust
+source, one-use enforcement and safe device access from the chroot still need
+review. Until then refuse before any Nomvium writes. Do not put any site data
+in packages, setup arguments, environment, public site archives or logs.
+
+Use only these existing management inputs. Validate all three together before
+placement. Reject missing, duplicate, extra, linked or non-regular inputs,
+size violations, malformed content and inconsistent identities. Consume the
+validated bytes without reopening a caller-selected path.
+
+| Input on protected media | Maximum bytes | Fixed target and ownership |
+| --- | ---: | --- |
+| Administrator verifier | 4,096 | `/var/db/nomvium-management/admin.verifier` · management UID · 0600 |
+| Assigned-zone policy | 8,192 | `/etc/nomvium/owner.policy` · root · 0644 |
+| Manual-only catalog | 65,536 | `/etc/nomvium/owner.initial` · root · 0644 |
+
+The [verifier](admin-bootstrap-contract.md) and [owner policy](owner-review-source-contract.md)
+must bind the same principal and policy reference. Require a fresh incarnation,
+exact assigned zones and [manual provenance](operator-review-source-contract.md#trusted-initial-input).
+Even an empty record set needs an explicit catalog. The existing policy and catalog
+become locally readable on the installed target. Exclude secrets from both.
+The installer creates the permanent empty management-owned 0600 lock locally
+in the management-owned 0700 directory. Never import a lock, checkpoint,
+pending file, grant or administrator secret.
+
+## One supervised attempt
+
+1. **Admit the original setup.** Require an authenticated installation,
+   independently established live supervisor identity, original never-started
+   target custody, verified executable, dedicated account and bounded resource
+   profile. A descriptor number, root UID or empty path cannot supply these.
+   The stock hook validates its root on descriptor 3 and closes that descriptor
+   for the consumer. Only the setup process may use the private channel on 7.
+2. **Receive the target.** Follow the shipped [supervisor exchange](https://github.com/gonz0w/bootweave/blob/304b6dc2c058af43d89306082c9a69433e8d03cd/src/stock_supervisor.c).
+   Request once with `G`. Require `T` with exactly one held directory descriptor
+   via SCM_RIGHTS. Reject truncation, extra rights, wrong target or lost
+   custody. Compare the held root to the actual chroot and retain its identity
+   through placement and readback. Never reopen a disk by name to recover it.
+3. **Place inputs.** Enforce protected ancestry, exclusive creation, exact
+   owner, type, link count and mode. Refuse existing state, next files or
+   unexpected members. Check writes, sync files and directories, and verify
+   held and named identities and exact bytes. Admit no other writer.
+4. **Run management enrollment.** Keep the original root owner outside the
+   child. Drop supplementary privileges and use the fixed nonroot management
+   UID/GID. Close all unintended descriptors including target, input and grant
+   handles before executing the [commission command](../../../cmd/nomvium-commission/main.go)
+   with no arguments or input. Bound the attempt and capture only its fixed
+   status. Require the original child's successful exit and cleanup, exactly
+   `NOMVIUM-COMMISSION/1 PREPARED` plus LF, and durable generation-one readback
+   against the same policy and catalog with no native acknowledgement or
+   pending operation. A timeout or unknown wait blocks completion.
+5. **Complete setup.** Recheck the held target and finish all authorized
+   writes and required resource retirement before sending `C` once on the
+   original channel. Require the matching `C` confirmation and clean channel
+   closure. The supervisor separately verifies the original child and target
+   release. The management result alone never authorizes completion of a
+   profile that also requires publication or filter preparation.
+
+On failure with possible effects, retain the partial disk, one-attempt marker
+and last confirmed phase. Report uncertain outcomes explicitly. Never replay,
+repair or delete state automatically. Detach and protect the private medium.
+Use a newly admitted blank target and fresh inputs for a subsequent attempt.
+Record only sanitized stage outcomes and public artifact identities.
+
+## Acceptance tests before enabling the entry
+
+| Case | Required observation |
+| --- | --- |
+| Package staging | A changed caller of identical length, truncation, empty contract or appended site data stops the build before archive creation. Valid public bytes pass. Keep private data out of diagnostics. |
+| Real media and trust | Prove access from the actual setup context with two installer drives and one separate protected input. Swap the medium, replay it against another instance, supply only a self-declared pin, or remove it during validation. No placement may start. |
+| Grant lifetime | Test standalone setup, missing channel, bad peer, wrong root, duplicate or truncated rights and lost supervisor. Require refusal, accounted descriptor retirement and no fallback. |
+| Input boundaries | Exercise each limit and limit plus one, principal/reference mismatch, different zones, imported provenance, aliases and pre-existing state. Invalid input must never start commission. |
+| Role and interruption | Observe actual IDs, groups and descriptor inventory. Interrupt placement, sync, rename, child wait and postcondition readback. Preserve partial or uncertain outcomes without retry or confirmation. |
+| Completion loss | Drop the reply after durable writes or fail terminal cleanup. Keep the instance out of service even when management reported PREPARED. |
+| Installed acceptance | With all installation media detached, cold boot and restart the same disk. Check independent private A answers, a protected name, blocked and allowed lookups, observed policy generation and controller-independent serving. Retain relink/checksum, cleanup and recovery evidence under #73. |
+
+Only package staging has portable fixture coverage here. Exact native limits,
+the stock integration, authority for a privileged setup entry and all installed
+observations remain outstanding.

@@ -138,8 +138,18 @@ class OpenBSDPackageTests(unittest.TestCase):
                 self.assertLess(text.index(guard), text.index("pkg_create -B"))
 
     def test_closed_stage_rejects_member_type_mode_and_inventory_drift(self):
+        contract = (PACK / "commissioning.json").read_bytes()
+        changed_role = contract.replace(b"nonroot", b"root   ", 1)
+        self.assertNotEqual(changed_role, contract)
+        self.assertEqual(len(changed_role), len(contract))
+        altered_contracts = {
+            "changed-role": changed_role,
+            "truncated": contract[:-1],
+            "appended-input": contract + b"synthetic-site-input",
+            "empty-contract": b"",
+        }
         for plist in (PACK / "PLIST", PACK / "nsd/PLIST"):
-            for fault, diagnostic in (
+            cases = [
                 ("none", ""),
                 ("missing", "missing"),
                 ("extra", "unexpected"),
@@ -148,7 +158,10 @@ class OpenBSDPackageTests(unittest.TestCase):
                 ("symlink", "regular file"),
                 ("hardlink", "single link"),
                 ("prefix-symlink", "directory"),
-            ):
+            ]
+            if plist == PACK / "PLIST":
+                cases.extend((fault, "commissioning.json") for fault in altered_contracts)
+            for fault, diagnostic in cases:
                 with self.subTest(plist=plist, fault=fault), tempfile.TemporaryDirectory() as temp:
                     stage = Path(temp) / "stage"
                     prefix = stage / "usr/local"
@@ -160,7 +173,10 @@ class OpenBSDPackageTests(unittest.TestCase):
                         path.chmod(0o755)
                     for path in files:
                         path.parent.mkdir(parents=True, exist_ok=True)
-                        path.write_text("fixture")
+                        if path == prefix / "share/nomvium/commissioning.json":
+                            path.write_bytes(altered_contracts.get(fault, contract))
+                        else:
+                            path.write_text("fixture")
                         path.chmod(0o444 if path.is_relative_to(prefix / "share") else 0o555)
                     first = files[0]
                     if fault == "missing":
@@ -188,6 +204,7 @@ class OpenBSDPackageTests(unittest.TestCase):
                     if diagnostic:
                         self.assertNotEqual(result.returncode, 0)
                         self.assertIn(diagnostic, result.stderr)
+                        self.assertNotIn("synthetic-site-input", result.stderr)
                     else:
                         self.assertEqual(result.returncode, 0, result.stderr)
 
@@ -196,9 +213,16 @@ class OpenBSDPackageTests(unittest.TestCase):
         self.assertEqual(contract["schema"], "nomvium-commission/1")
         self.assertEqual(contract["argv"], [])
         self.assertEqual(contract["success_stdout"], "NOMVIUM-COMMISSION/1 PREPARED\n")
-        self.assertEqual({x["path"] for x in contract["inputs"]}, {
-            "/var/db/nomvium-management/admin.verifier", "/etc/nomvium/owner.policy",
-            "/etc/nomvium/owner.initial", "/var/db/nomvium-management/owner.lock",
+        self.assertEqual(contract["entry"], "/usr/local/libexec/nomvium-commission")
+        self.assertEqual(len(contract["inputs"]), 4)
+        self.assertEqual({
+            x["path"]: (x["owner"], x["mode"], x["maximum_bytes"])
+            for x in contract["inputs"]
+        }, {
+            "/var/db/nomvium-management/admin.verifier": ("management UID", "0600", 4096),
+            "/etc/nomvium/owner.policy": ("root", "0644", 8192),
+            "/etc/nomvium/owner.initial": ("root", "0644", 65536),
+            "/var/db/nomvium-management/owner.lock": ("management UID", "0600", 0),
         })
         self.assertEqual(contract["output"]["path"], "/var/db/nomvium-management/owner.state")
         self.assertNotIn("native.state", contract["output"]["path"])

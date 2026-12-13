@@ -103,6 +103,11 @@ the generic installer for an OpenBSD 8.0/amd64 BIOS VM. The
 used Arxwall. The [Nomvium consumer](https://github.com/gonz0w/bootweave/issues/98)
 requires its own package, setup, first boot and restart evidence.
 
+Cam selected separate protected per-instance media on 2026-12-13.
+The [commissioning design and tests](bootweave-commissioning.md) distinguish
+the public package from the verifier, policy and initial catalog. A third
+read-only optical drive is a candidate for native review.
+
 Use the [merged stock setup contract](https://github.com/gonz0w/bootweave/blob/304b6dc2c058af43d89306082c9a69433e8d03cd/docs/design/stock-installer-source.md)
 for the consumer review. The public setup declaration identifies a package,
 a package-owned executable, its measured digest and fixed arguments.
