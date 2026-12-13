@@ -9,6 +9,23 @@ import stat
 import sys
 
 
+COMMISSION = Path("usr/local/share/nomvium/commissioning.json")
+
+
+def check_commissioning(path, info):
+    # The reviewed source tree is the reference, never a second staged file.
+    # Bound the read by that public contract and never print staged contents.
+    reference = Path(__file__).with_name(COMMISSION.name).read_bytes()
+    if not reference or info.st_size != len(reference):
+        raise ValueError("incorrect staged commissioning.json size")
+    flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+    with os.fdopen(os.open(path, flags), "rb", buffering=0) as staged:
+        if (not os.path.samestat(info, os.fstat(staged.fileno()))
+                or staged.read(len(reference) + 1) != reference
+                or not os.path.samestat(info, path.lstat())):
+            raise ValueError("staged commissioning.json differs from source")
+
+
 def packing_list(path):
     expected = {}
     mode = None
@@ -66,6 +83,8 @@ def check_stage(stage, expected):
                     raise ValueError(f"incorrect staged mode for {member}: expected {mode:04o}")
                 if directory:
                     visit(member)
+                elif member == COMMISSION:
+                    check_commissioning(stage / member, info)
 
     visit(Path("."))
     if expected:

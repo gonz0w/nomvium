@@ -5,10 +5,11 @@ source preparation began in [PR #219](https://github.com/gonz0w/nomvium/pull/219
 Native and release qualification remain open. Nomvium owns
 these recipes, commissioning entries, appliance configuration and instructions.
 Bootweave is an external general-purpose installer, consuming product-owned
-configuration through its generic schema; it must not contain Nomvium dispatch,
-roles or paths. No concrete new profile syntax is invented while that generic
-schema is being finalized. Another qualified installer can use the same fixed
-product interface; this package also stands alone.
+configuration through its generic schema. Nomvium owns the
+[consumer setup and protected input design](../../docs/milestones/M2/bootweave-commissioning.md).
+The generic installer contains no Nomvium dispatch, roles or paths.
+Another qualified installer can use the same fixed product interface.
+This package also stands alone.
 Neither a package nor this ABI requires another suite product at runtime.
 
 ## Fixed package closure
@@ -54,7 +55,12 @@ Before invoking `pkg_create`, both recipes check their private staging tree
 against the fixed `PLIST`. Every declared file and directory must exist at the
 declared mode. Files must be regular and single-linked. Extra entries and
 symlinks cause the recipe to refuse and retain the stage for inspection.
-The check uses only Python's standard library at build time.
+For the product package the staged public `commissioning.json` must also
+match the reviewed source bytes exactly. The check reads at most the
+reference length plus one from the staged file and reports no file contents.
+It assumes a trusted checkout and an exclusively owned private stage.
+The check uses only Python's standard library at build time and cannot
+authenticate the resulting archive or rule out later changes.
 
 This is not a substitute for checking actual built ELF, `+CONTENTS`, matching
 authenticated base/syspatch files and all library requirements on the target.
@@ -63,8 +69,10 @@ OpenBSD8.0 base Unbound is deliberately not repackaged or patched. Its retained
 release wrapper1.20 installs the tools in `/usr/sbin`; current fixed Go/C command
 admission now consistently binds `/usr/sbin/unbound-control`. Old7.9 research and
 failed/source receipts keep their original paths and meaning. No alternate-path
-fallback was added. This path correction does not select the proposed two-slot,
-root-refuse, one-worker or allocator profile; that separate decision remains open.
+fallback was added. [#70](https://github.com/gonz0w/nomvium/issues/70)
+records the stock resolver direction. The package on this branch still pins
+the patched NSD dependency described above. Stock integration and native
+qualification remain open.
 
 Run `make package-openbsd-go-check` for the compile-only check included in
 `make verify`. It builds the eight Go commands for amd64 and arm64 with the
@@ -140,7 +148,7 @@ remain blocked by Recovery until separate native baseline verification/cleanup.
 
 Use focused pure/synthetic owned-file failure checks, scoped vet/cross-compilation
 and required static hooks with independent source review. No native run or new
-resolver authority follows; the two-slot/guard profile remains unadopted.
+resolver authority follows. The selected two-slot guard still needs native evidence.
 
 The fixed entry is `/usr/local/libexec/nomvium-publication-enroll` with no argv
 or stdin input, invoked only by the actual qualified original offline installer.
