@@ -1,5 +1,17 @@
 # Compatibility and evidence
 
+## HTTPS feed deadlines — 2026-12-13
+
+The [worker and transport tests](../../internal/feedfetch/deadline_test.go)
+exercise the [per-source deadline](../milestones/M3/EDD.md#source-deadlines)
+with the Go test clock, intercepted lookup and dial functions, in-memory
+connections and synthetic responses. Late headers, final bytes and body
+closure all prevent a second request and a compiled result. Two successive
+45-second sources succeed within a longer job. The worker protocol and
+publication rules are unchanged. These tests use no live DNS or feed.
+Native resolver cancellation, resource use, process retirement and
+settlement remain unqualified.
+
 ## Hosts feed receipt bounds — 2026-12-13
 
 The [compiler tests](../../internal/filtering/hosts_capacity_test.go) and

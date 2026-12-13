@@ -14,6 +14,10 @@ Freeze independent literal expectations before implementation:
 | Refresh encounters an element rule | preserve the prior acknowledged generation, settlement and source receipts, record source rejection and skip Pending and native apply |
 | Wrong network, host or port, or cancellation visible before lookup | no resolver call or TCP dial |
 | Cancellation of job or transport during lookup | no TCP dial after observation |
+| HTTP transport detaches its connection context during lookup or dial | both operations receive the source deadline and observe expiry while the job remains active |
+| Source or transport cancels during lookup or dial, including a late successful connection | propagate cancellation to the operation and close any late connection before TLS |
+| Headers, final data with EOF or body close return after one minute, including 45 seconds reading plus 16 seconds closing | close once, skip the next request, return a typed rejection without a manifest and withhold late bytes |
+| Two consecutive sources each take 45 seconds, or the job expires after 20 seconds | grant each admitted source its own minute, respect the earlier job deadline and withhold a canceled job's reply |
 | Failed lookup with a partial result, zero or 33 addresses, or one invalid or nonpublic address | no dial, even if a public address comes first |
 | First and last addresses of IPv6 documentation prefix 3fff::/20 | reject both, without extending the exclusion to 3fff:1000:: |
 | Valid IPv4 or IPv6 first, up to 32 returned addresses | one absolute lookup and one numeric TCP dial to the first address on port 443, no fallback on dial failure |

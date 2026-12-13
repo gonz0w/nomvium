@@ -38,15 +38,29 @@ func publicAddress(a netip.Addr) bool {
 	return true
 }
 
-func feedClient(job context.Context, host string) *http.Client {
+const feedTimeout = time.Minute
+
+// A timer callback may still be waiting to run when a read or dial
+// returns. Check the deadline itself at the handoff as well.
+func feedContextErr(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if until, ok := ctx.Deadline(); ok && time.Until(until) <= 0 {
+		return context.DeadlineExceeded
+	}
+	return nil
+}
+
+func feedClient(source context.Context, host string) *http.Client {
 	// A temporary failure for either address family must not silently turn
 	// a dual-stack lookup into a partial answer for this feed.
 	resolver := &net.Resolver{PreferGo: true, StrictErrors: true}
 	d := net.Dialer{Timeout: 10 * time.Second}
-	return newFeedClient(job, host, resolver.LookupNetIP, d.DialContext)
+	return newFeedClient(source, host, resolver.LookupNetIP, d.DialContext)
 }
 
-func newFeedClient(job context.Context, host string,
+func newFeedClient(source context.Context, host string,
 	lookup func(context.Context, string, string) ([]netip.Addr, error),
 	dial func(context.Context, string, string) (net.Conn, error),
 ) *http.Client {
@@ -59,16 +73,23 @@ func newFeedClient(job context.Context, host string,
 		if network != "tcp" || address != net.JoinHostPort(host, "443") {
 			return nil, filtering.ErrInput
 		}
-		// Transport can detach its dial context from request cancellation.
-		// Check both lifetimes before DNS and again before starting TCP.
-		if err := job.Err(); err != nil {
+		// Transport can detach its dial context from the request. Keep
+		// the source deadline and propagate transport cancellation too.
+		active := func() error {
+			if err := feedContextErr(source); err != nil {
+				return err
+			}
+			return feedContextErr(ctx)
+		}
+		if err := active(); err != nil {
 			return nil, err
 		}
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
+		connect, cancel := context.WithCancel(source)
+		defer cancel()
+		stop := context.AfterFunc(ctx, cancel)
+		defer stop()
 		// Root only the DNS lookup. The URL and TLS name stay unchanged.
-		ips, e := lookup(ctx, "ip", host+".")
+		ips, e := lookup(connect, "ip", host+".")
 		if e != nil || len(ips) == 0 || len(ips) > 32 {
 			return nil, filtering.ErrInput
 		}
@@ -79,25 +100,37 @@ func newFeedClient(job context.Context, host string,
 				return nil, filtering.ErrInput
 			}
 		}
-		if err := job.Err(); err != nil {
+		if err := active(); err != nil {
 			return nil, err
 		}
-		if err := ctx.Err(); err != nil {
+		conn, err := dial(connect, "tcp", net.JoinHostPort(ips[0].String(), "443"))
+		if err != nil {
 			return nil, err
 		}
-		return dial(ctx, "tcp", net.JoinHostPort(ips[0].String(), "443"))
+		if err := active(); err != nil {
+			if conn != nil {
+				conn.Close()
+			}
+			return nil, err
+		}
+		return conn, nil
 	}
-	return &http.Client{Transport: t, Timeout: time.Minute, CheckRedirect: func(*http.Request, []*http.Request) error { return filtering.ErrInput }}
+	return &http.Client{Transport: t, Timeout: feedTimeout, CheckRedirect: func(*http.Request, []*http.Request) error { return filtering.ErrInput }}
 }
 
+type feedClientFactory func(context.Context, string) *http.Client
+
 type lazyFeed struct {
-	ctx            context.Context
-	source         filtering.EnrolledSource
-	client         *http.Client
-	response       *http.Response
-	remaining      int64
-	opened, closed bool
-	closeErr       error
+	ctx       context.Context
+	cancel    context.CancelFunc
+	source    filtering.EnrolledSource
+	host      string
+	newClient feedClientFactory
+	client    *http.Client
+	response  *http.Response
+	remaining int64
+	closed    bool
+	closeErr  error
 }
 
 func (f *lazyFeed) close() error {
@@ -109,7 +142,13 @@ func (f *lazyFeed) close() error {
 		f.closeErr = f.response.Body.Close()
 		f.response = nil
 	}
-	f.client.CloseIdleConnections()
+	if f.cancel != nil {
+		if f.closeErr == nil {
+			f.closeErr = feedContextErr(f.ctx)
+		}
+		f.cancel()
+		f.client.CloseIdleConnections()
+	}
 	return f.closeErr
 }
 
@@ -127,17 +166,20 @@ func invalidFeedTrailers(trailer http.Header) bool {
 }
 
 func (f *lazyFeed) Read(p []byte) (int, error) {
-	if err := f.ctx.Err(); err != nil {
-		return 0, err
-	}
 	if f.closed {
 		if f.closeErr != nil {
 			return 0, f.closeErr
 		}
 		return 0, io.EOF
 	}
-	if !f.opened {
-		f.opened = true
+	if err := feedContextErr(f.ctx); err != nil {
+		return 0, err
+	}
+	if f.cancel == nil {
+		// Start a fresh allowance only when Prepare admits this source.
+		// Keep it through the last read and successful body closure.
+		f.ctx, f.cancel = context.WithTimeout(f.ctx, feedTimeout)
+		f.client = f.newClient(f.ctx, f.host)
 		req, e := http.NewRequestWithContext(f.ctx, http.MethodGet, f.source.URL, nil)
 		if e != nil {
 			return 0, filtering.ErrInput
@@ -159,11 +201,11 @@ func (f *lazyFeed) Read(p []byte) (int, error) {
 		}
 		f.remaining = resp.ContentLength
 	}
-	if err := f.ctx.Err(); err != nil {
+	if err := feedContextErr(f.ctx); err != nil {
 		return 0, err
 	}
 	n, e := f.response.Body.Read(p)
-	if err := f.ctx.Err(); err != nil {
+	if err := feedContextErr(f.ctx); err != nil {
 		return 0, err
 	}
 	if e != nil && e != io.EOF {
@@ -205,11 +247,9 @@ func (w feedOutput) Write(p []byte) (int, error) {
 // hostname/chain verification. Caller owns P's fixed output endpoints and total
 // job deadline. This is not reachable from an installed/admitted service yet.
 func PrepareHTTPS(ctx context.Context, sources []filtering.EnrolledSource, endpoints [filtering.MaxSources]io.Writer) (filtering.Manifest, error) {
-	return prepareHTTPS(ctx, sources, endpoints, func(host string) *http.Client {
-		return feedClient(ctx, host)
-	})
+	return prepareHTTPS(ctx, sources, endpoints, feedClient)
 }
-func prepareHTTPS(ctx context.Context, sources []filtering.EnrolledSource, endpoints [filtering.MaxSources]io.Writer, newClient func(string) *http.Client) (result filtering.Manifest, err error) {
+func prepareHTTPS(ctx context.Context, sources []filtering.EnrolledSource, endpoints [filtering.MaxSources]io.Writer, newClient feedClientFactory) (result filtering.Manifest, err error) {
 	if ctx == nil || len(sources) < 1 || len(sources) > filtering.MaxSources {
 		return filtering.Manifest{}, filtering.ErrInput
 	}
@@ -234,7 +274,7 @@ func prepareHTTPS(ctx context.Context, sources []filtering.EnrolledSource, endpo
 		if e != nil {
 			return filtering.Manifest{}, e
 		}
-		f := &lazyFeed{ctx: ctx, source: s, client: newClient(strings.TrimSuffix(host, "."))}
+		f := &lazyFeed{ctx: ctx, source: s, host: strings.TrimSuffix(host, "."), newClient: newClient}
 		feeds = append(feeds, f)
 		inputs = append(inputs, filtering.Input{Source: s.Source, Reader: f})
 	}

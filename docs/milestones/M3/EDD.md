@@ -49,10 +49,26 @@ Dial the first approved numeric address directly. Do not retry another
 address, follow redirects or use a proxy. The address checks cannot establish
 how a particular network routes public addresses.
 
-Check both job and transport cancellation before lookup and before TCP
-dialing. The [HTTP transport](https://go.dev/src/net/http/transport.go)
-can outlive a canceled request. These checkpoints do not prove that a
-previously started operation has stopped. P still requires actual retirement.
+### Source deadlines
+
+Start the one-minute source allowance when the parser first requests bytes
+from that source. An earlier job deadline still applies. Use one deadline
+for lookup, connection, response headers, all body reads and body closure.
+Keep the shorter dial, TLS handshake and header timeouts. A following
+source gets its own allowance only after the previous one succeeds.
+
+The [HTTP transport](https://go.dev/src/net/http/transport.go) can detach
+its dial context from request cancellation. Pass the source deadline to
+lookup and TCP dial and propagate transport cancellation to both. Check
+both lifetimes before lookup, before dialing and before handing a connection
+back to the transport. Close a connection returned after cancellation.
+
+Check for expiry after the response arrives, around every body read and
+after closing the body. Even a complete final read with EOF cannot make a
+late source valid. If only the source expires, F reports rejection without
+a manifest or another request. Job cancellation still withholds the worker
+reply. These checks cannot interrupt an arbitrary blocked operation or
+establish retirement. P still requires the original child's actual result.
 
 ## HTTPS feed completion
 

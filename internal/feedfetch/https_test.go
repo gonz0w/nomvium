@@ -81,7 +81,7 @@ func TestFeedHTTPSCancellation(t *testing.T) {
 				body.afterClose = cancel
 			}
 			requests := 0
-			factory := func(string) *http.Client {
+			factory := func(context.Context, string) *http.Client {
 				return &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
 					requests++
 					if point == "response" {
@@ -127,7 +127,7 @@ func TestFeedHTTPSIntercepted(t *testing.T) {
 			if mode == "truncated" {
 				b.Reader = errorReader{}
 			}
-			factory := func(host string) *http.Client {
+			factory := func(_ context.Context, host string) *http.Client {
 				if host != "feeds.example" {
 					t.Fatal("wrong hostname")
 				}
@@ -188,7 +188,7 @@ func TestFeedHTTPSChecksCompleteIdentityResponse(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			body := &observedBody{Reader: iotest.OneByteReader(strings.NewReader(feed))}
-			factory := func(string) *http.Client {
+			factory := func(context.Context, string) *http.Client {
 				return &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
 					header := make(http.Header)
 					for _, coding := range tc.encodings {
