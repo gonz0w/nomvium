@@ -108,6 +108,8 @@ Before reader handoff, match each declared run's byte size to its original
 endpoint at retirement. All remaining endpoints must be empty. Recheck the held
 and named observations for every endpoint before opening the manual rules or
 creating compiler outputs. The compiler still checks the streamed run digests.
+Keep the retirement observations for all eight endpoints, including empty
+ones, through the [workspace checks](#workspace-handoff).
 
 The chunk limits apply before sorting and deduplication. A repeated name takes
 one row and its full encoded size each time. Stop when a name would require
@@ -255,15 +257,31 @@ This source correction neither changes the resolver profile nor proves its
 readiness. F's HTTPS implementation is a separate Go package so P does not link its
 HTTP/TLS initialization or gain feed-fetch operations.
 
+### Workspace handoff
+
+After child retirement and before opening the protected rules, compare the
+workspace listing with the names created by this invocation. At this point
+a feed update has eight run files and a manual edit has an empty workspace.
+Repeat the check at sealing, before committing Pending, at resolver reader
+handoff and before disposal. Rewind the held directory for each listing and
+request at most one entry beyond the expected set. The complete set includes
+at most ten files for feed updates or three for manual edits. Refuse a failed
+rewind or listing, duplicate names, missing members and unexpected entries.
+
 The staging owner finishes file and directory sync before the final readback of
 the candidate catalog, RPZ, and any new manual rules. It then rechecks the held
 and named staged files against their original identities and the readback
-observations. Recheck the acknowledged manual input and, for a manual edit, the
+observations. For a feed update, compare every held and named run with its
+retirement metadata, including endpoints omitted from the manifest. This
+requires no second pass over run contents. Recheck the acknowledged manual
+input and, for a manual edit, the
 acknowledged catalog against the metadata captured before compilation. Observed
 drift refuses sealing before Pending. Retain the verified file metadata through
 the transaction. Recheck it just before committing Pending and again before
 releasing readers to the resolver adapter. A failed check before Pending preserves
-the last-good generation. A failure after Pending withholds readers and retains
+the last-good generation. A known rejection can return to Clean only after
+verified disposal. Uncertain ownership or cleanup retains Updating and the
+writer. A failure after Pending withholds readers and retains
 Pending and its ownership for recovery. The resolver still verifies copied bytes.
 These observations assume the existing exclusive owner and do not establish
 native settlement or recovery.

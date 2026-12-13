@@ -19,11 +19,15 @@ import (
 )
 
 type filterQualificationFixture struct {
-	envelope filterResourceEnvelope
-	fail     bool
+	envelope    filterResourceEnvelope
+	fail        bool
+	onAdmission func()
 }
 
 func (q *filterQualificationFixture) admission(*filterStore, *publisherInstallation) error {
+	if q.onAdmission != nil {
+		q.onAdmission()
+	}
 	if q.fail {
 		return ErrNativeQualification
 	}
@@ -100,9 +104,52 @@ func (c *filterChannelFixture) SetDeadline(t time.Time) error {
 	return nil
 }
 
+func changeFilterWorkspace(t *testing.T, base, change string) {
+	t.Helper()
+	dir := filepath.Join(base, "work-8")
+	var err error
+	switch change {
+	case "used":
+		// Keep the original length and inode, change the consumed data.
+		path := filepath.Join(dir, "run0")
+		b, e := os.ReadFile(path)
+		if e != nil || len(b) == 0 {
+			t.Fatal("missing consumed run", e)
+		}
+		b[0] ^= 1
+		err = os.WriteFile(path, b, 0o600)
+		if err == nil {
+			// Avoid relying on the fixture filesystem's timestamp resolution.
+			stamp := time.Unix(10, 0)
+			err = os.Chtimes(path, stamp, stamp)
+		}
+	case "unused":
+		err = os.WriteFile(filepath.Join(dir, "run7"), []byte("late"), 0o600)
+	case "timestamp":
+		stamp := time.Unix(10, 0)
+		err = os.Chtimes(filepath.Join(dir, "run0"), stamp, stamp)
+	case "replacement":
+		path := filepath.Join(dir, "run7")
+		if err = os.Rename(path, filepath.Join(base, "original-run7")); err == nil {
+			err = os.WriteFile(path, nil, 0o600)
+		}
+	case "extra":
+		err = os.WriteFile(filepath.Join(dir, "unexpected"), []byte("unowned"), 0o600)
+	default:
+		t.Fatal("unknown workspace fault")
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestFilterActualFactoryInterception(t *testing.T) {
 	for _, scenario := range []string{"none", "source", "binding", "start", "wait", "release", "close", "sync", "readback", "native",
 		"run-unlisted", "run-length", "run-retired-current", "run-retired-unused",
+		"work-input-extra", "manual-work-input-extra",
+		"work-seal-used", "work-seal-unused", "work-seal-extra", "manual-work-seal-extra",
+		"work-commit-timestamp", "work-commit-replacement", "work-commit-extra", "work-commit-scan", "manual-work-commit-extra",
+		"work-handoff-used", "work-handoff-unused", "work-handoff-replacement", "work-handoff-extra", "manual-work-handoff-extra",
 		"channel-deadline", "manual-channel-deadline", "setup-cancel", "manual-setup-cancel", "setup-cancel-close",
 		"postlaunch-cancel", "manual-postlaunch-cancel", "exchange-read-cancel", "manual-exchange-write-cancel",
 		"retire-cancel", "manual-retire-cancel", "retire-timeout", "retire-unknown",
@@ -121,6 +168,8 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 				}
 			}
 			runFault := strings.HasPrefix(fault, "run-")
+			workFault, workspace := strings.CutPrefix(fault, "work-")
+			point, change, _ := strings.Cut(workFault, "-")
 			catalogFault := strings.HasPrefix(fault, "catalog-")
 			setupCanceled := strings.HasPrefix(fault, "setup-cancel")
 			exchangeCanceled := strings.HasPrefix(fault, "exchange-")
@@ -227,6 +276,29 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 				t.Fatal(err)
 			}
 			j := inv.job
+			changedWorkspace := false
+			if workspace {
+				t.Cleanup(func() { closeFilterWorkFixture(t, j.work) })
+				q.onAdmission = func() {
+					if point == "commit" && !changedWorkspace && j.work != nil && j.work.sealed != nil && s.state.Phase == "Updating" {
+						if change == "scan" {
+							// Loss of the held directory reader after a successful scan.
+							if err := j.work.dirSync.close(); err != nil {
+								t.Fatal(err)
+							}
+						} else {
+							changeFilterWorkspace(t, base, change)
+						}
+						changedWorkspace = true
+					}
+				}
+				rootFiles.afterRename = func(phase string) {
+					if point == "handoff" && phase == "Pending" {
+						changeFilterWorkspace(t, base, change)
+						changedWorkspace = true
+					}
+				}
+			}
 			callerDeadline := time.Now().Add(30 * time.Second)
 			ctx, cancel := context.WithDeadline(context.Background(), callerDeadline)
 			defer cancel()
@@ -281,6 +353,10 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 				}
 				if name == "rpz" {
 					rpzSyncs++
+					if workspace && point == "seal" {
+						changeFilterWorkspace(t, base, change)
+						changedWorkspace = true
+					}
 				}
 				if fault == "compile-edit-cancel" && name == "manual-next" ||
 					fault == "compile-seal-cancel" && name == "catalog" {
@@ -471,6 +547,10 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 					return ErrUnavailable
 				}
 				released = true
+				if workspace && point == "input" {
+					changeFilterWorkspace(t, base, change)
+					changedWorkspace = true
+				}
 				return nil
 			}}
 			ledgerFault := fault == "reject-sync" || fault == "complete-sync"
@@ -478,6 +558,42 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 				rootFiles.faultPhase, rootFiles.fault = "Clean", "dir-sync"
 			}
 			err = inv.run(ctx)
+			cleanRejection := workspace && point != "handoff" && (change == "used" || change == "unused" || change == "timestamp")
+			if workspace {
+				if point == "input" && (manualOpens != 0 || j.work.manualNext.file != nil || j.work.catalog.file != nil || j.work.rpz.file != nil) {
+					t.Error("unexpected workspace member reached protected inputs or compiler outputs")
+				}
+				if !changedWorkspace || waits != 1 || releases != 1 || channel.closeCount != 1 || native.received ||
+					(j.work.sealed == nil) != (point == "input" || point == "seal") {
+					t.Errorf("workspace drift: changed=%t sealed=%t readers=%t writes=%v", changedWorkspace, j.work.sealed != nil, native.received, rootFiles.trace)
+				}
+				dir := filepath.Join(base, "work-8")
+				if cleanRejection {
+					if _, stageErr := os.Stat(dir); !os.IsNotExist(stageErr) || err != ErrInput || !j.closed ||
+						s.state.Failure != "source-rejected" || strings.Join(rootFiles.trace, ",") != "Updating,Clean" {
+						t.Errorf("owned run rejection: err=%v writes=%v stage=%v", err, rootFiles.trace, stageErr)
+					}
+				} else {
+					phase, writes, calls := "Updating", "Updating", 0
+					if point == "handoff" {
+						phase, writes, calls = "Pending", "Updating,Pending", 1
+					}
+					if err != ErrUnavailable || s.state.Phase != phase || strings.Join(rootFiles.trace, ",") != writes ||
+						native.calls != calls || j.closed != (point != "handoff") || !rootFiles.lockHeld {
+						t.Errorf("workspace ownership: err=%v writes=%v calls=%d closed=%t", err, rootFiles.trace, native.calls, j.closed)
+					}
+					for name := range j.work.created {
+						if _, e := os.Lstat(filepath.Join(dir, name)); e != nil {
+							t.Error("lost staging member", name, e)
+						}
+					}
+					if change == "extra" {
+						if data, e := os.ReadFile(filepath.Join(dir, "unexpected")); e != nil || string(data) != "unowned" {
+							t.Error("unexpected file was removed or changed")
+						}
+					}
+				}
+			}
 			if ledgerFault {
 				phase, calls := "Updating", 0
 				if fault == "complete-sync" {
@@ -643,7 +759,7 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 				}
 				if fault == "source" || fault == "binding" || fault == "readback" || fault == "prelaunch-cancel" ||
 					catalogFault || fault == "staged-rules" || fault == "reply-error" ||
-					fault == "setup-cancel" || runFault || exchangeCanceled || postlaunchCanceled || compileCanceled || retireFault && fault != "retire-unknown" {
+					fault == "setup-cancel" || runFault || cleanRejection || exchangeCanceled || postlaunchCanceled || compileCanceled || retireFault && fault != "retire-unknown" {
 					if s.state.Phase != "Clean" || rootFiles.lockHeld || native.calls != 0 {
 						t.Fatal("knownrejectionlostlastgood")
 					}

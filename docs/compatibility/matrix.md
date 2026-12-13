@@ -1,5 +1,16 @@
 # Compatibility and evidence
 
+## Filter workspace handoff — 2026-12-13
+
+The [publisher fixtures](../../internal/adminauth/filter_factory_darwin_test.go)
+exercise [workspace checks](../milestones/M3/EDD.md#workspace-handoff) on
+disposable macOS files. They cover changed and replaced runs, unexpected
+entries in feed and manual jobs and loss of the directory reader. The
+publisher checks the directory repeatedly and retains the run metadata
+through resolver handoff. Formats and role grants are unchanged. OpenBSD
+directory rewind, file custody, resource costs, durability and recovery
+remain unqualified. The fixtures intercept child and resolver operations.
+
 ## Shared feed run capacity — 2026-12-13
 
 The [compiler tests](../../internal/filtering/capacity_test.go) and

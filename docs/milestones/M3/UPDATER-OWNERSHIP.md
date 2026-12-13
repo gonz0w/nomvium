@@ -82,9 +82,11 @@ cancellation between file operations, including between staged file syncs.
 Completed writes remain in the owned stage until verified disposal.
 Cancellation observed after Pending commits
 withholds the native handoff and retains Pending and the owner for recovery.
-After known writer retirement, reconcile a bounded listing of the work
-directory with all files created by this invocation before closing or removing
-any stage file. A missing, replaced or unexpected member stops cleanup.
+After known writer retirement, [check the bounded workspace](EDD.md#workspace-handoff)
+before protected rule access, during sealing, before Pending, at resolver
+handoff and again before closing or removing any stage file. Keep all run
+observations through handoff, including those of empty endpoints. A missing,
+replaced or unexpected member stops cleanup.
 Recheck the configured base path against the held root during staging
 and disposal, and recheck each file before unlinking it. Native
 installation and settlement own the current and rollback files.

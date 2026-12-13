@@ -119,6 +119,10 @@ Freeze independent literal expectations before implementation:
 | Feed or manual reply returns a deadline error with the complete payload | wait, release and close once, reject before compiler input or Pending, preserve last-good policy and reclaim verified staging |
 | Manual job original wait/Release or resolver settlement failure | no acknowledgement; retain writer and charges on uncertainty |
 | Missing, replaced or unexpected workspace member, or a detached configured base directory at cleanup | refuse before removing any stage file and keep the owner for recovery |
+| Unexpected workspace member at feed or manual child retirement | do not open the protected rules or create compiler outputs. Keep Updating, the writer and the workspace |
+| Used run changes, an unused endpoint receives bytes or a timestamp changes after compiler handoff | withhold sealing or Pending and record source rejection only after verified disposal |
+| Extra feed or manual workspace entry at sealing or before Pending, replacement of an empty run or loss of the directory reader | retain the writer, Updating and all remaining files without resolver apply |
+| Run drift, replacement or unexpected feed or manual workspace member after Pending | release no resolver readers and retain Pending, the writer and staging |
 | Staged output or acknowledged input changes during final directory sync | refuse sealing and keep the owner before Pending |
 | Drift after sealing before Pending | refuse the update and preserve the acknowledged generation |
 | Drift at reader handoff after Pending | release no readers, retain Pending and the owner for recovery |
