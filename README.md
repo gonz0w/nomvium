@@ -26,7 +26,8 @@ hosting is deferred. Private authoritative forward/reverse zones remain in scope
 Personal deployment requires demonstrated native stability and explicit acceptance;
 starting development does not authorize live network cutover.
 
-Live work: [shared private Project](https://github.com/users/gonz0w/projects/3),
+Live work follows the [release execution order](https://github.com/users/gonz0w/projects/3/views/6) in the
+[shared private Project](https://github.com/users/gonz0w/projects/3),
 [stable issue/milestone index](docs/milestones/github-roadmap-index.md) and
 [canonical GitHub workflow](docs/engineering/github-workflow.md). Specifications
 and candidate evidence remain authoritative in Git.
@@ -88,17 +89,17 @@ independent private-name/manual-exception enforcement to deterministic RPZ
 generation. Its separate resolver owner commits update generations before F
 launch and Pending intent before native effects, preserving last-good state on
 known pre-effect rejection. HTTPS fetch source is isolated from P's linkage.
-Portable tests exercise the actual compiler at500k synthetic names and intercept
+Portable tests exercise the actual compiler at 500k synthetic names and intercept
 network/native boundaries. The installed filter publisher refuses; production F
 launch/FD limits, actual resolver installation/cache settlement, scheduled service
 and native full-feed resource/continuity qualification remain incomplete.
 
 ## Current status
 
-Repository foundation and an isolated native qualification spike. There is no DNS
-product, installed service, completed qualification or production support claim. Unbound is
-the preferred resolver candidate. The authoritative backend and exact native
-configuration/apply mechanism require evidence before adoption.
+The [M1 native qualification work](docs/milestones/M1/README.md) determines
+which DNS operations can be supported on OpenBSD. Scoped management and
+filtering source exists. The installed paths still refuse activation. Native
+serving, recovery, performance and personal-use acceptance remain open.
 
 Read the [product requirements](docs/product/PRD.md),
 [architecture](docs/architecture/baseline.md),
@@ -180,6 +181,7 @@ experiments in a disposable OpenBSD guest; it cannot establish personal-use read
 - [DNS backend research](docs/research/dns-services.md)
 - [EdgeWall and other DHCP sources](docs/integrations/dhcp.md)
 - [BSD Classic UI baseline](docs/ui/baseline.md)
+- [Draft dashboard roadmap and acceptance planning](docs/ui/dashboard-roadmap.md)
 - [Compatibility and evidence](docs/compatibility/matrix.md)
 - [Accepted scope decision](docs/adr/0001-private-scope-and-stability.md)
 - [Contribution and review](CONTRIBUTING.md)

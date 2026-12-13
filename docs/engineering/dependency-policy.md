@@ -12,6 +12,16 @@ No runtime Python/Node, database, broker, CDN or container infrastructure is
 required by this foundation. HTMX must be locally served with reviewed version,
 asset digest and license before UI implementation. Go has no external modules.
 
+uPlot is selected for future dashboard time series in the
+[dashboard roadmap](../ui/dashboard-roadmap.md); no assets or runtime dependency
+are introduced by that plan. Implementation needs a reviewed exact JS/CSS build,
+digests/provenance, owner, transitive cost, update/removal plan and applicable
+accepted dependency ADR. Retain its MIT copyright/permission notices with locally
+served pinned assets. Use a small project-owned adapter and HTML/CSS or bounded
+server-generated SVG outside its scope; no second chart engine, frontend framework,
+SPA, UI kit, animation library or runtime Node/CDN requirement. Shared BSD Classic
+visual conventions do not require a shared code package.
+
 Unbound is the resolver candidate; NSD/BIND/Knot authoritative alternatives remain
 under review. Base daemons are supplied by the selected OS: native evidence records
 patch level, binary digest, build options and available modules. Documentation
