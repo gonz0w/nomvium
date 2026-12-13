@@ -238,6 +238,12 @@ func (s *filterStore) put(next filterState) error {
 		} else {
 			s.disk.staged = bytes.Clone(b)
 			e = s.disk.commit()
+			if e != nil {
+				// A failed replacement may leave a staged file or an
+				// unconfirmed rename. Keep the original lock and prevent
+				// reuse even if our last confirmed state is still Clean.
+				s.disk.uncertain = true
+			}
 		}
 	}
 	if !s.disk.closeStartup() {

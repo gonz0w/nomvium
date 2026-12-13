@@ -68,14 +68,14 @@ func runFilterUpdate(ctx context.Context, s *filterStore, job filterUpdateIO, na
 	if e != nil {
 		return e
 	}
-	started, closed := false, false
+	releaseWriter := true
 	defer func() {
 		if !s.disk.closeStartup() {
 			result = ErrUnavailable
 		}
-		// Unknown F/kernel/FD retirement retains the actual writer. Never infer
-		// reclamation from EOF, a stop request, ledger state or timeout.
-		if !started || closed {
+		// After reserving a generation, require both known cleanup and
+		// a confirmed return to Clean before releasing the original writer.
+		if releaseWriter {
 			s.disk.closeLock()
 			if s.disk.uncertain || s.disk.held[7] >= 0 {
 				result = ErrUnavailable
@@ -98,15 +98,21 @@ func runFilterUpdate(ctx context.Context, s *filterStore, job filterUpdateIO, na
 	if e = s.put(state); e != nil {
 		return e
 	}
-	started = true
+	releaseWriter = false
+	finish := func(clean filterState) error {
+		if err := s.put(clean); err != nil {
+			return err
+		}
+		releaseWriter = true
+		return nil
+	}
 	if ctx.Err() != nil {
 		// No worker was invoked. Keep the reserved generation and restore
 		// the prior attempt and acknowledged state through a durable write.
 		prior.MaxGeneration = state.MaxGeneration
-		if e = s.put(prior); e != nil {
+		if e = finish(prior); e != nil {
 			return e
 		}
-		started = false
 		return ErrUnavailable
 	}
 	manifest, produceErr := job.produce(ctx)
@@ -118,7 +124,6 @@ func runFilterUpdate(ctx context.Context, s *filterStore, job filterUpdateIO, na
 		if job.close() != nil {
 			return ErrUnavailable
 		}
-		closed = true
 		next := *s.state
 		next.Phase = "Clean"
 		if !manualEdit {
@@ -128,7 +133,7 @@ func runFilterUpdate(ctx context.Context, s *filterStore, job filterUpdateIO, na
 		next.Manifest = nil
 		next.Manual = ""
 		next.Operation = ""
-		if s.put(next) != nil {
+		if finish(next) != nil {
 			return ErrUnavailable
 		}
 		return ErrInput
@@ -203,7 +208,6 @@ func runFilterUpdate(ctx context.Context, s *filterStore, job filterUpdateIO, na
 	if job.close() != nil {
 		return ErrUnavailable
 	}
-	closed = true
 	state = *s.state
 	state.Phase = "Clean"
 	state.Previous = &filterPrevious{Generation: state.AckGeneration, Catalog: state.Catalog, RPZ: state.RPZ, Manual: state.AckManual}
@@ -220,5 +224,5 @@ func runFilterUpdate(ctx context.Context, s *filterStore, job filterUpdateIO, na
 	state.Manifest = nil
 	state.Manual = ""
 	state.Operation = ""
-	return s.put(state)
+	return finish(state)
 }

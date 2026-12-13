@@ -108,7 +108,8 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 		"retire-cancel", "manual-retire-cancel", "retire-timeout", "retire-unknown",
 		"compile-seal-cancel", "manual-compile-edit-cancel",
 		"prelaunch-cancel", "manual-prelaunch-cancel", "manual", "manual-binding", "manual-healthy-binding", "manual-wait", "manual-native",
-		"manual-catalog-count", "manual-catalog-bytes", "reply-error", "manual-reply-error"} {
+		"manual-catalog-count", "manual-catalog-bytes", "reply-error", "manual-reply-error",
+		"manual-reject-sync", "manual-complete-sync"} {
 		t.Run(scenario, func(t *testing.T) {
 			fault, manualMode := strings.CutPrefix(scenario, "manual")
 			if manualMode {
@@ -313,7 +314,7 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 					_, provider, bootstrap, _ := httpFixture(t, map[string]any{})
 					bootstrap.value.policy = s.policy.Reference
 					provider.arrange(int64(0), []string{"zero", "all255"})
-					if fault == "binding" {
+					if fault == "binding" || fault == "reject-sync" {
 						h.Binding.Base--
 					}
 					request := filterManualInput{Version: 1, Current: h.Binding, Edit: filtering.ManualEdit{Name: "alias.ads.example.", Action: "remove"}}
@@ -443,7 +444,21 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 				released = true
 				return nil
 			}}
+			ledgerFault := fault == "reject-sync" || fault == "complete-sync"
+			if ledgerFault {
+				rootFiles.faultPhase, rootFiles.fault = "Clean", "dir-sync"
+			}
 			err = inv.run(ctx)
+			if ledgerFault {
+				phase, calls := "Updating", 0
+				if fault == "complete-sync" {
+					phase, calls = "Pending", 1
+				}
+				if err != ErrUnavailable || s.disk.outcome != checkpointCommitUnknown || s.state.Phase != phase ||
+					native.calls != calls || !j.closed || waits != 1 || releases != 1 {
+					t.Fatalf("manual ledger failure: err=%v phase=%s calls=%d closed=%t waits=%d releases=%d", err, s.state.Phase, native.calls, j.closed, waits, releases)
+				}
+			}
 			if fault == "reply-error" {
 				_, stageErr := os.Stat(filepath.Join(base, "work-8"))
 				if err != ErrInput || waits != 1 || releases != 1 || channel.closeCount != 1 ||

@@ -56,6 +56,9 @@ Freeze independent literal expectations before implementation:
 | Candidate failure before Pending | last-good state retained; no native call |
 | Cancellation before Updating or during its commit | skip worker launch and retain last-good state and feed health. If Updating committed, durably restore Clean with the generation spent |
 | Clean restore fails after a canceled Updating commit | retain Updating and its owner for recovery with no worker or native effects |
+| Write, file sync, rename, directory sync or readback fails during reservation, cancellation restore, rejection, Pending or completion | retain the original writer and last confirmed acknowledgement, refuse reuse and block a competing opener even when a replacement Clean file is visible |
+| Policy changes during cleanup after rejection or settlement | refuse the Clean write before replacement and retain the original owner |
+| Manual rejection or completion loses directory sync after rename | preserve feed health and the prior in-memory acknowledgement, retain the owner after one child retirement and withhold success |
 | Cancellation after known worker retirement | close owned staging through the pre-effect rejection path without compiling |
 | Cancellation during feed or manual compilation, a staged file sync or seal readback | stop further compilation or sync work at the next file operation and reclaim verified staging before Pending |
 | Cancellation during successful workspace preparation before process setup | restore Clean through the rejection path after verified stage disposal, with no child launch or native handoff |
