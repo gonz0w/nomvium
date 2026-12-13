@@ -1,5 +1,17 @@
 # Compatibility and evidence
 
+## Filter staging writes — 2026-12-13
+
+The [500,000-name fixture](../../internal/filtering/filtering_test.go)
+measured 1,500,002 calls to the output writers before
+[bounded staging writes](../milestones/M3/EDD.md#staging-writes) and 1,225
+afterwards. The two sorted runs took 176 calls each, the catalog 444 and
+the RPZ 429. All four byte counts and SHA-256 digests matched the original
+outputs. [Write failure tests](../../internal/filtering/staging_test.go)
+cover the same streams and manual edits, including errors on the final
+flush. These are portable writer counts. OpenBSD system calls, elapsed
+time, memory use, durability and recovery still need native measurement.
+
 ## HTTPS feed deadlines — 2026-12-13
 
 The [worker and transport tests](../../internal/feedfetch/deadline_test.go)

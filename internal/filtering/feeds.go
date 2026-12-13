@@ -271,21 +271,19 @@ func Prepare(inputs []Input, endpoints [MaxSources]io.Writer) (Manifest, error) 
 		}
 		slices.Sort(rows)
 		rows = slices.Compact(rows)
-		sum := sha256.New()
-		var size int64
+		// The pre-compaction chunk bound already limits this run to
+		// MaxRunBytes. Finish its last block before recording the receipt.
+		run := newArtifact(endpoints[i])
 		for _, row := range rows {
-			b := []byte(row)
-			n, err := endpoints[i].Write(b)
-			if err != nil {
+			if err := run.put(row); err != nil {
 				return err
 			}
-			if n != len(b) {
-				return io.ErrShortWrite
-			}
-			_, _ = sum.Write(b)
-			size += int64(n)
 		}
-		result.Runs = append(result.Runs, RunReceipt{size, hex.EncodeToString(sum.Sum(nil)), uint64(len(rows))})
+		a, err := run.finish()
+		if err != nil {
+			return err
+		}
+		result.Runs = append(result.Runs, RunReceipt{a.Bytes, a.SHA256, uint64(len(rows))})
 		clear(rows)
 		rows = rows[:0]
 		encoded = 0

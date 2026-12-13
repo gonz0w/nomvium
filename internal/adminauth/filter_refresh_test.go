@@ -1025,6 +1025,7 @@ func TestFilterUpdateCancellationBoundaries(t *testing.T) {
 		{"restore-sync-failure", "Updating", "", "Updating,Clean", "", 100000, 8, 0, true, ErrUnavailable},
 		{"after-retirement", "Clean", "source-rejected", "Updating,Clean", "produce,retire,close", 100000, 8, 1, false, ErrInput},
 		{"during-compile", "Clean", "source-rejected", "Updating,Clean", "produce,retire,manual,close", 100000, 8, 1, false, ErrInput},
+		{"catalog-flush", "Clean", "source-rejected", "Updating,Clean", "produce,retire,manual,close", 100000, 8, 1, false, ErrInput},
 		{"during-pending", "Pending", "", "Updating,Pending", "produce,retire,manual,seal,verify-seal", 100000, 8, 0, true, ErrUnavailable},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -1055,6 +1056,12 @@ func TestFilterUpdateCancellationBoundaries(t *testing.T) {
 				j.afterRetire = cancel
 			case "during-compile":
 				j.onCatalogWrite = cancel
+			case "catalog-flush":
+				j.onCatalogWrite = func() {
+					if j.catalog.Len() > len(filtering.CatalogHeader) {
+						cancel()
+					}
+				}
 			case "during-pending":
 				f.afterRename = func(phase string) {
 					if phase == "Pending" {
@@ -1065,6 +1072,10 @@ func TestFilterUpdateCancellationBoundaries(t *testing.T) {
 			err := runFilterRefresh(ctx, s, j, n, 100000)
 			if test.name == "during-compile" && (j.catalog.String() != filtering.CatalogHeader || j.rpz.Len() != 0) {
 				t.Errorf("canceled compilation wrote additional stage bytes: catalog=%d rpz=%d", j.catalog.Len(), j.rpz.Len())
+			}
+			if test.name == "catalog-flush" && (!strings.HasSuffix(j.catalog.String(), "x.home.arpa.\t01\tprotected\n") ||
+				!strings.HasSuffix(j.rpz.String(), "@ IN NS localhost.\n")) {
+				t.Error("cancellation did not stop between final catalog and RPZ writes")
 			}
 			if err != test.wantErr || n.calls != 0 || strings.Join(f.trace, ",") != test.diskTrace ||
 				strings.Join(j.trace, ",") != test.jobTrace || f.lockHeld != test.locked || j.closed != test.closed {

@@ -81,7 +81,11 @@ stage/kernel/file/close outcomes retain ownership and block the next normal job.
 Cancellation observed after known worker retirement skips compilation and takes
 the pre-effect rejection path. During compilation and seal readback, check
 cancellation between file operations, including between staged file syncs.
-Completed writes remain in the owned stage until verified disposal.
+Each [staging block](EDD.md#staging-writes) passes through the same
+cancellation checks as the initial headers. Flush the catalog before the
+RPZ at completion. Observed cancellation between those writes stops the
+remaining output and withholds sealing. Completed writes remain in the
+owned stage until verified disposal.
 Cancellation observed after Pending commits
 withholds the native handoff and retains Pending and the owner for recovery.
 After known writer retirement, [check the bounded workspace](EDD.md#workspace-handoff)

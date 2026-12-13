@@ -1,0 +1,129 @@
+// SPDX-License-Identifier: BSD-3-Clause
+package filtering
+
+import (
+	"bytes"
+	"fmt"
+	"io"
+	"strings"
+	"testing"
+)
+
+const filterTestRPZHeader = "$ORIGIN nomvium-rpz.\n$TTL 60\n@ IN SOA localhost. hostmaster.localhost. ( 123 60 60 86400 60 )\n@ IN NS localhost.\n"
+
+// Only implement Write so that string writes cannot bypass the observations.
+type stagingProbe struct {
+	dst                    io.Writer
+	calls, largest, failAt int
+	bytes                  int64
+	short                  bool
+}
+
+func (w *stagingProbe) Write(p []byte) (int, error) {
+	w.calls++
+	w.largest = max(w.largest, len(p))
+	if w.calls == w.failAt {
+		if w.short {
+			return len(p) - 1, nil
+		}
+		return len(p), io.ErrClosedPipe
+	}
+	w.bytes += int64(len(p))
+	return w.dst.Write(p)
+}
+
+func (w *stagingProbe) check(t *testing.T, size int64, header int) {
+	t.Helper()
+	const block = 32 << 10
+	want := int((size - int64(header) + block - 1) / block)
+	if header != 0 {
+		want++
+	}
+	if w.calls != want || w.largest > block || w.bytes != size {
+		t.Errorf("writes=%d want=%d largest=%d bytes=%d want=%d", w.calls, want, w.largest, w.bytes, size)
+	}
+}
+
+func stagingRules() string {
+	var rules strings.Builder
+	for i := range 2000 {
+		fmt.Fprintf(&rules, "n%06d.ads.example.\tblock\n", i)
+	}
+	return rules.String()
+}
+
+func TestFilterManualStaging(t *testing.T) {
+	raw := stagingRules()
+	want := strings.Replace(raw, "n001900.ads.example.\tblock", "n001900.ads.example.\texcept", 1)
+	var next bytes.Buffer
+	probe := &stagingProbe{dst: &next}
+	edit := ManualEdit{"n001900.ads.example.", "except"}
+	a, err := EditManual(strings.NewReader(raw), testArtifact(raw).SHA256, edit, probe)
+	if err != nil || next.String() != want || a != testArtifact(want) {
+		t.Fatalf("manual edit changed across output blocks: %v", err)
+	}
+	probe.check(t, a.Bytes, 0)
+
+	// A bad digest is known only after streaming the original rules.
+	// Never flush a pending tail on this path.
+	failed := &stagingProbe{dst: io.Discard}
+	got, err := EditManual(strings.NewReader(raw), testArtifact(want).SHA256, edit, failed)
+	if err != ErrInput || got != (Artifact{}) || failed.calls != 1 || failed.bytes != 32<<10 {
+		t.Fatalf("unverified manual tail escaped: err=%v writes=%d bytes=%d", err, failed.calls, failed.bytes)
+	}
+}
+
+func TestFilterStagingFailures(t *testing.T) {
+	// Each stream has one full block and a tail after any fixed header.
+	s := Source{"one", "domains"}
+	input := func() []Input { return []Input{{s, &generatedNames{end: 2000}}} }
+	raw := stagingRules()
+	for _, stage := range []string{"run", "catalog", "rpz", "manual"} {
+		for _, fault := range []string{"block", "short-block", "tail", "short-tail"} {
+			t.Run(stage+"/"+fault, func(t *testing.T) {
+				out := &stagingProbe{dst: io.Discard, failAt: 1, short: strings.HasPrefix(fault, "short-")}
+				if stage == "catalog" || stage == "rpz" {
+					out.failAt++ // The fixed header is written immediately.
+				}
+				if strings.HasSuffix(fault, "tail") {
+					out.failAt++
+				}
+				var err error
+				switch stage {
+				case "run":
+					var m Manifest
+					m, err = Prepare(input(), [MaxSources]io.Writer{out})
+					if len(m.Sources)+len(m.Runs) != 0 {
+						t.Fatal("manifest escaped a failed run")
+					}
+				case "manual":
+					var a Artifact
+					a, err = EditManual(strings.NewReader(raw), testArtifact(raw).SHA256, ManualEdit{"a.b.", "block"}, out)
+					if a != (Artifact{}) {
+						t.Fatal("manual receipt escaped a failed write")
+					}
+				default:
+					m, runs := prepareTest(t, input())
+					cat, rpz := io.Discard, io.Discard
+					if stage == "catalog" {
+						cat = out
+					} else {
+						rpz = out
+					}
+					var c Candidate
+					c, err = Compile(Policy{Sources: []Source{s}}, m, runs, strings.NewReader(""), cat, rpz, 123)
+					if c != (Candidate{}) {
+						t.Fatal("candidate escaped a failed write")
+					}
+				}
+				want := io.ErrClosedPipe
+				if out.short {
+					want = io.ErrShortWrite
+				}
+				if err != want || out.calls != out.failAt || out.largest != 32<<10 {
+					t.Fatalf("err=%v calls=%d largest=%d", err, out.calls, out.largest)
+				}
+			})
+		}
+	}
+}
