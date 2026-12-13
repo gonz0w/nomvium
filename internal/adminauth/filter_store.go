@@ -141,6 +141,10 @@ func (s *filterState) validate(p *filterPolicy, policy string) bool {
 	if s.Previous != nil && (s.Previous.Generation == 0 || s.Previous.Generation >= s.AckGeneration || !validFilterArtifact(s.Previous.Catalog) || !validFilterArtifact(s.Previous.RPZ) || !digestText(s.Previous.Manual)) {
 		return false
 	}
+	// The policy validator requires the full management role with a principal.
+	if s.Operation == "Manual" && p.Principal == "" {
+		return false
+	}
 	// Manual transitions carry the last feed result through Updating and Pending.
 	if s.Failure != "" && (s.Failure != "source-rejected" || s.Phase != "Clean" && s.Operation != "Manual") {
 		return false
@@ -152,6 +156,7 @@ func (s *filterState) validate(p *filterPolicy, policy string) bool {
 		return s.MaxGeneration > s.AckGeneration && s.Pending == nil && s.Manifest == nil && s.Manual == "" && (s.Operation == "" || s.Operation == "Manual")
 	case "Pending":
 		return s.MaxGeneration > s.AckGeneration && s.Pending != nil && s.Pending.Generation == s.MaxGeneration &&
+			(s.Operation == "Manual" || s.Manual == s.AckManual) &&
 			s.Pending.Records <= filtering.MaxRecords && validFilterArtifact(s.Pending.RPZ) && s.Pending.RPZ.Bytes > 0 &&
 			validFilterArtifact(s.Pending.Catalog) && s.Manifest != nil && s.validManifest(compiler, *s.Manifest) && digestText(s.Manual)
 	}
@@ -219,9 +224,52 @@ func openFilterStore(files ownerFiles) (*filterStore, error) {
 	}
 	return s, nil
 }
+
+// Only this writer's confirmed replacement can authorize the next step.
+// A record parsed at startup is evidence for recovery, even if its bytes match.
+func (s *filterStore) matchesCommit(state filterState) bool {
+	if s.disk.outcome != checkpointConfirmed {
+		return false
+	}
+	b, err := json.Marshal(&state)
+	return err == nil && bytes.Equal(b, s.disk.staged)
+}
+
+// Keep the identities observed at Pending through resolver publication. The
+// ledger, policy and enrollment files must stay fixed while product files in
+// the same directories rotate. Never reopen or acquire another writer here.
+func (s *filterStore) pendingCurrent() bool {
+	d := s.disk
+	if d.uncertain || d.held[7] < 0 || s.state == nil || s.state.Phase != "Pending" ||
+		s.state.Pending == nil || !s.matchesCommit(*s.state) {
+		return false
+	}
+	for _, i := range [...]int{3, 7, 8, 9} {
+		named, err := d.files.lstat(filterNames()[i])
+		if err != nil || named != d.facts[i] {
+			return false
+		}
+	}
+	held, err := d.files.fstat(d.held[7])
+	return err == nil && held == d.facts[7] && d.nextAbsent()
+}
+
 func (s *filterStore) put(next filterState) error {
 	if s == nil || s.disk == nil || s.state == nil || !next.validate(s.policy, s.policyHash) {
 		return ErrInput
+	}
+	if next.Phase == "Pending" {
+		// Pending adds only the candidate and its inputs to the exact
+		// reservation, including its operation, generation and prior policy.
+		reserved := next
+		reserved.Phase = "Updating"
+		reserved.Pending, reserved.Manifest, reserved.Manual = nil, nil, ""
+		if !s.matchesCommit(reserved) {
+			return ErrUnavailable
+		}
+	}
+	if s.state.Phase == "Pending" && !s.pendingCurrent() {
+		return ErrUnavailable
 	}
 	b, e := json.Marshal(&next)
 	if e != nil || len(b) > filterStateLimit {
@@ -229,7 +277,18 @@ func (s *filterStore) put(next filterState) error {
 	}
 	// Reopening after a transition must not silently accept a replaced policy
 	// or cold-recovery enrollment while retaining the old parsed authority.
+	prior := s.disk.facts
 	e = s.disk.reopenHeld(s.disk.staged)
+	if e == nil && (next.Phase == "Pending" || s.state.Phase == "Pending") {
+		// Reopening refreshes the observations. An identical copy cannot
+		// replace any input to the original reservation or publication.
+		for _, i := range [...]int{3, 8, 9} {
+			if s.disk.facts[i] != prior[i] {
+				e = ErrUnavailable
+				break
+			}
+		}
+	}
 	if e == nil {
 		pb, pe := s.disk.readNode(3, filterStateLimit)
 		eb, ee := s.disk.readNode(9, filterStateLimit)

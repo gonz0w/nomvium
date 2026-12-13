@@ -1,5 +1,19 @@
 # Compatibility and evidence
 
+## Feed and manual operation validation — 2026-12-13
+
+The [ledger tests](../../internal/adminauth/filter_refresh_test.go) check that
+feed updates preserve manual rules and that manual changes require their own
+enrollment. Only the writer that confirmed the reservation can advance it.
+The [resolver fixtures](../../internal/adminauth/filter_resolver_darwin_test.go)
+cover reopened records, byte-identical file replacements, an unexpected
+staging file and a changed receipt across settlement. Affected operations
+stop before further publication or acknowledgement at the next check.
+The [M3 contract](../milestones/M3/EDD.md#feed-receipts-in-durable-state)
+keeps the ledger format. Inconsistent records now require investigation
+without automatic repair. Intercepted tests cannot qualify native file
+identity, continuous custody, resolver settlement or post-exit recovery.
+
 ## Filter ledger ownership — 2026-12-13
 
 The [refresh fixtures](../../internal/adminauth/filter_refresh_test.go) inject

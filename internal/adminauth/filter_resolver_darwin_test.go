@@ -59,19 +59,49 @@ func (r filterCancelAfterRead) Read(p []byte) (int, error) {
 	return n, err
 }
 
+func TestFilterReopenedPendingCannotApply(t *testing.T) {
+	s, disk := newFilterStoreFixture(t)
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	job := &filterJobFixture{store: s}
+	if runFilterRefresh(ctx, s, job, &filterNativeFixture{fault: true}, 100000) == nil || s.state.Phase != "Pending" {
+		t.Fatal("expected an unresolved publication")
+	}
+	// Simulate loss of the original process in the in-memory file fixture.
+	s.disk.closeLock()
+	reopened, err := openFilterStore(disk)
+	if err != nil || reopened.ready() {
+		t.Fatalf("invalid recovery fixture: %v", err)
+	}
+	defer reopened.disk.closeLock()
+	n := &filterResolverNative{root: reopened, settlement: &filterSettlementFixture{}, calls: &filterResolverCalls{
+		openRoot: func(string) (*os.Root, error) {
+			t.Fatal("reopened evidence reached resolver files")
+			return nil, ErrUnavailable
+		},
+	}}
+	plan := filterPlan{owner: reopened, candidate: *reopened.state.Pending, artifacts: job}
+	if _, err := n.apply(ctx, plan); err != ErrNativeQualification {
+		t.Fatalf("reopened publication reached artifact handoff: %v", err)
+	}
+}
+
 func TestFilterActualResolverFiles(t *testing.T) {
 	for _, fault := range []string{"none", "rotate-twice", "restrictive-create", "current-drift", "config-drift",
 		"staged-readback", "staged-after-readback", "staged-directory-drift", "staged-config-drift", "settlement",
 		"prior-drift", "late-prior-drift", "late-backup-appearance", "rotation-drift", "rotation-backup-drift", "rotation-directory-drift",
 		"mid-rotation-current", "mid-rotation-stage", "mid-rotation-backup", "mid-rotation-config", "mid-rotation-canceled",
 		"resolver-cancel-copy", "resolver-cancel-sync", "resolver-cancel-readback",
+		"staged-ledger", "staged-policy", "staged-enrollment", "staged-next", "mid-rotation-ledger",
+		"settlement-ledger", "settlement-memory", "settlement-lock",
 		"settlement-drift", "settlement-backup-drift", "settlement-config-drift", "settlement-config-directory-drift"} {
 		t.Run(fault, func(t *testing.T) {
 			s, disk := newFilterStoreFixture(t)
 			rotationDrift := strings.HasPrefix(fault, "rotation-")
 			midRotation := strings.HasPrefix(fault, "mid-rotation-")
 			resolverCanceled := strings.HasPrefix(fault, "resolver-cancel-")
-			beforeRotation := fault == "staged-after-readback" || fault == "late-backup-appearance" || fault == "staged-directory-drift" || fault == "staged-config-drift" || resolverCanceled
+			stageOwner := fault == "staged-ledger" || fault == "staged-policy" || fault == "staged-enrollment" || fault == "staged-next"
+			beforeRotation := fault == "staged-after-readback" || fault == "late-backup-appearance" || fault == "staged-directory-drift" || fault == "staged-config-drift" || resolverCanceled || stageOwner
 			driftCase := strings.HasPrefix(fault, "settlement-") || rotationDrift || beforeRotation || midRotation
 			base := t.TempDir()
 			var e error
@@ -141,6 +171,13 @@ func TestFilterActualResolverFiles(t *testing.T) {
 				}
 			}
 			drifted := false
+			replaceOwnerFile := func(index int) {
+				name := filterNames()[index]
+				other := *disk.nodes[name]
+				other.facts.inode += 10000 // Same contents, different object.
+				disk.nodes[name] = &other
+				drifted = true
+			}
 			disturb := func(path string) error {
 				bytes, err := os.ReadFile(path)
 				if err != nil {
@@ -194,6 +231,20 @@ func TestFilterActualResolverFiles(t *testing.T) {
 			nextObservations := 0
 			fileSyncs, dirSyncs := 0, 0
 			q := &filterSettlementFixture{fail: fault == "settlement"}
+			if fault == "settlement-ledger" || fault == "settlement-memory" || fault == "settlement-lock" {
+				q.after = func() error {
+					switch fault {
+					case "settlement-ledger":
+						replaceOwnerFile(8)
+					case "settlement-lock":
+						replaceOwnerFile(7)
+					case "settlement-memory":
+						s.state.Manifest.Sources[0].SHA256 = publisherDigest([]byte("different"))
+						drifted = true
+					}
+					return nil
+				}
+			}
 			if fault == "settlement-drift" {
 				q.after = func() error { return disturb(catalogPath) }
 			}
@@ -250,6 +301,8 @@ func TestFilterActualResolverFiles(t *testing.T) {
 						if _, err = os.Stat(catalogPath + ".next"); err == nil {
 							drifted = true
 							switch fault {
+							case "mid-rotation-ledger":
+								replaceOwnerFile(8)
 							case "mid-rotation-current":
 								return os.WriteFile(catalogPath, []byte(unexpectedCurrent), 0o600)
 							case "mid-rotation-stage":
@@ -262,6 +315,19 @@ func TestFilterActualResolverFiles(t *testing.T) {
 								cancel()
 							}
 						}
+					}
+				}
+				if stageOwner && strings.HasSuffix(f.Name(), "filter.catalog.next") {
+					switch fault {
+					case "staged-ledger":
+						replaceOwnerFile(8)
+					case "staged-policy":
+						replaceOwnerFile(3)
+					case "staged-enrollment":
+						replaceOwnerFile(9)
+					case "staged-next":
+						disk.nodes[filterNext] = &filterNode{}
+						drifted = true
 					}
 				}
 				if fault == "staged-directory-drift" && strings.HasSuffix(f.Name(), "filter.catalog.next") {
@@ -396,7 +462,7 @@ func TestFilterActualResolverFiles(t *testing.T) {
 				if rotationDrift || beforeRotation || midRotation {
 					wantCalls = 0
 				}
-				if !drifted || q.calls != wantCalls || strings.Join(disk.trace, ",") != "Updating,Pending" {
+				if !drifted || q.calls != wantCalls || j.closed != 0 || strings.Join(disk.trace, ",") != "Updating,Pending" {
 					t.Fatal("wrong drift, settlement or durable state sequence")
 				}
 				if beforeRotation {
@@ -411,12 +477,12 @@ func TestFilterActualResolverFiles(t *testing.T) {
 						}
 					}
 				}
-				if fault == "staged-config-drift" {
+				if fault == "staged-config-drift" || stageOwner {
 					if _, err := os.Stat(catalogPath + ".next"); err != nil {
 						t.Fatal("owned stage was not retained", err)
 					}
 					if _, err := os.Lstat(filepath.Join(paths[filterNames()[2]], "filter.manual.next")); !os.IsNotExist(err) {
-						t.Fatal("staging continued after configuration drift", err)
+						t.Fatal("staging continued after owner or configuration drift", err)
 					}
 				}
 				if resolverCanceled {

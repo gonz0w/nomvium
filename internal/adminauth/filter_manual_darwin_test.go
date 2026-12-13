@@ -125,7 +125,7 @@ func TestFilterWorkspaceCleanupPreservesUncertainStage(t *testing.T) {
 func TestFilterManualHeldFiles(t *testing.T) {
 	for _, fault := range []string{"none", "stale", "catalog-hash", "manual-drift", "legacy", "manual-readback", "missing-catalog-source", "late-catalog", "late-rpz", "late-manual-next", "late-current", "late-manual", "handoff-rpz", "handoff-manual", "handoff-current"} {
 		t.Run(fault, func(t *testing.T) {
-			s, disk := newFilterStoreFixture(t)
+			s, disk := filterStoreWithRoles(t, true)
 			// Keep a private child so explicit empty-directory checks still
 			// run before the test harness removes the synthetic fixture.
 			base := filepath.Join(t.TempDir(), "base")

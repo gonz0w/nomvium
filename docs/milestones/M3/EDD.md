@@ -138,10 +138,21 @@ At startup and on each state transition, check the acknowledged receipts
 against the enrolled order, formats, byte ceilings and minimum name sizes.
 For Pending feed updates also check the candidate source and run declarations.
 For manual changes require the exact acknowledged source receipts and no runs.
+Manual Updating and Pending records require an enrolled management role.
+A feed Pending record must preserve the acknowledged manual digest, even if
+the policy also enrolls management. An authenticated manual edit may change
+that digest, including removal of the last rule.
 Refuse inconsistent stored evidence without rewriting it or inferring cleanup.
 Valid Updating and Pending records still require recovery. A malformed new
 worker result takes the ordinary rejection path only after known retirement.
 Uncertain cleanup retains the owner.
+
+Only the writer that confirmed Updating may advance that reservation to
+Pending. Remove the candidate, manifest and proposed manual digest from the
+proposed Pending record and compare the resulting Updating record with the
+writer's confirmed bytes. The operation, generation, acknowledged inputs and
+feed health must still match. Reopening an existing record for recovery
+cannot supply that confirmation.
 
 ### Retained policy and manual rules
 
@@ -259,7 +270,16 @@ metadata without another full-file hash. Recheck the enrolled configuration
 observation before staging each artifact and before each rename. At the same
 boundaries and around settlement, resolve the installed directory paths and
 compare their identities with the held roots for the catalog, manual, RPZ and
-configuration. A partial rename, drift, failed readback, unknown native
+configuration. Before handing off readers, at these same publication checks
+and before acknowledging completion, compare the in-memory Pending record
+with this writer's confirmed bytes. Check the original lock, the named
+policy, ledger and enrollment file observations and the absence of
+`filter.next`. When reopening inputs to enter or complete Pending, reject
+even byte-identical file replacements. These checks reuse existing file
+observations and require no new descriptors. Metadata comparisons cannot
+establish continuous custody between checks.
+
+A partial rename, drift, failed readback, unknown native
 settlement, or failed cleanup
 retains Pending and prevents acknowledgement or another normal update.
 Historical development evidence is never in these fixed product paths.
