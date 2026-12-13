@@ -6,6 +6,13 @@ Freeze independent literal expectations before implementation:
 | --- | --- |
 | Hosts sink+mixed-case name, duplicate feed names | canonical unique name with merged source provenance |
 | Complete plain feed, blank/comment lines | accepted; raw byte hash includes all input |
+| Wrong network, host or port, or cancellation visible before lookup | no resolver call or TCP dial |
+| Cancellation of job or transport during lookup | no TCP dial after observation |
+| Failed lookup with a partial result, zero or 33 addresses, or one invalid or nonpublic address | no dial, even if a public address comes first |
+| First and last addresses of IPv6 documentation prefix 3fff::/20 | reject both, without extending the exclusion to 3fff:1000:: |
+| Valid IPv4 or IPv6 first, up to 32 returned addresses | one absolute lookup and one numeric TCP dial to the first address on port 443, no fallback on dial failure |
+| TLS client hello after a numeric dial | retain enrolled hostname without a terminal dot, require certificate verification and reject a failed handshake |
+| Same-host, other-host, loopback or downgrade redirect | no second request, close response once and return no manifest |
 | HTTPS unknown length or exact identity response | accept complete bytes and close body once |
 | F cancellation before a request, after response arrival, during body read/close or between run writes | no later body read or run write after observation; no manifest; acquired body closed once |
 | F cancellation during the final run write | keep partial unpublished output and withhold the manifest |

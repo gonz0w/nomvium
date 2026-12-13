@@ -1,5 +1,15 @@
 # Compatibility and evidence
 
+## Feed destinations — 2026-12-13
+
+[Intercepted destination checks](../../internal/feedfetch/destination_test.go)
+cover absolute lookup names, mixed address sets, cancellation and redirect
+refusal. A memory pipe checks the TLS client hello without provisioning keys.
+The [stricter lookup policy](../milestones/M3/EDD.md#https-feed-destinations)
+may reject updates behind resolvers that fail one address family temporarily.
+Native resolver behavior, egress routing, trust roots and live feed access
+remain unqualified.
+
 ## Feed completion — 2026-12-13
 
 The [in-memory HTTP tests](../../internal/feedfetch/completion_test.go)

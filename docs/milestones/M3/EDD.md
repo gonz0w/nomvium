@@ -14,6 +14,32 @@ lists have exactly one ASCII LDH name per noncomment line. Canonicalize case and
 an optional terminal dot; reject IP literals, wildcards and empty/root labels.
 Comments start with#; names never receive IDNA or permissive Adblock conversion.
 
+## HTTPS feed destinations
+
+Use the enrolled hostname and TCP port 443. Resolve that hostname with a
+[terminal dot](https://go.dev/src/net/dnsclient_unix.go) so the Go resolver
+does not append local search suffixes. Keep the original hostname in the
+request and for TLS verification. Prefer Go's resolver with
+[StrictErrors](https://pkg.go.dev/net#Resolver) enabled so a temporary failure
+of one address family cannot silently select a partial result from the other.
+A successful lookup with only one address family is still allowed.
+
+Reject lookup errors, empty answers and more than 32 addresses. Check every
+returned address before connecting. A single disallowed address rejects the
+set, including either IPv6 documentation prefix
+([RFC 3849](https://www.rfc-editor.org/rfc/rfc3849.html) and
+[RFC 9637](https://www.rfc-editor.org/rfc/rfc9637.html)).
+Dial the first approved numeric address directly. Do not retry another
+address, follow redirects or use a proxy. The address checks cannot establish
+how a particular network routes public addresses.
+
+Check both job and transport cancellation before lookup and before TCP
+dialing. The [HTTP transport](https://go.dev/src/net/http/transport.go)
+can outlive a canceled request. These checkpoints do not prove that a
+previously started operation has stopped. P still requires actual retirement.
+
+## HTTPS feed completion
+
 The HTTPS worker only accepts a full-response status without range metadata.
 A response may advertise identity coding in a single field. Multiple coding
 fields are refused. A known content length must match the actual streamed
@@ -43,6 +69,8 @@ including refusal paths. The one-request worker rechecks cancellation after
 request decoding and preparation, before starting work or reporting a result.
 These checks do not interrupt an arbitrary blocked file operation or establish
 original-child retirement; P retains its existing deadline/stop/wait/cleanup gates.
+
+## Policy processing and publication
 
 F writes at most8 P-precreated inherited run endpoints, each<=8MiB, total<=64MiB.
 Run records are canonical `name. TAB source-index LF`, sorted and unique per

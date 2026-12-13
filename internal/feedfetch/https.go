@@ -18,6 +18,7 @@ var nonPublicPrefixes = []netip.Prefix{
 	netip.MustParsePrefix("0.0.0.0/8"), netip.MustParsePrefix("100.64.0.0/10"), netip.MustParsePrefix("192.0.0.0/24"),
 	netip.MustParsePrefix("192.0.2.0/24"), netip.MustParsePrefix("198.18.0.0/15"), netip.MustParsePrefix("198.51.100.0/24"),
 	netip.MustParsePrefix("203.0.113.0/24"), netip.MustParsePrefix("240.0.0.0/4"), netip.MustParsePrefix("2001:db8::/32"),
+	netip.MustParsePrefix("3fff::/20"), // RFC 9637 documentation space
 	netip.MustParsePrefix("192.88.99.0/24"), netip.MustParsePrefix("2001::/23"),
 	netip.MustParsePrefix("64:ff9b::/96"), netip.MustParsePrefix("64:ff9b:1::/48"), netip.MustParsePrefix("2002::/16"),
 }
@@ -37,7 +38,18 @@ func publicAddress(a netip.Addr) bool {
 	return true
 }
 
-func feedClient(host string) *http.Client {
+func feedClient(job context.Context, host string) *http.Client {
+	// A temporary failure for either address family must not silently turn
+	// a dual-stack lookup into a partial answer for this feed.
+	resolver := &net.Resolver{PreferGo: true, StrictErrors: true}
+	d := net.Dialer{Timeout: 10 * time.Second}
+	return newFeedClient(job, host, resolver.LookupNetIP, d.DialContext)
+}
+
+func newFeedClient(job context.Context, host string,
+	lookup func(context.Context, string, string) ([]netip.Addr, error),
+	dial func(context.Context, string, string) (net.Conn, error),
+) *http.Client {
 	t := &http.Transport{
 		Proxy: nil, DisableKeepAlives: true, DisableCompression: true, MaxConnsPerHost: 1,
 		MaxResponseHeaderBytes: 16384, TLSHandshakeTimeout: 10 * time.Second, ResponseHeaderTimeout: 10 * time.Second,
@@ -47,7 +59,16 @@ func feedClient(host string) *http.Client {
 		if network != "tcp" || address != net.JoinHostPort(host, "443") {
 			return nil, filtering.ErrInput
 		}
-		ips, e := net.DefaultResolver.LookupNetIP(ctx, "ip", host)
+		// Transport can detach its dial context from request cancellation.
+		// Check both lifetimes before DNS and again before starting TCP.
+		if err := job.Err(); err != nil {
+			return nil, err
+		}
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		// Root only the DNS lookup. The URL and TLS name stay unchanged.
+		ips, e := lookup(ctx, "ip", host+".")
 		if e != nil || len(ips) == 0 || len(ips) > 32 {
 			return nil, filtering.ErrInput
 		}
@@ -58,8 +79,13 @@ func feedClient(host string) *http.Client {
 				return nil, filtering.ErrInput
 			}
 		}
-		d := net.Dialer{Timeout: 10 * time.Second}
-		return d.DialContext(ctx, "tcp", net.JoinHostPort(ips[0].String(), "443"))
+		if err := job.Err(); err != nil {
+			return nil, err
+		}
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		return dial(ctx, "tcp", net.JoinHostPort(ips[0].String(), "443"))
 	}
 	return &http.Client{Transport: t, Timeout: time.Minute, CheckRedirect: func(*http.Request, []*http.Request) error { return filtering.ErrInput }}
 }
@@ -179,7 +205,9 @@ func (w feedOutput) Write(p []byte) (int, error) {
 // hostname/chain verification. Caller owns P's fixed output endpoints and total
 // job deadline. This is not reachable from an installed/admitted service yet.
 func PrepareHTTPS(ctx context.Context, sources []filtering.EnrolledSource, endpoints [filtering.MaxSources]io.Writer) (filtering.Manifest, error) {
-	return prepareHTTPS(ctx, sources, endpoints, feedClient)
+	return prepareHTTPS(ctx, sources, endpoints, func(host string) *http.Client {
+		return feedClient(ctx, host)
+	})
 }
 func prepareHTTPS(ctx context.Context, sources []filtering.EnrolledSource, endpoints [filtering.MaxSources]io.Writer, newClient func(string) *http.Client) (result filtering.Manifest, err error) {
 	if ctx == nil || len(sources) < 1 || len(sources) > filtering.MaxSources {
