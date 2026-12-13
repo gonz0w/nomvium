@@ -119,9 +119,27 @@ input, successful body closure and verified run output.
 
 Source and run counts must fit their declared byte sizes. Each raw name needs
 at least three bytes and a separator, with an allowance for the missing final
-newline. Hosts needs at least one sink address and separator. Each canonical
-run row needs at least seven bytes, including the terminal dot, tab, source
-index and newline. Impossible declarations refuse before any run is read.
+newline. Each canonical run row needs at least seven bytes, including the
+terminal dot, tab, source index and newline. Before reading any run, reserve
+the minimum raw bytes for every declared name, including omitted copies.
+The aggregate bytes above seven per run row must fit the remaining raw
+allowance across the sources.
+
+### Hosts line capacity
+
+Reserve at least three bytes for the sink and separator (`:: `) on every
+hosts line carrying aliases. With a 1,024-byte physical line limit, at most
+1,021 bytes remain for names and their separators. The last line can hold
+1,022 such bytes if it omits LF. Bound the number of lines both by total
+field bytes and by how many whole fields fit at the shortest possible
+width. Use the larger lower bound. For example, 256 shortest aliases need
+at least two lines and 1,029 raw bytes.
+
+Use four bytes per field for the declaration check. Refine the bound with
+the observed widths and the cost of omitted copies during compilation.
+Apply the same line limits when recompiling a retained catalog. These
+checks cannot establish the original line breaks or exact packing.
+
 Each enrolled source must appear in the merged input. Count every run row against
 its own source's declared raw name count, including duplicates across runs.
 Charge each observed name's minimum raw length and separator to the same

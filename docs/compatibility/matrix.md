@@ -1,5 +1,17 @@
 # Compatibility and evidence
 
+## Hosts feed receipt bounds — 2026-12-13
+
+The [compiler tests](../../internal/filtering/hosts_capacity_test.go) and
+[publisher fixtures](../../internal/adminauth/filter_refresh_test.go) check
+[hosts line capacity](../milestones/M3/EDD.md#hosts-line-capacity) and
+the raw input required by declared run rows. Exact fits preserve the source
+receipts. Impossible sizes stop before simulated apply, including when the
+shortest alias belongs to a full sort chunk. Startup refuses inconsistent
+acknowledged and Pending declarations. The data formats are unchanged.
+These local tests cannot establish remote content, actual line breaks,
+OpenBSD resource costs, durability or resolver settlement.
+
 ## Filter workspace handoff — 2026-12-13
 
 The [publisher fixtures](../../internal/adminauth/filter_factory_darwin_test.go)

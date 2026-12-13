@@ -51,6 +51,10 @@ Freeze independent literal expectations before implementation:
 | Retired endpoint changes before reader handoff, a declared size differs, or an unused endpoint contains data | reject before opening manual rules or creating compiler artifacts |
 | Source name count or run row count exceeds the declared byte capacity | refuse before reading any run or writing candidate artifacts |
 | Shortest domain names or hosts aliases without a final newline | accept exact source and canonical run byte bounds |
+| 256 or 766 shortest hosts aliases with one byte missing from the required sink prefixes | reject the receipt before asking for run readers or manual rules, including at startup for acknowledged receipts |
+| Mixed alias widths, whole-field limits and a final 1,024-byte line without LF | accept exact fits in fresh and retained compilation and reject one byte less |
+| A full first chunk followed by longer hosts duplicates in the second | charge the longer copies and every required sink, preserve prior policy and skip apply on rejection |
+| Individually valid source sizes with too many bytes in the declared run rows after reserving omitted copies | reject before reading runs or creating compiler output and refuse inconsistent Pending state |
 | All-zero source or run digest, fewer total rows than sources or over 257 bytes per row | refuse the declaration before reading a run or writing any compiler output |
 | A 257-byte canonical run row with a protected name | retain the source bit in the catalog and emit no trigger |
 | Known-retired worker reports a zero source digest, impossible source count or excess run count | skip manual input and sealing, close once, record rejection, spend the generation and preserve the prior acknowledged policy |

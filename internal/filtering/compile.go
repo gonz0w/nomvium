@@ -190,8 +190,8 @@ func (p Policy) ValidateReceipts(receipts []Receipt) error {
 		if s.Source != p.Sources[i] || s.Bytes < 1 || s.Bytes > MaxSourceBytes || !receiptDigest(s.SHA256) || s.Names < 1 {
 			return ErrInput
 		}
-		nameBytes := feedNameBudget(s.Source.Format, s.Bytes)
-		if nameBytes < 0 || s.Names > uint64(nameBytes/minFeedNameBytes) {
+		// Bound the unsigned count before converting it for byte arithmetic.
+		if s.Names > uint64((s.Bytes+1)/minFeedNameBytes) || s.Bytes < minDeclaredBytes(s.Source.Format, int64(s.Names)) {
 			return ErrInput
 		}
 		raw += s.Bytes
@@ -225,8 +225,10 @@ func (p Policy) ValidateManifest(m Manifest) error {
 		return ErrInput
 	}
 	var names uint64
+	var extraBytes int64
 	for _, s := range m.Sources {
 		names += s.Names
+		extraBytes += s.Bytes - minDeclaredBytes(s.Source.Format, int64(s.Names))
 	}
 	// Validate the entire declaration before opening the streams. A run is
 	// a de-duplicated sort chunk and cannot exceed the producer's chunk bound.
@@ -254,7 +256,10 @@ func (p Policy) ValidateManifest(m Manifest) error {
 	if runBytes > MaxInputBytes || runRows > names {
 		return ErrLimit
 	}
-	if runRows < uint64(len(p.Sources)) || names > runRows+spare {
+	// The minimum source sizes already reserve one shortest field for
+	// every name, including omitted copies. Each additional byte in a
+	// compacted name must still have come from the raw input.
+	if runRows < uint64(len(p.Sources)) || names > runRows+spare || runBytes-int64(runRows)*minRunRowBytes > extraBytes {
 		return ErrInput
 	}
 	return nil
@@ -297,10 +302,12 @@ func Compile(p Policy, m Manifest, runs []io.Reader, manual io.Reader, catalog, 
 type feedStream interface{ next() (string, uint8, error) }
 
 type sourceBudget struct {
+	format   string
+	total    int64
 	names    uint64
 	bytes    int64
 	shortest int64
-	encoded  int64
+	used     int64
 }
 
 type sourceBudgets []sourceBudget
@@ -309,7 +316,7 @@ type sourceBudgets []sourceBudget
 func newSourceBudgets(receipts []Receipt) sourceBudgets {
 	budgets := make(sourceBudgets, len(receipts))
 	for i, s := range receipts {
-		budgets[i] = sourceBudget{names: s.Names, bytes: feedNameBudget(s.Source.Format, s.Bytes)}
+		budgets[i] = sourceBudget{format: s.Source.Format, total: int64(s.Names), names: s.Names, bytes: s.Bytes}
 	}
 	return budgets
 }
@@ -317,16 +324,23 @@ func newSourceBudgets(receipts []Receipt) sourceBudgets {
 func (b *sourceBudget) charge(name string) bool {
 	// The canonical final dot stands in for a raw field separator.
 	size := int64(len(name))
-	if b.names == 0 || b.bytes < size {
+	if b.names == 0 {
 		return false
 	}
 	b.names--
-	b.bytes -= size
-	b.encoded += size + runRowSuffix
+	b.used += size
 	if b.shortest == 0 || size < b.shortest {
 		b.shortest = size
 	}
-	return b.bytes >= int64(b.names)*minFeedNameBytes
+	// A shorter field can still arrive. Reserve only the grammar
+	// minimum for unseen names until we have checked the whole stream.
+	payload := b.used + int64(b.names)*minFeedNameBytes
+	return minFeedBytes(b.format, b.total, payload, minFeedNameBytes) <= b.bytes
+}
+
+// At EOF even omitted copies must fit on lines with their own sinks.
+func (b sourceBudget) fits(duplicateBytes int64) bool {
+	return minFeedBytes(b.format, b.total, b.used+duplicateBytes, b.shortest) <= b.bytes
 }
 
 func (budgets sourceBudgets) complete() bool {
@@ -334,12 +348,13 @@ func (budgets sourceBudgets) complete() bool {
 	// copies of names we actually saw. Only EOF establishes the shortest.
 	var encoded int64
 	for _, b := range budgets {
-		if b.shortest == 0 || b.bytes < int64(b.names)*b.shortest {
+		duplicates := int64(b.names) * b.shortest
+		if b.shortest == 0 || !b.fits(duplicates) {
 			return false
 		}
 		// Retained catalogs have no run boundaries. Even the cheapest
 		// possible duplicates must fit the combined sort byte allowance.
-		encoded += b.encoded + int64(b.names)*(b.shortest+runRowSuffix)
+		encoded += b.used + duplicates + b.total*runRowSuffix
 	}
 	return encoded <= MaxSources*MaxRunBytes
 }
@@ -385,7 +400,7 @@ func (f *runFeeds) duplicatesFit() bool {
 		cost, ok := f.duplicateBytes(i, b.names)
 		// The canonical final dot covers the raw separator. Only the
 		// tab, source digit and LF are exclusive to the encoded row.
-		if !ok || cost-int64(b.names)*runRowSuffix > b.bytes {
+		if !ok || !b.fits(cost-int64(b.names)*runRowSuffix) {
 			return false
 		}
 		costs[i] = cost

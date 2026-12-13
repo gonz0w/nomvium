@@ -214,13 +214,26 @@ func feedNames(line, format string) ([]string, error) {
 
 const minFeedNameBytes = int64(len("a.b "))
 
-// Count a separator per name, credit the optional final newline and
-// reserve the shortest possible sink and separator for a hosts source.
-func feedNameBudget(format string, size int64) int64 {
-	if format == "hosts" {
-		size -= int64(len(":: "))
+// Count a separator per name. Only the last line can omit its LF.
+// Call with bounded positive counts and canonical widths (4..254).
+func minFeedBytes(format string, names, payload, shortest int64) int64 {
+	if format != "hosts" {
+		return payload - 1
 	}
-	return size + 1
+	// Each hosts line needs at least a sink and a separator. Whole
+	// aliases can run out of slots even when their total bytes fit.
+	const prefix = int64(len(":: "))
+	const room = MaxLine - prefix
+	beforeLast := func(total, perLine, last int64) int64 {
+		return (max(0, total-last) + perLine - 1) / perLine
+	}
+	byCount := beforeLast(names, room/shortest, (room+1)/shortest)
+	byBytes := beforeLast(payload, room, room+1)
+	return payload - 1 + (1+max(byCount, byBytes))*prefix
+}
+
+func minDeclaredBytes(format string, names int64) int64 {
+	return minFeedBytes(format, names, names*minFeedNameBytes, minFeedNameBytes)
 }
 
 // Prepare runs in F over enrolled input readers and P-precreated endpoints.
@@ -280,7 +293,7 @@ func Prepare(inputs []Input, endpoints [MaxSources]io.Writer) (Manifest, error) 
 	}
 	for i, in := range inputs {
 		limit := min(MaxSourceBytes, MaxInputBytes-total)
-		if feedNameBudget(in.Source.Format, limit) < minFeedNameBytes ||
+		if limit < minDeclaredBytes(in.Source.Format, 1) ||
 			len(result.Runs) == MaxSources-1 && needsChunk(minRunRowBytes) {
 			// Even one name cannot fit. Do not start a lazy HTTPS request.
 			return empty, ErrLimit

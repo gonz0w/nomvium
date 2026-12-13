@@ -398,10 +398,59 @@ func (j *filterCapacityJob) produce(context.Context) (filtering.Manifest, error)
 			m.Sources[1].Names++
 		case "missing-byte":
 			m.Sources[0].Bytes--
+		case "hosts-byte":
+			m.Sources[1].Bytes--
 		}
 	}
 	j.manifest = m
 	return m, err
+}
+
+func TestFilterHostsReceiptBounds(t *testing.T) {
+	hosts := filtering.EnrolledSource{Source: filtering.Source{ID: "two", Format: "hosts"}, URL: "https://second.example/list"}
+	// One domain and 249999 short aliases fill the first chunk. The
+	// second chunk can only supply copies of the longer name.
+	full := strings.Repeat("::"+strings.Repeat(" a.b", 255)+"\n", 980)
+	split := full + "::" + strings.Repeat(" a.b", 99) + strings.Repeat(" "+strings.Repeat("z", 58)+".b", 2)
+	for _, tc := range []struct {
+		name, raw string
+		early     bool
+	}{
+		{"declared", "::" + strings.Repeat(" a.b", 255) + "\n:: a.b", true},
+		{"observed", "::" + strings.Repeat(" abcd.b", 145) + "\n:: abcd.b abcd.b", false},
+		{"split", split, false},
+	} {
+		for _, fault := range []string{"exact", "hosts-byte"} {
+			t.Run(tc.name+"/"+fault, func(t *testing.T) {
+				s, files := filterStoreWithRoles(t, false, hosts)
+				prior := *s.state
+				j := &filterCapacityJob{&filterJobFixture{store: s, fault: fault}, []string{"a.b\n# padding", tc.raw}}
+				n := &filterNativeFixture{}
+				ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+				defer cancel()
+				err := runFilterRefresh(ctx, s, j, n, 100000)
+				if j.closed != 1 || files.lockHeld {
+					t.Fatal("incomplete cleanup")
+				}
+				if fault == "exact" {
+					if err != nil || n.calls != 1 || s.state.AckGeneration != 8 || !slices.Equal(s.state.Sources, j.manifest.Sources) {
+						t.Fatalf("exact fit failed: err=%v job=%v", err, j.trace)
+					}
+					return
+				}
+				trace := "produce,retire,manual,close"
+				if tc.early {
+					trace = "produce,retire,close"
+				}
+				if err != ErrInput || n.calls != 0 || j.runsRequested == tc.early || strings.Join(j.trace, ",") != trace ||
+					strings.Join(files.trace, ",") != "Updating,Clean" || s.state.Failure != "source-rejected" ||
+					s.state.AckGeneration != prior.AckGeneration || !slices.Equal(s.state.Sources, prior.Sources) ||
+					s.state.Catalog != prior.Catalog || s.state.RPZ != prior.RPZ || s.state.Settlement != prior.Settlement {
+					t.Fatalf("invalid hosts receipt: err=%v native=%d job=%v writes=%v", err, n.calls, j.trace, files.trace)
+				}
+			})
+		}
+	}
 }
 
 func TestFilterSharedRunBudgets(t *testing.T) {
@@ -491,13 +540,19 @@ func TestFilterReceiptRejectionAfterRetirement(t *testing.T) {
 func TestFilterStoreReceiptValidation(t *testing.T) {
 	for _, test := range []string{"clean", "bad-clean", "bad-updating", "pending", "bad-source", "bad-rows", "bad-size", "bad-digest",
 		"manual", "manual-substitution", "manual-no-role", "updating-no-role", "feed-manual-change", "dual-role-feed-manual-change",
-		"clean-chunk-count", "pending-chunk-count"} {
+		"clean-chunk-count", "pending-chunk-count", "pending-payload", "clean-hosts"} {
 		t.Run(test, func(t *testing.T) {
-			s, files := filterStoreWithRoles(t, test == "manual" || test == "manual-substitution" || test == "dual-role-feed-manual-change")
+			var extra []filtering.EnrolledSource
+			if test == "clean-hosts" {
+				extra = append(extra, filtering.EnrolledSource{Source: filtering.Source{ID: "two", Format: "hosts"}, URL: "https://second.example/list"})
+			}
+			s, files := filterStoreWithRoles(t, test == "manual" || test == "manual-substitution" || test == "dual-role-feed-manual-change", extra...)
 			s.disk.closeLock()
 			state := *s.state
 			switch test {
 			case "clean":
+			case "clean-hosts":
+				state.Sources[1].Bytes, state.Sources[1].Names = 1028, 256
 			case "clean-chunk-count":
 				state.Sources[0].Bytes, state.Sources[0].Names = filtering.MaxSourceBytes, 2000001
 			case "updating-no-role":
@@ -532,6 +587,8 @@ func TestFilterStoreReceiptValidation(t *testing.T) {
 					m.Sources[0].Bytes, m.Sources[0].Names = filtering.MaxSourceBytes, 250001
 				case "bad-size":
 					m.Runs[0].Bytes = 6
+				case "pending-payload":
+					m.Runs[0].Bytes = 15 // Needs at least 11 raw bytes.
 				case "bad-digest":
 					m.Runs[0].SHA256 = "invalid"
 				case "manual-substitution":
