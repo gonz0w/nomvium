@@ -132,9 +132,13 @@ func TestFilterWorkspaceCleanupPreservesUncertainStage(t *testing.T) {
 const filterGenerationSeven = "$ORIGIN nomvium-rpz.\n$TTL 60\n@ IN SOA localhost. hostmaster.localhost. ( 7 60 60 86400 60 )\n@ IN NS localhost.\n"
 
 func TestFilterManualHeldFiles(t *testing.T) {
-	for _, fault := range []string{"none", "stale", "catalog-hash", "manual-drift", "legacy", "manual-readback", "missing-catalog-source", "late-catalog", "late-rpz", "late-manual-next", "late-current", "late-manual", "handoff-rpz", "handoff-manual", "handoff-current"} {
+	for _, fault := range []string{"none", "stale", "catalog-hash", "manual-drift", "legacy", "manual-readback", "missing-catalog-source", "hosts-preamble", "late-catalog", "late-rpz", "late-manual-next", "late-current", "late-manual", "handoff-rpz", "handoff-manual", "handoff-current"} {
 		t.Run(fault, func(t *testing.T) {
-			s, disk := filterStoreWithRoles(t, true)
+			var extra []filtering.EnrolledSource
+			if fault == "hosts-preamble" {
+				extra = append(extra, filtering.EnrolledSource{Source: filtering.Source{ID: "two", Format: "hosts"}, URL: "https://second.example/list"})
+			}
+			s, disk := filterStoreWithRoles(t, true, extra...)
 			// Keep a private child so explicit empty-directory checks still
 			// run before the test harness removes the synthetic fixture.
 			base := filepath.Join(t.TempDir(), "base")
@@ -144,10 +148,17 @@ func TestFilterManualHeldFiles(t *testing.T) {
 			var e error
 			manual := "alias.ads.example.\texcept\n"
 			catalog := "NVFILTER2\nalias.ads.example.\t01\texcept\nx.home.arpa.\t01\tprotected\n"
+			priorRPZ := filterGenerationSeven
 			raw := "alias.ads.example\nx.home.arpa"
 			s.state.Sources[0] = filtering.Receipt{Source: s.policy.Sources[0].Source, Bytes: int64(len(raw)), SHA256: publisherDigest([]byte(raw)), Names: 2}
 			if fault == "missing-catalog-source" {
 				catalog = "NVFILTER2\nalias.ads.example.\t00\texcept\n"
+			}
+			if fault == "hosts-preamble" {
+				rawHosts := ":: localhost.otherdomain"
+				s.state.Sources[1] = filtering.Receipt{Source: extra[0].Source, Bytes: int64(len(rawHosts)), SHA256: publisherDigest([]byte(rawHosts)), Names: 1}
+				catalog = "NVFILTER2\nalias.ads.example.\t01\texcept\nlocalhost.localdomain.\t02\tfeed\nx.home.arpa.\t01\tprotected\n"
+				priorRPZ += "localhost.localdomain CNAME .\n"
 			}
 			if fault == "legacy" {
 				catalog = "x.home.arpa.\t01\tfeed\n"
@@ -160,7 +171,7 @@ func TestFilterManualHeldFiles(t *testing.T) {
 				t.Fatal(e)
 			}
 			s.state.Catalog = filtering.Artifact{Bytes: int64(len(catalog)), SHA256: publisherDigest([]byte(catalog))}
-			s.state.RPZ = filtering.Artifact{Bytes: int64(len(filterGenerationSeven)), SHA256: publisherDigest([]byte(filterGenerationSeven))}
+			s.state.RPZ = filtering.Artifact{Bytes: int64(len(priorRPZ)), SHA256: publisherDigest([]byte(priorRPZ))}
 			if fault == "catalog-hash" {
 				s.state.Catalog.SHA256 = strings.Repeat("e", 64)
 			}
@@ -247,16 +258,17 @@ func TestFilterManualHeldFiles(t *testing.T) {
 				if e == nil || w.sealed != nil {
 					t.Fatal("bad current state sealed")
 				}
-				if fault == "missing-catalog-source" {
+				badProvenance := fault == "missing-catalog-source" || fault == "hosts-preamble"
+				if badProvenance {
 					gotCatalog, catalogErr := os.ReadFile(filepath.Join(base, "filter.catalog"))
 					gotManual, manualErr := os.ReadFile(manualPath)
 					if c != (filtering.Candidate{}) || m != (filtering.Artifact{}) ||
 						s.state.Phase != "Updating" || catalogErr != nil || manualErr != nil ||
 						string(gotCatalog) != catalog || string(gotManual) != manual {
-						t.Fatal("incomplete catalog changed the acknowledged files or produced a candidate")
+						t.Fatal("invalid catalog changed the acknowledged files or produced a candidate")
 					}
 				}
-				if fault == "missing-catalog-source" || strings.HasPrefix(fault, "late-") {
+				if badProvenance || strings.HasPrefix(fault, "late-") {
 					if c != (filtering.Candidate{}) || m != (filtering.Artifact{}) || s.state.Phase != "Updating" {
 						t.Fatal("failed seal returned a candidate or moved the owner past Updating")
 					}

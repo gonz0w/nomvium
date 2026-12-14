@@ -367,11 +367,13 @@ func newSourceBudgets(receipts []Receipt) sourceBudgets {
 }
 
 func (b *sourceBudget) charge(name string) bool {
-	// The canonical final dot stands in for a raw field separator.
-	size := int64(len(name))
-	if b.names == 0 {
+	// Hosts preamble aliases never produce a row. Check each source
+	// independently, even when a domain list also supplies this name.
+	if b.names == 0 || b.format == "hosts" && reservedHost(name) {
 		return false
 	}
+	// The canonical final dot stands in for a raw field separator.
+	size := int64(len(name))
 	b.names--
 	b.used += size
 	if b.shortest == 0 || size < b.shortest {

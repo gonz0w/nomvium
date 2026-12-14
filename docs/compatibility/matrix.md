@@ -1,5 +1,18 @@
 # Compatibility and evidence
 
+## Hosts preamble provenance — 2026-12-13
+
+The [refresh fixture](../../internal/adminauth/filter_refresh_test.go)
+previously reached simulated apply with a run crediting a reserved alias
+to a hosts source. With [per-source validation](../milestones/M3/EDD.md#hosts-preamble-provenance),
+it recorded source rejection and kept the prior acknowledgment.
+The [manual edit fixture](../../internal/adminauth/filter_manual_darwin_test.go)
+also refused to seal a candidate from matching catalog and RPZ digests
+with that attribution. [Compiler tests](../../internal/filtering/feed_lines_test.go)
+preserved domain-list attribution, descendants and manual-only rules.
+These macOS arm64 checks used synthetic sources and disposable files.
+Installed OpenBSD publication and recovery remain unverified.
+
 ## HTTPS feed response lengths — 2026-12-13
 
 With 12 bytes left after four feeds, the [intercepted reader](../../internal/feedfetch/completion_test.go)

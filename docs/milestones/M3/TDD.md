@@ -7,6 +7,10 @@ Freeze independent literal expectations before implementation:
 | Hosts sink+mixed-case name, duplicate feed names | canonical unique name with merged source provenance |
 | Complete plain feed, blank/comment lines | accepted; raw byte hash includes all input |
 | Single-hash comments, hash-only dividers, tabs, CRLF and mixed-case reserved hosts aliases | keep the exact raw digest and size, emit only the ordinary canonical names |
+| A domain list and hosts source both claim `localhost.localdomain.` in a run or retained catalog | reject the hosts attribution, including for manual, excepted and protected rows |
+| Domain-only attribution, a manual-only block or a hosts alias below that name | preserve the correct bits and accept removal of the manual block |
+| Refresh receives a reserved hosts alias with matching run digest | record source rejection after retirement, keep the acknowledged policy and skip Pending and native apply |
+| Manual edit starts with matching catalog and RPZ digests but impossible hosts provenance | refuse to seal and preserve the acknowledged manual and catalog files |
 | Full CRLF hosts line with 255 aliases, shorter and empty lines, then a domain source | verify raw digests and counts, sorted run bytes and shared source bits without carrying aliases across lines |
 | Full sort chunk followed by a hosts line with a bad final alias or a sink alone | refuse the feed before flushing the chunk and return no receipts |
 | IPv4 with or without a final dot, IPv6 and numeric DNS names | reject address literals and keep names with extra labels, mixed labels or an out-of-range octet |

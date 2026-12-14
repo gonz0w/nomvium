@@ -30,6 +30,20 @@ Allow divider lines containing only hashes, spaces and tabs. Ordinary comments
 such as `# heading` may contain non-ASCII text and later hashes. Include every
 raw byte in the source receipt. Never translate an element rule into a DNS block.
 
+### Hosts preamble provenance
+
+Reserved hosts aliases contribute raw bytes to the source digest and size.
+They contribute no names, run rows or catalog bits. The publisher checks
+each run row and each retained source bit against the enrolled format.
+Reject the entire candidate if a hosts source claims a reserved alias,
+even if another source supplies it or current policy suppresses the trigger.
+
+For example, `localhost.localdomain.` is a valid two-label name and a
+reserved hosts alias. A domain list can supply it and a manual rule can
+name it independently. The hosts exclusion is exact and does not extend
+to `x.localhost.localdomain.`. A matching run or catalog digest cannot
+establish that a source format permits the claimed name.
+
 ### Feed line storage
 
 Iterate the fields of a validated ASCII data portion. Retain only the
