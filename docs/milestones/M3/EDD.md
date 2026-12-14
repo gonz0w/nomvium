@@ -30,6 +30,25 @@ Allow divider lines containing only hashes, spaces and tabs. Ordinary comments
 such as `# heading` may contain non-ASCII text and later hashes. Include every
 raw byte in the source receipt. Never translate an element rule into a DNS block.
 
+### Feed line storage
+
+Iterate the fields of a validated ASCII data portion. Retain only the
+canonical names of the current physical line in a reusable slice. The
+1,024-byte line limit bounds this list to 255 names even with the shortest
+hosts prefix and aliases. A hosts line needs at least one alias after the
+sink, including when every alias is reserved. A domain line has one name.
+Blank lines and comments contribute no names.
+
+Validate the complete line before adding any of its names to the sort
+chunk. An invalid final alias cannot force a run write through an earlier
+alias. Clear the temporary name references after queuing the line. Duplicate
+names still count toward the source receipt and chunk limits before sorting.
+
+The label grammar rejects IPv6 punctuation. After checking the labels,
+only a four-label name beginning with a digit needs the IPv4 literal check.
+Keep the same address parser for these names and accept valid DNS names
+that merely resemble addresses.
+
 ## HTTPS feed destinations
 
 Use the enrolled hostname and TCP port 443. Resolve that hostname with a

@@ -7,6 +7,10 @@ Freeze independent literal expectations before implementation:
 | Hosts sink+mixed-case name, duplicate feed names | canonical unique name with merged source provenance |
 | Complete plain feed, blank/comment lines | accepted; raw byte hash includes all input |
 | Single-hash comments, hash-only dividers, tabs, CRLF and mixed-case reserved hosts aliases | keep the exact raw digest and size, emit only the ordinary canonical names |
+| Full CRLF hosts line with 255 aliases, shorter and empty lines, then a domain source | verify raw digests and counts, sorted run bytes and shared source bits without carrying aliases across lines |
+| Full sort chunk followed by a hosts line with a bad final alias or a sink alone | refuse the feed before flushing the chunk and return no receipts |
+| IPv4 with or without a final dot, IPv6 and numeric DNS names | reject address literals and keep names with extra labels, mixed labels or an out-of-range octet |
+| Prepare 1,024 lowercase names, one per line in each format | allow three allocations per name plus 128 for setup and check the raw receipt and run size in rows |
 | Domain or hosts name followed by an element selector, exception, style or script marker | reject the whole input, including when earlier sources were valid |
 | Unscoped selector or ambiguous double-hash heading mixed with valid names | reject without dropping the line as a comment |
 | Non-ASCII reserved alias, Unicode space or vertical tab in data, or a bare CR anywhere | reject before accepting a normalized field or a hidden record |
