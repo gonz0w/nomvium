@@ -1,5 +1,16 @@
 # Compatibility and evidence
 
+## Feed line storage — 2026-12-13
+
+With [one reusable list of names](../milestones/M3/EDD.md#feed-line-storage)
+and fewer address parsing attempts, [the ingestion fixture](../../internal/filtering/feed_lines_test.go)
+measured 3,093 allocations per 1,024 names, down from 6,164 for both
+plain domains and single-alias hosts lines. A full 255-alias line retained
+the expected raw receipt, duplicate count and sorted output. A malformed
+final alias left a full sort chunk unwritten. These macOS arm64 fixtures
+measure synthetic inputs. OpenBSD peak memory and full-feed capacity still
+require native qualification.
+
 ## Filter job deadlines — 2026-12-13
 
 With the clock at the deadline and the timer callback delayed, the old

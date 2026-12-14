@@ -84,9 +84,6 @@ func dnsName(s string, minimumLabels int) (string, error) {
 	}
 	s = strings.ToLower(s)
 	body, absolute := strings.CutSuffix(s, ".")
-	if _, err := netip.ParseAddr(body); err == nil {
-		return "", ErrInput
-	}
 	labels := 0
 	for label := range strings.SplitSeq(body, ".") {
 		labels++
@@ -101,6 +98,14 @@ func dnsName(s string, minimumLabels int) (string, error) {
 	}
 	if labels < minimumLabels || len(body) > 253 {
 		return "", ErrInput
+	}
+	// The label grammar excludes IPv6 punctuation. Only four labels
+	// starting with a digit can still be an IP literal. Avoid building
+	// a parse error for every ordinary hostname.
+	if labels == 4 && body[0] >= '0' && body[0] <= '9' {
+		if _, err := netip.ParseAddr(body); err == nil {
+			return "", ErrInput
+		}
 	}
 	if absolute {
 		return s, nil
@@ -154,15 +159,16 @@ func (l *lines) next() (string, bool, error) {
 }
 func (l *lines) digest() string { return hex.EncodeToString(l.sum.Sum(nil)) }
 
-func reservedHost(s string) bool {
-	switch strings.TrimSuffix(strings.ToLower(s), ".") {
+func reservedHost(lower string) bool {
+	switch strings.TrimSuffix(lower, ".") {
 	case "localhost", "localhost.localdomain", "local", "broadcasthost", "ip6-localhost", "ip6-loopback", "ip6-localnet", "ip6-mcastprefix", "ip6-allnodes", "ip6-allrouters", "ip6-allhosts":
 		return true
 	}
 	return false
 }
 
-func feedNames(line, format string) ([]string, error) {
+func feedNames(line, format string, scratch []string) ([]string, error) {
+	names := scratch[:0]
 	// A bare CR cannot separate records or hide one inside a comment.
 	if strings.ContainsRune(line, '\r') {
 		return nil, ErrInput
@@ -172,46 +178,46 @@ func feedNames(line, format string) ([]string, error) {
 	// drop an unscoped rule as a comment. Keep hash-only divider lines.
 	if marker, _, found := strings.Cut(comment, "#"); found && strings.Trim(marker, "@?$%") == "" {
 		if strings.Trim(data, " \t") == "" && strings.Trim(comment, "# \t") == "" {
-			return nil, nil
+			return names, nil
 		}
 		return nil, ErrInput
 	}
-	// Check bytes before Fields or reservedHost can normalize a Unicode
+	// Check bytes before field splitting or folding can normalize a Unicode
 	// separator or fold a non-ASCII alias into a reserved name.
 	for i := range len(data) {
 		if c := data[i]; c != '\t' && (c < ' ' || c > '~') {
 			return nil, ErrInput
 		}
 	}
-	fields := strings.Fields(data)
-	if len(fields) == 0 {
-		return nil, nil
-	}
-	if format == "hosts" {
-		if len(fields) < 2 {
+	fields := 0
+	for s := range strings.FieldsSeq(data) {
+		fields++
+		if format == "hosts" {
+			if fields == 1 {
+				switch s {
+				case "0.0.0.0", "127.0.0.1", "::", "::1":
+					continue
+				default:
+					return nil, ErrInput
+				}
+			}
+			s = strings.ToLower(s)
+			if reservedHost(s) {
+				continue
+			}
+		} else if fields > 1 {
 			return nil, ErrInput
-		}
-		switch fields[0] {
-		case "0.0.0.0", "127.0.0.1", "::", "::1":
-		default:
-			return nil, ErrInput
-		}
-		fields = fields[1:]
-	} else if len(fields) != 1 {
-		return nil, ErrInput
-	}
-	out := make([]string, 0, len(fields))
-	for _, s := range fields {
-		if format == "hosts" && reservedHost(s) {
-			continue
 		}
 		n, err := Name(s)
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, n)
+		names = append(names, n)
 	}
-	return out, nil
+	if format == "hosts" && fields == 1 {
+		return nil, ErrInput
+	}
+	return names, nil
 }
 
 const minFeedNameBytes = int64(len("a.b "))
@@ -257,6 +263,9 @@ func Prepare(inputs []Input, endpoints [MaxSources]io.Writer) (Manifest, error) 
 		}
 	}
 	result := Manifest{}
+	// Validate a complete physical line before any alias can flush a run.
+	// Only the slice storage is reused across lines and sources.
+	var parsed []string
 	rows := make([]string, 0, 4096)
 	encoded := int64(0)
 	total := int64(0)
@@ -310,7 +319,7 @@ func Prepare(inputs []Input, endpoints [MaxSources]io.Writer) (Manifest, error) 
 			if !ok {
 				break
 			}
-			parsed, err := feedNames(line, in.Source.Format)
+			parsed, err = feedNames(line, in.Source.Format, parsed)
 			if err != nil {
 				return empty, err
 			}
@@ -330,6 +339,7 @@ func Prepare(inputs []Input, endpoints [MaxSources]io.Writer) (Manifest, error) 
 				encoded += int64(len(row))
 				names++
 			}
+			clear(parsed)
 		}
 		if names == 0 {
 			return empty, ErrInput
