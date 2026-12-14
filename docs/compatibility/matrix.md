@@ -1,5 +1,18 @@
 # Compatibility and evidence
 
+## Filter publication completion — 2026-12-13
+
+In twelve [transaction](../../internal/adminauth/filter_refresh_test.go)
+and [factory](../../internal/adminauth/filter_factory_darwin_test.go) cases,
+the publisher previously acknowledged success when cancellation or expiry
+occurred on resolver return or during cleanup. The [completion checks](../milestones/M3/EDD.md#publication-completion)
+kept Pending and the writer in all twelve. Both feed and manual jobs kept
+the workspace on late return and finished disposal if already started.
+Two controls confirmed that cancellation or expiry during the Clean rename
+still allowed successful sync and readback. The macOS arm64 tests used
+intercepted settlement and sync operations, disposable files and a controlled
+clock. Native OpenBSD settlement, durability and recovery remain unverified.
+
 ## Hosts preamble provenance — 2026-12-13
 
 The [refresh fixture](../../internal/adminauth/filter_refresh_test.go)

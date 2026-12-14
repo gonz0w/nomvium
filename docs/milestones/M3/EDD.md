@@ -124,6 +124,24 @@ for a spent reservation, verified rejection and uncertain publication.
 Expiry does not excuse session logout, original-child retirement or
 required cleanup. These checks cannot interrupt a call already in progress.
 
+### Publication completion
+
+For both feed and manual updates, check the job when the resolver adapter
+returns. A nonzero settlement result received after cancellation or expiry
+cannot authorize workspace disposal. Keep the original writer, the sealed
+workspace and the confirmed Pending record for recovery.
+
+If the job expires during disposal, finish the cleanup attempt and check
+the job again before starting the Clean transition. Keep Pending and the
+writer even when disposal succeeded. Neither case advances the acknowledged
+generation, settlement or feed success time. Report unavailability because
+resolver effects may already have occurred.
+
+Once the Clean transition starts, complete its normal sync, readback and
+failure handling. Later cancellation cannot undo a confirmed replacement.
+The pre-publication rejection and cancellation restore paths still require
+their own durable cleanup.
+
 ## HTTPS feed completion
 
 The HTTPS worker only accepts a full-response status without range metadata.

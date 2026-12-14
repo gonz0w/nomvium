@@ -155,13 +155,15 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 		"reply-header", "manual-reply-header",
 		"retire-cancel", "manual-retire-cancel", "retire-timeout", "retire-unknown",
 		"compile-seal-cancel", "manual-compile-edit-cancel",
+		"apply-return", "manual-apply-return", "cleanup-expiry", "manual-cleanup-expiry",
 		"prelaunch-cancel", "manual-prelaunch-cancel", "manual", "manual-binding", "manual-healthy-binding", "manual-wait", "manual-native",
 		"manual-catalog-count", "manual-catalog-bytes", "reply-error", "manual-reply-error",
 		"manual-catalog-reason", "manual-catalog-protection", "manual-catalog-extra-rule", "manual-catalog-missing-rule",
 		"manual-catalog-rpz", "manual-catalog-serial", "manual-staged-rules", "manual-block", "manual-except", "manual-only-remove",
 		"manual-reject-sync", "manual-complete-sync"} {
 		checkDeadline := strings.HasSuffix(scenario, "setup-cancel") || strings.HasSuffix(scenario, "postlaunch-cancel") ||
-			strings.HasSuffix(scenario, "reply-header")
+			strings.HasSuffix(scenario, "reply-header") || strings.HasSuffix(scenario, "apply-return") ||
+			strings.HasSuffix(scenario, "cleanup-expiry")
 		testFilterInterrupt(t, scenario, checkDeadline, func(t *testing.T, ctx context.Context, cancel context.CancelFunc) {
 			fault, manualMode := strings.CutPrefix(scenario, "manual")
 			if manualMode {
@@ -279,6 +281,11 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 				t.Fatal(err)
 			}
 			j := inv.job
+			completion := fault == "apply-return" || fault == "cleanup-expiry"
+			if fault == "apply-return" {
+				native.beforeReturn = cancel
+				t.Cleanup(func() { closeFilterWorkFixture(t, j.work) })
+			}
 			changedWorkspace := false
 			if workspace {
 				t.Cleanup(func() { closeFilterWorkFixture(t, j.work) })
@@ -337,6 +344,9 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 				return facts, err
 			}, sync: func(f *os.File) error {
 				name := filepath.Base(f.Name())
+				if fault == "cleanup-expiry" && j.closed && f == j.work.dirSync.file {
+					cancel()
+				}
 				if fault == "staged-rules" {
 					// Substitute a valid same-length rule for compilation, then
 					// restore the intended bytes before the seal reads them back.
@@ -567,6 +577,22 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 				rootFiles.faultPhase, rootFiles.fault = "Clean", "dir-sync"
 			}
 			err = inv.run(ctx)
+			if completion {
+				if filtering.ContextErr(ctx) == nil || err != ErrUnavailable || !s.pendingCurrent() ||
+					!native.received || native.calls != 1 || waits != 1 || releases != 1 ||
+					strings.Join(rootFiles.trace, ",") != "Updating,Pending" {
+					t.Fatalf("late completion: err=%v native=%d writes=%v", err, native.calls, rootFiles.trace)
+				}
+				dir := filepath.Join(base, "work-8")
+				if fault == "apply-return" {
+					entries, err := os.ReadDir(dir)
+					if err != nil || j.closed || j.work.closed || len(entries) != len(j.work.created) || len(entries) == 0 {
+						t.Fatal("late resolver return lost the owned workspace")
+					}
+				} else if _, err := os.Stat(dir); !os.IsNotExist(err) || !j.closed || j.uncertain || !j.work.baseCloseTried {
+					t.Fatal("interrupted cleanup did not finish disposal")
+				}
+			}
 			cleanRejection := workspace && point != "handoff" && (change == "used" || change == "unused" || change == "timestamp")
 			if workspace {
 				if point == "input" && (manualOpens != 0 || j.work.manualNext.file != nil || j.work.catalog.file != nil || j.work.rpz.file != nil) {
