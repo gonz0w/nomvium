@@ -244,6 +244,11 @@ func minDeclaredBytes(format string, names int64) int64 {
 	return minFeedBytes(format, names, names*minFeedNameBytes, minFeedNameBytes)
 }
 
+// MinimumBytes is the shortest possible nonempty feed for a validated source.
+func (s Source) MinimumBytes() int64 {
+	return minDeclaredBytes(s.Format, 1)
+}
+
 // Prepare runs in F over enrolled input readers and P-precreated endpoints.
 // It opens no file or connection. On any failure all outputs are partial staging;
 // no Manifest is returned. The caller retains ownership, cleanup and last-good.
@@ -302,7 +307,7 @@ func Prepare(inputs []Input, endpoints [MaxSources]io.Writer) (Manifest, error) 
 	}
 	for i, in := range inputs {
 		limit := min(MaxSourceBytes, MaxInputBytes-total)
-		if limit < minDeclaredBytes(in.Source.Format, 1) ||
+		if limit < in.Source.MinimumBytes() ||
 			len(result.Runs) == MaxSources-1 && needsChunk(minRunRowBytes) {
 			// Even one name cannot fit. Do not start a lazy HTTPS request.
 			return empty, ErrLimit
