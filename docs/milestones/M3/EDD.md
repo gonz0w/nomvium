@@ -70,6 +70,27 @@ a manifest or another request. Job cancellation still withholds the worker
 reply. These checks cannot interrupt an arbitrary blocked operation or
 establish retirement. P still requires the original child's actual result.
 
+### Job deadlines
+
+At each cancellation check in the filter publisher, updater and manual
+handler, check the context error first and then compare the current time
+to any deadline. Reaching the deadline counts as expiry even while the
+timer callback is waiting to run. Use the original context for cancellation
+and keep the physical channel deadlines. A source timeout alone can still
+produce a typed rejection while the enclosing job remains live.
+
+Check before each private channel read and write, including a partial
+frame's next read and the publisher's check for EOF. On job expiry stop
+before the next run write, withhold the manifest and skip any unsent
+reply. A reply already written cannot be recalled. If the updater detects
+expiry on return from that write it must report unsuccessful completion.
+
+Use the same check at launch, compilation, sealing, Pending handoff and
+resolver file operations. Follow the existing [ownership rules](UPDATER-OWNERSHIP.md)
+for a spent reservation, verified rejection and uncertain publication.
+Expiry does not excuse session logout, original-child retirement or
+required cleanup. These checks cannot interrupt a call already in progress.
+
 ## HTTPS feed completion
 
 The HTTPS worker only accepts a full-response status without range metadata.

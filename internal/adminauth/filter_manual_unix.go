@@ -39,14 +39,14 @@ func (w *filterWork) compileManual(ctx context.Context, s *filterStore, expected
 	if e != nil {
 		return empty, filtering.Artifact{}, e
 	}
-	if e = ctx.Err(); e != nil {
+	if e = filtering.ContextErr(ctx); e != nil {
 		return empty, filtering.Artifact{}, e
 	}
 	manual, e := w.openManual()
 	if e != nil {
 		return empty, filtering.Artifact{}, e
 	}
-	if e = ctx.Err(); e != nil {
+	if e = filtering.ContextErr(ctx); e != nil {
 		return empty, filtering.Artifact{}, e
 	}
 	w.manualNext.file, e = w.dir.OpenFile("manual-next", os.O_RDWR|os.O_CREATE|os.O_EXCL|syscall.O_NOFOLLOW, 0o600)
@@ -67,7 +67,7 @@ func (w *filterWork) compileManual(ctx context.Context, s *filterStore, expected
 	if e != nil {
 		return empty, filtering.Artifact{}, e
 	}
-	if ctx.Err() != nil || w.calls.sync(w.manualNext.file) != nil || ctx.Err() != nil {
+	if filtering.ContextErr(ctx) != nil || w.calls.sync(w.manualNext.file) != nil || filtering.ContextErr(ctx) != nil {
 		return empty, filtering.Artifact{}, ErrUnavailable
 	}
 	// Only the fixed current catalog name inside the protected resolver owner
@@ -85,7 +85,7 @@ func (w *filterWork) compileManual(ctx context.Context, s *filterStore, expected
 	if e != nil || f.uid != 0 || f.mode&0o177777 != 0o100600 || f.links != 1 || f.size != expected.catalog.Bytes {
 		return empty, filtering.Artifact{}, ErrUnavailable
 	}
-	if e = ctx.Err(); e != nil {
+	if e = filtering.ContextErr(ctx); e != nil {
 		return empty, filtering.Artifact{}, e
 	}
 	// Hash the manual bytes consumed in each pass. A later readback alone
@@ -99,7 +99,7 @@ func (w *filterWork) compileManual(ctx context.Context, s *filterStore, expected
 		if err != nil {
 			return empty, err
 		}
-		if ctx.Err() != nil || hex.EncodeToString(sum.Sum(nil)) != rules.SHA256 {
+		if filtering.ContextErr(ctx) != nil || hex.EncodeToString(sum.Sum(nil)) != rules.SHA256 {
 			return empty, ErrUnavailable
 		}
 		return c, nil

@@ -15,6 +15,7 @@ import (
 	"strings"
 	"testing"
 	"testing/iotest"
+	"testing/synctest"
 	"time"
 
 	"github.com/gonz0w/nomvium/internal/filtering"
@@ -1011,6 +1012,37 @@ func TestFilterLedgerBeforeRename(t *testing.T) {
 	}
 }
 
+// Model the interval between reaching a fixed deadline and delivery of
+// the timer callback. The embedded context still reports no cancellation.
+type delayedFilterDeadline struct {
+	context.Context
+	until time.Time
+}
+
+func (d delayedFilterDeadline) Deadline() (time.Time, bool) { return d.until, true }
+
+func testFilterInterrupt(t *testing.T, point string, checkDeadline bool, run func(*testing.T, context.Context, context.CancelFunc)) {
+	t.Helper()
+	const budget = 30 * time.Second
+	t.Run(point, func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(context.Background(), budget)
+		defer cancel()
+		run(t, ctx, cancel)
+	})
+	if !checkDeadline {
+		return
+	}
+	t.Run("deadline-"+point, func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			ctx := delayedFilterDeadline{context.Background(), time.Now().Add(budget)}
+			run(t, ctx, func() { time.Sleep(time.Until(ctx.until)) })
+			if time.Now().Before(ctx.until) || ctx.Err() != nil {
+				t.Fatal("fixture did not exercise delayed deadline delivery")
+			}
+		})
+	})
+}
+
 func TestFilterUpdateCancellationBoundaries(t *testing.T) {
 	for _, test := range []struct {
 		name, phase, failure, diskTrace, jobTrace string
@@ -1028,7 +1060,7 @@ func TestFilterUpdateCancellationBoundaries(t *testing.T) {
 		{"catalog-flush", "Clean", "source-rejected", "Updating,Clean", "produce,retire,manual,close", 100000, 8, 1, false, ErrInput},
 		{"during-pending", "Pending", "", "Updating,Pending", "produce,retire,manual,seal,verify-seal", 100000, 8, 0, true, ErrUnavailable},
 	} {
-		t.Run(test.name, func(t *testing.T) {
+		testFilterInterrupt(t, test.name, true, func(t *testing.T, ctx context.Context, cancel context.CancelFunc) {
 			s, f := newFilterStoreFixture(t)
 			lastGood := *s.state
 			lastGood.LastAttempt, lastGood.LastSuccess, lastGood.Failure = 10000, 4000, "source-rejected"
@@ -1036,8 +1068,6 @@ func TestFilterUpdateCancellationBoundaries(t *testing.T) {
 				t.Fatal(err)
 			}
 			f.trace = nil
-			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-			defer cancel()
 			j := &filterJobFixture{store: s}
 			n := &filterNativeFixture{}
 			switch test.name {

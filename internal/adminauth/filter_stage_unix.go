@@ -392,11 +392,11 @@ func (w *filterWork) seal(ctx context.Context, c filtering.Candidate) error {
 	// Complete durable writes before observing the whole candidate. Manual-next
 	// was synced when it was written, before it was consumed by the compiler.
 	for _, file := range []*os.File{w.catalog.file, w.rpz.file, w.dirSync.file} {
-		if ctx.Err() != nil || w.calls.sync(file) != nil {
+		if filtering.ContextErr(ctx) != nil || w.calls.sync(file) != nil {
 			return ErrUnavailable
 		}
 	}
-	if ctx.Err() != nil || w.guard() != nil {
+	if filtering.ContextErr(ctx) != nil || w.guard() != nil {
 		return ErrUnavailable
 	}
 	for i, item := range w.stagedArtifacts(c) {
@@ -410,7 +410,7 @@ func (w *filterWork) seal(ctx context.Context, c filtering.Candidate) error {
 	if err := w.verifyObservations(c, observed); err != nil {
 		return err
 	}
-	if err := ctx.Err(); err != nil {
+	if err := filtering.ContextErr(ctx); err != nil {
 		return err
 	}
 	w.sealed, w.sealedFacts = &c, observed

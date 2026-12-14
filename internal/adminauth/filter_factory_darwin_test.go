@@ -152,6 +152,7 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 		"work-handoff-used", "work-handoff-unused", "work-handoff-replacement", "work-handoff-extra", "manual-work-handoff-extra",
 		"channel-deadline", "manual-channel-deadline", "setup-cancel", "manual-setup-cancel", "setup-cancel-close",
 		"postlaunch-cancel", "manual-postlaunch-cancel", "exchange-read-cancel", "manual-exchange-write-cancel",
+		"reply-header", "manual-reply-header",
 		"retire-cancel", "manual-retire-cancel", "retire-timeout", "retire-unknown",
 		"compile-seal-cancel", "manual-compile-edit-cancel",
 		"prelaunch-cancel", "manual-prelaunch-cancel", "manual", "manual-binding", "manual-healthy-binding", "manual-wait", "manual-native",
@@ -159,7 +160,9 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 		"manual-catalog-reason", "manual-catalog-protection", "manual-catalog-extra-rule", "manual-catalog-missing-rule",
 		"manual-catalog-rpz", "manual-catalog-serial", "manual-staged-rules", "manual-block", "manual-except", "manual-only-remove",
 		"manual-reject-sync", "manual-complete-sync"} {
-		t.Run(scenario, func(t *testing.T) {
+		checkDeadline := strings.HasSuffix(scenario, "setup-cancel") || strings.HasSuffix(scenario, "postlaunch-cancel") ||
+			strings.HasSuffix(scenario, "reply-header")
+		testFilterInterrupt(t, scenario, checkDeadline, func(t *testing.T, ctx context.Context, cancel context.CancelFunc) {
 			fault, manualMode := strings.CutPrefix(scenario, "manual")
 			if manualMode {
 				fault = strings.TrimPrefix(strings.TrimPrefix(fault, "-"), "healthy-")
@@ -299,9 +302,7 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 					}
 				}
 			}
-			callerDeadline := time.Now().Add(30 * time.Second)
-			ctx, cancel := context.WithDeadline(context.Background(), callerDeadline)
-			defer cancel()
+			callerDeadline, _ := ctx.Deadline()
 			if manualMode {
 				j.manualMode = true
 				j.input, e = os.CreateTemp(base, "operator-input-")
@@ -378,6 +379,14 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 				channel.onDeadline = cancel
 			}
 			interrupted := false
+			reads := 0
+			if fault == "reply-header" {
+				channel.beforeRead = func() error {
+					reads++
+					cancel()
+					return nil
+				}
+			}
 			if exchangeCanceled {
 				wake := make(chan struct{})
 				deadlines := 0
@@ -661,7 +670,10 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 						err, s.state.Phase, releases, j.closed, stageErr)
 				}
 			}
-			if exchangeCanceled || postlaunchCanceled {
+			if exchangeCanceled || postlaunchCanceled || fault == "reply-header" {
+				if fault == "reply-header" && (reads != 1 || channel.Len() == 0) {
+					t.Errorf("consumed payload after header interruption: reads=%d remaining=%d", reads, channel.Len())
+				}
 				if postlaunchCanceled && channel.writes != 0 {
 					t.Errorf("postlaunch cancellation sent a worker request")
 				}
@@ -679,7 +691,7 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 			}
 			if setupCanceled {
 				_, stageErr := os.Stat(filepath.Join(base, "work-8"))
-				if ctx.Err() == nil || starts != 0 || waits != 0 || releases != 0 || channel.closeCount != 1 || native.calls != 0 {
+				if ctx.Err() == nil && time.Now().Before(callerDeadline) || starts != 0 || waits != 0 || releases != 0 || channel.closeCount != 1 || native.calls != 0 {
 					t.Errorf("canceled channel setup advanced: starts=%d waits=%d releases=%d closes=%d native=%d",
 						starts, waits, releases, channel.closeCount, native.calls)
 				}
@@ -758,7 +770,7 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 					t.Fatal("failurepublished")
 				}
 				if fault == "source" || fault == "binding" || fault == "readback" || fault == "prelaunch-cancel" ||
-					catalogFault || fault == "staged-rules" || fault == "reply-error" ||
+					catalogFault || fault == "staged-rules" || fault == "reply-error" || fault == "reply-header" ||
 					fault == "setup-cancel" || runFault || cleanRejection || exchangeCanceled || postlaunchCanceled || compileCanceled || retireFault && fault != "retire-unknown" {
 					if s.state.Phase != "Clean" || rootFiles.lockHeld || native.calls != 0 {
 						t.Fatal("knownrejectionlostlastgood")

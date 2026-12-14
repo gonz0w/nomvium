@@ -1,5 +1,19 @@
 # Compatibility and evidence
 
+## Filter job deadlines — 2026-12-13
+
+With the clock at the deadline and the timer callback delayed, the old
+[worker](../../internal/feedfetch/deadline_test.go) wrote all three run
+blocks and returned a manifest after expiry during the first block. The
+[publisher fixture](../../internal/adminauth/filter_refresh_test.go) also
+reached its simulated native adapter after expiry during Pending.
+[Checking the deadline directly](../milestones/M3/EDD.md#job-deadlines)
+stopped the next block, withheld the reply and preserved Pending without
+that handoff. Intercepted feed and manual exchanges stopped after the
+12-byte reply header. These tests use a controlled clock and disposable
+files. Native interruption, retirement, durability and settlement remain
+unqualified.
+
 ## Streaming policy rows — 2026-12-13
 
 The [eight-source fixture](../../internal/filtering/policy_rows_test.go)

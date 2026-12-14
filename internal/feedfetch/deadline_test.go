@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -16,6 +17,97 @@ import (
 
 	"github.com/gonz0w/nomvium/internal/filtering"
 )
+
+// Hold timer delivery back while synctest advances to the job deadline.
+// Source-only expiry is exercised separately with a live job.
+type delayedJobDeadline struct {
+	context.Context
+	until time.Time
+}
+
+func (d delayedJobDeadline) Deadline() (time.Time, bool) { return d.until, true }
+
+type deadlineWorkerChannel struct {
+	workerChannel
+	point string
+	reads int
+}
+
+func (c *deadlineWorkerChannel) Read(p []byte) (int, error) {
+	n, err := c.request.Read(p)
+	c.reads++
+	if c.point == "header" && c.reads == 1 || c.point == "payload" && c.request.Len() == 0 {
+		time.Sleep(time.Second)
+	}
+	return n, err
+}
+
+func (c *deadlineWorkerChannel) Write(p []byte) (int, error) {
+	n, err := c.response.Write(p)
+	if c.point == "reply" {
+		time.Sleep(time.Second)
+	}
+	return n, err
+}
+
+func TestWorkerJobDeadline(t *testing.T) {
+	for _, point := range []string{"entry", "header", "payload", "rejection", "first-block", "last-block", "reply"} {
+		t.Run(point, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				job := delayedJobDeadline{context.Background(), time.Now().Add(time.Second)}
+				ch := &deadlineWorkerChannel{point: point}
+				request := filtering.WorkerRequest{Version: 1,
+					Binding: filtering.Binding{Policy: strings.Repeat("a", 64), Incarnation: "cold-one", Generation: 5},
+					Sources: []filtering.EnrolledSource{{Source: filtering.Source{ID: "one", Format: "domains"}, URL: "https://feeds.example/list"}},
+				}
+				if err := filtering.WriteWorkerRequest(&ch.request, request); err != nil {
+					t.Fatal(err)
+				}
+				if point == "entry" {
+					time.Sleep(time.Second)
+				}
+				var prepares int
+				out := &cancelFeedOutput{cancel: func() { time.Sleep(time.Second) }}
+				prepare := func(ctx context.Context, sources []filtering.EnrolledSource, outputs [filtering.MaxSources]io.Writer) (filtering.Manifest, error) {
+					prepares++
+					if point == "rejection" {
+						time.Sleep(time.Second)
+						return filtering.Manifest{}, filtering.ErrInput
+					}
+					if point == "reply" {
+						return filtering.Manifest{}, filtering.ErrInput
+					}
+					var raw strings.Builder
+					raw.WriteString("ads.example\n")
+					if point == "first-block" {
+						for i := range 4000 {
+							fmt.Fprintf(&raw, "n%04d.example\n", i)
+						}
+					}
+					body := &observedBody{Reader: strings.NewReader(raw.String())}
+					factory := func(context.Context, string) *http.Client {
+						return &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+							return &http.Response{StatusCode: 200, ContentLength: -1, Body: body}, nil
+						})}
+					}
+					m, err := prepareHTTPS(ctx, sources, outputs, factory)
+					if err != context.DeadlineExceeded || len(m.Runs)+len(m.Sources) != 0 || body.closed != 1 || out.writes != 1 {
+						t.Errorf("late run result: err=%v writes=%d closes=%d runs=%d", err, out.writes, body.closed, len(m.Runs))
+					}
+					return m, err
+				}
+				err := worker(job, ch, [filtering.MaxSources]io.Writer{out}, prepare)
+				if !errors.Is(err, context.DeadlineExceeded) || job.Err() != nil || (ch.response.Len() > 0) != (point == "reply") {
+					t.Errorf("late job: err=%v response=%d", err, ch.response.Len())
+				}
+				if point == "entry" && ch.reads != 0 || point == "header" && ch.reads != 1 ||
+					(point == "entry" || point == "header" || point == "payload") && prepares != 0 {
+					t.Errorf("continued past deadline: reads=%d prepares=%d", ch.reads, prepares)
+				}
+			})
+		})
+	}
+}
 
 func TestWorkerSourceDeadline(t *testing.T) {
 	for _, point := range []string{"headers", "final-read", "close", "combined", "sequential", "earlier-job"} {

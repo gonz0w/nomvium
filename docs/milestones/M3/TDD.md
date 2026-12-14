@@ -27,6 +27,10 @@ Freeze independent literal expectations before implementation:
 | F cancellation before a request, after response arrival, during body read/close or between run writes | no later body read or run write after observation; no manifest; acquired body closed once |
 | F cancellation during the final run write | keep partial unpublished output and withhold the manifest |
 | F cancellation during request decoding or preparation | skip preparation or withhold the worker response, respectively; original-child retirement remains required |
+| Job clock reaches the deadline before timer delivery at worker entry, header, payload, rejection, first or final run block or reply | stop before the next I/O, withhold the manifest and any unsent reply, report failure if the reply was already written |
+| Feed or manual job expires during setup, after launch or while reading the reply header | suppress launch, request or payload respectively, with verified original-child retirement where launched |
+| Repeat publisher transaction and authenticated manual cancellation cases at the exact deadline with a delayed timer | preserve reservation, rejection, Pending and logout outcomes, including failed restore and uncertain logout |
+| Timer delivery lags during resolver copy, file sync, readback or between renames | keep Pending and the owned files, skip the next operation and withhold settlement |
 | Inconsistent HTTPS length, range metadata, or multiple coding fields | refuse the feed without producing a candidate or skipping body cleanup |
 | Chunked feed declares a range or coding trailer | refuse before the first application read and close the body once |
 | Range, coding, length, transfer coding or a trailer declaration appears only at EOF | reject even with valid final bytes and no advance declaration |
