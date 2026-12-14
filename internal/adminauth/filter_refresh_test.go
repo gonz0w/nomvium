@@ -401,6 +401,13 @@ func (j *filterCapacityJob) produce(context.Context) (filtering.Manifest, error)
 			m.Sources[0].Bytes--
 		case "hosts-byte":
 			m.Sources[1].Bytes--
+		case "hosts-preamble":
+			// Replace the hosts alias with one of equal length and bind
+			// the changed run so the digest check alone cannot reject it.
+			b := &j.buffers[0]
+			b.Reset()
+			b.WriteString("a.b.\t0\nlocalhost.localdomain.\t1\n")
+			m.Runs[0].SHA256 = publisherDigest(b.Bytes())
 		}
 	}
 	j.manifest = m
@@ -414,14 +421,15 @@ func TestFilterHostsReceiptBounds(t *testing.T) {
 	full := strings.Repeat("::"+strings.Repeat(" a.b", 255)+"\n", 980)
 	split := full + "::" + strings.Repeat(" a.b", 99) + strings.Repeat(" "+strings.Repeat("z", 58)+".b", 2)
 	for _, tc := range []struct {
-		name, raw string
-		early     bool
+		name, raw, fault string
+		early            bool
 	}{
-		{"declared", "::" + strings.Repeat(" a.b", 255) + "\n:: a.b", true},
-		{"observed", "::" + strings.Repeat(" abcd.b", 145) + "\n:: abcd.b abcd.b", false},
-		{"split", split, false},
+		{"declared", "::" + strings.Repeat(" a.b", 255) + "\n:: a.b", "hosts-byte", true},
+		{"observed", "::" + strings.Repeat(" abcd.b", 145) + "\n:: abcd.b abcd.b", "hosts-byte", false},
+		{"split", split, "hosts-byte", false},
+		{"preamble", ":: localhost.otherdomain", "hosts-preamble", false},
 	} {
-		for _, fault := range []string{"exact", "hosts-byte"} {
+		for _, fault := range []string{"exact", tc.fault} {
 			t.Run(tc.name+"/"+fault, func(t *testing.T) {
 				s, files := filterStoreWithRoles(t, false, hosts)
 				prior := *s.state

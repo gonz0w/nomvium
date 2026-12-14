@@ -9,6 +9,72 @@ import (
 	"testing"
 )
 
+func TestHostsPreambleProvenance(t *testing.T) {
+	const alias = "localhost.localdomain."
+	const hosts = ":: LOCALHOST.Localdomain. x.localhost.localdomain\n"
+	const domains = "localhost.localdomain\n"
+	p := Policy{Sources: []Source{{"one", "domains"}, {"two", "hosts"}}}
+	m, runs := prepareTest(t, []Input{
+		{p.Sources[0], strings.NewReader(domains)},
+		{p.Sources[1], strings.NewReader(hosts)},
+	})
+	if m.Sources[1] != retainedReceipt(p.Sources[1], hosts, 1) {
+		t.Fatal("preamble must contribute raw bytes but no name")
+	}
+	const valid = CatalogHeader + "localhost.localdomain.\t01\tfeed\nx.localhost.localdomain.\t02\tfeed\n"
+	var catalog bytes.Buffer
+	c, err := Compile(p, m, runs, strings.NewReader(""), &catalog, io.Discard, 1)
+	if err != nil || c.Records != 2 || catalog.String() != valid {
+		t.Fatalf("wrong exact alias or descendant provenance: %q %v", catalog.String(), err)
+	}
+	if got, err := CompileRetained(p, m.Sources, c.Catalog, strings.NewReader(valid), strings.NewReader(""), io.Discard, io.Discard, 1); err != nil || got != c {
+		t.Fatalf("valid replay changed: %+v %v", got, err)
+	}
+
+	// Both sources now claim the same alias. Counts, byte allowances and
+	// hashes fit, but a hosts source cannot have emitted the second row.
+	const wire = "localhost.localdomain.\t0\nlocalhost.localdomain.\t1\n"
+	a := testArtifact(wire)
+	m.Runs = []RunReceipt{{a.Bytes, a.SHA256, 2}}
+	if err := p.ValidateManifest(m); err != nil {
+		t.Fatal(err)
+	}
+	for _, reason := range []string{"feed", "manual", "except", "protected"} {
+		t.Run(reason, func(t *testing.T) {
+			policy := p
+			manual := ""
+			switch reason {
+			case "manual":
+				manual = alias + "\tblock\n"
+			case "except":
+				manual = alias + "\texcept\n"
+			case "protected":
+				policy.ProtectedNames = []string{alias}
+			}
+			if got, err := Compile(policy, m, []io.Reader{strings.NewReader(wire)}, strings.NewReader(manual), io.Discard, io.Discard, 1); err != ErrInput || got != (Candidate{}) {
+				t.Error("accepted reserved hosts alias from run")
+			}
+			current := CatalogHeader + alias + "\t03\t" + reason + "\n"
+			if got, err := CompileRetained(policy, m.Sources, testArtifact(current), strings.NewReader(current), strings.NewReader(manual), io.Discard, io.Discard, 1); err != ErrInput || got != (Candidate{}) {
+				t.Error("accepted reserved hosts bit on replay")
+			}
+		})
+	}
+
+	// A trusted manual-only block remains independent of hosts preambles.
+	p.Sources = p.Sources[1:]
+	m, runs = prepareTest(t, []Input{{p.Sources[0], strings.NewReader(hosts)}})
+	catalog.Reset()
+	manual := alias + "\tblock\n"
+	c, err = Compile(p, m, runs, strings.NewReader(manual), &catalog, io.Discard, 1)
+	if err != nil || c.Records != 2 || catalog.String() != CatalogHeader+alias+"\t00\tmanual\nx.localhost.localdomain.\t01\tfeed\n" {
+		t.Fatalf("manual-only name changed: %q %v", catalog.String(), err)
+	}
+	if got, err := CompileRetained(p, m.Sources, c.Catalog, &catalog, strings.NewReader(""), io.Discard, io.Discard, 2); err != nil || got.Records != 1 {
+		t.Fatalf("manual removal failed: %+v %v", got, err)
+	}
+}
+
 func TestFeedLineReuse(t *testing.T) {
 	// A full CRLF line followed by shorter, empty and reserved-only
 	// lines must not leak earlier names into the next line or source.
