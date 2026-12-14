@@ -123,6 +123,9 @@ Freeze independent literal expectations before implementation:
 | Cancellation or expiry during worker retirement with known cleanup | discard even a successful frame, reclaim verified staging and preserve the acknowledged generation |
 | Cancellation during retirement with unknown wait or cleanup | keep the owner, workspace and charge for recovery |
 | Cancellation during the Pending commit | retain Pending and its owner and withhold the native handoff |
+| Feed or manual resolver returns a nonzero settlement result after cancellation or at the deadline with delayed timer delivery | keep the sealed workspace, original writer and Pending, with one child retirement and no Clean write |
+| Cancellation or expiry during workspace directory sync after settlement | finish the disposal attempt once, retain Pending and the writer and preserve the prior acknowledgment and feed success time |
+| Cancellation or expiry during the Clean rename after settlement | complete the normal sync and readback and recognize a confirmed Clean result |
 | Pending commit uncertain | no native call; owner requires recovery |
 | Native failure or settlement/cleanup unknown | Pending retained; next normal update refused |
 | Known clean success | exact candidate/generation acknowledgement only after durable completion |

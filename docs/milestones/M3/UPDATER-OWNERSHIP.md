@@ -94,6 +94,10 @@ remaining output and withholds sealing. Completed writes remain in the
 owned stage until verified disposal.
 Cancellation observed after Pending commits
 withholds the native handoff and retains Pending and the owner for recovery.
+If the handoff has already occurred, check [publication completion](EDD.md#publication-completion)
+on return and before acknowledging success. A late return keeps the sealed
+workspace. If disposal has begun, finish that attempt once. Either expiry
+keeps the original writer and Pending for recovery.
 After known writer retirement, [check the bounded workspace](EDD.md#workspace-handoff)
 before protected rule access, during sealing, before Pending, at resolver
 handoff and again before closing or removing any stage file. Keep all run

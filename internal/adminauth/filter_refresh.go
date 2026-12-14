@@ -209,7 +209,8 @@ func runFilterUpdate(ctx context.Context, s *filterStore, job filterUpdateIO, na
 		return ErrUnavailable
 	}
 	settlement, e := native.apply(ctx, filterPlan{owner: s, candidate: candidate, artifacts: job})
-	if e != nil || settlement == ([32]byte{}) {
+	// A late return cannot authorize disposal of the Pending workspace.
+	if e != nil || settlement == ([32]byte{}) || filtering.ContextErr(ctx) != nil {
 		return ErrUnavailable
 	}
 	if job.close() != nil {
@@ -231,5 +232,10 @@ func runFilterUpdate(ctx context.Context, s *filterStore, job filterUpdateIO, na
 	state.Manifest = nil
 	state.Manual = ""
 	state.Operation = ""
+	// Finish any cleanup we started, then check the job before beginning
+	// the Clean replacement. Once started, its durable outcome governs.
+	if filtering.ContextErr(ctx) != nil {
+		return ErrUnavailable
+	}
 	return finish(state)
 }

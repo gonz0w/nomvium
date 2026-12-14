@@ -348,9 +348,10 @@ func (j *filterJobFixture) close() error {
 }
 
 type filterNativeFixture struct {
-	calls    int
-	fault    bool
-	received bool
+	calls        int
+	fault        bool
+	received     bool
+	beforeReturn func()
 }
 
 func (*filterNativeFixture) admission(*filterStore) error { return nil }
@@ -373,6 +374,9 @@ func (n *filterNativeFixture) apply(_ context.Context, p filterPlan) ([32]byte, 
 	}
 	if n.fault {
 		return [32]byte{}, ErrUnavailable
+	}
+	if n.beforeReturn != nil {
+		n.beforeReturn()
 	}
 	return [32]byte{1}, nil
 }
@@ -1049,6 +1053,54 @@ func testFilterInterrupt(t *testing.T, point string, checkDeadline bool, run fun
 			}
 		})
 	})
+}
+
+func TestFilterCompletionDeadline(t *testing.T) {
+	for _, point := range []string{"apply-return", "cleanup", "clean-rename"} {
+		testFilterInterrupt(t, point, true, func(t *testing.T, ctx context.Context, cancel context.CancelFunc) {
+			s, files := newFilterStoreFixture(t)
+			prior, writer := *s.state, s.disk.held[7]
+			j, n := &filterJobFixture{store: s}, &filterNativeFixture{}
+			switch point {
+			case "apply-return":
+				n.beforeReturn = cancel
+			case "cleanup":
+				j.onClose = cancel
+			case "clean-rename":
+				files.afterRename = func(phase string) {
+					if phase == "Clean" {
+						cancel()
+					}
+				}
+			}
+			err := runFilterRefresh(ctx, s, j, n, 100000)
+			if filtering.ContextErr(ctx) == nil || n.calls != 1 || !n.received {
+				t.Fatal("fixture missed the completion boundary")
+			}
+			var durable filterState
+			if e := json.Unmarshal(files.nodes[filterNames()[8]].data, &durable); e != nil {
+				t.Fatal(e)
+			}
+			if point == "clean-rename" {
+				// Once replacement has started, finish sync and readback.
+				if err != nil || durable.Phase != "Clean" || durable.AckGeneration != 8 || durable.LastSuccess != 100000 ||
+					!s.matchesCommit(durable) || files.lockHeld || j.closed != 1 {
+					t.Fatalf("lost confirmed completion: err=%v phase=%s", err, durable.Phase)
+				}
+				return
+			}
+			if err != ErrUnavailable || !s.pendingCurrent() || !s.matchesCommit(durable) || s.ready() ||
+				!files.lockHeld || s.disk.held[7] != writer || strings.Join(files.trace, ",") != "Updating,Pending" ||
+				durable.AckGeneration != prior.AckGeneration || durable.LastSuccess != prior.LastSuccess ||
+				durable.Catalog != prior.Catalog || durable.RPZ != prior.RPZ || durable.Settlement != prior.Settlement ||
+				durable.AckManual != prior.AckManual || !slices.Equal(durable.Sources, prior.Sources) {
+				t.Fatalf("expired job advanced: err=%v phase=%s writes=%v", err, durable.Phase, files.trace)
+			}
+			if point == "apply-return" && j.closed != 0 || point == "cleanup" && j.closed != 1 {
+				t.Fatalf("unexpected cleanup count: %d", j.closed)
+			}
+		})
+	}
 }
 
 func TestFilterUpdateCancellationBoundaries(t *testing.T) {
