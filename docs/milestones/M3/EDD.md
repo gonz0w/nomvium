@@ -483,6 +483,15 @@ an unfinished record cannot authorize a return to Clean. On every transition,
 compare the reopened policy, ledger and enrollment files with their prior
 observations. A byte-identical replacement still stops the write.
 
+Keep the six directories on the ledger paths bound to their original
+device, inode, generation, owner, group, mode and flags. Compare the
+reopened directories before each ledger write and check all six named
+directories whenever checking Pending during publication. Directory size,
+timestamps and positive link counts may change as the workspace and files
+are created, rotated and removed. Regular files still require exact metadata.
+These comparisons add six path observations to each Pending check and
+require no extra held descriptors.
+
 After writing, syncing and closing `filter.next`, reopen it without following
 links in the vacated ledger descriptor slot. Verify its identity and read the
 exact proposed bytes twice, checking EOF within the 32 KiB ledger bound plus
@@ -523,7 +532,11 @@ retiring only those superseded product files and rechecks each verified backup
 observation immediately before removal. Sync each staged file and its directory
 before hashing the staged bytes. Match the held writer to that exact readback
 observation. Track the current, `.previous` and `.next` names for the catalog,
-manual rules and RPZ together. Before removing a superseded backup, creating a
+manual rules and RPZ together. When the resolver opens the catalog and
+manual directories, compare both held roots to the directories observed
+for Pending before staging any file. Matching file contents alone cannot
+establish that the same directories were opened.
+Before removing a superseded backup, creating a
 stage or rotating a file, compare all nine names with their last verified
 observations or required absence. Refuse even a byte-identical replacement.
 Rename each current file to `.previous`, then its sealed `.next` to current.

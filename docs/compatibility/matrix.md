@@ -1,5 +1,18 @@
 # Compatibility and evidence
 
+## Filter publisher directories — 2026-12-14
+
+Before [directory identity checks](../milestones/M3/EDD.md#filter-ledger-replacement),
+the [ledger fixture](../../internal/adminauth/filter_refresh_test.go)
+accepted 24 changes to parent directories or their protections.
+The [resolver fixture](../../internal/adminauth/filter_resolver_darwin_test.go)
+also acknowledged four updates after a directory changed, including a
+replacement manual directory with the same rule bytes. All 28 cases now
+stop before the next transition. Ordinary workspace size, timestamp and
+link count changes still allow completion. These macOS arm64 checks used
+synthetic ledger observations and disposable resolver files. OpenBSD
+directory behavior, continuous custody and recovery remain unverified.
+
 ## Filter publication completion — 2026-12-13
 
 In twelve [transaction](../../internal/adminauth/filter_refresh_test.go)

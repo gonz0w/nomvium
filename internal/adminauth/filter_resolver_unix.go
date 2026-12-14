@@ -116,7 +116,10 @@ func (n *filterResolverNative) apply(ctx context.Context, p filterPlan) ([32]byt
 		if e != nil || f.uid != 0 || f.mode&0o170000 != 0o040000 || f.mode&0o022 != 0 {
 			return [32]byte{}, ErrUnavailable
 		}
-		if i == 0 && !filterIdentity(f, s.disk.facts[6]) {
+		// The ledger observed both the catalog and manual directories
+		// before Pending. Do not take a new baseline at resolver handoff.
+		if i == 0 && !filterIdentity(f, s.disk.facts[6]) ||
+			i == 1 && !filterIdentity(f, s.disk.facts[2]) {
 			return [32]byte{}, ErrUnavailable
 		}
 		directoryFacts[i] = f
