@@ -15,6 +15,12 @@ unavailable exact native profile. A fixed promise/FD table is not that profile.
 
 P commits Updating before creating the generation's exclusive protected work
 directory or starting F. It precreates the files and keeps its own readers.
+Throughout this path and the manual variant, [job expiry](EDD.md#job-deadlines)
+at a cancellation check has the same effect as delivered cancellation,
+even before the context timer fires. Check the clock before every channel
+read or write and on return from the worker reply write. A complete frame
+alone cannot establish timely completion.
+
 If P observes cancellation before Updating for an eligible attempt, it leaves
 the durable state alone.
 If Updating commits before P observes cancellation and no worker has started,

@@ -207,7 +207,7 @@ func (j *filterUpdaterJob) produce(ctx context.Context) (filtering.Manifest, err
 		return filtering.Manifest{}, e
 	}
 	channel, ok := j.child.channel.(publisherDeadlineChannel)
-	if !ok || ctx.Err() != nil {
+	if !ok || filtering.ContextErr(ctx) != nil {
 		return filtering.Manifest{}, ErrInput
 	}
 	// The fixed net.Conn permits SetDeadline during I/O. Join the callback
@@ -222,13 +222,17 @@ func (j *filterUpdaterJob) produce(ctx context.Context) (filtering.Manifest, err
 			<-deadlineSet
 		}
 	}()
+	// The channel deadline bounds blocked calls. Check the job before
+	// each call too, including the payload and final EOF reads.
+	in := filterStageReader{ctx, channel}
+	out := filterStageWriter{ctx, channel}
 	if j.manualMode {
 		j.hello = filtering.ManualHello{Version: 1, Binding: filtering.ManualBinding{Binding: filtering.Binding{Policy: j.root.policyHash, Incarnation: j.root.policy.Incarnation, Generation: j.root.state.MaxGeneration}, Base: j.root.state.AckGeneration, Manual: j.root.state.AckManual, Catalog: j.root.state.Catalog}, Reference: j.root.policy.Reference, Principal: j.root.policy.Principal}
-		if e = filtering.WriteManualHello(channel, j.hello); e != nil {
+		if e = filtering.WriteManualHello(out, j.hello); e != nil {
 			return filtering.Manifest{}, e
 		}
-		r, e := filtering.ReadManualResponse(channel, j.hello.Binding)
-		if e != nil || ctx.Err() != nil || r.Kind != "Edit" {
+		r, e := filtering.ReadManualResponse(in, j.hello.Binding)
+		if e != nil || filtering.ContextErr(ctx) != nil || r.Kind != "Edit" {
 			return filtering.Manifest{}, ErrInput
 		}
 		j.edit = r.Edit
@@ -237,18 +241,18 @@ func (j *filterUpdaterJob) produce(ctx context.Context) (filtering.Manifest, err
 	}
 	b := filtering.Binding{Policy: j.root.policyHash, Incarnation: j.root.policy.Incarnation, Generation: j.root.state.MaxGeneration}
 	request := filtering.WorkerRequest{Version: 1, Binding: b, Sources: append([]filtering.EnrolledSource(nil), j.root.policy.Sources...)}
-	if e = filtering.WriteWorkerRequest(channel, request); e != nil {
+	if e = filtering.WriteWorkerRequest(out, request); e != nil {
 		return filtering.Manifest{}, e
 	}
-	response, e := filtering.ReadWorkerResponse(channel, b)
-	if e != nil || ctx.Err() != nil || response.Kind != "Compiled" {
+	response, e := filtering.ReadWorkerResponse(in, b)
+	if e != nil || filtering.ContextErr(ctx) != nil || response.Kind != "Compiled" {
 		return filtering.Manifest{}, ErrInput
 	}
 	j.manifest = *response.Manifest
 	return j.manifest, nil
 }
 func (j *filterUpdaterJob) start(ctx context.Context) error {
-	if ctx.Err() != nil {
+	if filtering.ContextErr(ctx) != nil {
 		return ErrUnavailable
 	}
 	target, want, role, uid, gid := filterUpdaterPath, j.root.policy.UpdaterSHA256, "feed-updater", j.root.policy.UpdaterUID, j.root.policy.UpdaterGID
@@ -259,7 +263,7 @@ func (j *filterUpdaterJob) start(ctx context.Context) error {
 	if e != nil || digest != want || j.admission(j.root) != nil || j.manualMode && (j.input == nil || uid == 0 || gid == 0 || !identifier(j.root.policy.Principal) || j.profile.envelope.management == (publisherRoleBound{})) {
 		return ErrNativeQualification
 	}
-	if ctx.Err() != nil {
+	if filtering.ContextErr(ctx) != nil {
 		return ErrUnavailable
 	}
 	openNull := func() (*os.File, error) { return os.OpenFile("/dev/null", os.O_RDWR, 0) }
@@ -315,7 +319,7 @@ func (j *filterUpdaterJob) start(ctx context.Context) error {
 	if j.admission(j.root) != nil {
 		setupErr = ErrUnavailable
 	}
-	canceledBeforeStart := setupErr == nil && ctx.Err() != nil
+	canceledBeforeStart := setupErr == nil && filtering.ContextErr(ctx) != nil
 	if setupErr == nil && !canceledBeforeStart {
 		child.process, e = start(publisherEntryPath, []string{publisherEntryPath, role}, attr)
 		if child.process != nil {

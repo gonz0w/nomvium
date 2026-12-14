@@ -70,7 +70,7 @@ func (n *filterResolverNative) admission(s *filterStore) error {
 	return n.settlement.admission(s)
 }
 func (n *filterResolverNative) apply(ctx context.Context, p filterPlan) ([32]byte, error) {
-	if ctx == nil || ctx.Err() != nil || n.admission(p.owner) != nil || !n.used.CompareAndSwap(false, true) ||
+	if ctx == nil || filtering.ContextErr(ctx) != nil || n.admission(p.owner) != nil || !n.used.CompareAndSwap(false, true) ||
 		!p.owner.pendingCurrent() || *p.owner.state.Pending != p.candidate || p.artifacts == nil {
 		return [32]byte{}, ErrNativeQualification
 	}
@@ -176,7 +176,7 @@ func (n *filterResolverNative) apply(ctx context.Context, p filterPlan) ([32]byt
 	// expected set, including names that must still be absent. Drift in
 	// any member stops the next change to the others.
 	publicationMatches := func() bool {
-		if ctx.Err() != nil || !s.pendingCurrent() {
+		if filtering.ContextErr(ctx) != nil || !s.pendingCurrent() {
 			return false
 		}
 		for i, path := range paths {
@@ -189,7 +189,7 @@ func (n *filterResolverNative) apply(ctx context.Context, p filterPlan) ([32]byt
 			}
 		}
 		return filterResolverDirectoryMatches(configPath, configFacts, calls) &&
-			filterResolverNamedMatches(n.configRoot, "unbound.conf", configFile, calls) && ctx.Err() == nil
+			filterResolverNamedMatches(n.configRoot, "unbound.conf", configFile, calls) && filtering.ContextErr(ctx) == nil
 	}
 	for i := range n.targets {
 		t := &n.targets[i]
@@ -198,7 +198,7 @@ func (n *filterResolverNative) apply(ctx context.Context, p filterPlan) ([32]byt
 		}
 		if s.state.Previous != nil {
 			previous := t.name + ".previous"
-			if !filterResolverNamedMatches(t.root, previous, t.previousFacts, calls) || ctx.Err() != nil ||
+			if !filterResolverNamedMatches(t.root, previous, t.previousFacts, calls) || filtering.ContextErr(ctx) != nil ||
 				t.root.Remove(previous) != nil || calls.sync(t.dir.file) != nil {
 				return [32]byte{}, ErrUnavailable
 			}
@@ -207,7 +207,7 @@ func (n *filterResolverNative) apply(ctx context.Context, p filterPlan) ([32]byt
 				return [32]byte{}, ErrUnavailable
 			}
 		}
-		if ctx.Err() != nil {
+		if filtering.ContextErr(ctx) != nil {
 			return [32]byte{}, ErrUnavailable
 		}
 		t.created.file, e = calls.create(t.root, t.name+".next", t.mode)
@@ -224,7 +224,7 @@ func (n *filterResolverNative) apply(ctx context.Context, p filterPlan) ([32]byt
 		if copyFilterArtifact(output, input, t.next.Bytes) != nil {
 			return [32]byte{}, ErrUnavailable
 		}
-		if ctx.Err() != nil || calls.sync(t.created.file) != nil || ctx.Err() != nil || calls.sync(t.dir.file) != nil {
+		if filtering.ContextErr(ctx) != nil || calls.sync(t.created.file) != nil || filtering.ContextErr(ctx) != nil || calls.sync(t.dir.file) != nil {
 			return [32]byte{}, ErrUnavailable
 		}
 		// Retain the exact observation that was hashed. The original
@@ -244,7 +244,7 @@ func (n *filterResolverNative) apply(ctx context.Context, p filterPlan) ([32]byt
 	}
 	for i := range n.targets {
 		t := &n.targets[i]
-		if n.admission(s) != nil || ctx.Err() != nil {
+		if n.admission(s) != nil || filtering.ContextErr(ctx) != nil {
 			return [32]byte{}, ErrUnavailable
 		}
 		current, e := n.read(ctx, t.root, t.name, &t.current, t.mode, calls)
@@ -276,7 +276,7 @@ func (n *filterResolverNative) apply(ctx context.Context, p filterPlan) ([32]byt
 	// current file and its rollback copy after all renames and syncs. Retain
 	// the observations across settlement to detect drift after readback.
 	for i := range n.targets {
-		if ctx.Err() != nil {
+		if filtering.ContextErr(ctx) != nil {
 			return [32]byte{}, ErrUnavailable
 		}
 		t := &n.targets[i]
@@ -312,7 +312,7 @@ func (n *filterResolverNative) apply(ctx context.Context, p filterPlan) ([32]byt
 
 func (t *filterResolverTarget) rename(ctx context.Context, from, to string, source verifierFacts, calls filterResolverCalls) (verifierFacts, error) {
 	if !filterResolverNamedMatches(t.root, from, source, calls) || !filterResolverNamedMatches(t.root, to, verifierFacts{}, calls) ||
-		ctx.Err() != nil || t.root.Rename(from, to) != nil {
+		filtering.ContextErr(ctx) != nil || t.root.Rename(from, to) != nil {
 		return verifierFacts{}, ErrUnavailable
 	}
 	// Only ctime may change on rename. Keep this observation through
@@ -352,7 +352,7 @@ func filterResolverNamedFacts(root *os.Root, name string, calls filterResolverCa
 }
 
 func (n *filterResolverNative) read(ctx context.Context, root *os.Root, name string, want *filtering.Artifact, mode os.FileMode, calls filterResolverCalls) (observed verifierFacts, result error) {
-	if err := ctx.Err(); err != nil {
+	if err := filtering.ContextErr(ctx); err != nil {
 		return verifierFacts{}, err
 	}
 	f, e := root.OpenFile(name, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
@@ -379,7 +379,7 @@ func (n *filterResolverNative) read(ctx context.Context, root *os.Root, name str
 	if want.Bytes < 0 {
 		want.Bytes = hf.size
 	}
-	if hf.size != want.Bytes || filterReadback(filterStageReader{ctx, io.NewSectionReader(f, 0, hf.size)}, *want) != nil || ctx.Err() != nil {
+	if hf.size != want.Bytes || filterReadback(filterStageReader{ctx, io.NewSectionReader(f, 0, hf.size)}, *want) != nil || filtering.ContextErr(ctx) != nil {
 		return verifierFacts{}, ErrUnavailable
 	}
 	h, e = f.Stat()
@@ -389,7 +389,7 @@ func (n *filterResolverNative) read(ctx context.Context, root *os.Root, name str
 	}
 	end, e := calls.facts(h)
 	named, e2 := calls.facts(namedInfo)
-	if e != nil || e2 != nil || end != hf || named != hf || ctx.Err() != nil {
+	if e != nil || e2 != nil || end != hf || named != hf || filtering.ContextErr(ctx) != nil {
 		return verifierFacts{}, ErrUnavailable
 	}
 	return hf, nil

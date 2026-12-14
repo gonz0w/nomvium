@@ -40,18 +40,6 @@ func publicAddress(a netip.Addr) bool {
 
 const feedTimeout = time.Minute
 
-// A timer callback may still be waiting to run when a read or dial
-// returns. Check the deadline itself at the handoff as well.
-func feedContextErr(ctx context.Context) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	if until, ok := ctx.Deadline(); ok && time.Until(until) <= 0 {
-		return context.DeadlineExceeded
-	}
-	return nil
-}
-
 func feedClient(source context.Context, host string) *http.Client {
 	// A temporary failure for either address family must not silently turn
 	// a dual-stack lookup into a partial answer for this feed.
@@ -76,10 +64,10 @@ func newFeedClient(source context.Context, host string,
 		// Transport can detach its dial context from the request. Keep
 		// the source deadline and propagate transport cancellation too.
 		active := func() error {
-			if err := feedContextErr(source); err != nil {
+			if err := filtering.ContextErr(source); err != nil {
 				return err
 			}
-			return feedContextErr(ctx)
+			return filtering.ContextErr(ctx)
 		}
 		if err := active(); err != nil {
 			return nil, err
@@ -144,7 +132,7 @@ func (f *lazyFeed) close() error {
 	}
 	if f.cancel != nil {
 		if f.closeErr == nil {
-			f.closeErr = feedContextErr(f.ctx)
+			f.closeErr = filtering.ContextErr(f.ctx)
 		}
 		f.cancel()
 		f.client.CloseIdleConnections()
@@ -172,7 +160,7 @@ func (f *lazyFeed) Read(p []byte) (int, error) {
 		}
 		return 0, io.EOF
 	}
-	if err := feedContextErr(f.ctx); err != nil {
+	if err := filtering.ContextErr(f.ctx); err != nil {
 		return 0, err
 	}
 	if f.cancel == nil {
@@ -201,11 +189,11 @@ func (f *lazyFeed) Read(p []byte) (int, error) {
 		}
 		f.remaining = resp.ContentLength
 	}
-	if err := feedContextErr(f.ctx); err != nil {
+	if err := filtering.ContextErr(f.ctx); err != nil {
 		return 0, err
 	}
 	n, e := f.response.Body.Read(p)
-	if err := feedContextErr(f.ctx); err != nil {
+	if err := filtering.ContextErr(f.ctx); err != nil {
 		return 0, err
 	}
 	if e != nil && e != io.EOF {
@@ -236,7 +224,7 @@ type feedOutput struct {
 }
 
 func (w feedOutput) Write(p []byte) (int, error) {
-	if err := w.ctx.Err(); err != nil {
+	if err := filtering.ContextErr(w.ctx); err != nil {
 		return 0, err
 	}
 	return w.writer.Write(p)
@@ -264,9 +252,9 @@ func prepareHTTPS(ctx context.Context, sources []filtering.EnrolledSource, endpo
 		}
 		// Include cancellation during the final write or body cleanup. HTTP
 		// request cancellation alone does not cover buffered parsing/run output.
-		if err == nil && ctx.Err() != nil {
+		if jobErr := filtering.ContextErr(ctx); err == nil && jobErr != nil {
 			result = filtering.Manifest{}
-			err = ctx.Err()
+			err = jobErr
 		}
 	}()
 	for _, s := range sources {

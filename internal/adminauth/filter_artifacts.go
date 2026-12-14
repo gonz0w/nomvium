@@ -16,7 +16,7 @@ type filterStageReader struct {
 }
 
 func (r filterStageReader) Read(p []byte) (int, error) {
-	if err := r.ctx.Err(); err != nil {
+	if err := filtering.ContextErr(r.ctx); err != nil {
 		return 0, err
 	}
 	return r.r.Read(p)
@@ -28,14 +28,14 @@ type filterStageWriter struct {
 }
 
 func (w filterStageWriter) Write(p []byte) (int, error) {
-	if err := w.ctx.Err(); err != nil {
+	if err := filtering.ContextErr(w.ctx); err != nil {
 		return 0, err
 	}
 	return w.w.Write(p)
 }
 
 func (w filterStageWriter) WriteString(s string) (int, error) {
-	if err := w.ctx.Err(); err != nil {
+	if err := filtering.ContextErr(w.ctx); err != nil {
 		return 0, err
 	}
 	return io.WriteString(w.w, s)

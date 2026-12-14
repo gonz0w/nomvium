@@ -30,11 +30,9 @@ func (w cancelCLIReply) Write(p []byte) (int, error) {
 
 func TestFilterManualCLICancellation(t *testing.T) {
 	for _, point := range []string{"nil-context", "before-input", "secret-fragment", "secret-end", "login", "edit-fragment", "edit-end", "admission", "reply", "logout", "logout-unknown"} {
-		t.Run(point, func(t *testing.T) {
+		testFilterInterrupt(t, point, point != "nil-context", func(t *testing.T, ctx context.Context, cancel context.CancelFunc) {
 			m, provider, bootstrap, _ := httpFixture(t, map[string]any{})
 			provider.arrange(int64(0), []string{"zero", "all255"})
-			ctx, cancel := context.WithCancel(context.Background())
-			defer cancel()
 			hello := filterHelloFixture()
 			request := filterManualInput{Version: 1, Current: hello.Binding, Edit: filtering.ManualEdit{Name: "ads.example.", Action: "remove"}}
 			body, err := json.Marshal(request)

@@ -89,7 +89,7 @@ func runFilterUpdate(ctx context.Context, s *filterStore, job filterUpdateIO, na
 			}
 		}
 	}()
-	if ctx.Err() != nil || time.Until(deadline) <= 0 {
+	if filtering.ContextErr(ctx) != nil {
 		return ErrUnavailable
 	}
 	prior := *s.state
@@ -113,7 +113,7 @@ func runFilterUpdate(ctx context.Context, s *filterStore, job filterUpdateIO, na
 		releaseWriter = true
 		return nil
 	}
-	if ctx.Err() != nil {
+	if filtering.ContextErr(ctx) != nil {
 		// No worker was invoked. Keep the reserved generation and restore
 		// the prior attempt and acknowledged state through a durable write.
 		prior.MaxGeneration = state.MaxGeneration
@@ -145,7 +145,7 @@ func runFilterUpdate(ctx context.Context, s *filterStore, job filterUpdateIO, na
 		}
 		return ErrInput
 	}
-	if produceErr != nil || discard || ctx.Err() != nil || !s.state.validManifest(policy, manifest) {
+	if produceErr != nil || discard || filtering.ContextErr(ctx) != nil || !s.state.validManifest(policy, manifest) {
 		return reject()
 	}
 	var candidate filtering.Candidate
@@ -162,11 +162,11 @@ func runFilterUpdate(ctx context.Context, s *filterStore, job filterUpdateIO, na
 		manualHash = m.SHA256
 	} else {
 		runs := job.runs()
-		if len(runs) == 0 || len(runs) != len(manifest.Runs) || ctx.Err() != nil {
+		if len(runs) == 0 || len(runs) != len(manifest.Runs) || filtering.ContextErr(ctx) != nil {
 			return reject()
 		}
 		manual, err := job.manual()
-		if err != nil || manual == nil || ctx.Err() != nil {
+		if err != nil || manual == nil || filtering.ContextErr(ctx) != nil {
 			return reject()
 		}
 		catalog, rpz, err := job.outputs()
@@ -186,15 +186,15 @@ func runFilterUpdate(ctx context.Context, s *filterStore, job filterUpdateIO, na
 		if manualHash != s.state.AckManual {
 			return reject()
 		}
-		if e == nil && ctx.Err() == nil {
+		if e == nil && filtering.ContextErr(ctx) == nil {
 			e = job.seal(ctx, candidate)
 		}
 	}
 	if e != nil || !digestText(manualHash) {
 		return reject()
 	}
-	if ctx.Err() != nil || job.admission(s) != nil || native.admission(s) != nil ||
-		job.verifySeal(candidate) != nil || ctx.Err() != nil {
+	if filtering.ContextErr(ctx) != nil || job.admission(s) != nil || native.admission(s) != nil ||
+		job.verifySeal(candidate) != nil || filtering.ContextErr(ctx) != nil {
 		return reject()
 	}
 	state = *s.state
@@ -205,7 +205,7 @@ func runFilterUpdate(ctx context.Context, s *filterStore, job filterUpdateIO, na
 	if e = s.put(state); e != nil {
 		return e
 	}
-	if ctx.Err() != nil {
+	if filtering.ContextErr(ctx) != nil {
 		return ErrUnavailable
 	}
 	settlement, e := native.apply(ctx, filterPlan{owner: s, candidate: candidate, artifacts: job})

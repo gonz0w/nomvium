@@ -14,19 +14,32 @@ import (
 func Worker(ctx context.Context, channel io.ReadWriter, outputs [filtering.MaxSources]io.Writer) error {
 	return worker(ctx, channel, outputs, PrepareHTTPS)
 }
+
+type feedInput struct {
+	ctx    context.Context
+	reader io.Reader
+}
+
+func (r feedInput) Read(p []byte) (int, error) {
+	if err := filtering.ContextErr(r.ctx); err != nil {
+		return 0, err
+	}
+	return r.reader.Read(p)
+}
+
 func worker(ctx context.Context, channel io.ReadWriter, outputs [filtering.MaxSources]io.Writer, prepare func(context.Context, []filtering.EnrolledSource, [filtering.MaxSources]io.Writer) (filtering.Manifest, error)) error {
-	if ctx == nil || ctx.Err() != nil || channel == nil || prepare == nil {
+	if ctx == nil || channel == nil || prepare == nil {
 		return filtering.ErrInput
 	}
-	request, e := filtering.ReadWorkerRequest(channel)
+	request, e := filtering.ReadWorkerRequest(feedInput{ctx, channel})
+	if err := filtering.ContextErr(ctx); err != nil {
+		return err
+	}
 	if e != nil {
 		return e
 	}
-	if e = ctx.Err(); e != nil {
-		return e
-	}
 	m, e := prepare(ctx, request.Sources, outputs)
-	if err := ctx.Err(); err != nil {
+	if err := filtering.ContextErr(ctx); err != nil {
 		return err
 	}
 	response := filtering.WorkerResponse{Version: 1, Binding: request.Binding, Kind: "Rejected"}
@@ -34,10 +47,11 @@ func worker(ctx context.Context, channel io.ReadWriter, outputs [filtering.MaxSo
 		response.Kind = "Compiled"
 		response.Manifest = &m
 	}
-	if err := filtering.WriteWorkerResponse(channel, response); err != nil {
+	if err := filtering.WriteWorkerResponse(feedOutput{ctx, channel}, response); err != nil {
 		return err
 	}
 	// A known feed rejection is a normally retired worker with a typed negative
 	// result. No error/response body/provider string is sent to P or a log.
-	return nil
+	// A late write cannot be retracted. Withhold successful worker exit.
+	return filtering.ContextErr(ctx)
 }

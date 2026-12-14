@@ -117,7 +117,8 @@ func TestFilterActualResolverFiles(t *testing.T) {
 		"staged-ledger", "staged-policy", "staged-enrollment", "staged-next", "mid-rotation-ledger",
 		"settlement-ledger", "settlement-memory", "settlement-lock",
 		"settlement-drift", "settlement-backup-drift", "settlement-config-drift", "settlement-config-directory-drift"} {
-		t.Run(fault, func(t *testing.T) {
+		checkDeadline := strings.HasPrefix(fault, "resolver-cancel-") || fault == "mid-rotation-canceled"
+		testFilterInterrupt(t, fault, checkDeadline, func(t *testing.T, ctx context.Context, cancel context.CancelFunc) {
 			s, disk := newFilterStoreFixture(t)
 			rotationDrift := strings.HasPrefix(fault, "rotation-")
 			midRotation := strings.HasPrefix(fault, "mid-rotation-")
@@ -250,8 +251,6 @@ func TestFilterActualResolverFiles(t *testing.T) {
 			}
 			const unverifiedBackup = "fixture backup changed after validation"
 			const unexpectedCurrent = "unexpected file during rotation"
-			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-			defer cancel()
 			cancelResolver := func() {
 				drifted = true
 				cancel()
