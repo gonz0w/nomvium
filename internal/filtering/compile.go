@@ -11,7 +11,6 @@ import (
 	"hash"
 	"io"
 	"slices"
-	"strconv"
 	"strings"
 )
 
@@ -195,18 +194,25 @@ func (w *artifactWriter) header(s string) error {
 	return w.writer.Flush()
 }
 
-func (w *artifactWriter) put(s string) error {
-	if w.size+int64(len(s)) > MaxArtifactBytes {
-		return ErrLimit
+// Check the whole row before a field can trigger a block flush.
+func (w *artifactWriter) put(parts ...string) error {
+	size := w.size
+	for _, s := range parts {
+		size += int64(len(s))
+		if size > MaxArtifactBytes {
+			return ErrLimit
+		}
 	}
-	n, err := w.writer.WriteString(s)
-	if err != nil {
-		return err
+	for _, s := range parts {
+		n, err := w.writer.WriteString(s)
+		if err != nil {
+			return err
+		}
+		if n != len(s) {
+			return io.ErrShortWrite
+		}
 	}
-	if n != len(s) {
-		return io.ErrShortWrite
-	}
-	w.size += int64(n)
+	w.size = size
 	return nil
 }
 
@@ -504,6 +510,26 @@ func (f *runFeeds) next() (string, uint8, error) {
 	return name, mask, nil
 }
 
+// NVFILTER2 uses exactly two lowercase hexadecimal digits, including
+// leading zeroes. Keep those digits in the same buffer as the other fields.
+const maskDigits = "0123456789abcdef"
+
+func (w *artifactWriter) catalogRow(name string, mask uint8, flag string) error {
+	hi, lo := mask>>4, mask&15
+	return w.put(name, "\t", maskDigits[hi:hi+1], maskDigits[lo:lo+1], "\t", flag, "\n")
+}
+
+func parseSourceMask(s string) (uint8, bool) {
+	if len(s) != 2 {
+		return 0, false
+	}
+	hi, lo := strings.IndexByte(maskDigits, s[0]), strings.IndexByte(maskDigits, s[1])
+	if hi < 0 || lo < 0 {
+		return 0, false
+	}
+	return uint8(hi<<4 | lo), true
+}
+
 type retainedFeeds struct {
 	lines   *lines
 	want    Artifact
@@ -525,14 +551,17 @@ func (f *retainedFeeds) next() (string, uint8, error) {
 			}
 			return "", 0, nil
 		}
-		fields := strings.Split(line, "\t")
-		if !f.lines.canonicalLine || len(fields) != 3 {
+		raw, rest, found := strings.Cut(line, "\t")
+		field, flag, hasFlag := strings.Cut(rest, "\t")
+		if !f.lines.canonicalLine || !found || !hasFlag {
 			return "", 0, ErrInput
 		}
-		name, err := Name(fields[0])
-		mask, me := strconv.ParseUint(fields[1], 16, 8)
-		flag := fields[2]
-		if err != nil || name != fields[0] || name <= f.prior || me != nil || fmt.Sprintf("%02x", mask) != fields[1] || mask >= 1<<len(f.budgets) || flag != "feed" && flag != "manual" && flag != "except" && flag != "protected" || mask == 0 && flag == "feed" {
+		name, err := Name(raw)
+		mask, valid := parseSourceMask(field)
+		if err != nil || name != raw || name <= f.prior || !valid || mask>>len(f.budgets) != 0 {
+			return "", 0, ErrInput
+		}
+		if flag != "feed" && flag != "manual" && flag != "except" && flag != "protected" || mask == 0 && flag == "feed" {
 			return "", 0, ErrInput
 		}
 		f.prior = name
@@ -550,7 +579,7 @@ func (f *retainedFeeds) next() (string, uint8, error) {
 					return "", 0, ErrInput
 				}
 			}
-			return name, uint8(mask), nil
+			return name, mask, nil
 		}
 	}
 }
@@ -631,7 +660,7 @@ func compile(p Policy, feeds feedStream, manual io.Reader, catalog, rpz io.Write
 		if rows > MaxRecords {
 			return empty, ErrLimit
 		}
-		if err := cw.put(fmt.Sprintf("%s\t%02x\t%s\n", name, mask, flag)); err != nil {
+		if err := cw.catalogRow(name, mask, flag); err != nil {
 			return empty, err
 		}
 		if flag == "except" || flag == "protected" {
@@ -656,7 +685,7 @@ func compile(p Policy, feeds feedStream, manual io.Reader, catalog, rpz io.Write
 			return empty, ErrLimit
 		}
 		// No final dot on a relative RPZ QNAME owner; CNAME root is local NXDOMAIN.
-		if err := rw.put(owner + " CNAME .\n"); err != nil {
+		if err := rw.put(owner, " CNAME .\n"); err != nil {
 			return empty, err
 		}
 	}

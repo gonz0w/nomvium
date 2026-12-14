@@ -56,6 +56,9 @@ Freeze independent literal expectations before implementation:
 | Cancellation after the first run block or during the final catalog flush | no further run write or RPZ tail respectively, no sealing or native apply, preserve the prior acknowledgement |
 | Missing enrolled source or excess rows attributed to one source | reject even when aggregate counts and run digests match |
 | Duplicate names within a source and across valid runs | accept bounded counts and merge exact provenance |
+| Eight feeds and one manual-only name covering all 256 source masks | match independently rendered catalog and RPZ bytes, replay identical receipts and reject malformed masks and extra fields |
+| Each interior block split of a protected catalog row at the artifact ceiling | accept an exact fit, reject a one-byte excess without buffering a prefix or flushing the prior block |
+| Fresh and retained compilation of 1,024 simple names | compare candidates and allow up to four allocations per row averaged across the fixture, including setup |
 | Two million raw names compact to one row per chunk | verify all eight runs and merge to one trigger, skip any further source request and reject the first excess name |
 | Raw names exceed eight chunks, or omitted names cannot fit the declared runs' remaining rows and bytes | refuse inconsistent receipts at startup and reject an invalid manifest before reading runs or staging compiler output |
 | A source would have to borrow space in a run where it has no row, or multiple sources jointly exceed the available space | reject during merge, withhold sealing, preserve last-good policy and skip native apply |

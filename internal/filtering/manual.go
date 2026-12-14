@@ -26,7 +26,7 @@ func EditManual(current io.Reader, expectedSHA256 string, edit ManualEdit, outpu
 		if rows > MaxRecords {
 			return ErrLimit
 		}
-		return w.put(n + "\t" + action + "\n")
+		return w.put(n, "\t", action, "\n")
 	}
 	for {
 		ok, err := r.next()
