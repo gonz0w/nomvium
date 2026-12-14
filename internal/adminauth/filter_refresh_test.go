@@ -913,18 +913,25 @@ func TestFilterLedgerReopenedUpdatingCannotReject(t *testing.T) {
 }
 
 func TestFilterLedgerInputsBeforeReplacement(t *testing.T) {
+	inputs := []struct {
+		name string
+		node int
+	}{
+		{"root", 0}, {"etc", 1}, {"policy-dir", 2}, {"policy", 3}, {"var", 4},
+		{"db", 5}, {"state-dir", 6}, {"state", 8}, {"enrollment", 9}, {"memory", -1},
+	}
 	for _, phase := range []string{"reserve", "reject", "manual-reject"} {
-		for _, input := range []string{"policy", "state", "enrollment", "memory"} {
-			t.Run(phase+"/"+input, func(t *testing.T) {
+		for _, input := range inputs {
+			t.Run(phase+"/"+input.name, func(t *testing.T) {
 				s, f := filterStoreWithRoles(t, true)
 				owner := s.disk.held[7]
 				j, n := &filterJobFixture{store: s, fault: "source"}, &filterNativeFixture{}
 				var expected *filterNode
 				change := func() {
-					if input == "memory" {
+					if input.node < 0 {
 						s.state.Sources[0].SHA256 = publisherDigest([]byte("other"))
 					} else {
-						name := filterNames()[map[string]int{"policy": 3, "state": 8, "enrollment": 9}[input]]
+						name := filterNames()[input.node]
 						replacement := *f.nodes[name]
 						replacement.facts.inode += 10000
 						f.nodes[name] = &replacement
@@ -953,6 +960,64 @@ func TestFilterLedgerInputsBeforeReplacement(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestFilterLedgerDirectoryActivity(t *testing.T) {
+	for _, fault := range []string{"workspace", "device", "generation", "mode", "group", "flags", "cleanup"} {
+		t.Run(fault, func(t *testing.T) {
+			s, files := newFilterStoreFixture(t)
+			owner := s.disk.held[7]
+			j, n := &filterJobFixture{store: s}, &filterNativeFixture{}
+			base := &files.nodes[filterNames()[6]].facts
+			config := &files.nodes[filterNames()[2]].facts
+			j.afterRetire = func() {
+				// Creating work-8 changes directory bookkeeping even when
+				// the same directories still contain the same ledger inputs.
+				base.links++
+				base.size += 512
+				base.mtimeS++
+				base.ctimeS++
+				switch fault {
+				case "device":
+					base.device++
+				case "generation":
+					base.generation++
+				case "mode":
+					config.mode = 0o040700 // Still admissible in isolation.
+				case "group":
+					config.gid++
+				case "flags":
+					config.flags++
+				}
+			}
+			j.onClose = func() {
+				base.links--
+				base.ctimeS++
+				config.mtimeNS++
+				if fault == "cleanup" {
+					base.inode++
+				}
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+			defer cancel()
+			err := runFilterRefresh(ctx, s, j, n, 100000)
+			if fault == "workspace" {
+				if err != nil || s.state.AckGeneration != 8 || n.calls != 1 || j.closed != 1 || files.lockHeld {
+					t.Fatalf("normal workspace changes refused: err=%v writes=%v", err, files.trace)
+				}
+				return
+			}
+			phase, writes, calls := "Updating", "Updating", 0
+			if fault == "cleanup" {
+				phase, writes, calls = "Pending", "Updating,Pending", 1
+			}
+			if err != ErrUnavailable || s.state.Phase != phase || s.state.AckGeneration != 7 ||
+				strings.Join(files.trace, ",") != writes || n.calls != calls || j.closed != calls ||
+				!files.lockHeld || s.disk.held[7] != owner || files.nodes[filterNext] != nil {
+				t.Fatalf("directory drift: err=%v writes=%v native=%d closed=%d", err, files.trace, n.calls, j.closed)
+			}
+		})
 	}
 }
 

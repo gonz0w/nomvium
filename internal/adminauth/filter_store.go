@@ -236,6 +236,22 @@ func (s *filterStore) matchesLedger(state filterState) bool {
 	return err == nil && bytes.Equal(b, s.disk.staged)
 }
 
+func filterIdentity(a, b verifierFacts) bool {
+	return a.device == b.device && a.inode == b.inode && a.uid == b.uid && a.gid == b.gid &&
+		a.mode == b.mode && a.links == b.links && a.flags == b.flags && a.generation == b.generation
+}
+
+// Creating and disposing of a workspace can change a parent directory's
+// link count, size and timestamps. Keep its identity and protections fixed.
+// Regular files, including the lock, still require an exact observation.
+func filterLedgerNodeMatches(prior, current verifierFacts) bool {
+	if prior.mode&0o170000 != 0o040000 {
+		return prior == current
+	}
+	prior.links = current.links
+	return current.links > 0 && filterIdentity(prior, current)
+}
+
 // Keep the identities observed at Pending through resolver publication. The
 // ledger, policy and enrollment files must stay fixed while product files in
 // the same directories rotate. Never reopen or acquire another writer here.
@@ -245,9 +261,9 @@ func (s *filterStore) pendingCurrent() bool {
 		s.state.Pending == nil || !s.matchesCommit(*s.state) {
 		return false
 	}
-	for _, i := range [...]int{3, 7, 8, 9} {
-		named, err := d.files.lstat(filterNames()[i])
-		if err != nil || named != d.facts[i] {
+	for i, name := range filterNames() {
+		named, err := d.files.lstat(name)
+		if err != nil || !filterLedgerNodeMatches(d.facts[i], named) {
 			return false
 		}
 	}
@@ -298,8 +314,8 @@ func (s *filterStore) put(next filterState) error {
 	if e == nil {
 		// Reopening refreshes the observations. An identical copy cannot
 		// replace any input, including before reservation or on rejection.
-		for _, i := range [...]int{3, 8, 9} {
-			if s.disk.facts[i] != prior[i] {
+		for i := range prior {
+			if !filterLedgerNodeMatches(prior[i], s.disk.facts[i]) {
 				e = ErrUnavailable
 				break
 			}

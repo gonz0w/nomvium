@@ -99,6 +99,8 @@ Freeze independent literal expectations before implementation:
 | Policy, enrollment or Pending file is replaced with identical bytes during staging, or an unexpected filter.next appears | stop before the next artifact and retain the owner and staged files |
 | Pending is replaced between renames, during settlement or during cleanup | stop at the next check and withhold acknowledgement, preserving the last confirmed generation |
 | Lock replacement or in-memory receipt drift during settlement | withhold success and retain the original owner for recovery |
+| An ancestor of the ledger or policy changes during staging, between catalog renames or during settlement | stop at the next Pending check, preserve the original writer and withhold acknowledgment |
+| Resolver opens a replacement manual directory with identical rule bytes | retain Pending and stop before opening the RPZ directory or staging the catalog |
 | Observed names exceed one source's declared bytes, including repeat rows across runs and the minimum reserve for deduplicated names | reject the candidate even when other sources have spare bytes and all run digests match |
 | Source failure after earlier runs | no accepted result; existing native policy untouched |
 | Input/canonical/RPZ/record/run limit+1 | reject without unbounded allocation |
@@ -108,6 +110,9 @@ Freeze independent literal expectations before implementation:
 | Clean restore fails after a canceled Updating commit | retain Updating and its owner for recovery with no worker or native effects |
 | Policy, ledger or enrollment is replaced with identical bytes, or in-memory receipts change, before reservation or during feed or manual rejection | refuse before staging a ledger write. Before reservation start no job. After reservation retain Updating and the original writer |
 | Reopened Updating record followed by an attempted rejection | refuse the Clean write and leave recovery evidence unchanged |
+| Any of the six ledger path directories is replaced before reservation or during feed or manual rejection | withhold the next write even when the policy, ledger and enrollment files match |
+| Directory device, generation, mode, group or flags change before Pending, or the ledger directory is replaced during cleanup | keep the original writer and last confirmed state, skip the proposed transition |
+| Workspace creation and removal change directory sizes, timestamps and positive link counts only | allow the normal update and acknowledgment |
 | Destination, policy or staged ledger changes after writer close, or stage reappears under a different identity after reader close | stop before rename, preserve both names and retain the original writer |
 | Staged ledger open, read or reader close fails during reservation, cancellation restore, rejection, Pending or completion | no rename attempt, keep the stage and original writer and withhold further effects |
 | Write, file sync, rename, directory sync or readback fails during reservation, cancellation restore, rejection, Pending or completion | retain the original writer and last confirmed acknowledgement, refuse reuse and block a competing opener even when a replacement Clean file is visible |

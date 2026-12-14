@@ -115,6 +115,7 @@ func TestFilterActualResolverFiles(t *testing.T) {
 		"resolver-cancel-copy", "resolver-cancel-sync", "resolver-cancel-readback",
 		"extra-catalog", "extra-manual", "extra-rpz",
 		"staged-ledger", "staged-policy", "staged-enrollment", "staged-next", "mid-rotation-ledger",
+		"manual-root", "staged-parent", "mid-rotation-parent", "settlement-parent",
 		"settlement-ledger", "settlement-memory", "settlement-lock",
 		"settlement-drift", "settlement-backup-drift", "settlement-config-drift", "settlement-config-directory-drift"} {
 		checkDeadline := strings.HasPrefix(fault, "resolver-cancel-") || fault == "mid-rotation-canceled"
@@ -125,8 +126,8 @@ func TestFilterActualResolverFiles(t *testing.T) {
 			afterCatalog := strings.HasPrefix(fault, "installed-")
 			resolverCanceled := strings.HasPrefix(fault, "resolver-cancel-")
 			excess := strings.HasPrefix(fault, "extra-")
-			stageOwner := fault == "staged-ledger" || fault == "staged-policy" || fault == "staged-enrollment" || fault == "staged-next"
-			beforeRotation := fault == "staged-after-readback" || fault == "late-backup-appearance" ||
+			stageOwner := fault == "staged-ledger" || fault == "staged-policy" || fault == "staged-enrollment" || fault == "staged-next" || fault == "staged-parent"
+			beforeRotation := fault == "manual-root" || fault == "staged-after-readback" || fault == "late-backup-appearance" ||
 				fault == "staged-directory-drift" || fault == "staged-config-drift" || resolverCanceled ||
 				stageOwner || excess || fault == "staged-rpz-replaced" || strings.HasPrefix(fault, "late-rpz-")
 			latePrior := fault == "late-prior-drift" || fault == "late-prior-rpz"
@@ -178,16 +179,19 @@ func TestFilterActualResolverFiles(t *testing.T) {
 				}
 				return f, e
 			}
-			info, e := os.Stat(paths[filterNames()[6]])
-			if e != nil {
-				t.Fatal(e)
+			for _, index := range []int{2, 6} {
+				name := filterNames()[index]
+				info, err := os.Stat(paths[name])
+				if err != nil {
+					t.Fatal(err)
+				}
+				facts, err := project(info)
+				if err != nil {
+					t.Fatal(err)
+				}
+				disk.nodes[name].facts = facts
+				s.disk.facts[index] = facts
 			}
-			facts, e := project(info)
-			if e != nil {
-				t.Fatal(e)
-			}
-			disk.nodes[filterNames()[6]].facts = facts
-			s.disk.facts[6] = facts
 			if fault == "current-drift" {
 				if e = os.WriteFile(filepath.Join(paths[filterNames()[6]], "filter.catalog"), []byte("bad"), 0o600); e != nil {
 					t.Fatal(e)
@@ -260,9 +264,11 @@ func TestFilterActualResolverFiles(t *testing.T) {
 			nextObservations := 0
 			fileSyncs, dirSyncs := 0, 0
 			q := &filterSettlementFixture{fail: fault == "settlement"}
-			if fault == "settlement-ledger" || fault == "settlement-memory" || fault == "settlement-lock" {
+			if fault == "settlement-ledger" || fault == "settlement-memory" || fault == "settlement-lock" || fault == "settlement-parent" {
 				q.after = func() error {
 					switch fault {
+					case "settlement-parent":
+						replaceOwnerFile(1)
 					case "settlement-ledger":
 						replaceOwnerFile(8)
 					case "settlement-lock":
@@ -295,6 +301,11 @@ func TestFilterActualResolverFiles(t *testing.T) {
 			calls := &filterResolverCalls{openRoot: func(p string) (*os.Root, error) {
 				if paths[p] == "" {
 					t.Fatal("unexpected native path")
+				}
+				if fault == "manual-root" && p == filterNames()[2] {
+					if err := replaceDirectory(paths[p], "filter.manual"); err != nil {
+						t.Fatal(err)
+					}
 				}
 				if armedBackup != "" && p == "/var/unbound/etc" {
 					if e := os.WriteFile(armedBackup, []byte(unverifiedBackup), 0o600); e != nil {
@@ -382,6 +393,8 @@ func TestFilterActualResolverFiles(t *testing.T) {
 						if _, err = os.Stat(catalogPath + ".next"); err == nil {
 							drifted = true
 							switch fault {
+							case "mid-rotation-parent":
+								replaceOwnerFile(5)
 							case "mid-rotation-ledger":
 								replaceOwnerFile(8)
 							case "mid-rotation-current":
@@ -402,6 +415,8 @@ func TestFilterActualResolverFiles(t *testing.T) {
 				}
 				if stageOwner && strings.HasSuffix(f.Name(), "filter.catalog.next") {
 					switch fault {
+					case "staged-parent":
+						replaceOwnerFile(4)
 					case "staged-ledger":
 						replaceOwnerFile(8)
 					case "staged-policy":
@@ -454,6 +469,9 @@ func TestFilterActualResolverFiles(t *testing.T) {
 				// These are handles on the test's temporary files.
 				for i := range owner.targets {
 					target := &owner.targets[i]
+					if target.root == nil {
+						continue
+					}
 					if !target.created.attempted {
 						if err := target.created.close(); err != nil {
 							t.Error(err)
@@ -466,8 +484,10 @@ func TestFilterActualResolverFiles(t *testing.T) {
 						t.Error(err)
 					}
 				}
-				if err := owner.configRoot.Close(); err != nil {
-					t.Error(err)
+				if owner.configRoot != nil {
+					if err := owner.configRoot.Close(); err != nil {
+						t.Error(err)
+					}
 				}
 			}
 			j := &filterJobFixture{store: s}
@@ -568,6 +588,11 @@ func TestFilterActualResolverFiles(t *testing.T) {
 					t.Fatal("wrong drift, settlement or durable state sequence")
 				}
 				if beforeRotation {
+					if fault == "manual-root" {
+						if _, err := os.Lstat(catalogPath + ".next"); !os.IsNotExist(err) || n.targets[2].root != nil {
+							t.Fatal("resolver advanced after opening a different manual directory")
+						}
+					}
 					current, err := os.ReadFile(catalogPath)
 					if err != nil || string(current) != currentCatalog {
 						t.Fatal("catalog rotated after detecting drift before rotation")

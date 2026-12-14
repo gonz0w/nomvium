@@ -34,9 +34,6 @@ func filterFileFacts(i os.FileInfo) (verifierFacts, error) {
 	}
 	return nativeVerifierFacts(*s), nil
 }
-func filterIdentity(a, b verifierFacts) bool {
-	return a.device == b.device && a.inode == b.inode && a.uid == b.uid && a.gid == b.gid && a.mode == b.mode && a.links == b.links && a.flags == b.flags && a.generation == b.generation
-}
 
 type filterHeldFile struct {
 	file      *os.File
