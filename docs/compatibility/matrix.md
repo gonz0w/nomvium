@@ -1,5 +1,17 @@
 # Compatibility and evidence
 
+## HTTPS feed response lengths — 2026-12-13
+
+With 12 bytes left after four feeds, the [intercepted reader](../../internal/feedfetch/completion_test.go)
+previously read all 13 bytes of a fifth response declaring 13 bytes.
+[Checking the declaration](../milestones/M3/EDD.md#https-feed-completion)
+reduced this to zero body reads. When the reader received an 18-byte
+body declaring three bytes, it stopped after four bytes, including when
+the first read returned exactly three. Both formats still preserved their
+final receipts at exactly 64 MiB. These measurements cover application
+reads on macOS arm64. Transport buffering and native resource use remain
+unmeasured.
+
 ## Feed line storage — 2026-12-13
 
 With [one reusable list of names](../milestones/M3/EDD.md#feed-line-storage)

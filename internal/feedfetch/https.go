@@ -109,16 +109,17 @@ func newFeedClient(source context.Context, host string,
 type feedClientFactory func(context.Context, string) *http.Client
 
 type lazyFeed struct {
-	ctx       context.Context
-	cancel    context.CancelFunc
-	source    filtering.EnrolledSource
-	host      string
-	newClient feedClientFactory
-	client    *http.Client
-	response  *http.Response
-	remaining int64
-	closed    bool
-	closeErr  error
+	ctx          context.Context
+	cancel       context.CancelFunc
+	source       filtering.EnrolledSource
+	host         string
+	newClient    feedClientFactory
+	client       *http.Client
+	response     *http.Response
+	remaining    int64
+	jobBytesLeft *int64
+	closed       bool
+	closeErr     error
 }
 
 func (f *lazyFeed) close() error {
@@ -179,8 +180,12 @@ func (f *lazyFeed) Read(p []byte) (int, error) {
 		}
 		f.response = resp
 		if resp.StatusCode != http.StatusOK || resp.Uncompressed || invalidFeedTrailers(resp.Trailer) ||
-			resp.ContentLength < -1 || resp.ContentLength > filtering.MaxSourceBytes {
+			resp.ContentLength < -1 || resp.ContentLength > filtering.MaxSourceBytes ||
+			resp.ContentLength >= 0 && resp.ContentLength < f.source.Source.MinimumBytes() {
 			return 0, filtering.ErrInput
+		}
+		if resp.ContentLength > *f.jobBytesLeft {
+			return 0, filtering.ErrLimit
 		}
 		codings := resp.Header.Values("Content-Encoding")
 		if len(resp.Header.Values("Content-Range")) != 0 ||
@@ -192,12 +197,20 @@ func (f *lazyFeed) Read(p []byte) (int, error) {
 	if err := filtering.ContextErr(f.ctx); err != nil {
 		return 0, err
 	}
+	// Probe for one excess byte, including after an exact read. A synthetic
+	// EOF at the declared length would skip the response's final checks.
+	if f.remaining >= 0 && int64(len(p)) > f.remaining {
+		p = p[:f.remaining+1]
+	}
 	n, e := f.response.Body.Read(p)
 	if err := filtering.ContextErr(f.ctx); err != nil {
 		return 0, err
 	}
 	if e != nil && e != io.EOF {
 		return 0, e
+	}
+	if n < 0 || n > len(p) {
+		return 0, filtering.ErrInput
 	}
 	if f.remaining >= 0 {
 		if int64(n) > f.remaining {
@@ -215,6 +228,7 @@ func (f *lazyFeed) Read(p []byte) (int, error) {
 			return 0, filtering.ErrInput
 		}
 	}
+	*f.jobBytesLeft -= int64(n)
 	return n, e
 }
 
@@ -257,12 +271,16 @@ func prepareHTTPS(ctx context.Context, sources []filtering.EnrolledSource, endpo
 			err = jobErr
 		}
 	}()
+	// Prepare reads sources serially and enforces the streaming limits.
+	// Count actual bytes, including unknown-length feeds, so the next
+	// response can be refused at its headers before any body read.
+	jobBytesLeft := int64(filtering.MaxInputBytes)
 	for _, s := range sources {
 		host, e := filtering.EnrollmentHost(s)
 		if e != nil {
 			return filtering.Manifest{}, e
 		}
-		f := &lazyFeed{ctx: ctx, source: s, host: strings.TrimSuffix(host, "."), newClient: newClient}
+		f := &lazyFeed{ctx: ctx, source: s, host: strings.TrimSuffix(host, "."), newClient: newClient, jobBytesLeft: &jobBytesLeft}
 		feeds = append(feeds, f)
 		inputs = append(inputs, filtering.Input{Source: s.Source, Reader: f})
 	}

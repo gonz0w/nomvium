@@ -36,6 +36,8 @@ Freeze independent literal expectations before implementation:
 | Repeat publisher transaction and authenticated manual cancellation cases at the exact deadline with a delayed timer | preserve reservation, rejection, Pending and logout outcomes, including failed restore and uncertain logout |
 | Timer delivery lags during resolver copy, file sync, readback or between renames | keep Pending and the owned files, skip the next operation and withhold settlement |
 | Inconsistent HTTPS length, range metadata, or multiple coding fields | refuse the feed without producing a candidate or skipping body cleanup |
+| Known length below three bytes for domains or six for hosts, or above the allowance left by mixed known and unknown feeds | close once without reading the body and withhold the manifest |
+| Excess bytes returned with the declared bytes or in the next read | read only one excess byte and reject without a receipt |
 | Chunked feed declares a range or coding trailer | refuse before the first application read and close the body once |
 | Range, coding, length, transfer coding or a trailer declaration appears only at EOF | reject even with valid final bytes and no advance declaration |
 | Ordinary chunked feed or unrelated timing trailer | accept the same body bytes and canonical run |
@@ -43,7 +45,7 @@ Freeze independent literal expectations before implementation:
 | Wrapped or joined EOF after complete feed, run, manual rules or retained catalog | withhold receipts and candidate even when all bytes and digests match |
 | Unknown-length source exceeds 16 MiB or the remaining aggregate allowance | read at most one excess body byte, close once and withhold the manifest |
 | Four full feeds followed by another source, or only five bytes left for hosts | reject without issuing the fifth request |
-| Aggregate reaches exactly 64 MiB with a final `a.b` or `:: a.b` and no newline | require clean completion and preserve the last source identity, size, digest and count |
+| Aggregate reaches exactly 64 MiB with a known or unknown final length, `a.b` or `:: a.b` and no newline | require clean completion and preserve the last source identity, size, digest and count |
 | Matching run or retained catalog followed by excess data | read only the first trailing byte and return no candidate |
 | 500,000 names across two local runs, retained replay or multi-block manual input | use bounded 32 KiB local refills and preserve all receipts, with no increase in HTTPS read-ahead |
 | Overlong manual line across a local buffer boundary | enforce the original physical line limit and return no artifact |

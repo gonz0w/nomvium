@@ -114,9 +114,13 @@ required cleanup. These checks cannot interrupt a call already in progress.
 
 The HTTPS worker only accepts a full-response status without range metadata.
 A response may advertise identity coding in a single field. Multiple coding
-fields are refused. A known content length must match the actual streamed
-bytes at EOF. Unknown lengths retain the same streaming byte limits. These
-rules apply before a source receipt can contribute to a candidate.
+fields are refused. Before reading a body with a known length, check that
+one name can fit and that the length fits both the source limit and the
+remaining job allowance. Charge earlier sources by actual bytes read,
+including those with unknown lengths. For a known length, read at most
+one byte beyond the declaration to detect overflow and require an exact
+match at EOF. Unknown lengths retain the same streaming byte limits.
+These rules apply before a source receipt can contribute to a candidate.
 [HTTP content coding](https://www.rfc-editor.org/rfc/rfc9110.html#section-8.4),
 [range metadata](https://www.rfc-editor.org/rfc/rfc9110.html#section-14.4)
 

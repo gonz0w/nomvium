@@ -59,14 +59,17 @@ func TestFeedReadBudgets(t *testing.T) {
 		sizes        []int64
 		wantRequests int
 		wantRead     int64
-		valid        bool
+		valid, mixed bool
 	}{
-		{"unknown source overflow", "domains", []int64{full + 4096}, 1, full + 1, false},
-		{"aggregate full", "domains", []int64{full, full, full, full, 99}, 4, full, false},
-		{"hosts cannot fit", "hosts", []int64{full, full, full, full - 5, 99}, 4, full - 5, false},
-		{"partial budget", "domains", []int64{full, full, full, full - 12, 4096}, 5, 13, false},
-		{"exact budget", "domains", []int64{full, full, full, full - 3, 3}, 5, 3, true},
-		{"exact hosts budget", "hosts", []int64{full, full, full, full - 6, 6}, 5, 6, true},
+		{"unknown source overflow", "domains", []int64{full + 4096}, 1, full + 1, false, false},
+		{"aggregate full", "domains", []int64{full, full, full, full, 99}, 4, full, false, false},
+		{"hosts cannot fit", "hosts", []int64{full, full, full, full - 5, 99}, 4, full - 5, false, false},
+		{"partial budget", "domains", []int64{full, full, full, full - 12, 4096}, 5, 13, false, false},
+		{"declared over budget", "domains", []int64{full, full, full, full - 12, 13}, 5, 0, false, true},
+		{"exact budget", "domains", []int64{full, full, full, full - 3, 3}, 5, 3, true, false},
+		{"exact declared budget", "domains", []int64{full, full, full, full - 3, 3}, 5, 3, true, true},
+		{"exact hosts budget", "hosts", []int64{full, full, full, full - 6, 6}, 5, 6, true, false},
+		{"exact declared hosts budget", "hosts", []int64{full, full, full, full - 6, 6}, 5, 6, true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var sources []filtering.EnrolledSource
@@ -92,7 +95,11 @@ func TestFeedReadBudgets(t *testing.T) {
 					last = &paddedFeed{left: size, line: line, comment: "#" + strings.Repeat("x", filtering.MaxLine-2) + "\n"}
 					body := &countedBody{ReadCloser: io.NopCloser(last)}
 					bodies = append(bodies, body)
-					return &http.Response{StatusCode: 200, ContentLength: -1, Body: body}, nil
+					length := int64(-1)
+					if tc.mixed && requests%2 == 1 {
+						length = size // Declare sources one, three and five.
+					}
+					return &http.Response{StatusCode: 200, ContentLength: length, Body: body}, nil
 				})}
 			}
 			var out bytes.Buffer
@@ -107,6 +114,9 @@ func TestFeedReadBudgets(t *testing.T) {
 			}
 			if read := tc.sizes[requests-1] - last.left; read != tc.wantRead {
 				t.Errorf("last body read %d bytes, want %d", read, tc.wantRead)
+			}
+			if tc.wantRead == 0 && bodies[requests-1].reads != 0 {
+				t.Error("read a body with an over-budget declaration")
 			}
 			if tc.valid {
 				if err != nil || len(m.Sources) != requests || len(m.Runs) != 1 {
@@ -123,6 +133,45 @@ func TestFeedReadBudgets(t *testing.T) {
 				}
 			} else if !errors.Is(err, filtering.ErrLimit) || len(m.Sources)+len(m.Runs)+out.Len() != 0 {
 				t.Fatalf("wrong rejection: %+v %v", m, err)
+			}
+		})
+	}
+}
+
+func TestFeedDeclaredReadBounds(t *testing.T) {
+	for _, tc := range []struct {
+		name, format string
+		length       int64
+		wantBytes    int
+		split        bool
+	}{
+		{"empty", "domains", 0, 0, false},
+		{"short domain", "domains", 2, 0, false},
+		{"short hosts", "hosts", 5, 0, false},
+		{"excess in first read", "domains", 3, 4, false},
+		{"excess after exact read", "domains", 3, 4, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			const data = "a.b\nextra.example\n"
+			r := strings.NewReader(data)
+			var reader io.Reader = r
+			if tc.split {
+				reader = io.MultiReader(io.LimitReader(r, tc.length), r)
+			}
+			body := &countedBody{ReadCloser: io.NopCloser(reader)}
+			factory := func(context.Context, string) *http.Client {
+				return &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+					return &http.Response{StatusCode: 200, ContentLength: tc.length, Body: body}, nil
+				})}
+			}
+			source := filtering.EnrolledSource{Source: filtering.Source{ID: "one", Format: tc.format}, URL: "https://feeds.example/list"}
+			var out bytes.Buffer
+			m, err := prepareHTTPS(context.Background(), []filtering.EnrolledSource{source}, [filtering.MaxSources]io.Writer{&out}, factory)
+			if !errors.Is(err, filtering.ErrInput) || len(m.Sources)+len(m.Runs)+out.Len() != 0 {
+				t.Fatalf("wrong rejection: %+v %v", m, err)
+			}
+			if got := len(data) - r.Len(); got != tc.wantBytes || body.closes != 1 || tc.wantBytes == 0 && body.reads != 0 {
+				t.Fatalf("read %d bytes, want %d (reads=%d closes=%d)", got, tc.wantBytes, body.reads, body.closes)
 			}
 		})
 	}
@@ -242,7 +291,7 @@ func TestFeedResponseTrailers(t *testing.T) {
 }
 
 func TestWorkerRejectsIncompleteFeedBeforeNextRequest(t *testing.T) {
-	for _, fault := range []string{"late-range", "read-failure", "close-failure", "element-rule"} {
+	for _, fault := range []string{"late-range", "read-failure", "close-failure", "element-rule", "short-declaration"} {
 		t.Run(fault, func(t *testing.T) {
 			c := &workerChannel{}
 			binding := filtering.Binding{Policy: strings.Repeat("a", 64), Incarnation: "cold-one", Generation: 5}
@@ -258,6 +307,9 @@ func TestWorkerRejectsIncompleteFeedBeforeNextRequest(t *testing.T) {
 				return &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
 					requests++
 					resp := &http.Response{StatusCode: 200, ContentLength: -1}
+					if fault == "short-declaration" {
+						resp.ContentLength = 2
+					}
 					resp.Body = &terminalBody{resp: resp, fault: fault, onClose: func() { closes++ }}
 					return resp, nil
 				})}
