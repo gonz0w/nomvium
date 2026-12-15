@@ -576,6 +576,7 @@ func TestFilterStoreReceiptValidation(t *testing.T) {
 				if test == "bad-updating" {
 					state.MaxGeneration++
 					state.Phase = "Updating"
+					state.LastAttempt = 100000
 				}
 			default:
 				state.MaxGeneration++
@@ -588,6 +589,7 @@ func TestFilterStoreReceiptValidation(t *testing.T) {
 					state.Operation = "Manual"
 					state.Manual = publisherDigest(nil)
 				} else {
+					state.LastAttempt = 100000
 					m.Runs = []filtering.RunReceipt{{Bytes: 7, Rows: 1, SHA256: publisherDigest([]byte("a.b.\t0\n"))}}
 				}
 				switch test {

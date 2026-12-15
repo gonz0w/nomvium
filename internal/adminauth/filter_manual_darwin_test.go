@@ -76,6 +76,7 @@ func TestFilterWorkspaceCleanupPreservesUncertainStage(t *testing.T) {
 			s.disk.facts[6] = facts
 			next := *s.state
 			next.Phase = "Updating"
+			next.LastAttempt = 100000
 			next.MaxGeneration++
 			if err := s.put(next); err != nil {
 				t.Fatal(err)
