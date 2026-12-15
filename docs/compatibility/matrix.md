@@ -1,5 +1,18 @@
 # Compatibility and evidence
 
+## Durable feed health — 2026-12-15
+
+The [store fixtures](../../internal/adminauth/filter_health_test.go)
+previously admitted eight contradictory timestamp records and twelve
+manual writes that changed feed health or provenance. The
+[ledger checks](../milestones/M3/EDD.md#feed-health-across-generations)
+now refuse those records without writing. A simulated daily cycle reopened
+the store between calls, kept generation 8 after rejection and acknowledged
+generation 10 exactly one day after that attempt. Backward and early calls
+started no work. These macOS arm64 tests used in-memory files and intercepted
+resolver calls. Ledger encoding is unchanged. Native clock behavior, durable
+storage, scheduling and installed recovery remain unverified.
+
 ## Capacity for later feeds — 2026-12-15
 
 With 24 bytes left and three later feeds needing 12 bytes, the

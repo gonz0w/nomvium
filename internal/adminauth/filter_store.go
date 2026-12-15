@@ -149,6 +149,12 @@ func (s *filterState) validate(p *filterPolicy, policy string) bool {
 	if s.Failure != "" && (s.Failure != "source-rejected" || s.Phase != "Clean" && s.Operation != "Manual") {
 		return false
 	}
+	// A rejected or unfinished feed attempt cannot already be a success.
+	// Zero denotes no attempt yet, which is valid before the first refresh.
+	feedInProgress := s.Phase != "Clean" && s.Operation == ""
+	if (feedInProgress || s.Failure != "") && s.LastAttempt <= s.LastSuccess {
+		return false
+	}
 	switch s.Phase {
 	case "Clean":
 		return s.Pending == nil && s.Manifest == nil && s.Manual == "" && s.Operation == ""
@@ -274,6 +280,14 @@ func (s *filterStore) pendingCurrent() bool {
 func (s *filterStore) put(next filterState) error {
 	if s == nil || s.disk == nil || s.state == nil || !next.validate(s.policy, s.policyHash) {
 		return ErrInput
+	}
+	// Clean has no operation marker. Check both sides to cover manual
+	// reservation and the return to Clean after rejection or settlement.
+	if next.Operation == "Manual" || s.state.Operation == "Manual" {
+		if next.LastAttempt != s.state.LastAttempt || next.LastSuccess != s.state.LastSuccess ||
+			next.Failure != s.state.Failure || !slices.Equal(next.Sources, s.state.Sources) {
+			return ErrUnavailable
+		}
 	}
 	if next.Phase == "Pending" {
 		// Pending adds only the candidate and its inputs to the exact

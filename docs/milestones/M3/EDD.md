@@ -360,6 +360,25 @@ writer's confirmed bytes. The operation, generation, acknowledged inputs and
 feed health must still match. Reopening an existing record for recovery
 cannot supply that confirmation.
 
+### Feed health across generations
+
+At startup and before each write, require the last success time to be
+no later than the last attempt. A feed in Updating or Pending, or any
+record carrying `source-rejected`, needs an attempt strictly later than
+the last success. Zero means no such event yet. Equal times are valid
+after successful publication and both can be zero before the first feed.
+Do not reconstruct a missing failure marker from timestamps alone.
+
+Check both sides of every manual transition, including reservation and
+the return to Clean. Preserve the attempt, success, failure and ordered
+source receipts exactly. Refuse contradictory records without repairing
+the ledger. Recovery still owns unfinished work.
+
+Measure the next daily refresh from the last feed attempt, including a
+known rejection. Refuse a backward clock or fewer than 86,400 elapsed
+seconds before reserving another generation. A later successful refresh
+clears the prior rejection and sets success to that attempt's time.
+
 ### Protected name lookups
 
 For each fresh or retained compilation, the publisher builds two lookup

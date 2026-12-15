@@ -95,6 +95,9 @@ Freeze independent literal expectations before implementation:
 | Known-retired worker reports a zero source digest, impossible source count or excess run count | skip manual input and sealing, close once, record rejection, spend the generation and preserve the prior acknowledged policy |
 | Impossible acknowledged counts in Clean or Updating, invalid Pending source or run receipts, or substituted manual provenance | refuse startup and leave stored evidence unchanged |
 | Valid feed or manual Pending state | read for recovery only, refuse normal operation |
+| Rejected or unfinished feed claims no attempt or success at the attempt time, including a rejection carried by a manual job | refuse startup without changing the ledger. Permit manual work before any feed or after a successful feed |
+| Manual reservation, rejection or completion changes either feed timestamp, the rejection marker or an acknowledged receipt | refuse before staging and keep the original writer, ledger and confirmed state |
+| Reopen after feed success and after rejection, then try a backward clock, one second early and at the daily boundary | start no early work. On rejection retain the prior success. Exactly 86,400 seconds after rejection allow a new generation and clear the rejection on success |
 | Feed Pending changes the manual digest, or a manual reservation or candidate has no enrolled management role | refuse startup without rewriting evidence, including on a dual-role policy for a feed digest change |
 | Pending skips Updating, changes its role, generation, acknowledged manual digest or receipts, or follows a replaced or reopened reservation | reject before writing Pending and keep the original record |
 | Reopened Pending with the original candidate and readers | refuse resolver handoff before any file open |
