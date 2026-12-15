@@ -1,5 +1,17 @@
 # Compatibility and evidence
 
+## Filter ledger read buffers — 2026-12-14
+
+On macOS arm64 the [synthetic store tests](../../internal/adminauth/record_store_read_test.go)
+measured the sum of requested buffer lengths from startup through the
+final [ledger replacement](../milestones/M3/EDD.md#filter-ledger-replacement).
+A successful refresh went from 2,955,284 to 25,526 bytes across 36 reads.
+A rejected source went from 2,034,580 to 14,936 bytes across 26 reads
+and kept the previous acknowledgment. Both passes still check for growth,
+short reads, errors and changed content. The shared management and publisher
+reader uses the same sizing rule with each caller's own limit. Native peak
+memory, filesystem behavior and crash recovery remain unverified.
+
 ## Filter publisher directories — 2026-12-14
 
 Before [directory identity checks](../milestones/M3/EDD.md#filter-ledger-replacement),
