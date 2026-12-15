@@ -62,7 +62,7 @@ func TestFeedReadBudgets(t *testing.T) {
 		valid, mixed bool
 	}{
 		{"unknown source overflow", "domains", []int64{full + 4096}, 1, full + 1, false, false},
-		{"aggregate full", "domains", []int64{full, full, full, full, 99}, 4, full, false, false},
+		{"aggregate full", "domains", []int64{full, full, full, full, 99}, 4, full - 2, false, false},
 		{"hosts cannot fit", "hosts", []int64{full, full, full, full - 5, 99}, 4, full - 5, false, false},
 		{"partial budget", "domains", []int64{full, full, full, full - 12, 4096}, 5, 13, false, false},
 		{"declared over budget", "domains", []int64{full, full, full, full - 12, 13}, 5, 0, false, true},
@@ -70,6 +70,10 @@ func TestFeedReadBudgets(t *testing.T) {
 		{"exact declared budget", "domains", []int64{full, full, full, full - 3, 3}, 5, 3, true, true},
 		{"exact hosts budget", "hosts", []int64{full, full, full, full - 6, 6}, 5, 6, true, false},
 		{"exact declared hosts budget", "hosts", []int64{full, full, full, full - 6, 6}, 5, 6, true, true},
+		// With 24 bytes left, feeds six through eight need 3 + 3 + 6.
+		{"declared crowds out later feeds", "hosts", []int64{full, full, full, full - 24, 13, 3, 3, 6}, 5, 0, false, true},
+		{"unknown crowds out later feeds", "hosts", []int64{full, full, full, full - 24, 90, 3, 3, 6}, 5, 13, false, false},
+		{"exact mixed tail", "hosts", []int64{full, full, full, full - 24, 12, 3, 3, 6}, 8, 6, true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var sources []filtering.EnrolledSource
@@ -234,6 +238,95 @@ func TestFeedSortCapacity(t *testing.T) {
 			c, err := filtering.Compile(p, m, readers, strings.NewReader(""), io.Discard, io.Discard, 1)
 			if err != nil || c.Records != 1 {
 				t.Fatalf("publisher rejected valid compacted chunks: %+v %v", c, err)
+			}
+		})
+	}
+}
+
+func TestFeedSortReservations(t *testing.T) {
+	// Fill seven chunks with short duplicate names. The final chunk
+	// must have room for two more sources even after the first ends.
+	short := "::" + strings.Repeat(" a.b", 250) + "\n"
+	aliasLines := func(count int) io.Reader {
+		return &paddedFeed{left: int64(len(short) * count), comment: short}
+	}
+	// A 236-byte name fits the RPZ origin and takes 240 bytes in the run.
+	// After 34952 copies, a 114-byte row leaves two seven-byte rows.
+	long := strings.Repeat(strings.Repeat("a", 63)+".", 3) + strings.Repeat("b", 44)
+	line := ":: " + long + "\n"
+	for _, tc := range []struct {
+		name           string
+		byBytes, exact bool
+	}{
+		{"rows-exact", false, true}, {"rows-short", false, false},
+		{"bytes-exact", true, true}, {"bytes-short", true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			extra := 0
+			if !tc.exact {
+				extra = 1
+			}
+			raw := io.MultiReader(aliasLines(7999),
+				strings.NewReader("::"+strings.Repeat(" a.b", 248+extra)+"\n"))
+			if tc.byBytes {
+				raw = io.MultiReader(aliasLines(7000),
+					&paddedFeed{left: int64(len(line) * 34952), comment: line},
+					strings.NewReader(":: "+long[:110+extra]+"\n"))
+			}
+			if !tc.exact {
+				// The last line proves the job cannot fit, even before EOF.
+				raw = io.MultiReader(raw, errorReader{})
+			}
+			var sources []filtering.EnrolledSource
+			var policy filtering.Policy
+			for i, format := range []string{"hosts", "domains", "hosts"} {
+				id := string(rune('a' + i))
+				sources = append(sources, filtering.EnrolledSource{Source: filtering.Source{ID: id, Format: format}, URL: "https://feeds.example/" + id})
+				policy.Sources = append(policy.Sources, sources[i].Source)
+			}
+			bodies := []io.Reader{raw, strings.NewReader("b.c"), strings.NewReader(":: c.d")}
+			var opened []*countedBody
+			client := func(context.Context, string) *http.Client {
+				return &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+					body := &countedBody{ReadCloser: io.NopCloser(bodies[len(opened)])}
+					opened = append(opened, body)
+					return &http.Response{StatusCode: 200, ContentLength: -1, Body: body}, nil
+				})}
+			}
+			var endpoints [filtering.MaxSources]io.Writer
+			var runs [filtering.MaxSources]bytes.Buffer
+			var readers []io.Reader
+			for i := range endpoints {
+				endpoints[i] = &runs[i]
+				readers = append(readers, &runs[i])
+			}
+			last := &runs[7]
+			m, err := prepareHTTPS(t.Context(), sources, endpoints, client)
+			for _, b := range opened {
+				if b.closes != 1 {
+					t.Fatalf("closed body %d times", b.closes)
+				}
+			}
+			if !tc.exact {
+				if err != filtering.ErrLimit || len(opened) != 1 || len(m.Sources)+len(m.Runs)+last.Len() != 0 {
+					t.Fatalf("requests=%d manifest=%+v final run=%d err=%v", len(opened), m, last.Len(), err)
+				}
+				return
+			}
+			if err != nil || len(opened) != 3 || len(m.Sources) != 3 || len(m.Runs) != 8 ||
+				!strings.HasSuffix(last.String(), "b.c.\t1\nc.d.\t2\n") {
+				t.Fatalf("exact tail refused: requests=%d manifest=%+v err=%v", len(opened), m, err)
+			}
+			want := uint64(3)
+			wantCatalog := filtering.CatalogHeader + "a.b.\t01\tfeed\n"
+			if tc.byBytes {
+				want = 5 // Two additional long names from the final chunk.
+				wantCatalog += long[:110] + ".\t01\tfeed\n" + long + ".\t01\tfeed\n"
+			}
+			var catalog bytes.Buffer
+			c, err := filtering.Compile(policy, m, readers, strings.NewReader(""), &catalog, io.Discard, 1)
+			if err != nil || c.Records != want || catalog.String() != wantCatalog+"b.c.\t02\tfeed\nc.d.\t04\tfeed\n" {
+				t.Fatalf("unexpected publisher result: records=%d catalog=%q err=%v", c.Records, catalog.String(), err)
 			}
 		})
 	}
