@@ -169,10 +169,14 @@ failure even if the bytes match an expected digest. Discard the candidate
 and treat any staged output as unpublished. A known rejection after verified
 cleanup preserves the last acknowledged policy and records the failed attempt.
 
-Apply the smaller of 16 MiB and the remaining 64 MiB aggregate allowance
-before buffering each source. Skip the request and reject the job if even
-one name cannot fit (three bytes for `a.b`, six for `:: a.b`). Apply the
-same read discipline to declared run and retained catalog lengths and the
+Within the 64 MiB job allowance, reserve enough bytes for one name from
+each later source (three bytes for `a.b`, six for `:: a.b`). Release each
+reservation when its source starts. Apply the smaller of 16 MiB and the
+available bytes to both the declared length and the stream before buffering.
+For example, with 24 bytes left and two domain lists and a hosts file still
+to follow, the current source can use at most 12 bytes. Reject a declaration
+of 13 without reading the body. Stop an unknown-length stream on byte 13.
+Apply the same read discipline to declared run and retained catalog lengths and the
 manual input ceiling. Allow one extra byte solely to detect overflow and
 reject it. At the exact limit require actual EOF, including the final trailer
 and close checks. These bounds cover bytes delivered by the input readers.
@@ -205,9 +209,10 @@ ones, through the [workspace checks](#workspace-handoff).
 
 The chunk limits apply before sorting and deduplication. A repeated name takes
 one row and its full encoded size each time. Stop when a name would require
-a ninth chunk. Skip the next HTTPS request when the eighth chunk has no row
-left or fewer than seven bytes free. At the exact limit, still require complete
-input, successful body closure and verified run output.
+a ninth chunk. In the eighth chunk, check after each physical line that
+one row and seven encoded bytes remain for every later source. Otherwise
+reject the job before the next line or HTTPS request. At the exact limit,
+still require complete input, successful body closure and verified run output.
 
 ### Local file reads
 

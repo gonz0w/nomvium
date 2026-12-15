@@ -184,6 +184,9 @@ func (f *lazyFeed) Read(p []byte) (int, error) {
 			resp.ContentLength >= 0 && resp.ContentLength < f.source.Source.MinimumBytes() {
 			return 0, filtering.ErrInput
 		}
+		// Release only this source's share. Later feeds still need room
+		// even when this declaration fits the total bytes left in the job.
+		*f.jobBytesLeft += f.source.Source.MinimumBytes()
 		if resp.ContentLength > *f.jobBytesLeft {
 			return 0, filtering.ErrLimit
 		}
@@ -272,14 +275,15 @@ func prepareHTTPS(ctx context.Context, sources []filtering.EnrolledSource, endpo
 		}
 	}()
 	// Prepare reads sources serially and enforces the streaming limits.
-	// Count actual bytes, including unknown-length feeds, so the next
-	// response can be refused at its headers before any body read.
+	// Mirror its reservations at header time. Charge actual body bytes,
+	// including unknown-length feeds, before checking the next response.
 	jobBytesLeft := int64(filtering.MaxInputBytes)
 	for _, s := range sources {
 		host, e := filtering.EnrollmentHost(s)
 		if e != nil {
 			return filtering.Manifest{}, e
 		}
+		jobBytesLeft -= s.Source.MinimumBytes()
 		f := &lazyFeed{ctx: ctx, source: s, host: strings.TrimSuffix(host, "."), newClient: newClient, jobBytesLeft: &jobBytesLeft}
 		feeds = append(feeds, f)
 		inputs = append(inputs, filtering.Input{Source: s.Source, Reader: f})

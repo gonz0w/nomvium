@@ -257,10 +257,14 @@ func Prepare(inputs []Input, endpoints [MaxSources]io.Writer) (Manifest, error) 
 	if len(inputs) < 1 || len(inputs) > MaxSources {
 		return empty, ErrInput
 	}
+	// Every enrolled source must contribute a name. Release each minimum
+	// only when that source starts, even for unknown-length streams.
+	available := int64(MaxInputBytes)
 	for i, in := range inputs {
 		if !validSource(in.Source) || in.Reader == nil {
 			return empty, ErrInput
 		}
+		available -= in.Source.MinimumBytes()
 		for _, prior := range inputs[:i] {
 			if prior.Source.ID == in.Source.ID {
 				return empty, ErrInput
@@ -273,7 +277,6 @@ func Prepare(inputs []Input, endpoints [MaxSources]io.Writer) (Manifest, error) 
 	var parsed []string
 	rows := make([]string, 0, 4096)
 	encoded := int64(0)
-	total := int64(0)
 	needsChunk := func(size int64) bool {
 		return len(rows) == chunkRecords || encoded+size > MaxRunBytes
 	}
@@ -306,12 +309,9 @@ func Prepare(inputs []Input, endpoints [MaxSources]io.Writer) (Manifest, error) 
 		return nil
 	}
 	for i, in := range inputs {
-		limit := min(MaxSourceBytes, MaxInputBytes-total)
-		if limit < in.Source.MinimumBytes() ||
-			len(result.Runs) == MaxSources-1 && needsChunk(minRunRowBytes) {
-			// Even one name cannot fit. Do not start a lazy HTTPS request.
-			return empty, ErrLimit
-		}
+		available += in.Source.MinimumBytes()
+		limit := min(MaxSourceBytes, available)
+		later := len(inputs) - i - 1
 		// Keep the small source read-ahead even when local files are
 		// consumed in larger blocks.
 		l := newLines(in.Reader, limit, MaxLine+2)
@@ -345,11 +345,17 @@ func Prepare(inputs []Input, endpoints [MaxSources]io.Writer) (Manifest, error) 
 				names++
 			}
 			clear(parsed)
+			// In the last chunk, leave one shortest row per later source.
+			// Check before reading another line or starting another request.
+			if len(result.Runs) == MaxSources-1 && (len(rows)+later > chunkRecords ||
+				encoded+int64(later)*minRunRowBytes > MaxRunBytes) {
+				return empty, ErrLimit
+			}
 		}
 		if names == 0 {
 			return empty, ErrInput
 		}
-		total += l.bytes
+		available -= l.bytes
 		result.Sources = append(result.Sources, Receipt{in.Source, l.bytes, l.digest(), names})
 	}
 	if err := flush(); err != nil {

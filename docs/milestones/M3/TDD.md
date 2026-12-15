@@ -49,6 +49,7 @@ Freeze independent literal expectations before implementation:
 | Wrapped or joined EOF after complete feed, run, manual rules or retained catalog | withhold receipts and candidate even when all bytes and digests match |
 | Unknown-length source exceeds 16 MiB or the remaining aggregate allowance | read at most one excess body byte, close once and withhold the manifest |
 | Four full feeds followed by another source, or only five bytes left for hosts | reject without issuing the fifth request |
+| Eight sources, 24 bytes left for the fifth and three later feeds requiring 12 bytes | refuse a 13-byte declaration before reading, stop an unknown body after 13 bytes and skip all later requests. Accept 12 bytes followed by the three minimum feeds |
 | Aggregate reaches exactly 64 MiB with a known or unknown final length, `a.b` or `:: a.b` and no newline | require clean completion and preserve the last source identity, size, digest and count |
 | Matching run or retained catalog followed by excess data | read only the first trailing byte and return no candidate |
 | 500,000 names across two local runs, retained replay or multi-block manual input | use bounded 32 KiB local refills and preserve all receipts, with no increase in HTTPS read-ahead |
@@ -74,6 +75,7 @@ Freeze independent literal expectations before implementation:
 | Each interior block split of a protected catalog row at the artifact ceiling | accept an exact fit, reject a one-byte excess without buffering a prefix or flushing the prior block |
 | Fresh and retained compilation of 1,024 simple names | compare candidates and allow up to four allocations per row averaged across the fixture, including setup |
 | Two million raw names compact to one row per chunk | verify all eight runs and merge to one trigger, skip any further source request and reject the first excess name |
+| Eighth chunk leaves two rows or 14 bytes for two later sources | compile both exact fits. One row or byte less must stop before another read or request, close once and withhold the manifest |
 | Raw names exceed eight chunks, or omitted names cannot fit the declared runs' remaining rows and bytes | refuse inconsistent receipts at startup and reject an invalid manifest before reading runs or staging compiler output |
 | A source would have to borrow space in a run where it has no row, or multiple sources jointly exceed the available space | reject during merge, withhold sealing, preserve last-good policy and skip native apply |
 | Two sources fill 250,000 rows while another run has space, including a pair among eight sources | accept the exact fit with all source bits and refuse one extra claimed name in the pair |

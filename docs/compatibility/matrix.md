@@ -1,5 +1,21 @@
 # Compatibility and evidence
 
+## Capacity for later feeds — 2026-12-15
+
+With 24 bytes left and three later feeds needing 12 bytes, the
+[intercepted updater](../../internal/feedfetch/completion_test.go)
+previously made seven requests before rejecting the fifth feed's
+13-byte declaration. It now stops at the fifth response headers.
+For an unknown length, application reads fell from 25 bytes to 13.
+The [reservation checks](../milestones/M3/EDD.md#https-feed-completion)
+still admit eight mixed feeds totaling exactly 64 MiB.
+
+With two feeds remaining, a shortage of one row or byte in the final
+sort chunk stopped the next request. Exact fits compiled through the
+publisher with all source bits intact. These macOS arm64 fixtures used
+synthetic bodies. Transport buffering, native resource use and installed
+updates remain unverified.
+
 ## Filter ledger read buffers — 2026-12-14
 
 On macOS arm64 the [synthetic store tests](../../internal/adminauth/record_store_read_test.go)
