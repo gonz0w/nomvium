@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"math"
 	"strings"
 	"sync"
 
@@ -174,11 +175,18 @@ func (s *recordStore) openNode(i int) error {
 }
 
 func (s *recordStore) readNode(i, limit int) ([]byte, error) {
-	first, second := make([]byte, limit+1), make([]byte, limit+1)
-	n, err := s.files.pread(s.held[i], first, 0)
-	if err != nil || n != int(s.facts[i].size) || n < 1 || n > limit {
+	size := s.facts[i].size
+	if size < 1 || size > int64(limit) || size == math.MaxInt {
 		return nil, ErrConfiguration
 	}
+	// Probe one byte beyond the held file's observed size on both passes.
+	want := int(size)
+	first := make([]byte, want+1)
+	n, err := s.files.pread(s.held[i], first, 0)
+	if err != nil || n != want {
+		return nil, ErrConfiguration
+	}
+	second := make([]byte, want+1)
 	m, err := s.files.pread(s.held[i], second, 0)
 	if err != nil || m != n || !bytes.Equal(first[:n], second[:m]) {
 		return nil, ErrConfiguration

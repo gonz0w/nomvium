@@ -108,6 +108,8 @@ Freeze independent literal expectations before implementation:
 | Candidate failure before Pending | last-good state retained; no native call |
 | Cancellation before Updating or during its commit | skip worker launch and retain last-good state and feed health. If Updating committed, durably restore Clean with the generation spent |
 | Clean restore fails after a canceled Updating commit | retain Updating and its owner for recovery with no worker or native effects |
+| Filter startup, successful refresh and source rejection | every policy, enrollment and ledger read uses the observed size plus one byte. Check both passes, transition order and acknowledged generation |
+| Empty or oversized observation, growth, short read, error with data or different bytes on reread | reject invalid sizes before reading and withhold the record on any read mismatch or error |
 | Policy, ledger or enrollment is replaced with identical bytes, or in-memory receipts change, before reservation or during feed or manual rejection | refuse before staging a ledger write. Before reservation start no job. After reservation retain Updating and the original writer |
 | Reopened Updating record followed by an attempted rejection | refuse the Clean write and leave recovery evidence unchanged |
 | Any of the six ledger path directories is replaced before reservation or during feed or manual rejection | withhold the next write even when the policy, ledger and enrollment files match |

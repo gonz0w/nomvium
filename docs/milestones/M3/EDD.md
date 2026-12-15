@@ -483,6 +483,13 @@ an unfinished record cannot authorize a return to Clean. On every transition,
 compare the reopened policy, ledger and enrollment files with their prior
 observations. A byte-identical replacement still stops the write.
 
+For each held policy, ledger and enrollment file, check the observed
+size against the nonempty 32 KiB bound before allocating read buffers.
+Read from offset zero twice, requesting the observed size plus one byte
+each time to detect growth. Require both reads to return exactly the
+observed number of bytes without error and with identical contents.
+Use the same rule for ledger readback after rename.
+
 Keep the six directories on the ledger paths bound to their original
 device, inode, generation, owner, group, mode and flags. Compare the
 reopened directories before each ledger write and check all six named
