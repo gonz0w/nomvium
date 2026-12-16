@@ -1,5 +1,18 @@
 # Compatibility and evidence
 
+## Filter publication completion — 2026-12-16
+
+Before the [completion checks](../milestones/M3/EDD.md#publication-completion),
+both feed and manual [factory jobs](../../internal/adminauth/filter_factory_darwin_test.go)
+lost staging when the simulated ledger changed on resolver return.
+Both now retain the workspace. Sixteen [transaction cases](../../internal/adminauth/filter_refresh_test.go)
+cover file and directory changes, cancellation and delayed deadline delivery
+before resolver handoff and before cleanup. The [ledger tests](../../internal/adminauth/filter_health_test.go)
+reject twelve unrelated transitions that previously passed and still
+accept the exact completion. These macOS arm64 fixtures used synthetic
+inputs and intercepted effects. Native OpenBSD custody, durability,
+recovery and resolver settlement remain unqualified.
+
 ## Feed manifest handoff — 2026-12-15
 
 In the [intercepted factory](../../internal/adminauth/filter_factory_darwin_test.go),

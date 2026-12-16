@@ -217,12 +217,16 @@ func runFilterUpdate(ctx context.Context, s *filterStore, job filterUpdateIO, na
 	if e = s.put(state); e != nil {
 		return e
 	}
-	if filtering.ContextErr(ctx) != nil || !reportMatches() {
+	// Recheck the writer's evidence on both sides of the adapter. The
+	// filesystem observations can themselves outlast the job.
+	pendingReady := func() bool {
+		return filtering.ContextErr(ctx) == nil && s.pendingCurrent() && reportMatches() && filtering.ContextErr(ctx) == nil
+	}
+	if !pendingReady() {
 		return ErrUnavailable
 	}
 	settlement, e := native.apply(ctx, filterPlan{owner: s, candidate: candidate, artifacts: job})
-	// A late return or changed report cannot authorize workspace disposal.
-	if e != nil || settlement == ([32]byte{}) || filtering.ContextErr(ctx) != nil || !reportMatches() {
+	if e != nil || settlement == ([32]byte{}) || !pendingReady() {
 		return ErrUnavailable
 	}
 	if job.close() != nil || !reportMatches() {
@@ -230,7 +234,8 @@ func runFilterUpdate(ctx context.Context, s *filterStore, job filterUpdateIO, na
 	}
 	state = *s.state
 	state.Phase = "Clean"
-	state.Previous = &filterPrevious{Generation: state.AckGeneration, Catalog: state.Catalog, RPZ: state.RPZ, Manual: state.AckManual}
+	previous := state.acknowledged()
+	state.Previous = &previous
 	state.AckGeneration = candidate.Generation
 	state.Catalog = candidate.Catalog
 	state.RPZ = candidate.RPZ

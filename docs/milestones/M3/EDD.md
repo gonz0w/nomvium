@@ -126,16 +126,27 @@ required cleanup. These checks cannot interrupt a call already in progress.
 
 ### Publication completion
 
-For both feed and manual updates, check the job when the resolver adapter
-returns. A nonzero settlement result received after cancellation or expiry
-cannot authorize workspace disposal. Keep the original writer, the sealed
-workspace and the confirmed Pending record for recovery.
+For both feed and manual updates, the publisher checks the writer's
+confirmed Pending bytes, path observations, held lock and absence of
+`filter.next` before calling the resolver adapter and again on its
+successful return. Check the job before and after these observations.
+Drift, cancellation or expiry prevents the next step even with a nonzero
+settlement result. Keep the original writer, the sealed workspace and
+the Pending evidence for recovery. These checks supplement the adapter's
+own checks during installation.
 
 If the job expires during disposal, finish the cleanup attempt and check
 the job again before starting the Clean transition. Keep Pending and the
 writer even when disposal succeeded. Neither case advances the acknowledged
 generation, settlement or feed success time. Report unavailability because
 resolver effects may already have occurred.
+
+Only a Clean record acknowledging the Pending generation, catalog, RPZ,
+manual digest and source receipts can follow Pending. Preserve the
+generation ceiling and copy the former acknowledgement into Previous.
+Feed success uses the reserved attempt time. Manual completion preserves
+the prior feed result. Reject an inconsistent transition before staging
+even if the proposed record would pass startup validation in isolation.
 
 Once the Clean transition starts, complete its normal sync, readback and
 failure handling. Later cancellation cannot undo a confirmed replacement.

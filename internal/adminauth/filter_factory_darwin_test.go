@@ -157,6 +157,7 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 		"retire-cancel", "manual-retire-cancel", "retire-timeout", "retire-unknown",
 		"compile-seal-cancel", "manual-compile-edit-cancel",
 		"apply-return", "manual-apply-return", "cleanup-expiry", "manual-cleanup-expiry",
+		"pending-return", "manual-pending-return",
 		"prelaunch-cancel", "manual-prelaunch-cancel", "manual", "manual-binding", "manual-healthy-binding", "manual-wait", "manual-native",
 		"manual-catalog-count", "manual-catalog-bytes", "reply-error", "manual-reply-error",
 		"manual-catalog-reason", "manual-catalog-protection", "manual-catalog-extra-rule", "manual-catalog-missing-rule",
@@ -297,8 +298,12 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 					manifestChanged = true
 				}
 			}
-			completion := fault == "apply-return" || fault == "cleanup-expiry"
-			if fault == "apply-return" {
+			drift := fault == "pending-return"
+			completion := fault == "apply-return" || fault == "cleanup-expiry" || drift
+			if drift {
+				native.beforeReturn = func() { rootFiles.nodes[filterNames()[8]].facts.inode++ }
+				t.Cleanup(func() { closeFilterWorkFixture(t, j.work) })
+			} else if fault == "apply-return" {
 				native.beforeReturn = cancel
 				t.Cleanup(func() { closeFilterWorkFixture(t, j.work) })
 			}
@@ -601,16 +606,17 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 				}
 			}
 			if completion {
-				if filtering.ContextErr(ctx) == nil || err != ErrUnavailable || !s.pendingCurrent() ||
+				if (filtering.ContextErr(ctx) == nil) != drift || err != ErrUnavailable || s.pendingCurrent() == drift ||
+					!rootFiles.lockHeld || s.state.Phase != "Pending" ||
 					!native.received || native.calls != 1 || waits != 1 || releases != 1 ||
 					strings.Join(rootFiles.trace, ",") != "Updating,Pending" {
-					t.Fatalf("late completion: err=%v native=%d writes=%v", err, native.calls, rootFiles.trace)
+					t.Fatalf("uncertain completion: err=%v native=%d writes=%v", err, native.calls, rootFiles.trace)
 				}
 				dir := filepath.Join(base, "work-8")
-				if fault == "apply-return" {
+				if fault == "apply-return" || drift {
 					entries, err := os.ReadDir(dir)
 					if err != nil || j.closed || j.work.closed || len(entries) != len(j.work.created) || len(entries) == 0 {
-						t.Fatal("late resolver return lost the owned workspace")
+						t.Fatal("resolver return lost the owned workspace")
 					}
 				} else if _, err := os.Stat(dir); !os.IsNotExist(err) || !j.closed || j.uncertain || !j.work.baseCloseTried {
 					t.Fatal("interrupted cleanup did not finish disposal")
