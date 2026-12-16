@@ -1,5 +1,18 @@
 # Compatibility and evidence
 
+## Feed manifest handoff — 2026-12-15
+
+In the [intercepted factory](../../internal/adminauth/filter_factory_darwin_test.go),
+two changed digests reached simulated publication after sealing. A changed
+manual job receipt left the workspace behind. With [separate receipt copies](../milestones/M3/EDD.md#feed-receipts-in-durable-state),
+all three jobs rejected the changes before Pending and disposed of the
+verified workspace. Fifteen [transaction cases](../../internal/adminauth/filter_refresh_test.go)
+also checked changes during retirement, compilation, Pending commit,
+resolver return and cleanup. Late changes left the original Pending
+manifest available for recovery. These macOS arm64 fixtures used synthetic
+data and intercepted process and resolver calls. Native custody, settlement,
+cleanup and recovery still need OpenBSD evidence.
+
 ## Durable feed health — 2026-12-15
 
 The [store fixtures](../../internal/adminauth/filter_health_test.go)

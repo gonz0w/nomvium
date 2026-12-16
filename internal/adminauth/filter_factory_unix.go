@@ -186,29 +186,29 @@ func (j *filterUpdaterJob) admission(s *filterStore) error {
 	}
 	return nil
 }
-func (j *filterUpdaterJob) produce(ctx context.Context) (filtering.Manifest, error) {
+func (j *filterUpdaterJob) produce(ctx context.Context) (*filtering.Manifest, error) {
 	if j.started || j.admission(j.root) != nil || j.root.state.Phase != "Updating" ||
 		j.manualMode != (j.root.state.Operation == "Manual") {
-		return filtering.Manifest{}, ErrNativeQualification
+		return nil, ErrNativeQualification
 	}
 	j.started = true
 	var e error
 	j.work, e = newFilterWork(j.root, j.workCalls)
 	if e != nil {
-		return filtering.Manifest{}, e
+		return nil, e
 	}
 	j.workspacePrepared = true
 	_, charge, ok := j.profile.envelope.charge()
 	if !ok {
-		return filtering.Manifest{}, ErrNativeQualification
+		return nil, ErrNativeQualification
 	}
 	j.charged = charge
 	if e = j.start(ctx); e != nil {
-		return filtering.Manifest{}, e
+		return nil, e
 	}
 	channel, ok := j.child.channel.(publisherDeadlineChannel)
 	if !ok || filtering.ContextErr(ctx) != nil {
-		return filtering.Manifest{}, ErrInput
+		return nil, ErrInput
 	}
 	// The fixed net.Conn permits SetDeadline during I/O. Join the callback
 	// before the original owner begins retirement and closes the channel.
@@ -229,27 +229,27 @@ func (j *filterUpdaterJob) produce(ctx context.Context) (filtering.Manifest, err
 	if j.manualMode {
 		j.hello = filtering.ManualHello{Version: 1, Binding: filtering.ManualBinding{Binding: filtering.Binding{Policy: j.root.policyHash, Incarnation: j.root.policy.Incarnation, Generation: j.root.state.MaxGeneration}, Base: j.root.state.AckGeneration, Manual: j.root.state.AckManual, Catalog: j.root.state.Catalog}, Reference: j.root.policy.Reference, Principal: j.root.policy.Principal}
 		if e = filtering.WriteManualHello(out, j.hello); e != nil {
-			return filtering.Manifest{}, e
+			return nil, e
 		}
 		r, e := filtering.ReadManualResponse(in, j.hello.Binding)
 		if e != nil || filtering.ContextErr(ctx) != nil || r.Kind != "Edit" {
-			return filtering.Manifest{}, ErrInput
+			return nil, ErrInput
 		}
 		j.edit = r.Edit
 		j.manifest = filtering.Manifest{Sources: append([]filtering.Receipt(nil), j.root.state.Sources...)}
-		return j.manifest, nil
+		return &j.manifest, nil
 	}
 	b := filtering.Binding{Policy: j.root.policyHash, Incarnation: j.root.policy.Incarnation, Generation: j.root.state.MaxGeneration}
 	request := filtering.WorkerRequest{Version: 1, Binding: b, Sources: append([]filtering.EnrolledSource(nil), j.root.policy.Sources...)}
 	if e = filtering.WriteWorkerRequest(out, request); e != nil {
-		return filtering.Manifest{}, e
+		return nil, e
 	}
 	response, e := filtering.ReadWorkerResponse(in, b)
 	if e != nil || filtering.ContextErr(ctx) != nil || response.Kind != "Compiled" {
-		return filtering.Manifest{}, ErrInput
+		return nil, ErrInput
 	}
 	j.manifest = *response.Manifest
-	return j.manifest, nil
+	return &j.manifest, nil
 }
 func (j *filterUpdaterJob) start(ctx context.Context) error {
 	if filtering.ContextErr(ctx) != nil {

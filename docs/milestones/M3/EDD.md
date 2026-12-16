@@ -331,6 +331,23 @@ the original order or prove a particular distribution of duplicates.
 
 ### Feed receipts in durable state
 
+Before retiring the child, P copies the ordered source and run receipts
+from the job's reply into separate slices. Bound each list at eight
+entries before copying. The receipt fields contain only immutable strings
+and scalar values. Missing, oversized or failed replies still require
+retirement. Only after known retirement can P validate the captured
+declarations and use them for compilation, Pending and acknowledgment.
+
+Compare the job's current receipt lists with the captured values after
+retirement, at run handoff, after compilation and sealing, and before
+writing Pending. On a mismatch, take the rejection path after verified
+cleanup. A manual rejection still preserves prior feed health. Check
+again after Pending commits, after resolver return and after cleanup.
+A mismatch at those points retains Pending and the writer. Skip any
+resolver call or disposal that has yet to start. These comparisons
+detect observed changes at the boundaries and cannot prove continuous
+custody or independently confirm the provider's contents.
+
 P checks declarations after known worker retirement, before requesting run
 readers, opening manual rules or creating compiler outputs. The compiler
 repeats the checks before reading a run. Require nonzero canonical SHA-256
