@@ -926,6 +926,76 @@ func TestFilterLedgerFailureRetainsWriter(t *testing.T) {
 	}
 }
 
+type filterPendingFiles struct {
+	*filterFilesFixture
+	afterCommit func()
+	onCheck     func()
+}
+
+func (f *filterPendingFiles) close(fd int) error {
+	err := f.filterFilesFixture.close(fd)
+	// After Pending readback, the original writer is the last open file.
+	if f.afterCommit != nil && len(f.fd) == 1 && f.lockHeld && slices.Equal(f.trace, []string{"Updating", "Pending"}) {
+		f.afterCommit()
+		f.afterCommit = nil
+	}
+	return err
+}
+
+func (f *filterPendingFiles) lstat(name string) (verifierFacts, error) {
+	facts, err := f.filterFilesFixture.lstat(name)
+	if name == filterNext && f.onCheck != nil {
+		f.onCheck()
+		f.onCheck = nil
+	}
+	return facts, err
+}
+
+func TestFilterPendingBoundaries(t *testing.T) {
+	for _, point := range []string{"handoff", "return"} {
+		for _, change := range []string{"ledger", "directory", "policy", "enrollment", "lock", "stage", "cancel"} {
+			testFilterInterrupt(t, point+"/"+change, change == "cancel", func(t *testing.T, ctx context.Context, cancel context.CancelFunc) {
+				s, files := newFilterStoreFixture(t)
+				defer s.disk.closeLock()
+				writer := s.disk.held[7]
+				f := &filterPendingFiles{filterFilesFixture: files}
+				s.disk.files = f
+				j, n := &filterJobFixture{store: s}, &filterNativeFixture{}
+				var original []byte
+				drift := func() {
+					names := filterNames()
+					original = bytes.Clone(f.nodes[names[8]].data)
+					switch change {
+					case "stage":
+						f.nodes[filterNext] = &filterNode{}
+					case "cancel":
+						f.onCheck = cancel
+					default:
+						idx := map[string]int{"ledger": 8, "directory": 6, "policy": 3, "enrollment": 9, "lock": 7}[change]
+						node := *f.nodes[names[idx]]
+						node.facts.inode += 10000
+						f.nodes[names[idx]] = &node
+					}
+				}
+				calls := 0
+				if point == "handoff" {
+					f.afterCommit = drift
+				} else {
+					n.beforeReturn = drift
+					calls = 1
+				}
+				err := runFilterRefresh(ctx, s, j, n, 100000)
+				if err != ErrUnavailable || n.calls != calls || j.closed != 0 || !f.lockHeld || s.disk.held[7] != writer ||
+					s.state.Phase != "Pending" || s.state.AckGeneration != 7 || !s.matchesCommit(*s.state) ||
+					!bytes.Equal(original, f.nodes[filterNames()[8]].data) || strings.Join(f.trace, ",") != "Updating,Pending" ||
+					change == "cancel" && filtering.ContextErr(ctx) == nil {
+					t.Fatalf("err=%v calls=%d closed=%d writes=%v", err, n.calls, j.closed, f.trace)
+				}
+			})
+		}
+	}
+}
+
 func TestFilterLedgerRevalidationAfterCleanup(t *testing.T) {
 	for _, step := range []struct {
 		phase, jobFault, writes string

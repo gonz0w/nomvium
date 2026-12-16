@@ -277,6 +277,25 @@ func (s *filterStore) pendingCurrent() bool {
 	return err == nil && held == d.facts[7] && d.nextAbsent()
 }
 
+func (s *filterState) acknowledged() filterPrevious {
+	return filterPrevious{Generation: s.AckGeneration, Catalog: s.Catalog, RPZ: s.RPZ, Manual: s.AckManual}
+}
+
+// Standalone validation also accepts historical Clean records. Only the
+// exact candidate can complete this writer's confirmed Pending transition.
+func (s *filterState) acceptsCompletion(next filterState) bool {
+	success := s.LastAttempt
+	if s.Operation == "Manual" {
+		success = s.LastSuccess
+	}
+	return next.Phase == "Clean" && next.MaxGeneration == s.MaxGeneration &&
+		next.AckGeneration == s.Pending.Generation && next.Catalog == s.Pending.Catalog &&
+		next.RPZ == s.Pending.RPZ && next.AckManual == s.Manual &&
+		slices.Equal(next.Sources, s.Manifest.Sources) &&
+		next.Previous != nil && *next.Previous == s.acknowledged() &&
+		next.LastAttempt == s.LastAttempt && next.LastSuccess == success && next.Failure == s.Failure
+}
+
 func (s *filterStore) put(next filterState) error {
 	if s == nil || s.disk == nil || s.state == nil || !next.validate(s.policy, s.policyHash) {
 		return ErrInput
@@ -311,7 +330,7 @@ func (s *filterStore) put(next filterState) error {
 			return ErrUnavailable
 		}
 	case "Pending":
-		if !s.pendingCurrent() {
+		if !s.pendingCurrent() || !s.state.acceptsCompletion(next) {
 			return ErrUnavailable
 		}
 	default:

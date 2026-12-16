@@ -102,6 +102,7 @@ func TestFilterManualPreservesFeedEvidence(t *testing.T) {
 						if err := s.put(pending); err != nil {
 							t.Fatal(err)
 						}
+						clean.Previous = &filterPrevious{Generation: clean.AckGeneration, Catalog: clean.Catalog, RPZ: clean.RPZ, Manual: clean.AckManual}
 						clean.AckGeneration, clean.AckManual = clean.MaxGeneration, pending.Manual
 					}
 					next = clean
@@ -127,6 +128,74 @@ func TestFilterManualPreservesFeedEvidence(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestFilterPendingCompletion(t *testing.T) {
+	for _, change := range []string{"none", "updating", "old", "maximum", "catalog", "rpz", "manual", "receipt",
+		"missing-previous", "previous", "attempt", "success", "failure"} {
+		t.Run(change, func(t *testing.T) {
+			s, f := newFilterStoreFixture(t)
+			defer s.disk.closeLock()
+			old := *s.state
+			updating := old
+			updating.Phase, updating.MaxGeneration, updating.LastAttempt = "Updating", 8, 100000
+			if err := s.put(updating); err != nil {
+				t.Fatal(err)
+			}
+			pending := filterHealthPending(updating)
+			pending.Pending.Catalog.SHA256 = publisherDigest([]byte("catalog"))
+			pending.Pending.RPZ.SHA256 = publisherDigest([]byte("rpz"))
+			pending.Manifest.Sources[0].SHA256 = publisherDigest([]byte("fresh"))
+			if err := s.put(pending); err != nil {
+				t.Fatal(err)
+			}
+			next := updating
+			next.Phase, next.AckGeneration, next.LastSuccess = "Clean", 8, 100000
+			next.Catalog, next.RPZ = pending.Pending.Catalog, pending.Pending.RPZ
+			next.Sources = slices.Clone(pending.Manifest.Sources)
+			next.Settlement = publisherDigest([]byte("settled"))
+			next.Previous = &filterPrevious{Generation: old.AckGeneration, Catalog: old.Catalog, RPZ: old.RPZ, Manual: old.AckManual}
+			switch change {
+			case "updating":
+				next = updating
+			case "old":
+				next = old
+			case "maximum":
+				next.MaxGeneration++
+			case "catalog":
+				next.Catalog = old.Catalog
+			case "rpz":
+				next.RPZ = old.RPZ
+			case "manual":
+				next.AckManual = publisherDigest(nil)
+			case "receipt":
+				next.Sources = old.Sources
+			case "missing-previous":
+				next.Previous = nil
+			case "previous":
+				next.Previous.Catalog = next.Catalog
+			case "attempt":
+				next.LastAttempt++
+			case "success":
+				next.LastSuccess--
+			case "failure":
+				next.LastSuccess, next.Failure = 0, "source-rejected"
+			}
+			if !next.validate(s.policy, s.policyHash) {
+				t.Fatal("fixture must be valid in isolation")
+			}
+			ledger := f.nodes[filterNames()[8]]
+			err := s.put(next)
+			if change == "none" {
+				if err != nil || !s.ready() || !s.matchesCommit(next) {
+					t.Fatalf("completion refused: %v", err)
+				}
+			} else if err != ErrUnavailable || len(f.trace) != 2 || !f.lockHeld || f.nodes[filterNames()[8]] != ledger ||
+				f.nodes[filterNext] != nil || !s.pendingCurrent() {
+				t.Fatalf("unrelated completion: err=%v writes=%v", err, f.trace)
+			}
+		})
 	}
 }
 

@@ -145,6 +145,10 @@ Freeze independent literal expectations before implementation:
 | Pending commit uncertain | no native call; owner requires recovery |
 | Native failure or settlement/cleanup unknown | Pending retained; next normal update refused |
 | Known clean success | exact candidate/generation acknowledgement only after durable completion |
+| Ledger, directory, policy, enrollment or lock replacement, or a new `filter.next`, after Pending commit or on resolver return | skip the resolver call where still possible and retain the original writer and sealed workspace without advancing Pending |
+| Cancellation or deadline during the last path observation at either boundary | stop before handoff or disposal even with delayed timer delivery |
+| Feed or manual resolver returns settlement after the ledger identity changes | preserve every staged member and withhold Clean after one child retirement |
+| Individually valid proposal returns to Updating, restores old Clean or changes the ceiling, artifacts, manual digest, receipts, Previous or feed health | reject before staging and retain confirmed Pending and the writer |
 | Rollback | new generation, same validation/settlement/cleanup gates |
 | Remove exact exception with a retained feed entry | restore that feed trigger without downloading feeds |
 | Remove manual-only block | remove it, never turn it into feed provenance |
