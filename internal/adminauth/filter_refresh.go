@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"io"
+	"slices"
 	"time"
 
 	"github.com/gonz0w/nomvium/internal/filtering"
@@ -30,7 +31,8 @@ type filterManualReader interface {
 // HTTP/CLI request handlers. The factory/role/FD issuer remains unqualified.
 type filterUpdateIO interface {
 	admission(*filterStore) error
-	produce(context.Context) (filtering.Manifest, error)
+	// Keep the job's report available for comparison through cleanup.
+	produce(context.Context) (*filtering.Manifest, error)
 	// A nil error proves that staging can be reclaimed. Discard is true
 	// when the worker retired after cancellation or expiry.
 	retire(context.Context) (discard bool, err error)
@@ -122,7 +124,19 @@ func runFilterUpdate(ctx context.Context, s *filterStore, job filterUpdateIO, na
 		}
 		return ErrUnavailable
 	}
-	manifest, produceErr := job.produce(ctx)
+	report, produceErr := job.produce(ctx)
+	// Capture the bounded reply before retirement can change it. Even a
+	// missing or oversized reply requires original-child retirement.
+	var manifest filtering.Manifest
+	captured := produceErr == nil && report != nil &&
+		len(report.Sources) <= filtering.MaxSources && len(report.Runs) <= filtering.MaxSources
+	if captured {
+		manifest.Sources = slices.Clone(report.Sources)
+		manifest.Runs = slices.Clone(report.Runs)
+	}
+	reportMatches := func() bool {
+		return captured && slices.Equal(manifest.Sources, report.Sources) && slices.Equal(manifest.Runs, report.Runs)
+	}
 	discard, e := job.retire(ctx)
 	if e != nil {
 		return ErrUnavailable
@@ -145,7 +159,7 @@ func runFilterUpdate(ctx context.Context, s *filterStore, job filterUpdateIO, na
 		}
 		return ErrInput
 	}
-	if produceErr != nil || discard || filtering.ContextErr(ctx) != nil || !s.state.validManifest(policy, manifest) {
+	if discard || filtering.ContextErr(ctx) != nil || !reportMatches() || !s.state.validManifest(policy, manifest) {
 		return reject()
 	}
 	var candidate filtering.Candidate
@@ -162,7 +176,7 @@ func runFilterUpdate(ctx context.Context, s *filterStore, job filterUpdateIO, na
 		manualHash = m.SHA256
 	} else {
 		runs := job.runs()
-		if len(runs) == 0 || len(runs) != len(manifest.Runs) || filtering.ContextErr(ctx) != nil {
+		if len(runs) == 0 || len(runs) != len(manifest.Runs) || filtering.ContextErr(ctx) != nil || !reportMatches() {
 			return reject()
 		}
 		manual, err := job.manual()
@@ -183,18 +197,16 @@ func runFilterUpdate(ctx context.Context, s *filterStore, job filterUpdateIO, na
 		candidate, e = filtering.Compile(policy, manifest, runs, filterStageReader{ctx, io.TeeReader(manual, sum)},
 			filterStageWriter{ctx, catalog}, filterStageWriter{ctx, rpz}, s.state.MaxGeneration)
 		manualHash = hex.EncodeToString(sum.Sum(nil))
-		if manualHash != s.state.AckManual {
+		if e != nil || manualHash != s.state.AckManual || filtering.ContextErr(ctx) != nil || !reportMatches() {
 			return reject()
 		}
-		if e == nil && filtering.ContextErr(ctx) == nil {
-			e = job.seal(ctx, candidate)
-		}
+		e = job.seal(ctx, candidate)
 	}
-	if e != nil || !digestText(manualHash) {
+	if e != nil || !digestText(manualHash) || !reportMatches() {
 		return reject()
 	}
 	if filtering.ContextErr(ctx) != nil || job.admission(s) != nil || native.admission(s) != nil ||
-		job.verifySeal(candidate) != nil || filtering.ContextErr(ctx) != nil {
+		job.verifySeal(candidate) != nil || filtering.ContextErr(ctx) != nil || !reportMatches() {
 		return reject()
 	}
 	state = *s.state
@@ -205,15 +217,15 @@ func runFilterUpdate(ctx context.Context, s *filterStore, job filterUpdateIO, na
 	if e = s.put(state); e != nil {
 		return e
 	}
-	if filtering.ContextErr(ctx) != nil {
+	if filtering.ContextErr(ctx) != nil || !reportMatches() {
 		return ErrUnavailable
 	}
 	settlement, e := native.apply(ctx, filterPlan{owner: s, candidate: candidate, artifacts: job})
-	// A late return cannot authorize disposal of the Pending workspace.
-	if e != nil || settlement == ([32]byte{}) || filtering.ContextErr(ctx) != nil {
+	// A late return or changed report cannot authorize workspace disposal.
+	if e != nil || settlement == ([32]byte{}) || filtering.ContextErr(ctx) != nil || !reportMatches() {
 		return ErrUnavailable
 	}
-	if job.close() != nil {
+	if job.close() != nil || !reportMatches() {
 		return ErrUnavailable
 	}
 	state = *s.state

@@ -240,13 +240,13 @@ func (w filterCancelWriter) Write(p []byte) (int, error) {
 }
 
 func (j *filterJobFixture) admission(*filterStore) error { return nil }
-func (j *filterJobFixture) produce(context.Context) (filtering.Manifest, error) {
+func (j *filterJobFixture) produce(context.Context) (*filtering.Manifest, error) {
 	j.trace = append(j.trace, "produce")
 	if j.store.state.Phase != "Updating" {
-		return filtering.Manifest{}, ErrUnavailable
+		return nil, ErrUnavailable
 	}
 	if j.fault == "source" {
-		return filtering.Manifest{}, filtering.ErrInput
+		return nil, filtering.ErrInput
 	}
 	var endpoints [filtering.MaxSources]io.Writer
 	for i := range endpoints {
@@ -263,6 +263,12 @@ func (j *filterJobFixture) produce(context.Context) (filtering.Manifest, error) 
 	m, e := filtering.Prepare([]filtering.Input{{Source: s, Reader: strings.NewReader(raw)}}, endpoints)
 	if e == nil {
 		switch j.fault {
+		case "missing-report":
+			return nil, nil
+		case "excess-sources":
+			m.Sources = make([]filtering.Receipt, filtering.MaxSources+1)
+		case "excess-runs":
+			m.Runs = make([]filtering.RunReceipt, filtering.MaxSources+1)
 		case "zero-digest":
 			m.Sources[0].SHA256 = strings.Repeat("0", 64)
 		case "source-count":
@@ -276,7 +282,7 @@ func (j *filterJobFixture) produce(context.Context) (filtering.Manifest, error) 
 		}
 	}
 	j.manifest = m
-	return m, e
+	return &j.manifest, e
 }
 func (j *filterJobFixture) retire(context.Context) (bool, error) {
 	j.trace = append(j.trace, "retire")
@@ -386,7 +392,7 @@ type filterCapacityJob struct {
 	raw []string
 }
 
-func (j *filterCapacityJob) produce(context.Context) (filtering.Manifest, error) {
+func (j *filterCapacityJob) produce(context.Context) (*filtering.Manifest, error) {
 	j.trace = append(j.trace, "produce")
 	var endpoints [filtering.MaxSources]io.Writer
 	for i := range endpoints {
@@ -415,7 +421,7 @@ func (j *filterCapacityJob) produce(context.Context) (filtering.Manifest, error)
 		}
 	}
 	j.manifest = m
-	return m, err
+	return &j.manifest, err
 }
 
 func TestFilterHostsReceiptBounds(t *testing.T) {
@@ -520,7 +526,7 @@ func TestFilterSharedRunBudgets(t *testing.T) {
 }
 
 func TestFilterReceiptRejectionAfterRetirement(t *testing.T) {
-	for _, fault := range []string{"zero-digest", "source-count", "run-count", "chunk-count", "chunk-bytes"} {
+	for _, fault := range []string{"missing-report", "excess-sources", "excess-runs", "zero-digest", "source-count", "run-count", "chunk-count", "chunk-bytes"} {
 		t.Run(fault, func(t *testing.T) {
 			s, files := newFilterStoreFixture(t)
 			prior := *s.state
@@ -547,6 +553,81 @@ func TestFilterReceiptRejectionAfterRetirement(t *testing.T) {
 				t.Fatal("rejection did not preserve acknowledged policy and provenance")
 			}
 		})
+	}
+}
+
+func TestFilterManifestHandoff(t *testing.T) {
+	for _, point := range []string{"retire", "compile", "pending", "settlement", "cleanup"} {
+		for _, change := range []string{"source", "run", "replacement"} {
+			t.Run(point+"/"+change, func(t *testing.T) {
+				s, f := newFilterStoreFixture(t)
+				defer s.disk.closeLock()
+				prior := *s.state
+				j := &filterJobFixture{store: s}
+				n := &filterNativeFixture{}
+				var original filtering.Manifest
+				drift := func() {
+					if original.Sources != nil {
+						return
+					}
+					original.Sources = slices.Clone(j.manifest.Sources)
+					original.Runs = slices.Clone(j.manifest.Runs)
+					switch change {
+					case "source":
+						j.manifest.Sources[0].SHA256 = publisherDigest([]byte("other source"))
+					case "run":
+						j.manifest.Runs[0].SHA256 = publisherDigest([]byte("other run"))
+					case "replacement":
+						j.manifest.Sources = slices.Clone(j.manifest.Sources)
+						j.manifest.Sources[0].Bytes++
+					}
+				}
+				switch point {
+				case "retire":
+					j.afterRetire = drift
+				case "compile":
+					j.onCatalogWrite = drift
+				case "pending":
+					f.afterRename = func(phase string) {
+						if phase == "Pending" {
+							drift()
+						}
+					}
+				case "settlement":
+					n.beforeReturn = drift
+				case "cleanup":
+					j.onClose = drift
+				}
+				ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+				defer cancel()
+				err := runFilterRefresh(ctx, s, j, n, 100000)
+				var durable filterState
+				if original.Sources == nil || json.Unmarshal(f.nodes[filterNames()[8]].data, &durable) != nil ||
+					durable.AckGeneration != prior.AckGeneration || !slices.Equal(durable.Sources, prior.Sources) ||
+					durable.Settlement != prior.Settlement || durable.LastSuccess != prior.LastSuccess {
+					t.Fatalf("receipt drift changed acknowledgment: err=%v writes=%v", err, f.trace)
+				}
+				if point == "retire" || point == "compile" {
+					if err != ErrInput || f.lockHeld || j.closed != 1 || n.calls != 0 || j.runsRequested != (point == "compile") ||
+						strings.Join(f.trace, ",") != "Updating,Clean" || durable.Failure != "source-rejected" {
+						t.Fatalf("expected pre-effect rejection: err=%v writes=%v job=%v", err, f.trace, j.trace)
+					}
+					return
+				}
+				wantCalls, wantClosed := 1, 0
+				if point == "pending" {
+					wantCalls = 0
+				}
+				if point == "cleanup" {
+					wantClosed = 1
+				}
+				if err != ErrUnavailable || !f.lockHeld || !s.pendingCurrent() || n.calls != wantCalls || j.closed != wantClosed ||
+					strings.Join(f.trace, ",") != "Updating,Pending" || durable.Manifest == nil ||
+					!slices.Equal(durable.Manifest.Sources, original.Sources) || !slices.Equal(durable.Manifest.Runs, original.Runs) {
+					t.Fatalf("expected original Pending: err=%v writes=%v native=%d closed=%d", err, f.trace, n.calls, j.closed)
+				}
+			})
+		}
 	}
 }
 

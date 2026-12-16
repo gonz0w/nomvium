@@ -146,6 +146,7 @@ func changeFilterWorkspace(t *testing.T, base, change string) {
 func TestFilterActualFactoryInterception(t *testing.T) {
 	for _, scenario := range []string{"none", "source", "binding", "start", "wait", "release", "close", "sync", "readback", "native",
 		"run-unlisted", "run-length", "run-retired-current", "run-retired-unused",
+		"manifest-source", "manifest-run", "manual-manifest-source",
 		"work-input-extra", "manual-work-input-extra",
 		"work-seal-used", "work-seal-unused", "work-seal-extra", "manual-work-seal-extra",
 		"work-commit-timestamp", "work-commit-replacement", "work-commit-extra", "work-commit-scan", "manual-work-commit-extra",
@@ -281,6 +282,21 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 				t.Fatal(err)
 			}
 			j := inv.job
+			manifestFault := strings.HasPrefix(fault, "manifest-")
+			manifestChanged := false
+			if manifestFault {
+				q.onAdmission = func() {
+					if manifestChanged || j.work == nil || j.work.sealed == nil || s.state.Phase != "Updating" {
+						return
+					}
+					if fault == "manifest-run" {
+						j.manifest.Runs[0].SHA256 = publisherDigest([]byte("changed run"))
+					} else {
+						j.manifest.Sources[0].SHA256 = publisherDigest([]byte("changed source"))
+					}
+					manifestChanged = true
+				}
+			}
 			completion := fault == "apply-return" || fault == "cleanup-expiry"
 			if fault == "apply-return" {
 				native.beforeReturn = cancel
@@ -577,6 +593,13 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 				rootFiles.faultPhase, rootFiles.fault = "Clean", "dir-sync"
 			}
 			err = inv.run(ctx)
+			if manifestFault {
+				_, stageErr := os.Stat(filepath.Join(base, "work-8"))
+				if !manifestChanged || err != ErrInput || waits != 1 || releases != 1 || !j.closed || !os.IsNotExist(stageErr) ||
+					strings.Join(rootFiles.trace, ",") != "Updating,Clean" || s.state.Failure != "source-rejected" {
+					t.Fatalf("sealed manifest drift: changed=%t err=%v writes=%v closed=%t stage=%v", manifestChanged, err, rootFiles.trace, j.closed, stageErr)
+				}
+			}
 			if completion {
 				if filtering.ContextErr(ctx) == nil || err != ErrUnavailable || !s.pendingCurrent() ||
 					!native.received || native.calls != 1 || waits != 1 || releases != 1 ||
@@ -795,7 +818,7 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 				if err == nil || s.state.AckGeneration != 7 {
 					t.Fatal("failurepublished")
 				}
-				if fault == "source" || fault == "binding" || fault == "readback" || fault == "prelaunch-cancel" ||
+				if manifestFault || fault == "source" || fault == "binding" || fault == "readback" || fault == "prelaunch-cancel" ||
 					catalogFault || fault == "staged-rules" || fault == "reply-error" || fault == "reply-header" ||
 					fault == "setup-cancel" || runFault || cleanRejection || exchangeCanceled || postlaunchCanceled || compileCanceled || retireFault && fault != "retire-unknown" {
 					if s.state.Phase != "Clean" || rootFiles.lockHeld || native.calls != 0 {
