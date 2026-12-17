@@ -926,29 +926,81 @@ func TestFilterLedgerFailureRetainsWriter(t *testing.T) {
 	}
 }
 
-type filterPendingFiles struct {
+type filterCommitFiles struct {
 	*filterFilesFixture
+	phase       string
 	afterCommit func()
 	onCheck     func()
 }
 
-func (f *filterPendingFiles) close(fd int) error {
+func (f *filterCommitFiles) close(fd int) error {
 	err := f.filterFilesFixture.close(fd)
-	// After Pending readback, the original writer is the last open file.
-	if f.afterCommit != nil && len(f.fd) == 1 && f.lockHeld && slices.Equal(f.trace, []string{"Updating", "Pending"}) {
+	// After readback, the original writer is the last open file.
+	if f.afterCommit != nil && len(f.fd) == 1 && f.lockHeld && len(f.trace) != 0 && f.trace[len(f.trace)-1] == f.phase {
 		f.afterCommit()
 		f.afterCommit = nil
 	}
 	return err
 }
 
-func (f *filterPendingFiles) lstat(name string) (verifierFacts, error) {
+func (f *filterCommitFiles) lstat(name string) (verifierFacts, error) {
 	facts, err := f.filterFilesFixture.lstat(name)
 	if name == filterNext && f.onCheck != nil {
 		f.onCheck()
 		f.onCheck = nil
 	}
 	return facts, err
+}
+
+func TestFilterWorkerReservation(t *testing.T) {
+	for _, point := range []string{"reserved", "retired", "rejected", "compile"} {
+		for _, change := range []string{"ledger", "policy", "enrollment", "directory", "lock", "stage"} {
+			t.Run(point+"/"+change, func(t *testing.T) {
+				s, files := newFilterStoreFixture(t)
+				defer s.disk.closeLock()
+				writer := s.disk.held[7]
+				f := &filterCommitFiles{filterFilesFixture: files, phase: "Updating"}
+				s.disk.files = f
+				ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+				defer cancel()
+				j, n := &filterJobFixture{store: s}, &filterNativeFixture{}
+				var original []byte
+				drift := func() {
+					original = bytes.Clone(f.nodes[filterNames()[8]].data)
+					f.replaceInput(change)
+				}
+				switch point {
+				case "reserved":
+					f.afterCommit = drift
+				case "retired":
+					j.afterRetire = drift
+				case "rejected":
+					j.fault, j.afterRetire = "source", drift
+				case "compile":
+					j.onCatalogWrite = func() { drift(); cancel() }
+				}
+				err := runFilterRefresh(ctx, s, j, n, 100000)
+				if err != ErrUnavailable || n.calls != 0 || j.closed != 0 || !f.lockHeld || s.disk.held[7] != writer ||
+					s.state.Phase != "Updating" || !s.matchesCommit(*s.state) || !bytes.Equal(original, f.nodes[filterNames()[8]].data) ||
+					!slices.Equal(f.trace, []string{"Updating"}) || point == "reserved" && len(j.trace) != 0 ||
+					point != "compile" && j.runsRequested {
+					t.Fatalf("err=%v job=%v runs=%t closed=%d writes=%v", err, j.trace, j.runsRequested, j.closed, f.trace)
+				}
+			})
+		}
+	}
+}
+
+func (f *filterFilesFixture) replaceInput(change string) {
+	if change == "stage" {
+		f.nodes[filterNext] = &filterNode{}
+		return
+	}
+	idx := map[string]int{"ledger": 8, "directory": 6, "policy": 3, "enrollment": 9, "lock": 7}[change]
+	name := filterNames()[idx]
+	node := *f.nodes[name]
+	node.facts.inode += 10000
+	f.nodes[name] = &node
 }
 
 func TestFilterPendingBoundaries(t *testing.T) {
@@ -958,23 +1010,16 @@ func TestFilterPendingBoundaries(t *testing.T) {
 				s, files := newFilterStoreFixture(t)
 				defer s.disk.closeLock()
 				writer := s.disk.held[7]
-				f := &filterPendingFiles{filterFilesFixture: files}
+				f := &filterCommitFiles{filterFilesFixture: files, phase: "Pending"}
 				s.disk.files = f
 				j, n := &filterJobFixture{store: s}, &filterNativeFixture{}
 				var original []byte
 				drift := func() {
-					names := filterNames()
-					original = bytes.Clone(f.nodes[names[8]].data)
-					switch change {
-					case "stage":
-						f.nodes[filterNext] = &filterNode{}
-					case "cancel":
+					original = bytes.Clone(f.nodes[filterNames()[8]].data)
+					if change == "cancel" {
 						f.onCheck = cancel
-					default:
-						idx := map[string]int{"ledger": 8, "directory": 6, "policy": 3, "enrollment": 9, "lock": 7}[change]
-						node := *f.nodes[names[idx]]
-						node.facts.inode += 10000
-						f.nodes[names[idx]] = &node
+					} else {
+						f.replaceInput(change)
 					}
 				}
 				calls := 0

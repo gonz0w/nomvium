@@ -258,13 +258,20 @@ func filterLedgerNodeMatches(prior, current verifierFacts) bool {
 	return current.links > 0 && filterIdentity(prior, current)
 }
 
-// Keep the identities observed at Pending through resolver publication. The
-// ledger, policy and enrollment files must stay fixed while product files in
-// the same directories rotate. Never reopen or acquire another writer here.
 func (s *filterStore) pendingCurrent() bool {
+	return s.state != nil && s.state.Phase == "Pending" && s.state.Pending != nil && s.writerCurrent()
+}
+
+func (s *filterStore) updatingCurrent() bool {
+	return s.state != nil && s.state.Phase == "Updating" && s.writerCurrent()
+}
+
+// Keep the identities observed at the last confirmed transition through
+// worker execution and resolver publication. Product files in the same
+// directories can rotate. Never reopen or acquire another writer here.
+func (s *filterStore) writerCurrent() bool {
 	d := s.disk
-	if d.uncertain || d.held[7] < 0 || s.state == nil || s.state.Phase != "Pending" ||
-		s.state.Pending == nil || !s.matchesCommit(*s.state) {
+	if d.uncertain || d.held[7] < 0 || !s.matchesCommit(*s.state) {
 		return false
 	}
 	for i, name := range filterNames() {

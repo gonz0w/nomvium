@@ -527,6 +527,15 @@ No positive installed native capability is supplied by these source changes.
 
 ### Filter ledger replacement
 
+For both worker roles, compare Updating with this writer's confirmed
+bytes and check the named ledger inputs, original held lock and absence
+of `filter.next` after worker admission, before launch, before sending
+the request, after retirement and before disposal on rejection. Use the
+same identity checks as for Pending. If a check fails, retain Updating,
+the writer and any workspace for recovery. Withhold further handoffs.
+An already launched child still requires bounded retirement. These
+observations do not establish continuous custody.
+
 Before a feed refresh or manual edit reserves a generation, require the
 in-memory Clean record to match the canonical bytes read at startup.
 Subsequent transitions, including rejection and cancellation restore,

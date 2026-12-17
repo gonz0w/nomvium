@@ -115,6 +115,14 @@ func runFilterUpdate(ctx context.Context, s *filterStore, job filterUpdateIO, na
 		releaseWriter = true
 		return nil
 	}
+	// Finish worker admission before the last cancellation check. Until
+	// produce starts, we can still restore the unused daily attempt.
+	if filtering.ContextErr(ctx) == nil && job.admission(s) != nil {
+		return ErrUnavailable
+	}
+	if !s.updatingCurrent() {
+		return ErrUnavailable
+	}
 	if filtering.ContextErr(ctx) != nil {
 		// No worker was invoked. Keep the reserved generation and restore
 		// the prior attempt and acknowledged state through a durable write.
@@ -138,11 +146,13 @@ func runFilterUpdate(ctx context.Context, s *filterStore, job filterUpdateIO, na
 		return captured && slices.Equal(manifest.Sources, report.Sources) && slices.Equal(manifest.Runs, report.Runs)
 	}
 	discard, e := job.retire(ctx)
-	if e != nil {
+	if e != nil || !s.updatingCurrent() {
 		return ErrUnavailable
 	}
 	reject := func() error {
-		if job.close() != nil {
+		// Compilation or sealing can fail after the retirement check.
+		// Keep the workspace for recovery if the reservation was lost.
+		if !s.updatingCurrent() || job.close() != nil {
 			return ErrUnavailable
 		}
 		next := *s.state
