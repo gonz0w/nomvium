@@ -158,6 +158,9 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 		"compile-seal-cancel", "manual-compile-edit-cancel",
 		"apply-return", "manual-apply-return", "cleanup-expiry", "manual-cleanup-expiry",
 		"pending-return", "manual-pending-return",
+		"reservation-work", "manual-reservation-work", "reservation-launch", "manual-reservation-launch",
+		"reservation-request", "manual-reservation-request", "reservation-release", "manual-reservation-release",
+		"workspace-cancel", "manual-workspace-cancel",
 		"prelaunch-cancel", "manual-prelaunch-cancel", "manual", "manual-binding", "manual-healthy-binding", "manual-wait", "manual-native",
 		"manual-catalog-count", "manual-catalog-bytes", "reply-error", "manual-reply-error",
 		"manual-catalog-reason", "manual-catalog-protection", "manual-catalog-extra-rule", "manual-catalog-missing-rule",
@@ -165,7 +168,7 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 		"manual-reject-sync", "manual-complete-sync"} {
 		checkDeadline := strings.HasSuffix(scenario, "setup-cancel") || strings.HasSuffix(scenario, "postlaunch-cancel") ||
 			strings.HasSuffix(scenario, "reply-header") || strings.HasSuffix(scenario, "apply-return") ||
-			strings.HasSuffix(scenario, "cleanup-expiry")
+			strings.HasSuffix(scenario, "cleanup-expiry") || strings.HasSuffix(scenario, "workspace-cancel")
 		testFilterInterrupt(t, scenario, checkDeadline, func(t *testing.T, ctx context.Context, cancel context.CancelFunc) {
 			fault, manualMode := strings.CutPrefix(scenario, "manual")
 			if manualMode {
@@ -283,6 +286,14 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 				t.Fatal(err)
 			}
 			j := inv.job
+			if fault == "workspace-cancel" {
+				q.onAdmission = func() {
+					if s.state.Phase == "Updating" && j.work == nil {
+						cancel()
+						q.onAdmission = nil
+					}
+				}
+			}
 			manifestFault := strings.HasPrefix(fault, "manifest-")
 			manifestChanged := false
 			if manifestFault {
@@ -406,6 +417,21 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 				return nil // Native fsync is not executed or qualified by this fixture.
 			}}
 			channel := &filterChannelFixture{fault: fault}
+			reservationPoint, reservationFault := strings.CutPrefix(fault, "reservation-")
+			if reservationFault {
+				t.Cleanup(func() { closeFilterWorkFixture(t, j.work) })
+				switch reservationPoint {
+				case "work":
+					q.onAdmission = func() {
+						if s.state.Phase == "Updating" && j.work == nil {
+							rootFiles.replaceInput("enrollment")
+							q.onAdmission = nil
+						}
+					}
+				case "launch":
+					channel.onDeadline = func() { rootFiles.replaceInput("ledger") }
+				}
+			}
 			if setupCanceled {
 				channel.onDeadline = cancel
 			}
@@ -541,6 +567,9 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 				if postlaunchCanceled {
 					cancel()
 				}
+				if fault == "reservation-request" {
+					rootFiles.replaceInput("policy")
+				}
 				return &os.Process{Pid: 321}, nil // No native process is created/adopted.
 			}, wait4: func(pid int, status *syscall.WaitStatus, _ int, _ *syscall.Rusage) (int, error) {
 				waits++
@@ -587,6 +616,9 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 					return ErrUnavailable
 				}
 				released = true
+				if fault == "reservation-release" {
+					rootFiles.replaceInput("stage")
+				}
 				if workspace && point == "input" {
 					changeFilterWorkspace(t, base, change)
 					changedWorkspace = true
@@ -598,6 +630,43 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 				rootFiles.faultPhase, rootFiles.fault = "Clean", "dir-sync"
 			}
 			err = inv.run(ctx)
+			if fault == "workspace-cancel" {
+				_, stageErr := os.Stat(filepath.Join(base, "work-8"))
+				if filtering.ContextErr(ctx) == nil || err != ErrUnavailable || j.work != nil || j.started ||
+					starts != 0 || channel.writes != 0 || native.calls != 0 || !os.IsNotExist(stageErr) ||
+					s.state.Phase != "Clean" || s.state.MaxGeneration != 8 || rootFiles.lockHeld ||
+					strings.Join(rootFiles.trace, ",") != "Updating,Clean" || !manualMode && s.state.LastAttempt != 0 {
+					t.Fatalf("unused reservation: err=%v started=%t writes=%v", err, j.started, rootFiles.trace)
+				}
+			}
+			if reservationFault {
+				wantStarts, wantWrites := 0, 0
+				if reservationPoint == "request" || reservationPoint == "release" {
+					wantStarts = 1
+				}
+				if reservationPoint == "release" {
+					wantWrites = 1
+				}
+				dir := filepath.Join(base, "work-8")
+				entries, stageErr := os.ReadDir(dir)
+				if err != ErrUnavailable || s.state.Phase != "Updating" || !rootFiles.lockHeld ||
+					strings.Join(rootFiles.trace, ",") != "Updating" || native.calls != 0 || manualOpens != 0 || j.closed ||
+					starts != wantStarts || waits != starts || releases != starts || channel.writes != wantWrites {
+					t.Fatalf("reservation drift: err=%v calls=%d/%d/%d writes=%d opens=%d closed=%t trace=%v",
+						err, starts, waits, releases, channel.writes, manualOpens, j.closed, rootFiles.trace)
+				}
+				if reservationPoint == "work" {
+					if j.work != nil || !os.IsNotExist(stageErr) || channel.closeCount != 0 {
+						t.Fatal("created workspace after reservation drift")
+					}
+				} else if stageErr != nil || j.work == nil || j.work.closed || len(entries) != len(j.work.created) ||
+					channel.closeCount != 1 || !j.temporary[0].attempted || !j.temporary[1].attempted {
+					t.Fatal("lost staged workspace or failed to retire endpoints")
+				}
+				if (reservationPoint == "request" || reservationPoint == "launch") && (!j.uncertain || j.charged == 0) {
+					t.Fatal("refunded unresolved worker setup")
+				}
+			}
 			if manifestFault {
 				_, stageErr := os.Stat(filepath.Join(base, "work-8"))
 				if !manifestChanged || err != ErrInput || waits != 1 || releases != 1 || !j.closed || !os.IsNotExist(stageErr) ||
@@ -824,7 +893,7 @@ func TestFilterActualFactoryInterception(t *testing.T) {
 				if err == nil || s.state.AckGeneration != 7 {
 					t.Fatal("failurepublished")
 				}
-				if manifestFault || fault == "source" || fault == "binding" || fault == "readback" || fault == "prelaunch-cancel" ||
+				if manifestFault || fault == "source" || fault == "binding" || fault == "readback" || fault == "prelaunch-cancel" || fault == "workspace-cancel" ||
 					catalogFault || fault == "staged-rules" || fault == "reply-error" || fault == "reply-header" ||
 					fault == "setup-cancel" || runFault || cleanRejection || exchangeCanceled || postlaunchCanceled || compileCanceled || retireFault && fault != "retire-unknown" {
 					if s.state.Phase != "Clean" || rootFiles.lockHeld || native.calls != 0 {

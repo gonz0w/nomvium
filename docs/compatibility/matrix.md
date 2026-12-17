@@ -1,5 +1,19 @@
 # Compatibility and evidence
 
+## Filter worker reservations — 2026-12-17
+
+The [intercepted factory](../../internal/adminauth/filter_factory_darwin_test.go)
+previously opened compiler inputs in all eight feed and manual cases with
+changed reservations. It now stops before workspace creation, launch,
+request or input handoff according to when the change is observed. Four
+cancellation and delayed deadline cases preserved the unused attempt.
+The [transaction tests](../../internal/adminauth/filter_refresh_test.go)
+also stopped all 24 combinations of reservation changes and handoff or
+rejection boundaries. See [worker ownership](../milestones/M3/UPDATER-OWNERSHIP.md).
+These macOS arm64 tests used synthetic files and intercepted process and
+channel operations. OpenBSD custody, resource accounting, recovery and
+resolver settlement remain unqualified.
+
 ## Filter publication completion — 2026-12-16
 
 Before the [completion checks](../milestones/M3/EDD.md#publication-completion),

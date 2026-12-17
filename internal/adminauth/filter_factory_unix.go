@@ -187,7 +187,9 @@ func (j *filterUpdaterJob) admission(s *filterStore) error {
 	return nil
 }
 func (j *filterUpdaterJob) produce(ctx context.Context) (*filtering.Manifest, error) {
-	if j.started || j.admission(j.root) != nil || j.root.state.Phase != "Updating" ||
+	// runFilterUpdate has just checked admission, the confirmed reservation
+	// and the deadline. No further setup precedes workspace creation.
+	if j.started || j.root.state.Phase != "Updating" ||
 		j.manualMode != (j.root.state.Operation == "Manual") {
 		return nil, ErrNativeQualification
 	}
@@ -205,6 +207,12 @@ func (j *filterUpdaterJob) produce(ctx context.Context) (*filtering.Manifest, er
 	j.charged = charge
 	if e = j.start(ctx); e != nil {
 		return nil, e
+	}
+	// A launched child still requires original-child retirement, even if
+	// the reservation changed before we could send its first request.
+	if !j.root.updatingCurrent() {
+		j.uncertain = true
+		return nil, ErrUnavailable
 	}
 	channel, ok := j.child.channel.(publisherDeadlineChannel)
 	if !ok || filtering.ContextErr(ctx) != nil {
@@ -316,11 +324,11 @@ func (j *filterUpdaterJob) start(ctx context.Context) error {
 		}
 	}
 	attr := &os.ProcAttr{Dir: "/", Env: []string{"PATH=/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin:/usr/local/sbin", "LANG=C"}, Files: files, Sys: &syscall.SysProcAttr{Setpgid: true, Credential: &syscall.Credential{Uid: uid, Gid: gid, Groups: []uint32{gid}}}}
-	if j.admission(j.root) != nil {
+	if j.admission(j.root) != nil || !j.root.updatingCurrent() {
 		setupErr = ErrUnavailable
 	}
-	canceledBeforeStart := setupErr == nil && filtering.ContextErr(ctx) != nil
-	if setupErr == nil && !canceledBeforeStart {
+	suppressed := setupErr != nil || filtering.ContextErr(ctx) != nil
+	if !suppressed {
 		child.process, e = start(publisherEntryPath, []string{publisherEntryPath, role}, attr)
 		if child.process != nil {
 			child.startPID = child.process.Pid
@@ -345,7 +353,7 @@ func (j *filterUpdaterJob) start(ctx context.Context) error {
 	if j.temporary[0].close() != nil {
 		setupErr = ErrUnavailable
 	}
-	if canceledBeforeStart {
+	if suppressed {
 		if j.child.closeChannel() && setupErr == nil {
 			j.startSuppressed = true
 			return ErrUnavailable

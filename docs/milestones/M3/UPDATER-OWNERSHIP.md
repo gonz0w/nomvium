@@ -23,7 +23,9 @@ alone cannot establish timely completion.
 
 If P observes cancellation before Updating for an eligible attempt, it leaves
 the durable state alone.
-If Updating commits before P observes cancellation and no worker has started,
+Finish worker admission and [check the reservation](EDD.md#filter-ledger-replacement)
+before starting workspace creation. If Updating commits and P observes
+cancellation by the end of those checks with the reservation still current,
 P durably restores the prior Clean state while keeping the reserved generation
 spent. The daily feed attempt remains available. Failure to persist this
 transition retains ownership for recovery.
@@ -37,6 +39,12 @@ before process launch. If launch is suppressed and all temporary endpoints
 close successfully, dispose of the verified workspace through the same
 rejection path. An uncertain endpoint close retains the owner and the stage.
 If cancellation is already visible after launch, withhold the worker request.
+When the reservation changes during channel setup, suppress launch, attempt
+each endpoint close once and retain staging. If it changes during launch,
+withhold the request and still attempt the original wait, release and channel
+cleanup. Keep the original owner and outstanding charge on uncertainty.
+After retirement, check Updating before consuming output or disposing of a
+rejected workspace. A failed check cannot authorize a Clean rejection.
 During the exchange, cancellation advances the channel deadline to wake a
 blocked read or write. If the update fails, the initial deadline still
 applies. Join the deadline callback before the original owner waits, releases

@@ -116,6 +116,9 @@ Freeze independent literal expectations before implementation:
 | F retired but P sees a forged override digest | no authority; P reads/enforces actual trusted rules |
 | Candidate failure before Pending | last-good state retained; no native call |
 | Cancellation before Updating or during its commit | skip worker launch and retain last-good state and feed health. If Updating committed, durably restore Clean with the generation spent |
+| Feed or manual admission observes cancellation or the exact deadline before workspace creation | start no job, restore Clean with the reserved generation spent and preserve the daily attempt even before timer delivery |
+| Ledger, policy, enrollment, directory or lock replacement or unexpected `filter.next` after reservation, at retirement or during failed compilation | withhold the next handoff or rejection cleanup and retain Updating, the writer and existing staging |
+| Reservation changes during worker admission, channel setup, process launch or original release in either role | respectively skip workspace creation, suppress launch, withhold the request or skip compiler inputs. Attempt each acquired endpoint close once, retire any launched original child and retain existing staging without writing Clean |
 | Clean restore fails after a canceled Updating commit | retain Updating and its owner for recovery with no worker or native effects |
 | Filter startup, successful refresh and source rejection | every policy, enrollment and ledger read uses the observed size plus one byte. Check both passes, transition order and acknowledged generation |
 | Empty or oversized observation, growth, short read, error with data or different bytes on reread | reject invalid sizes before reading and withhold the record on any read mismatch or error |
