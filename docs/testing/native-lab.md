@@ -4,6 +4,10 @@ Status: M1 research spike authorized by the maintainer on 2026-10-08.
 Related: [M1 scope](../milestones/M1/README.md),
 [Test Design](../milestones/M1/TDD.md), [compatibility](../compatibility/matrix.md).
 
+For the separate OpenBSD 8.0/amd64 four-VM client matrix on Apple silicon,
+use the [scope lab](openbsd80-scope.md). It has its own installation and
+snapshot targets. The existing 7.9 research inputs remain unchanged.
+
 ## Fixed startup interruption and sampled guard qualification
 
 The [scoped failure Test Design](../milestones/M1/NATIVE-CONTROL-FAILURE-TDD.md)

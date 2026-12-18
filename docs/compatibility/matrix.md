@@ -1,5 +1,15 @@
 # Compatibility and evidence
 
+## Stock OpenBSD 8.0 scope pilot — 2026-12-18
+
+The [four-guest QEMU lab](../testing/openbsd80-scope.md) ran Unbound 1.26.1
+and NSD 4.15.2 on the unpatched amd64 release under TCG. The existing replay
+checked 48 exchanges over UDP and TCP on both address families, including
+16 reachable-listener refusals with extended DNS errors enabled. Earlier
+timeouts and header-only refusals remain failed. Paired QEMU captures
+matched across all three links. Per-case upstream silence, full native
+qualification, deployment and performance remain open.
+
 ## Filter worker reservations — 2026-12-17
 
 The [intercepted factory](../../internal/adminauth/filter_factory_darwin_test.go)

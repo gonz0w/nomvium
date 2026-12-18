@@ -1,0 +1,158 @@
+# OpenBSD 8.0 scope lab on Apple silicon
+
+This [#58](https://github.com/gonz0w/nomvium/issues/58) development fixture
+runs stock OpenBSD/amd64 under QEMU TCG. It exercises the
+[reachable listener matrix](../milestones/M1/NAMESPACE-ACL-TDD.md).
+Keep the [7.9 continuity lab](native-lab.md) and its receipts separate.
+This release-only image has no syspatches. Never expose it to a live network
+or reuse it for deployment, load qualification or installer acceptance.
+
+## Prepare one base
+
+Use a clean checkout with a locally verifiable signed tip, author DCO,
+`origin/main`, the repository Go wrapper and Python environment, Homebrew
+QEMU under `/opt/homebrew` and xorriso. Check free memory for four 2 GiB
+guests plus QEMU and the host. Follow [storage gates](../engineering/storage.md)
+for concurrent work first. The example uses a 20 GB aggregate budget with
+12 GB peak growth for installation (including one 8 GiB sparse disk, release
+inputs and a temporary CD). Recalculate if retained output or demand changes.
+
+Use a signed contributor checkout when the local trust store cannot verify
+GitHub's squash signature. Preserve the reviewed tip alongside the sealed
+base for repeat runs. Never bypass the signature check.
+
+Acquire these seven files once from the
+[release mirror](https://cdn.openbsd.org/pub/OpenBSD/8.0/amd64/).
+The host fetch is separate from both offline QEMU commands.
+
+```sh
+(
+  set -eu
+  umask 077
+  mkdir .tools/openbsd80
+  cd .tools/openbsd80
+  for name in SHA256.sig miniroot80.img INSTALL.amd64 bsd bsd.mp bsd.rd base80.tgz
+  do
+    curl --fail --show-error --silent --proto '=https' --max-filesize 600000000 \
+      --max-time 600 -o "$name" "https://cdn.openbsd.org/pub/OpenBSD/8.0/amd64/$name"
+    chmod 400 "$name"
+  done
+)
+make lab80-image IMAGE_OUTPUT_BUDGET_BYTES=20000000000 IMAGE_PEAK_BYTES=12000000000
+```
+
+The [media verifier](../../tools/lab80-media/main.go) pins the amd64
+manifest and verifies its embedded signature using the
+[8.0 base key](https://www.openbsd.org/80.html). Every selected file must
+match before launch. The installer has no NIC. It receives the verified
+miniroot and a read-only ISO with sets and a disabled-login response.
+Require successful installation, relink, halt, independent supervisor
+teardown and unchanged inputs. Retain the printed run directory under
+`.tools/scope80-runs` privately. Record its UUID and the `disk_sha256`
+from the successful `report.json` separately for reuse.
+
+## Run the matrix
+
+Use the recorded values below. Reserve another 2 GB of transient growth for
+this short fixture with four copy-on-write snapshots, CD, captures and logs.
+The budget is a preflight estimate. Monitor free space and stop on pressure.
+
+```sh
+LAB80_IMAGE="$install_uuid" LAB80_SHA256="$disk_sha256" \
+  make native-lab80 IMAGE_OUTPUT_BUDGET_BYTES=20000000000 IMAGE_PEAK_BYTES=2000000000
+```
+
+The [controller](../../tools/scope-lab.py) boots four single-user snapshots
+with private Unix sockets for serial, QMP and three point-to-point Ethernet
+links. There is no host bridge, forwarding, guest default route or shared
+directory. Only the private socket directory lives in `/private/tmp`.
+The [guest setup](../../tools/native/scope80.sh) uses stock Unbound and two
+NSD processes on a separate VM. The two NSDs share a kernel and use
+different ports. Guests use synthetic addresses only.
+
+| Peer | IPv4 | IPv6 | Path |
+| --- | --- | --- | --- |
+| Allowed | 10.58.1.2 | fd58:1::2 | Direct |
+| Denied | 10.58.2.2 | fd58:2::2 | Host routes through 10.58.2.1 and fd58:2::1 |
+| Resolver listener | 10.58.1.1 | fd58:1::1 | Port 15353 for both clients |
+| Authorities | 10.58.3.2 | — | Default 15454, private 15455 |
+
+A guest-local veb connects the two client links to a single resolver
+vport with both subnet addresses. IP forwarding remains off. The upstream
+link is separate. Enable extended DNS errors in this fixture to exercise
+Unbound's [EDNS refusal path](https://github.com/NLnetLabs/unbound/blob/release-1.26.1/daemon/worker.c#L1244-L1264).
+A header-only refusal fails the existing echoed-question requirement.
+
+Each of the four lanes starts a new resolver against the same fixture
+generation. The [client](../../tools/scope-client/main.go) binds its source
+and makes one attempt with a five-second deadline. The host retains raw
+questions and replies, including TCP lengths, and runs `scope-clients`
+on all 96 messages. Console logs include process output and endpoints.
+Each supervisor owns one QEMU process group, with a 1,800-second bound,
+controller EOF cleanup and a separate teardown receipt. The controller
+uses a 1,700-second deadline. A failed or interrupted run is incomplete.
+Inspect each teardown receipt before reuse or removal. Keep failed evidence
+and the sealed disk private. Never commit the run directory.
+
+The lab operator owns the run directory. The controller removes the
+temporary ISO and generated client after confirmed teardown, including
+on failed attempts. The receipt includes retained allocation before
+writing the report and free bytes on that volume. Hold uncertain
+teardowns, failed installs and incident inputs until diagnosis and
+explicit cleanup review. After evidence review, retain the compact
+reports, logs, public fixtures and small synthetic captures for #58.
+Keep one canonical base and its release inputs until superseded and all
+dependent work has ended. Review those exact paths before removal.
+
+QEMU records both ends of each link. After teardown the controller checks
+classic Ethernet PCAP framing, complete records, equal packet bytes and
+multiplicities, up to 4 MiB and 4,096 frames per file. The limits apply
+during replay. Timestamps on separate emulators are not synchronized.
+Matched frames alone cannot establish loss-free capture, per-case silence
+or warm cache lifetime. Do not feed these logs to the separate synchronized
+OpenBSD tcpdump analyzer as if they were native sensor receipts.
+
+## Pilot evidence, 2026-12-18
+
+The installer at `3f7dd42d7bfc9916af1f2ea504be1f3d0854d8d8` produced
+a sealed disk with SHA-256
+`ea82636a021b865abc3aaa8f973e626c89b73f55a10f9cbb44461bfa835db15e`.
+Its report SHA-256 was
+`326735fc38c6195adcbbf7955b0b29319fe335c4520f74938c87a8954de530f6`.
+QEMU 11.1.1 ran OpenBSD 8.0 GENERIC.MP #84, Unbound 1.26.1 and NSD 4.15.2.
+
+Retained failures on the same base, in order, all had four verified
+supervisor teardowns.
+
+| Signed source | Observation | Change on the next attempt |
+| --- | --- | --- |
+| `de7055c` | Loopback setup returned invalid argument | Follow stock netstart, which also assigns ::1 |
+| `339a537` | A delayed serial reader lost part of the shell prompt. Controller interrupted | Drain all four boot consoles concurrently |
+| `93ab461` | First denied UDP request arrived at the second NIC and timed out | Use the guest vport for both source subnets |
+| `c46d024` | All 48 exchanges completed. The first header-only REFUSED failed replay | Enable EDE and retain the original checker |
+
+The successful client pilot at `5ba0e57ca760c01377dc8ba5e120fb716ad2521d`
+(tree `7d6bca96a08a1114de79ec7d9c28f6b98ae746d1`) ran from
+10:50:07 to 10:50:21 UTC, measured around the queries. Its private report
+SHA-256 is `ab26056c9cea87ac9f6df4e203a205576002633d60bf5d52f8e14f66a0d5bb92`.
+The generated anchor SHA-256 was
+`5759679570eadfd84e0d43b530fef1082ef6367951a2084de7c4b8c852257638`.
+The unchanged analyzer checked 12 signed A controls, 16 explicit refusals,
+12 private answers and eight private negative SOAs. All four guests halted
+and passed independent supervisor teardown. Base and ISO digests matched.
+Both ends recorded the same 217 allowed, 125 denied and 92 upstream frames.
+
+For this run, inspecting the upstream capture with the following command
+showed four of each signed A control and four DNSKEY requests at the default
+port. The three private hits and two misses each appeared four times at the
+private port. This aggregate observation is separate from client replay.
+
+```sh
+tcpdump -nnr "$run/resolver/upstream.pcap" 'ip and dst host 10.58.3.2' -T domain
+```
+
+Keep #58 open. The [qualification profile](../milestones/M1/QUALIFICATION-PROFILE.md)
+still requires exact target and patch identity, clock and loss evidence,
+case attribution with final drain, additional ACL/control paths, trust and
+time failures, recursive and conditional failure/recovery and TLS testing.
+This pilot establishes neither SCOPE-01 acceptance nor accelerated performance.
