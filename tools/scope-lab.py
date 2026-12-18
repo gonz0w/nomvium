@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Mac-only, disposable OpenBSD 8.0/amd64 SCOPE-01 research. No host network."""
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, contextmanager
 import base64
 import csv
@@ -305,8 +306,12 @@ def scope(work, sockets, report, deadline):
                                                scope_args(work, sockets, role, disk), owner, deadline))
             boot(tty, qmp)
             guests[role] = tty
-        for role, tty in guests.items():
-            configure(tty, role)
+        # Drain each boot console promptly. Waiting for the prior VM to
+        # finish can overflow QEMU's serial buffer on macOS.
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            pending = [pool.submit(configure, tty, role) for role, tty in guests.items()]
+            for task in pending:
+                task.result()
         exercise(work, guests, report)
         for tty in guests.values():
             tty.send(b'halt\n')
