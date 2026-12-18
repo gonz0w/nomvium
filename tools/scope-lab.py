@@ -1,11 +1,14 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Mac-only, disposable OpenBSD 8.0/amd64 SCOPE-01 research. No host network."""
 from contextlib import ExitStack, contextmanager
+import base64
+import csv
 import hashlib
 import importlib.util
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import stat
 import subprocess
@@ -71,7 +74,8 @@ def media(work):
 
 def pc(sockets):
     return [str(QEMU), '-no-user-config', '-nodefaults', '-machine', 'pc', '-accel', 'tcg',
-            '-cpu', 'max', '-m', '2048', '-smp', '2', '-display', 'none', '-nic', 'none',
+            '-cpu', 'max', '-m', '2048', '-smp', '2', '-display', 'none',
+            '-L', str(FIRMWARE), '-bios', str(FIRMWARE / 'bios-256k.bin'),
             '-device', 'VGA', '-monitor', 'none', '-no-reboot', '-S',
             '-qmp', f'unix:{sockets / "qmp"},server=on,wait=off',
             '-chardev', f'socket,id=serial,path={sockets / "serial"},server=on,wait=off',
@@ -80,6 +84,7 @@ def pc(sockets):
 
 def install_args(work, sockets):
     return pc(sockets) + [
+        '-nic', 'none',
         '-drive', f'file={work / "disk.raw"},format=raw,if=none,id=target',
         '-device', 'virtio-blk-pci,drive=target,bootindex=2',
         '-drive', f'file={CACHE / "miniroot80.img"},format=raw,if=none,id=installer,readonly=on',
@@ -145,6 +150,178 @@ def install(work, sockets, report, deadline):
     (work / 'media/install.iso').unlink()
 
 
+
+PEERS = ('allowed', 'denied', 'upstream')
+LANES = ('udp4', 'tcp4', 'udp6', 'tcp6')
+MATRIX = ROOT / 'tools/fixtures/m1-scope/cases.csv'
+MATRIX_SHA = '992086dc374e33bda4bcdf0ba3f8d8bab88c5fab17d1e97b68640c76f1829352'
+
+
+def scope_args(work, sockets, role, disk):
+    # The resolver owns one private Unix stream per link. No slirp, bridge,
+    # tap, host forwarding, network listener or shared guest filesystem.
+    server = role == 'resolver'
+    links = PEERS if server else (role,)
+    args = pc(sockets / role) + [
+        '-drive', f'file={disk},format=raw,if=none,id=target,snapshot=on',
+        '-device', 'virtio-blk-pci,drive=target,bootindex=1',
+        *LAB.cdrom_arguments(work, scsi_media=True)]
+    for peer in links:
+        n = PEERS.index(peer) + 1
+        path = sockets / f'link{n}'
+        args += ['-netdev', f'stream,id=n{n},server={"on" if server else "off"},addr.type=unix,addr.path={path}',
+                 '-device', f'virtio-net-pci,romfile=,netdev=n{n},mac=52:54:00:58:0{n}:0{1 if server else 2}',
+                 '-object', f'filter-dump,id=d{n},netdev=n{n},file={work / role / (peer + ".pcap")}']
+    return args
+
+
+def base_image(run_id, expected):
+    if str(uuid.UUID(run_id)) != run_id or not re.fullmatch('[0-9a-f]{64}', expected):
+        raise ValueError('expected installer run UUID and sealed disk SHA-256')
+    directory = RUNS / run_id
+    if directory.is_symlink():
+        raise ValueError('linked installer directory')
+    record = json.loads((directory / 'report.json').read_bytes())
+    disk = checked(directory / 'disk.raw', LAB.DISK_BYTES)
+    if (record['mode'] != 'install' or record['passed'] is not True
+            or not LAB.OWNER.bootstrap_owner_report_passed(record['installer'])
+            or record['disk_sha256'] != expected or disk.stat().st_size != LAB.DISK_BYTES
+            or digest(disk) != expected):
+        raise ValueError('unconfirmed installation or changed base')
+    return disk
+
+
+def setup_scope(work, report):
+    matrix = MATRIX.read_bytes()
+    if hashlib.sha256(matrix).hexdigest() != MATRIX_SHA:
+        raise ValueError('scope matrix changed')
+    data = work / 'data'
+    command('sh', 'tools/go.sh', 'run', './tools/dns-fixture', '--m1-reference', str(data))
+    zone = json.loads((data / 'fixture.json').read_bytes())
+    for name in ('secure.zone', 'private.zone', 'reverse.zone', 'anchor'):
+        if zone['files_sha256'][name] != digest(data / name):
+            raise ValueError('fixture digest mismatch')
+    report['zones'] = zone
+    subprocess.run(['sh', 'tools/go.sh', 'build', '-trimpath', '-o', str(data / 'client'),
+                    './tools/scope-client'], cwd=ROOT, check=True, timeout=120,
+                   env={**os.environ, 'GOOS': 'openbsd', 'GOARCH': 'amd64', 'CGO_ENABLED': '0'})
+    (data / 'cases.csv').write_bytes(matrix)
+    shutil.copyfile(ROOT / 'tools/native/scope80.sh', data / 'scope80.sh')
+    report['inputs'] = {p.name: digest(p) for p in data.iterdir()}
+    (work / 'media').mkdir()
+    report['iso'] = make_iso(work / 'media/install.iso', sorted(data.iterdir()))
+
+
+def shell(tty, program, seconds=30):
+    # Every command below is fixed or selected from literal roles, lanes
+    # and counters. Never interpret console text as a command.
+    tty.send(program.encode('ascii') + b'; echo NV80_STATUS:$?\n')
+    output = tty.expect(b'\r\nNV80_STATUS:', seconds=seconds)
+    status = tty.expect(b'\r\n')
+    if status != b'0':
+        raise ValueError('guest operation failed, see private console')
+    tty.expect(b'# ')
+    return output.replace(b'\r', b'')
+
+
+def boot(tty, qmp):
+    qmp.command('cont')
+    tty.expect(b'boot>', seconds=60)
+    tty.send(b'boot -s\n')
+
+
+def configure(tty, role):
+    tty.expect(b'Enter pathname of shell or RETURN for sh:', seconds=240)
+    tty.send(b'\n')
+    tty.expect(b'# ')
+    shell(tty, '(set -e; fsck -p; mount -uw /; mount -a; mkdir /mnt2; '
+          'mount -t cd9660 -o ro /dev/cd0c /mnt2; /bin/sh /mnt2/scope80.sh ' + role + ')', 120)
+
+
+def capture(directory, lane, name, output):
+    for label, ext in ((b'QUESTION', 'query'), (b'REPLY', 'reply')):
+        records = [line[len(label)+1:] for line in output.splitlines() if line.startswith(label + b' ')]
+        if len(records) != 1 or len(records[0]) > 87384:
+            raise ValueError('missing, duplicate or excessive client record')
+        wire = base64.b64decode(records[0], validate=True)
+        if not 12 <= len(wire) <= 65535 + 2 * lane.startswith('tcp'):
+            raise ValueError('invalid capture size')
+        with (directory / f'{lane}-{name}.{ext}').open('xb') as f:
+            f.write(wire)
+
+
+def exercise(work, guests, report):
+    messages = work / 'messages'
+    messages.mkdir()
+    matrix = (work / 'data/cases.csv').read_bytes()
+    if hashlib.sha256(matrix).hexdigest() != MATRIX_SHA:
+        raise ValueError('matrix drift')
+    cases = list(csv.DictReader(matrix.decode('ascii').splitlines()))
+    upstream, resolver = guests['upstream'], guests['resolver']
+    for port in (15454, 15455):
+        shell(upstream, f'nsd -d -c /var/scope/{port}.conf >/var/start{port} 2>&1 </dev/null & '
+              f'pid{port}=$!; sleep 2; kill -0 "$pid{port}" || (cat /var/start{port}; false)')
+    start = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
+    report['observations'] = []
+    for lane in LANES:
+        # A new process for every cold sequence. The readiness check does
+        # not query any control or seed cache entries.
+        shell(resolver, 'unbound -d -c /var/scope.conf >/var/start 2>&1 </dev/null & '
+              'pid=$!; sleep 2; kill -0 "$pid" || (cat /var/start; false)')
+        for i, case in enumerate(cases, 1):
+            role = case['client']
+            if role not in ('allowed', 'denied'):
+                raise ValueError('unexpected client')
+            row = {'lane': lane, 'case': case['case'], 'role': role, 'start_ns': time.monotonic_ns()}
+            report['observations'].append(row)
+            result = shell(guests[role], f'/root/client {lane} {role} {i}')
+            row['end_ns'] = time.monotonic_ns()
+            capture(messages, lane, case['case'], result)
+        shell(resolver, 'sleep 1; kill -TERM "$pid" && wait "$pid" && cat /var/start')
+    for port in (15454, 15455):
+        shell(upstream, f'kill -TERM "$pid{port}" && wait "$pid{port}"')
+    end = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
+    anchor = work / 'data/anchor'
+    report['replay'] = json.loads(command('sh', 'tools/go.sh', 'run', './tools/m1-campaign-analysis',
+                                         'scope-clients', str(work / 'data/cases.csv'), str(anchor),
+                                         report['inputs']['anchor'], start, end, str(messages)))
+    if report['replay']['exchanges_checked'] != 48:
+        raise ValueError('incomplete client replay')
+
+
+def scope(work, sockets, report, deadline):
+    run_id = os.environ['LAB80_IMAGE']
+    expected = os.environ['LAB80_SHA256']
+    disk = base_image(run_id, expected)
+    report.update(image_run=run_id, disk_sha256=expected, guests={})
+    setup_scope(work, report)
+    with ExitStack() as stack:
+        guests = {}
+        for role in ('resolver', *PEERS):
+            (work / role).mkdir()
+            (sockets / role).mkdir()
+            owner = report['guests'][role] = {}
+            tty, qmp = stack.enter_context(guest(work / role, sockets / role,
+                                               scope_args(work, sockets, role, disk), owner, deadline))
+            boot(tty, qmp)
+            guests[role] = tty
+        for role, tty in guests.items():
+            configure(tty, role)
+        exercise(work, guests, report)
+        for tty in guests.values():
+            tty.send(b'halt\n')
+        for tty in guests.values():
+            tty.expect(b'The operating system has halted.', seconds=90)
+    if digest(disk) != expected or digest(work / 'media/install.iso') != report['iso']:
+        raise ValueError('scope input changed')
+    report['captures'] = {str(p.relative_to(work)): digest(p) for p in work.glob('*/*.pcap')}
+    if len(report['captures']) != 6:
+        raise ValueError('missing paired packet captures')
+    (work / 'media/install.iso').unlink()
+    (work / 'data/client').unlink()
+
+
+
 def identity():
     return {'source': candidate(), 'qemu': digest(QEMU),
             'version': command(str(QEMU), '--version').decode().splitlines()[0],
@@ -169,6 +346,8 @@ def run(mode):
         with tempfile.TemporaryDirectory(prefix='nv80-', dir='/private/tmp') as short:
             if mode == 'install':
                 install(work, Path(short), report, deadline)
+            elif mode == 'scope':
+                scope(work, Path(short), report, deadline)
             else:
                 raise ValueError('unknown mode')
         if start != identity() or time.monotonic() >= deadline:
@@ -182,6 +361,6 @@ def run(mode):
 
 
 if __name__ == '__main__':
-    if sys.argv[1:] != ['install']:
-        raise SystemExit('expected install')
+    if sys.argv[1:] not in (['install'], ['scope']):
+        raise SystemExit('expected install or scope')
     run(sys.argv[1])

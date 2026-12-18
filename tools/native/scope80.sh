@@ -1,0 +1,134 @@
+#!/bin/sh
+# SPDX-License-Identifier: BSD-3-Clause
+# Only on the disposable, single-user OpenBSD 8.0 snapshots.
+set -eu
+PATH=/bin:/sbin:/usr/bin:/usr/sbin
+export PATH
+[ "$(uname -srm)" = 'OpenBSD 8.0 amd64' ]
+[ "$(id -u)" = 0 ]
+[ -f /mnt2/cases.csv ]
+uname -a
+date -u
+sha256 /bsd /usr/sbin/unbound /usr/sbin/nsd /mnt2/client
+ifconfig lo0 inet 127.0.0.1 up
+ifconfig lo0 inet6 ::1
+link() {
+    ifconfig "$1" inet "10.58.$2.$3/24" up
+    ifconfig "$1" inet6 "fd58:$2::$3/64"
+}
+case "$1" in
+resolver)
+    link vio0 1 1
+    link vio1 2 1
+    link vio2 3 1
+    mkdir /var/unbound/scope
+    chown _unbound:_unbound /var/unbound/scope
+    cp /mnt2/anchor /var/unbound/scope/anchor
+    chmod 644 /var/unbound/scope/anchor
+    cat > /var/scope.conf <<'EOF'
+server:
+    interface: 10.58.1.1@15353
+    interface: fd58:1::1@15353
+    access-control: 0.0.0.0/0 refuse
+    access-control: ::0/0 refuse
+    access-control: 10.58.1.0/24 allow
+    access-control: fd58:1::/64 allow
+    username: "_unbound"
+    chroot: ""
+    directory: "/var/unbound/scope"
+    pidfile: "/var/unbound/scope/unbound.pid"
+    logfile: ""
+    use-syslog: no
+    log-queries: yes
+    num-threads: 1
+    outgoing-range: 64
+    num-queries-per-thread: 32
+    trust-anchor-file: "/var/unbound/scope/anchor"
+    local-zone: "test." nodefault
+    local-zone: "home.arpa." nodefault
+    local-zone: "100.51.198.in-addr.arpa." nodefault
+    domain-insecure: "home.arpa."
+    domain-insecure: "100.51.198.in-addr.arpa."
+    qname-minimisation: no
+    serve-expired: no
+    prefetch: no
+remote-control:
+    control-enable: no
+stub-zone:
+    name: "home.arpa."
+    stub-addr: 10.58.3.2@15455
+    stub-first: no
+stub-zone:
+    name: "100.51.198.in-addr.arpa."
+    stub-addr: 10.58.3.2@15455
+    stub-first: no
+forward-zone:
+    name: "."
+    forward-addr: 10.58.3.2@15454
+    forward-first: no
+EOF
+    unbound-checkconf /var/scope.conf
+    unbound -V
+    sha256 /var/scope.conf
+    ;;
+upstream)
+    link vio0 3 2
+    mkdir /var/scope
+    chmod 755 /var/scope
+    cp /mnt2/*.zone /var/scope/
+    chmod 644 /var/scope/*.zone
+    for port in 15454 15455; do
+        dir=/var/scope/$port
+        mkdir "$dir"
+        chown _nsd:_nsd "$dir"
+        cat > "$dir.conf" <<EOF
+server:
+    ip-address: 10.58.3.2
+    port: $port
+    username: "_nsd"
+    chroot: ""
+    zonesdir: "/var/scope"
+    pidfile: "$dir/nsd.pid"
+    logfile: "$dir/nsd.log"
+    zonelistfile: "$dir/zone.list"
+    xfrdfile: "$dir/xfrd.state"
+    xfrdir: "$dir"
+remote-control:
+    control-enable: no
+EOF
+    done
+    cat >> /var/scope/15454.conf <<'EOF'
+zone:
+    name: "secure.test."
+    zonefile: "secure.zone"
+EOF
+    cat >> /var/scope/15455.conf <<'EOF'
+zone:
+    name: "home.arpa."
+    zonefile: "private.zone"
+zone:
+    name: "100.51.198.in-addr.arpa."
+    zonefile: "reverse.zone"
+EOF
+    nsd -v
+    for port in 15454 15455; do
+        nsd-checkconf /var/scope/$port.conf
+        sha256 /var/scope/$port.conf
+    done
+    ;;
+allowed|denied)
+    if [ "$1" = allowed ]; then
+        link vio0 1 2
+    else
+        link vio0 2 2
+        route -n add -host 10.58.1.1 10.58.2.1
+        route -n add -inet6 -host fd58:1::1 fd58:2::1
+    fi
+    cp /mnt2/client /root/client
+    chmod 500 /root/client
+    ;;
+*) exit 1 ;;
+esac
+sleep 3
+ifconfig -a
+netstat -rn

@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: BSD-3-Clause
+
+package main
+
+import (
+	"bytes"
+	"encoding/binary"
+	"encoding/csv"
+	"net"
+	"os"
+	"strings"
+	"testing"
+)
+
+func TestMatrix(t *testing.T) {
+	data, err := os.ReadFile("../fixtures/m1-scope/cases.csv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := csv.NewReader(bytes.NewReader(data)).ReadAll()
+	if err != nil || len(rows) != 13 {
+		t.Fatal("scope matrix")
+	}
+	for i, r := range rows[1:] {
+		for _, lane := range []string{"udp4", "tcp4", "udp6", "tcp6"} {
+			q, src, dst, err := question(data, lane, r[1], i+1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if lane[:3] == "tcp" {
+				if int(binary.BigEndian.Uint16(q)) != len(q)-2 {
+					t.Fatal("bad TCP framing")
+				}
+				q = q[2:]
+			}
+			link := "1"
+			if r[1] == "denied" {
+				link = "2"
+			}
+			want, listener := "10.58."+link+".2", "10.58.1.1"
+			if lane[3] == '6' {
+				want, listener = "fd58:"+link+"::2", "fd58:1::1"
+			}
+			if src != want || dst != net.JoinHostPort(listener, "15353") {
+				t.Fatal(src, dst)
+			}
+			if !bytes.Equal(q[:12], []byte{88, byte(i + 1), 1, 0, 0, 1, 0, 0, 0, 0, 0, 1}) {
+				t.Fatal("header")
+			}
+			q = q[12:]
+			for _, label := range strings.Split(r[2], ".") {
+				size := int(q[0])
+				if string(q[1:1+size]) != label {
+					t.Fatal("name")
+				}
+				q = q[1+size:]
+			}
+			kind := map[string]byte{"PTR": 12, "A": 1, "AAAA": 28}[r[3]]
+			if kind == 0 || !bytes.Equal(q, []byte{0, kind, 0, 1, 0, 0, 41, 4, 208, 0, 0, 128, 0, 0, 0}) {
+				t.Fatal("type, class or OPT")
+			}
+		}
+	}
+	for _, bad := range []struct {
+		lane, role string
+		row        int
+	}{{"udp", "allowed", 1}, {"udp4", "denied", 1}, {"udp4", "allowed", 0}, {"tcp6", "allowed", 13}} {
+		if _, _, _, err := question(data, bad.lane, bad.role, bad.row); err == nil {
+			t.Fatal("accepted", bad)
+		}
+	}
+	if _, _, _, err := question(append(data, '\n'), "udp4", "allowed", 1); err == nil {
+		t.Fatal("matrix drift")
+	}
+}
