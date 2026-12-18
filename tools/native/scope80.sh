@@ -10,8 +10,9 @@ export PATH
 uname -a
 date -u
 sha256 /bsd /usr/sbin/unbound /usr/sbin/nsd /mnt2/client
-ifconfig lo0 inet 127.0.0.1 up
-ifconfig lo0 inet6 ::1
+# As in 8.0 /etc/netstart, this also assigns ::1.
+set -x
+ifconfig lo0 inet 127.0.0.1/8
 link() {
     ifconfig "$1" inet "10.58.$2.$3/24" up
     ifconfig "$1" inet6 "fd58:$2::$3/64"
