@@ -33,6 +33,7 @@ go-check: storage-preflight
 	.tools/build/go-smoke
 	GOOS=openbsd GOARCH=amd64 sh tools/go.sh build -trimpath -o .tools/build/go-smoke-openbsd-amd64 ./tools/go-smoke
 	GOOS=openbsd GOARCH=amd64 CGO_ENABLED=0 sh tools/go.sh build -trimpath -o .tools/build/dns-probe-openbsd-amd64 ./tools/dns-probe
+	GOOS=openbsd GOARCH=amd64 CGO_ENABLED=0 sh tools/go.sh build -trimpath -o .tools/build/scope-client-openbsd-amd64 ./tools/scope-client
 	GOOS=openbsd GOARCH=amd64 CGO_ENABLED=0 sh tools/go.sh build -trimpath -o .tools/build/m1-collector-check-openbsd-amd64 ./tools/m1-collector-check
 	GOOS=openbsd GOARCH=amd64 CGO_ENABLED=0 sh tools/go.sh build -trimpath -o .tools/build/unbound-source-openbsd-amd64 ./tools/unbound-source
 	GOOS=openbsd GOARCH=amd64 CGO_ENABLED=0 sh tools/go.sh build -trimpath -o .tools/build/unbound-build-openbsd-amd64 ./tools/unbound-build

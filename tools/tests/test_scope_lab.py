@@ -2,6 +2,7 @@
 import base64
 import importlib.util
 import json
+import struct
 from pathlib import Path
 import tempfile
 import unittest
@@ -14,6 +15,25 @@ SPEC.loader.exec_module(LAB)
 
 
 class ScopeLab(unittest.TestCase):
+    def test_link_multiplicity_and_truncation(self):
+        header = struct.pack('<IHHIIII', 0xa1b2c3d4, 2, 4, 0, 0, 65536, 1)
+        record = struct.pack('<4I', 0, 0, 14, 14) + b'x'*14
+        with tempfile.TemporaryDirectory() as d:
+            work = Path(d)
+            (work / 'resolver').mkdir()
+            for peer in LAB.PEERS:
+                (work / peer).mkdir()
+                for end in ('resolver', peer):
+                    path = work / end / (peer+'.pcap')
+                    path.write_bytes(header + record*2)
+            self.assertEqual(LAB.paired_captures(work)['allowed']['frames'], 2)
+            for bad in (header, header+record, header+record*2+b'x', header+record[:-1],
+                        header+record*4097, header+record*2+b' '*4194304,
+                        header+record+record[:-1]+b'y'):
+                path.write_bytes(bad)
+                with self.assertRaises(ValueError):
+                    LAB.paired_captures(work)
+
     def test_vm_boundaries(self):
         work, sockets = Path('/work'), Path('/short')
         args = LAB.install_args(work, sockets)

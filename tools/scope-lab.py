@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Mac-only, disposable OpenBSD 8.0/amd64 SCOPE-01 research. No host network."""
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, contextmanager
 import base64
@@ -12,6 +13,7 @@ from pathlib import Path
 import re
 import shutil
 import stat
+import struct
 import subprocess
 import sys
 import tempfile
@@ -290,12 +292,60 @@ def exercise(work, guests, report):
         raise ValueError('incomplete client replay')
 
 
+def frames(path):
+    # QEMU filter-dump on this Mac writes little-endian classic Ethernet
+    # PCAP. Compare frame multiplicities, not timestamps across VM clocks.
+    with path.open('rb') as stream:
+        raw = stream.read((4 << 20) + 1)
+    if (len(raw) > 4 << 20 or len(raw) <= 24 or
+            raw[:24] != struct.pack('<IHHIIII', 0xa1b2c3d4, 2, 4, 0, 0, 65536, 1)):
+        raise ValueError('unexpected or empty packet capture')
+    packets = Counter()
+    offset = 24
+    for _ in range(4096):
+        if offset + 16 > len(raw):
+            raise ValueError('short packet record')
+        _, us, saved, original = struct.unpack_from('<4I', raw, offset)
+        offset += 16
+        if us >= 1000000 or not 14 <= saved == original <= 65536 or offset + saved > len(raw):
+            raise ValueError('invalid or truncated packet')
+        packets[raw[offset:offset+saved]] += 1
+        offset += saved
+        if offset == len(raw):
+            return packets, hashlib.sha256(raw).hexdigest()
+    raise ValueError('excessive packet count')
+
+
+def paired_captures(work):
+    result = {}
+    for peer in PEERS:
+        a, sender = frames(work / 'resolver' / (peer + '.pcap'))
+        b, receiver = frames(work / peer / (peer + '.pcap'))
+        if a != b:
+            raise ValueError('unmatched link captures: ' + peer)
+        result[peer] = {'frames': a.total(), 'resolver_sha256': sender, 'peer_sha256': receiver}
+    return result
+
+
 def scope(work, sockets, report, deadline):
     run_id = os.environ['LAB80_IMAGE']
     expected = os.environ['LAB80_SHA256']
     disk = base_image(run_id, expected)
     report.update(image_run=run_id, disk_sha256=expected, guests={})
     setup_scope(work, report)
+    try:
+        run_guests(work, sockets, report, deadline, disk)
+    finally:
+        report['disk_after'] = digest(disk)
+        report['iso_after'] = digest(work / 'media/install.iso')
+        if report['disk_after'] != expected or report['iso_after'] != report['iso']:
+            raise ValueError('scope input changed')
+    report['captures'] = paired_captures(work)
+    (work / 'media/install.iso').unlink()
+    (work / 'data/client').unlink()
+
+
+def run_guests(work, sockets, report, deadline, disk):
     with ExitStack() as stack:
         guests = {}
         for role in ('resolver', *PEERS):
@@ -317,13 +367,6 @@ def scope(work, sockets, report, deadline):
             tty.send(b'halt\n')
         for tty in guests.values():
             tty.expect(b'The operating system has halted.', seconds=90)
-    if digest(disk) != expected or digest(work / 'media/install.iso') != report['iso']:
-        raise ValueError('scope input changed')
-    report['captures'] = {str(p.relative_to(work)): digest(p) for p in work.glob('*/*.pcap')}
-    if len(report['captures']) != 6:
-        raise ValueError('missing paired packet captures')
-    (work / 'media/install.iso').unlink()
-    (work / 'data/client').unlink()
 
 
 

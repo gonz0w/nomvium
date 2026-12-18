@@ -49,6 +49,8 @@ server:
     logfile: ""
     use-syslog: no
     log-queries: yes
+    # Include the echoed EDNS question on ACL refusals for exact replay.
+    ede: yes
     num-threads: 1
     outgoing-range: 64
     num-queries-per-thread: 32
