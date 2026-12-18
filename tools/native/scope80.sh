@@ -19,8 +19,16 @@ link() {
 }
 case "$1" in
 resolver)
-    link vio0 1 1
-    link vio1 2 1
+    # Terminate both source subnets on one guest-local interface so
+    # both clients reach the listener without enabling IP forwarding.
+    ifconfig veb0 create
+    ifconfig vport0 create
+    ifconfig vio0 up
+    ifconfig vio1 up
+    ifconfig veb0 add vio0 add vio1 add vport0 up
+    link vport0 1 1
+    ifconfig vport0 inet alias 10.58.2.1/24
+    ifconfig vport0 inet6 alias fd58:2::1/64
     link vio2 3 1
     mkdir /var/unbound/scope
     chown _unbound:_unbound /var/unbound/scope
