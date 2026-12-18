@@ -63,6 +63,10 @@ verify: auth-oracle checkpoint-oracle check lint test secrets go-check package-o
 native-lab: storage-image-preflight
 	.tools/venv/bin/python3 tools/dns-lab.py
 
+.PHONY: lab80-image
+lab80-image: storage-image-preflight
+	.tools/venv/bin/python3 tools/scope-lab.py install
+
 lab-sources: storage-preflight
 	python3 tools/openbsd-unbound-source.py fetch
 
