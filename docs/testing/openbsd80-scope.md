@@ -17,6 +17,10 @@ for concurrent work first. The example uses a 20 GB aggregate budget with
 12 GB peak growth for installation (including one 8 GiB sparse disk, release
 inputs and a temporary CD). Recalculate if retained output or demand changes.
 
+Use a signed contributor checkout when the local trust store cannot verify
+GitHub's squash signature. Preserve the reviewed tip alongside the sealed
+base for repeat runs. Never bypass the signature check.
+
 Acquire these seven files once from the
 [release mirror](https://cdn.openbsd.org/pub/OpenBSD/8.0/amd64/).
 The host fetch is separate from both offline QEMU commands.
@@ -89,6 +93,16 @@ controller EOF cleanup and a separate teardown receipt. The controller
 uses a 1,700-second deadline. A failed or interrupted run is incomplete.
 Inspect each teardown receipt before reuse or removal. Keep failed evidence
 and the sealed disk private. Never commit the run directory.
+
+The lab operator owns the run directory. The controller removes the
+temporary ISO and generated client after confirmed teardown, including
+on failed attempts. The receipt includes retained allocation before
+writing the report and free bytes on that volume. Hold uncertain
+teardowns, failed installs and incident inputs until diagnosis and
+explicit cleanup review. After evidence review, retain the compact
+reports, logs, public fixtures and small synthetic captures for #58.
+Keep one canonical base and its release inputs until superseded and all
+dependent work has ended. Review those exact paths before removal.
 
 QEMU records both ends of each link. After teardown the controller checks
 classic Ethernet PCAP framing, complete records, equal packet bytes and

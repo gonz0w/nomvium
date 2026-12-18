@@ -15,6 +15,27 @@ SPEC.loader.exec_module(LAB)
 
 
 class ScopeLab(unittest.TestCase):
+    def test_staging_only_after_teardown(self):
+        with tempfile.TemporaryDirectory() as d:
+            work = Path(d)
+            for subdir in ('data', 'media'):
+                (work / subdir).mkdir()
+            media, binary, keep = work / 'media/install.iso', work / 'data/client', work / 'disk.raw'
+            for path in (media, binary, keep):
+                path.write_bytes(b'x')
+            report = {'guests': {'resolver': {}}}
+            LAB.finish(work, report)
+            self.assertTrue(media.exists() and binary.exists())
+            self.assertGreater(report['free_bytes'], 0)
+            self.assertGreater(report['allocated_output_bytes'], 0)
+            with mock.patch.object(LAB.LAB.OWNER, 'bootstrap_owner_report_passed', return_value=True):
+                LAB.finish(work, report)
+                self.assertFalse(media.exists() or binary.exists())
+                binary.symlink_to(keep)
+                with self.assertRaises(ValueError):
+                    LAB.finish(work, report)
+                self.assertTrue(keep.exists() and binary.is_symlink())
+
     def test_link_multiplicity_and_truncation(self):
         header = struct.pack('<IHHIIII', 0xa1b2c3d4, 2, 4, 0, 0, 65536, 1)
         record = struct.pack('<4I', 0, 0, 14, 14) + b'x'*14

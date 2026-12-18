@@ -28,6 +28,9 @@ QEMU = Path('/opt/homebrew/bin/qemu-system-x86_64').resolve()
 SPEC = importlib.util.spec_from_file_location('construction', ROOT / 'tools/bootstrap-construction-lab.py')
 LAB = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(LAB)
+STORAGE_SPEC = importlib.util.spec_from_file_location('storage_guard', ROOT / 'tools/storage_guard.py')
+STORAGE = importlib.util.module_from_spec(STORAGE_SPEC)
+STORAGE_SPEC.loader.exec_module(STORAGE)
 
 
 def digest(path):
@@ -150,7 +153,6 @@ def install(work, sockets, report, deadline):
         raise ValueError('release input changed')
     disk.chmod(0o400)
     report['disk_sha256'] = digest(disk)
-    (work / 'media/install.iso').unlink()
 
 
 
@@ -341,8 +343,6 @@ def scope(work, sockets, report, deadline):
         if report['disk_after'] != expected or report['iso_after'] != report['iso']:
             raise ValueError('scope input changed')
     report['captures'] = paired_captures(work)
-    (work / 'media/install.iso').unlink()
-    (work / 'data/client').unlink()
 
 
 def run_guests(work, sockets, report, deadline, disk):
@@ -369,6 +369,38 @@ def run_guests(work, sockets, report, deadline, disk):
             tty.expect(b'The operating system has halted.', seconds=90)
 
 
+def finish(work, report):
+    try:
+        discard_staging(work, report)
+    finally:
+        report['allocated_output_bytes'] = STORAGE.allocated_bytes([work])
+        report['free_bytes'] = shutil.disk_usage(work).free
+
+
+def discard_staging(work, report):
+    # No staging cleanup if we cannot establish that every launched guest
+    # is gone. Only consider this run's named temporary media and binary.
+    owners = ([report['installer']] if 'installer' in report
+              else report.get('guests', {}).values())
+    if all(LAB.OWNER.bootstrap_owner_report_passed(owner) for owner in owners):
+        for subdir, name in (('media', 'install.iso'), ('data', 'client')):
+            parent = work / subdir
+            if not parent.exists():
+                continue
+            with ExitStack() as stack:
+                fd = os.open(parent, os.O_DIRECTORY | os.O_NOFOLLOW)
+                stack.callback(os.close, fd)
+                try:
+                    info = os.stat(name, dir_fd=fd, follow_symlinks=False)
+                except FileNotFoundError:
+                    continue
+                if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_uid != os.getuid():
+                    raise ValueError('unexpected staging file')
+                os.unlink(name, dir_fd=fd)
+        report['staging'] = 'removed'
+    else:
+        report['staging'] = 'held pending teardown review'
+
 
 def identity():
     return {'source': candidate(), 'qemu': digest(QEMU),
@@ -384,7 +416,10 @@ def run(mode):
     start = identity()
     head = start['source'][0]
     command('git', 'verify-commit', head)
-    command(sys.executable, 'tools/check-dco.py', command('git', 'rev-parse', 'origin/main').decode().strip(), head)
+    base = command('git', 'rev-parse', 'origin/main').decode().strip()
+    if base == head:
+        base = command('git', 'rev-parse', 'HEAD^').decode().strip()
+    command(sys.executable, 'tools/check-dco.py', base, head)
     work = RUNS / str(uuid.uuid4())
     work.mkdir(parents=True, mode=0o700)
     print(work, flush=True)
@@ -405,7 +440,13 @@ def run(mode):
         report['error'] = type(error).__name__ + ': ' + str(error)
         raise
     finally:
-        (work / 'report.json').write_text(json.dumps(report, indent=2) + '\n')
+        try:
+            finish(work, report)
+        except BaseException as error:
+            report.update(passed=False, storage_error=str(error))
+            raise
+        finally:
+            (work / 'report.json').write_text(json.dumps(report, indent=2) + '\n')
 
 
 if __name__ == '__main__':
