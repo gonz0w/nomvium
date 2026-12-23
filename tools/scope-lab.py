@@ -180,7 +180,7 @@ def scope_args(work, sockets, role, disk):
     return args
 
 
-def base_image(run_id, expected):
+def base_image(run_id, expected, patched=False):
     if str(uuid.UUID(run_id)) != run_id or not re.fullmatch('[0-9a-f]{64}', expected):
         raise ValueError('expected installer run UUID and sealed disk SHA-256')
     directory = RUNS / run_id
@@ -188,11 +188,17 @@ def base_image(run_id, expected):
         raise ValueError('linked installer directory')
     record = json.loads((directory / 'report.json').read_bytes())
     disk = checked(directory / 'disk.raw', LAB.DISK_BYTES)
-    if (record['mode'] != 'install' or record['passed'] is not True
+    if (record['mode'] != ('patch' if patched else 'install') or record['passed'] is not True
             or not LAB.OWNER.bootstrap_owner_report_passed(record['installer'])
             or record['disk_sha256'] != expected or disk.stat().st_size != LAB.DISK_BYTES
             or digest(disk) != expected):
         raise ValueError('unconfirmed installation or changed base')
+    if patched:
+        _, required = patch_files()
+        if (record['manifest'] != PATCH_PIN or record['installed'] != required
+                or not re.fullmatch('[0-9a-f]{64}', record['kernel'])):
+            raise ValueError('wrong patched profile')
+        return disk, {key: record[key] for key in ('manifest', 'installed', 'kernel')}
     return disk
 
 
@@ -297,12 +303,35 @@ def boot(tty, qmp):
     tty.send(b'boot -s\n')
 
 
-def configure(tty, role):
+def check_runtime(output, profile):
+    _, fields = output.split(b'\nRUNTIME_BEGIN\n')
+    inventory, hashes = fields.split(b'\nRUNTIME_FILES\n')
+    if inventory.decode('ascii').splitlines() != profile['installed']:
+        raise ValueError('boot patch inventory mismatch')
+    lines = hashes.decode('ascii').splitlines()
+    names = ['kernel', 'unbound', 'unbound-checkconf', 'unbound-control', 'nsd']
+    pins = dict(zip(names, lines[1:], strict=True))
+    if (not re.fullmatch(r'GENERIC\.MP#[0-9]+', lines[0])
+            or any(not re.fullmatch('[0-9a-f]{64}', pin) for pin in pins.values())
+            or pins['kernel'] != profile['kernel']
+            or pins['unbound'] != '5199077c78d1b93453f331bb6f18dcc3d5803fe52847703bfba97caa70290b8f'
+            or pins['nsd'] != 'aa66532a0ab201ca55fdd189fdead5647ecd2b6fbf4dc1e8fad809e70df2121f'):
+        raise ValueError('unexpected boot or resolver identity')
+    return dict(pins, osversion=lines[0])
+
+
+def configure(tty, role, profile):
     tty.expect(b'Enter pathname of shell or RETURN for sh:', seconds=240)
     tty.send(b'\n')
     tty.expect(b'# ')
-    shell(tty, '(set -e; fsck -p; mount -uw /; mount -a; mkdir /mnt2; '
+    shell(tty, '(set -e; fsck -p; mount -uw /; mount -a; mkdir -p /mnt2; '
           'mount -t cd9660 -o ro /dev/cd0c /mnt2; /bin/sh /mnt2/scope80.sh ' + role + ')', 120)
+    if profile:
+        output = shell(tty, '(set -e; sha256 -C /var/db/kernel.SHA256 /bsd; echo RUNTIME_BEGIN; '
+                       'syspatch -l; echo RUNTIME_FILES; sysctl -n kern.osversion; '
+                       'sha256 -q /bsd /usr/sbin/unbound /usr/sbin/unbound-checkconf '
+                       '/usr/sbin/unbound-control /usr/sbin/nsd)')
+        return check_runtime(output, profile)
 
 
 def capture(directory, lane, name, output):
@@ -573,6 +602,8 @@ def check_sensors(work, report, cases):
         native, pin, log_pin = read_sensor(root, 'native', report['exports'][role])
         if role == 'resolver':
             outbound = native
+        else:
+            ingress = native
         records, link, size = packet_records(root / 'upstream.pcap', 65536)
         field = 'resolver_sha256' if role == 'resolver' else 'peer_sha256'
         if report['captures']['upstream'][field] != link:
@@ -587,7 +618,7 @@ def check_sensors(work, report, cases):
             'kernel_drops': 0, 'datagrams': len(native)}
     if views[0] != views[1]:
         raise ValueError('per-case observations differ across link')
-    return views[0], outbound
+    return views[0], outbound, ingress
 
 
 def cache_entry(raw, cold, signature):
@@ -714,10 +745,66 @@ def verify_timing(work, report, traffic, outbound, path):
     report['timing'] = result['timing']
 
 
-def barrier(tty):
-    output = shell(tty, 'kill -0 "$pid" && /root/client barrier')
+def barrier(tty, live=False):
+    output = shell(tty, 'kill -0 "$pid" && /root/client barrier' if live else '/root/client barrier')
     stamp, = re.findall(rb'^BARRIER ([0-9]+)$', output, re.M)
     return int(stamp)
+
+
+def clock_sample(upstream, resolver):
+    # Independent serial round trips. No estimate of symmetric delay
+    # or constant skew, and no network traffic on the measured link.
+    first = barrier(upstream)
+    stamp = barrier(resolver, live=True)
+    last = barrier(upstream)
+    return stamp, [first, last]
+
+
+def peer_windows(rows, peer, traffic, timing):
+    # At resolver time R, the peer clock lies in [P1, P2]. Reject
+    # packets in either uncertain edge, including the final drain.
+    cursor = 0
+    previous = None
+    widths = []
+    offsets = []
+    hashes = {lane: hashlib.sha256(b'case,start_us,end_us\n') for lane in LANES}
+    for i, row in enumerate(rows):
+        lane, case = row['lane'], row['case']
+        start = row['start_us']
+        left = row['peer_start']
+        if case == 'close':
+            end, right = row['end_us'], row['peer_end']
+        else:
+            end, right = rows[i+1]['start_us'], rows[i+1]['peer_start']
+        if previous and case == 'open' and (previous[0]+2 >= start or previous[1]+2 >= left[0]):
+            raise ValueError('clock regression between lanes')
+        previous = end, right[1]
+        for stamp, (first, last) in [(start, left), (end, right)]:
+            width = last-first+4
+            if not 0 < first < last or width > 500000:
+                raise ValueError('invalid peer calibration interval')
+            widths.append(width)
+            offsets.append((first-stamp-2, last-stamp+2))
+        if left[1]+2 >= right[0] or start+2 >= end:
+            raise ValueError('overlapping clock samples')
+        hashes[lane].update(f'{case},{start},{end}\n'.encode())
+        seen = Counter()
+        while cursor < len(peer) and peer[cursor][0] < right[0]:
+            stamp, frame = peer[cursor]
+            if not left[1]+2 < stamp < right[0]-2:
+                raise ValueError('ambiguous peer packet time')
+            seen[datagram(frame, True)] += 1
+            cursor += 1
+        if seen != traffic[lane, case]:
+            raise ValueError('peer case mismatch')
+    if cursor != len(peer):
+        raise ValueError('unassigned peer datagram')
+    windows = {lane: h.hexdigest() for lane, h in hashes.items()}
+    if any(timing['transports'][lane]['windows_sha256'] != pin for lane, pin in windows.items()):
+        raise ValueError('client and peer windows differ')
+    return {'windows_sha256': windows, 'max_width_us': max(widths),
+            'min_offset_us': min(a for a, _ in offsets), 'max_offset_us': max(b for _, b in offsets),
+            'matched': cursor}
 
 
 def snapshot(work, tty, report, lane, stage):
@@ -755,7 +842,7 @@ def exercise(work, guests, report):
                 raise ValueError('unexpected client')
             row = {'lane': lane, 'case': case['case'], 'role': role, 'start_ns': time.monotonic_ns()}
             row['before'] = barriers(work)
-            row['start_us'] = barrier(resolver)
+            row['start_us'], row['peer_start'] = clock_sample(upstream, resolver)
             report['observations'].append(row)
             result = shell(guests[role], f'/root/client {lane} {role} {i}')
             row['end_ns'] = time.monotonic_ns()
@@ -767,7 +854,7 @@ def exercise(work, guests, report):
             row['drained_ns'] = time.monotonic_ns()
             if case['case'] in ('open', 'deny-warm', 'deny-cold'):
                 snapshot(work, resolver, report, lane, case['case'])
-        row['end_us'] = barrier(resolver)
+        row['end_us'], row['peer_end'] = clock_sample(upstream, resolver)
         shell(resolver, 'sleep 1; kill -TERM "$pid" && wait "$pid" && cat /var/start')
     for port in (15454, 15455):
         shell(upstream, f'kill -TERM "$pid{port}" && wait "$pid{port}"')
@@ -826,10 +913,14 @@ def paired_captures(work):
     return result
 
 
-def scope(work, sockets, report, deadline):
+def scope(work, sockets, report, deadline, patched=False):
     run_id = os.environ['LAB80_IMAGE']
     expected = os.environ['LAB80_SHA256']
-    disk = base_image(run_id, expected)
+    if patched:
+        disk, report['patch'] = base_image(run_id, expected, patched=True)
+        report['profile'] = '8.0 amd64 syspatch 038 TCG'
+    else:
+        disk = base_image(run_id, expected)
     report.update(image_run=run_id, disk_sha256=expected, guests={})
     setup_scope(work, report)
     try:
@@ -844,10 +935,11 @@ def scope(work, sockets, report, deadline):
     if hashlib.sha256(matrix).hexdigest() != MATRIX_SHA:
         raise ValueError('matrix drift on replay')
     cases = list(csv.DictReader(matrix.decode('ascii').splitlines()))
-    traffic, outbound = check_sensors(work, report, cases)
+    traffic, outbound, peer = check_sensors(work, report, cases)
     check_client_paths(work, report)
     verify_cache(work, report)
     verify_timing(work, report, traffic, outbound, work / 'observations.csv')
+    report['calibration'] = peer_windows(report['observations'], peer, traffic, report['timing'])
 
 
 def run_guests(work, sockets, report, deadline, disk):
@@ -864,9 +956,12 @@ def run_guests(work, sockets, report, deadline, disk):
         # Drain each boot console promptly. Waiting for the prior VM to
         # finish can overflow QEMU's serial buffer on macOS.
         with ThreadPoolExecutor(max_workers=4) as pool:
-            pending = [pool.submit(configure, tty, role) for role, tty in guests.items()]
-            for task in pending:
-                task.result()
+            pending = {role: pool.submit(configure, tty, role, report.get('patch')) for role, tty in guests.items()}
+            runtimes = {role: task.result() for role, task in pending.items()}
+            if 'patch' in report:
+                if any(value != runtimes['resolver'] for value in runtimes.values()):
+                    raise ValueError('guest runtime mismatch')
+                report['runtime'] = runtimes
         exercise(work, guests, report)
         for tty in guests.values():
             tty.send(b'halt\n')
@@ -936,8 +1031,8 @@ def run(mode):
                 install(work, Path(short), report, deadline)
             elif mode == 'patch':
                 patch_image(work, Path(short), report, deadline)
-            elif mode == 'scope':
-                scope(work, Path(short), report, deadline)
+            elif mode in ('scope', 'patched'):
+                scope(work, Path(short), report, deadline, patched=mode == 'patched')
             else:
                 raise ValueError('unknown mode')
         if start != identity() or time.monotonic() >= deadline:
@@ -957,6 +1052,6 @@ def run(mode):
 
 
 if __name__ == '__main__':
-    if sys.argv[1:] not in (['install'], ['patch'], ['scope']):
-        raise SystemExit('expected install, patch or scope')
+    if sys.argv[1:] not in (['install'], ['patch'], ['scope'], ['patched']):
+        raise SystemExit('expected install, patch, scope or patched')
     run(sys.argv[1])

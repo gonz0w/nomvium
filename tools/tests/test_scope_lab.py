@@ -15,6 +15,47 @@ SPEC.loader.exec_module(LAB)
 
 
 class ScopeLab(unittest.TestCase):
+    def test_peer_brackets(self):
+        rows = [dict(lane='udp4', case='open', start_us=100, peer_start=[800, 820]),
+                dict(lane='udp4', case='close', start_us=200, peer_start=[900, 920],
+                     end_us=300, peer_end=[1000, 1020])]
+        header = b'case,start_us,end_us\n'
+        timing = {'transports': {lane: {'windows_sha256': LAB.hashlib.sha256(
+            header + (b'open,100,200\nclose,200,300\n' if lane == 'udp4' else b'')).hexdigest()}
+                                 for lane in LAB.LANES}}
+        traffic = {('udp4', 'open'): LAB.Counter([b'q']), ('udp4', 'close'): LAB.Counter([b'r'])}
+        with mock.patch.object(LAB, 'datagram', side_effect=lambda frame, _: frame):
+            def check(a=850, b=950, extra=None):
+                return LAB.peer_windows(rows, [(a, b'q'), (b, b'r')] + (extra or []), traffic, timing)
+            result = check()
+            self.assertEqual((result['matched'], result['min_offset_us'], result['max_offset_us'],
+                              result['max_width_us']), (2, 698, 722, 24))
+            for a, b in [(822, 950), (898, 950), (900, 950), (950, 960), (850, 998), (850, 1001)]:
+                with self.assertRaises(ValueError):
+                    check(a, b)
+            with self.assertRaises(ValueError):
+                check(extra=[(1050, b'extra')])
+            for end in ([1000, 999], [920, 940], [1000, 501000]):
+                with self.assertRaises(ValueError):
+                    rows[-1]['peer_end'] = end
+                    check()
+            rows[-1]['peer_end'] = [1000, 1020]
+            rows[0]['start_us'] += 1
+            with self.assertRaisesRegex(ValueError, 'windows differ'):
+                check()
+
+    def test_patched_runtime(self):
+        profile = {'kernel': 'a'*64, 'installed': ['001_ppp', '002_nsd']}
+        output = (b'console echo\nRUNTIME_BEGIN\n001_ppp\n002_nsd\nRUNTIME_FILES\nGENERIC.MP#84\n'
+                  + b'a'*64 + b'\n5199077c78d1b93453f331bb6f18dcc3d5803fe52847703bfba97caa70290b8f\n'
+                  + (b'b'*64 + b'\n')*2 + b'aa66532a0ab201ca55fdd189fdead5647ecd2b6fbf4dc1e8fad809e70df2121f')
+        self.assertEqual(LAB.check_runtime(output, profile)['kernel'], profile['kernel'])
+        for bad in (output[:-1], output.replace(b'002_nsd', b'003_other'),
+                    output.replace(b'MP#', b'SP#'), output.replace(b'a'*64, b'f'*64),
+                    output.replace(b'519907', b'519908'), output.replace(b'aa6653', b'aa6654')):
+            with self.assertRaises(ValueError):
+                LAB.check_runtime(bad, profile)
+
     def test_host_span(self):
         rows = []
         for lane in LAB.LANES:
