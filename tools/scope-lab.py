@@ -261,6 +261,9 @@ AUTHORITY = bytes((10, 58, 3, 2))
 
 
 def start_sensors(guests):
+    shell(guests['resolver'], "tcpdump -n -s 1600 -i vport0 -w /var/client.pcap 'port 15353' "
+          '>/var/client.log 2>&1 </dev/null & listener=$!; sleep 1; '
+          'kill -0 "$listener" || (cat /var/client.log; false)')
     for role, interface in SENSORS.items():
         shell(guests[role], f'tcpdump -n -s 1600 -i {interface} -w /var/path.pcap '
               "'ip and src host 10.58.3.1 and dst host 10.58.3.2' "
@@ -280,23 +283,25 @@ def sensor_export(output):
     log, payload = sections
     pin, data = payload.split(b'\n', 1)
     raw = bytes.fromhex(data.decode('ascii'))
-    if len(raw) > 32768 or hashlib.sha256(raw).hexdigest().encode() != pin:
+    if len(raw) > 49152 or hashlib.sha256(raw).hexdigest().encode() != pin:
         raise ValueError('tcpdump digest or size mismatch')
     return log + b'\n', raw
 
 
 def stop_sensors(work, guests, report):
     report['exports'] = {}
-    for role in SENSORS:
-        tty = guests[role]
-        shell(tty, 'kill -INT "$sensor" && wait "$sensor"')
-        output = shell(tty, 'echo EXPORT_BEGIN && cat /var/path.log && echo EXPORT_DATA && '
-                       'sha256 -q /var/path.pcap && od -An -tx1 -v /var/path.pcap && echo EXPORT_END')
+    for role in (*SENSORS, 'listener'):
+        guest_role, path, pid, stem = (('resolver', 'client', 'listener', 'listener')
+                                       if role == 'listener' else (role, 'path', 'sensor', 'native'))
+        tty = guests[guest_role]
+        shell(tty, f'kill -INT "${pid}" && wait "${pid}"')
+        output = shell(tty, f'echo EXPORT_BEGIN && cat /var/{path}.log && echo EXPORT_DATA && '
+                       f'sha256 -q /var/{path}.pcap && od -An -tx1 -v /var/{path}.pcap && echo EXPORT_END', 90)
         log, raw = sensor_export(output)
         report['exports'][role] = {name: hashlib.sha256(data).hexdigest()
                                    for name, data in (('log', log), ('pcap', raw))}
-        for name, data in (('native.log', log), ('native.pcap', raw)):
-            with (work / role / name).open('xb') as file:
+        for name, data in (('.log', log), ('.pcap', raw)):
+            with (work / guest_role / (stem + name)).open('xb') as file:
                 file.write(data)
 
 
@@ -486,19 +491,26 @@ def attribute(records, size, observations, cases, role):
     return traffic
 
 
+def read_sensor(root, stem, expected):
+    with (root / (stem+'.log')).open('rb') as file:
+        log = file.read(8193)
+    drops = [line for line in log.splitlines() if b'dropped by kernel' in line]
+    if len(log) > 8192 or drops != [b'0 packets dropped by kernel']:
+        raise ValueError('missing, nonzero or ambiguous tcpdump loss')
+    native, pin, _ = packet_records(root / (stem+'.pcap'), 1600, timed=True)
+    log_pin = hashlib.sha256(log).hexdigest()
+    if expected != {'log': log_pin, 'pcap': pin}:
+        raise ValueError('native export changed')
+    return native, pin, log_pin
+
+
 def check_sensors(work, report, cases):
     views = []
     for role in SENSORS:
         root = work / role
-        with (root / 'native.log').open('rb') as file:
-            log = file.read(8193)
-        drops = [line for line in log.splitlines() if b'dropped by kernel' in line]
-        if len(log) > 8192 or drops != [b'0 packets dropped by kernel']:
-            raise ValueError('missing, nonzero or ambiguous tcpdump loss')
-        native, pin, _ = packet_records(root / 'native.pcap', 1600)
-        log_pin = hashlib.sha256(log).hexdigest()
-        if report['exports'][role] != {'log': log_pin, 'pcap': pin}:
-            raise ValueError('native export changed')
+        native, pin, log_pin = read_sensor(root, 'native', report['exports'][role])
+        if role == 'resolver':
+            outbound = native
         records, link, size = packet_records(root / 'upstream.pcap', 65536)
         field = 'resolver_sha256' if role == 'resolver' else 'peer_sha256'
         if report['captures']['upstream'][field] != link:
@@ -513,6 +525,146 @@ def check_sensors(work, report, cases):
             'kernel_drops': 0, 'datagrams': len(native)}
     if views[0] != views[1]:
         raise ValueError('per-case observations differ across link')
+    return views[0], outbound
+
+
+def cache_entry(raw, cold, signature):
+    # Stock 8.0 dump_cache format, synthetic fixture only. Require a
+    # secure single-answer message referencing the secure signed RRset.
+    lines = raw.decode('ascii').splitlines()
+    markers = ['START_RRSET_CACHE', 'END_RRSET_CACHE', 'START_MSG_CACHE', 'END_MSG_CACHE', 'EOF']
+    if cold:
+        if lines != markers:
+            raise ValueError('nonempty cold cache')
+        return None
+    if ([line for line in lines if line in markers] != markers or lines[-1] != 'EOF'
+            or lines[0] != markers[0] or lines[-2] != markers[-2]
+            or lines.index(markers[1])+1 != lines.index(markers[2])
+            or b'load02.secure.test.' in raw.lower()):
+        raise ValueError('invalid cache boundaries or cold name cached')
+    rr = [line.split() for line in lines[1:lines.index('END_RRSET_CACHE')]]
+    msg = [line.split() for line in lines[lines.index('START_MSG_CACHE')+1:-2]]
+    name = 'load01.secure.test.'
+    indices = [i for i, fields in enumerate(rr) if fields[:1] == [name]]
+    messages = [i for i, fields in enumerate(msg) if name in fields]
+    if (len(indices) != 2 or indices[0] < 1 or indices[1] != indices[0]+1
+            or len(messages) != 2 or messages[1] != messages[0]+1):
+        raise ValueError('missing or duplicate cached opening')
+    header, answer, sig = rr[indices[0]-1:indices[1]+1]
+    entry, ref = msg[messages[0]:messages[1]+1]
+    if (len(header) != 6 or header[0] != ';rrset' or header[2:] != ['1', '1', '11', '5']
+            or answer[2:] != ['IN', 'A', '192.0.2.1']
+            or sig[2:13] != signature or len(signature) != 11
+            or entry[:6] != ['msg', name, 'IN', 'A', '33152', '1']
+            or entry[7:] != ['5', '1', '0', '0', '-1']
+            or ref != [name, 'IN', 'A', '0']):
+        raise ValueError('unexpected opening cache data')
+    ttls = tuple(int(value) for value in (header[1], answer[1], sig[1], entry[6]))
+    if min(ttls) <= 0 or max(ttls) > 3600:
+        raise ValueError('invalid cache TTL')
+    return ttls
+
+
+def verify_cache(work, report):
+    zone = work / 'data/secure.zone'
+    if digest(zone) != report['inputs']['secure.zone']:
+        raise ValueError('signed zone changed')
+    signature, = [line.split()[2:] for line in zone.read_text('ascii').splitlines()
+                  if line.startswith('load01.secure.test. 3600 IN RRSIG A ')]
+    result = {}
+    for lane in LANES:
+        result[lane] = {}
+        previous = None
+        for stage in ('cold', 'open', 'deny-warm', 'deny-cold'):
+            name = f'{lane}-{stage}.cache'
+            with (work / 'resolver' / name).open('rb') as file:
+                raw = file.read(16385)
+            if len(raw) > 16384 or hashlib.sha256(raw).hexdigest() != report['cache'][name]:
+                raise ValueError('cache export changed or oversized')
+            current = cache_entry(raw, stage == 'cold', signature)
+            if previous and any(a < b for a, b in zip(previous, current)):
+                raise ValueError('opening refreshed')
+            if current:
+                result[lane][stage] = min(current)
+            previous = current
+    report['cache_min_ttl_s'] = result
+
+
+def timeline(rows, listener, outbound, traffic):
+    # One resolver clock for all boundaries and packets. PCAP and
+    # UnixMicro truncate to microseconds. Charge one tick at each edge.
+    lines = ['transport,case,start_us,query_us,reply_us,end_us,query_sha256,reply_sha256']
+    cursor = 0
+    previous = 0
+    remaining = Counter((stamp, datagram(frame, True)) for stamp, frame in outbound)
+    for i, row in enumerate(rows):
+        lane, case = row['lane'], row['case']
+        start = row['start_us']
+        end = row['end_us'] if case == 'close' else rows[i+1]['start_us']
+        if not previous <= start < end:
+            raise ValueError('resolver clock regression')
+        previous = end
+        times = []
+        for kind in ('query', 'reply'):
+            while cursor < len(listener):
+                stamp, frame = listener[cursor]
+                cursor += 1
+                packet = client_payload(frame, row['role'])
+                if packet is None:
+                    continue
+                if (packet[:3] != (lane, kind, row['client_port'])
+                        or hashlib.sha256(packet[3]).hexdigest() != row[kind+'_sha256']):
+                    raise ValueError('listener payload mismatch')
+                times.append(stamp)
+                break
+            else:
+                raise ValueError('missing listener message')
+        query, reply = times
+        if query <= start+2 or query+2 >= reply or reply+2 >= end:
+            raise ValueError('ambiguous resolver timing')
+        seen = Counter()
+        for key, count in list(remaining.items()):
+            stamp, packet = key
+            if query+2 < stamp < reply-2:
+                seen[packet] += count
+                del remaining[key]
+        if seen != traffic[lane, case]:
+            raise ValueError('upstream outside resolver exchange')
+        lines.append(f"{lane},{case},{start},{query},{reply},{end},{row['query_sha256']},{row['reply_sha256']}")
+    if remaining or any(client_payload(f, rows[-1]['role']) for _, f in listener[cursor:]):
+        raise ValueError('unassigned resolver traffic')
+    return ('\n'.join(lines)+'\n').encode('ascii')
+
+
+def verify_timing(work, report, traffic, outbound, path):
+    listener, _, _ = read_sensor(work / 'resolver', 'listener', report['exports']['listener'])
+    raw = timeline(report['observations'], listener, outbound, traffic)
+    with path.open('xb') as file:
+        file.write(raw)
+    replay = report['replay']
+    result = json.loads(command('sh', 'tools/go.sh', 'run', './tools/m1-campaign-analysis',
+                                'scope-clients', str(work / 'data/cases.csv'), str(work / 'data/anchor'),
+                                report['inputs']['anchor'], replay['start_utc'], replay['end_utc'],
+                                str(work / 'messages'), '--observations', str(path),
+                                hashlib.sha256(raw).hexdigest(), '1'))
+    if result['wire_sha256'] != replay['wire_sha256'] or result['exchanges_checked'] != 48:
+        raise ValueError('timing replay differs from host replay')
+    report['timing'] = result['timing']
+
+
+def barrier(tty):
+    output = shell(tty, 'kill -0 "$pid" && /root/client barrier')
+    stamp, = re.findall(rb'^BARRIER ([0-9]+)$', output, re.M)
+    return int(stamp)
+
+
+def snapshot(work, tty, report, lane, stage):
+    output = shell(tty, 'echo CACHE_BEGIN && unbound-control -c /var/scope.conf dump_cache')
+    _, raw = output.split(b'\nCACHE_BEGIN\n')
+    name = f'{lane}-{stage}.cache'
+    with (work / 'resolver' / name).open('xb') as file:
+        file.write(raw)
+    report.setdefault('cache', {})[name] = hashlib.sha256(raw).hexdigest()
 
 
 def exercise(work, guests, report):
@@ -527,19 +679,21 @@ def exercise(work, guests, report):
     for port in (15454, 15455):
         shell(upstream, f'nsd -d -c /var/scope/{port}.conf >/var/start{port} 2>&1 </dev/null & '
               f'pid{port}=$!; sleep 2; kill -0 "$pid{port}" || (cat /var/start{port}; false)')
-    start = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
+    start = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(time.time()-10))
     report['observations'] = []
     for lane in LANES:
         # A new process for every cold sequence. The readiness check does
         # not query any control or seed cache entries.
         shell(resolver, 'unbound -d -c /var/scope.conf >/var/start 2>&1 </dev/null & '
               'pid=$!; sleep 2; kill -0 "$pid" || (cat /var/start; false)')
+        snapshot(work, resolver, report, lane, 'cold')
         for i, case in enumerate(cases, 1):
             role = case['client']
             if role not in ('allowed', 'denied'):
                 raise ValueError('unexpected client')
             row = {'lane': lane, 'case': case['case'], 'role': role, 'start_ns': time.monotonic_ns()}
             row['before'] = barriers(work)
+            row['start_us'] = barrier(resolver)
             report['observations'].append(row)
             result = shell(guests[role], f'/root/client {lane} {role} {i}')
             row['end_ns'] = time.monotonic_ns()
@@ -549,11 +703,14 @@ def exercise(work, guests, report):
             time.sleep(1 if case['case'] == 'close' else 0.1)
             row['after'] = barriers(work)
             row['drained_ns'] = time.monotonic_ns()
+            if case['case'] in ('open', 'deny-warm', 'deny-cold'):
+                snapshot(work, resolver, report, lane, case['case'])
+        row['end_us'] = barrier(resolver)
         shell(resolver, 'sleep 1; kill -TERM "$pid" && wait "$pid" && cat /var/start')
     for port in (15454, 15455):
         shell(upstream, f'kill -TERM "$pid{port}" && wait "$pid{port}"')
     stop_sensors(work, guests, report)
-    end = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
+    end = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(time.time()+10))
     anchor = work / 'data/anchor'
     report['host_spans_us'] = warm_span(report['observations'])
     report['replay'] = json.loads(command('sh', 'tools/go.sh', 'run', './tools/m1-campaign-analysis',
@@ -564,7 +721,7 @@ def exercise(work, guests, report):
         raise ValueError('incomplete client replay')
 
 
-def packet_records(path, snap):
+def packet_records(path, snap, timed=False):
     # QEMU filter-dump on this Mac writes little-endian classic Ethernet
     # PCAP. Compare frame multiplicities, not timestamps across VM clocks.
     with path.open('rb') as stream:
@@ -577,11 +734,14 @@ def packet_records(path, snap):
     for _ in range(4096):
         if offset + 16 > len(raw):
             raise ValueError('short packet record')
-        _, us, saved, original = struct.unpack_from('<4I', raw, offset)
+        sec, us, saved, original = struct.unpack_from('<4I', raw, offset)
         offset += 16
         if us >= 1000000 or not 14 <= saved == original <= snap or offset + saved > len(raw):
             raise ValueError('invalid or truncated packet')
-        packets.append((offset-16, raw[offset:offset+saved]))
+        key = sec*1000000+us if timed else offset-16
+        if timed and packets and key < packets[-1][0]:
+            raise ValueError('native timestamp regression')
+        packets.append((key, raw[offset:offset+saved]))
         offset += saved
         if offset == len(raw):
             return packets, hashlib.sha256(raw).hexdigest(), len(raw)
@@ -621,8 +781,11 @@ def scope(work, sockets, report, deadline):
     matrix = (work / 'data/cases.csv').read_bytes()
     if hashlib.sha256(matrix).hexdigest() != MATRIX_SHA:
         raise ValueError('matrix drift on replay')
-    check_sensors(work, report, list(csv.DictReader(matrix.decode('ascii').splitlines())))
+    cases = list(csv.DictReader(matrix.decode('ascii').splitlines()))
+    traffic, outbound = check_sensors(work, report, cases)
     check_client_paths(work, report)
+    verify_cache(work, report)
+    verify_timing(work, report, traffic, outbound, work / 'observations.csv')
 
 
 def run_guests(work, sockets, report, deadline, disk):
