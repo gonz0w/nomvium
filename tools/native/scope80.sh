@@ -31,6 +31,8 @@ resolver)
     ifconfig vport0 inet6 alias fd58:2::1/64
     link vio2 3 1
     mkdir /var/unbound/scope
+    cp /mnt2/client /root/client
+    chmod 500 /root/client
     chown _unbound:_unbound /var/unbound/scope
     cp /mnt2/anchor /var/unbound/scope/anchor
     chmod 644 /var/unbound/scope/anchor
@@ -64,7 +66,9 @@ server:
     serve-expired: no
     prefetch: no
 remote-control:
-    control-enable: no
+    control-enable: yes
+    control-interface: /var/unbound/scope/control.sock
+    control-use-cert: no
 stub-zone:
     name: "home.arpa."
     stub-addr: 10.58.3.2@15455

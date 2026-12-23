@@ -261,6 +261,9 @@ AUTHORITY = bytes((10, 58, 3, 2))
 
 
 def start_sensors(guests):
+    shell(guests['resolver'], "tcpdump -n -s 1600 -i vport0 -w /var/client.pcap 'port 15353' "
+          '>/var/client.log 2>&1 </dev/null & listener=$!; sleep 1; '
+          'kill -0 "$listener" || (cat /var/client.log; false)')
     for role, interface in SENSORS.items():
         shell(guests[role], f'tcpdump -n -s 1600 -i {interface} -w /var/path.pcap '
               "'ip and src host 10.58.3.1 and dst host 10.58.3.2' "
@@ -280,23 +283,25 @@ def sensor_export(output):
     log, payload = sections
     pin, data = payload.split(b'\n', 1)
     raw = bytes.fromhex(data.decode('ascii'))
-    if len(raw) > 32768 or hashlib.sha256(raw).hexdigest().encode() != pin:
+    if len(raw) > 49152 or hashlib.sha256(raw).hexdigest().encode() != pin:
         raise ValueError('tcpdump digest or size mismatch')
     return log + b'\n', raw
 
 
 def stop_sensors(work, guests, report):
     report['exports'] = {}
-    for role in SENSORS:
-        tty = guests[role]
-        shell(tty, 'kill -INT "$sensor" && wait "$sensor"')
-        output = shell(tty, 'echo EXPORT_BEGIN && cat /var/path.log && echo EXPORT_DATA && '
-                       'sha256 -q /var/path.pcap && od -An -tx1 -v /var/path.pcap && echo EXPORT_END')
+    for role in (*SENSORS, 'listener'):
+        guest_role, path, pid, stem = (('resolver', 'client', 'listener', 'listener')
+                                       if role == 'listener' else (role, 'path', 'sensor', 'native'))
+        tty = guests[guest_role]
+        shell(tty, f'kill -INT "${pid}" && wait "${pid}"')
+        output = shell(tty, f'echo EXPORT_BEGIN && cat /var/{path}.log && echo EXPORT_DATA && '
+                       f'sha256 -q /var/{path}.pcap && od -An -tx1 -v /var/{path}.pcap && echo EXPORT_END', 90)
         log, raw = sensor_export(output)
         report['exports'][role] = {name: hashlib.sha256(data).hexdigest()
                                    for name, data in (('log', log), ('pcap', raw))}
-        for name, data in (('native.log', log), ('native.pcap', raw)):
-            with (work / role / name).open('xb') as file:
+        for name, data in (('.log', log), ('.pcap', raw)):
+            with (work / guest_role / (stem + name)).open('xb') as file:
                 file.write(data)
 
 
@@ -515,6 +520,21 @@ def check_sensors(work, report, cases):
         raise ValueError('per-case observations differ across link')
 
 
+def barrier(tty):
+    output = shell(tty, 'kill -0 "$pid" && /root/client barrier')
+    stamp, = re.findall(rb'^BARRIER ([0-9]+)$', output, re.M)
+    return int(stamp)
+
+
+def snapshot(work, tty, report, lane, stage):
+    output = shell(tty, 'echo CACHE_BEGIN && unbound-control -c /var/scope.conf dump_cache')
+    _, raw = output.split(b'\nCACHE_BEGIN\n')
+    name = f'{lane}-{stage}.cache'
+    with (work / 'resolver' / name).open('xb') as file:
+        file.write(raw)
+    report.setdefault('cache', {})[name] = hashlib.sha256(raw).hexdigest()
+
+
 def exercise(work, guests, report):
     messages = work / 'messages'
     messages.mkdir()
@@ -527,19 +547,21 @@ def exercise(work, guests, report):
     for port in (15454, 15455):
         shell(upstream, f'nsd -d -c /var/scope/{port}.conf >/var/start{port} 2>&1 </dev/null & '
               f'pid{port}=$!; sleep 2; kill -0 "$pid{port}" || (cat /var/start{port}; false)')
-    start = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
+    start = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(time.time()-10))
     report['observations'] = []
     for lane in LANES:
         # A new process for every cold sequence. The readiness check does
         # not query any control or seed cache entries.
         shell(resolver, 'unbound -d -c /var/scope.conf >/var/start 2>&1 </dev/null & '
               'pid=$!; sleep 2; kill -0 "$pid" || (cat /var/start; false)')
+        snapshot(work, resolver, report, lane, 'cold')
         for i, case in enumerate(cases, 1):
             role = case['client']
             if role not in ('allowed', 'denied'):
                 raise ValueError('unexpected client')
             row = {'lane': lane, 'case': case['case'], 'role': role, 'start_ns': time.monotonic_ns()}
             row['before'] = barriers(work)
+            row['start_us'] = barrier(resolver)
             report['observations'].append(row)
             result = shell(guests[role], f'/root/client {lane} {role} {i}')
             row['end_ns'] = time.monotonic_ns()
@@ -549,11 +571,14 @@ def exercise(work, guests, report):
             time.sleep(1 if case['case'] == 'close' else 0.1)
             row['after'] = barriers(work)
             row['drained_ns'] = time.monotonic_ns()
+            if case['case'] in ('open', 'deny-warm', 'deny-cold'):
+                snapshot(work, resolver, report, lane, case['case'])
+        row['end_us'] = barrier(resolver)
         shell(resolver, 'sleep 1; kill -TERM "$pid" && wait "$pid" && cat /var/start')
     for port in (15454, 15455):
         shell(upstream, f'kill -TERM "$pid{port}" && wait "$pid{port}"')
     stop_sensors(work, guests, report)
-    end = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
+    end = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(time.time()+10))
     anchor = work / 'data/anchor'
     report['host_spans_us'] = warm_span(report['observations'])
     report['replay'] = json.loads(command('sh', 'tools/go.sh', 'run', './tools/m1-campaign-analysis',

@@ -103,7 +103,14 @@ func exchange(lane, role string, row int) error {
 }
 
 func main() {
-	if runtime.GOOS != "openbsd" || runtime.GOARCH != "amd64" || len(os.Args) != 4 {
+	if runtime.GOOS != "openbsd" || runtime.GOARCH != "amd64" {
+		os.Exit(2)
+	}
+	if len(os.Args) == 2 && os.Args[1] == "barrier" {
+		fmt.Println("BARRIER", time.Now().UnixMicro())
+		return
+	}
+	if len(os.Args) != 4 {
 		os.Exit(2)
 	}
 	row, err := strconv.Atoi(os.Args[3])
