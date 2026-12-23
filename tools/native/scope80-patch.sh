@@ -21,6 +21,8 @@ printf 'file:///var/scope-mirror\n' > /etc/installurl
 cd /
 # The installer already unpacked and relinked this kernel. Single-user
 # boot has not raised the data limit for the next link.
+# OpenBSD sh supports the data segment flag on this fixed target.
+# shellcheck disable=SC3045
 ulimit -d 1048576
 ldconfig
 syslogd
