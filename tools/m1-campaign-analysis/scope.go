@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strconv"
 	"strings"
 	"syscall"
 )
@@ -93,8 +94,15 @@ func readScopeMessage(root *os.Root, name string, tcp bool) ([]byte, error) {
 }
 
 func scopeClients(args []string, out io.Writer) error {
-	if len(args) != 6 && (len(args) != 10 || args[6] != "--observations") {
-		return errors.New("usage: scope-clients MATRIX ANCHOR ANCHOR_SHA256 START_UTC END_UTC DIRECTORY [--observations CSV SHA256 CLOCK_ERROR_US]")
+	var hostSpan int64
+	if len(args) == 8 && args[6] == "--host-span-us" {
+		var err error
+		hostSpan, err = strconv.ParseInt(args[7], 10, 64)
+		if err != nil || hostSpan <= 0 || hostSpan > 1700_000_000 {
+			return errors.New("invalid host observation interval")
+		}
+	} else if len(args) != 6 && (len(args) != 10 || args[6] != "--observations") {
+		return errors.New("usage: scope-clients MATRIX ANCHOR ANCHOR_SHA256 START_UTC END_UTC DIRECTORY [--observations CSV SHA256 CLOCK_ERROR_US | --host-span-us MAX_US]")
 	}
 	cases, err := loadScopeCases(args[0])
 	if err != nil {
@@ -157,6 +165,9 @@ func scopeClients(args []string, out io.Writer) error {
 					c.want.minimumTTL = lane.MinimumOpeningTTL
 				}
 			}
+			if hostSpan > 0 && c.id == "open" {
+				c.want.minimumTTL = hostSpan/1_000_000 + 2
+			}
 			if err := c.want.checkExchangeReply(tcp, q, r, trust, false); err != nil {
 				return fmt.Errorf("%s reply: %w", stem, err)
 			}
@@ -170,6 +181,10 @@ func scopeClients(args []string, out io.Writer) error {
 	receipt := map[string]any{
 		"kind": "scope_client_messages", "exchanges_checked": count / 2, "matrix_sha256": scopeMatrixDigest,
 		"anchor_sha256": args[2], "start_utc": args[3], "end_utc": args[4], "wire_sha256": digests,
+	}
+	if hostSpan > 0 {
+		receipt["host_span_us"] = hostSpan
+		receipt["minimum_opening_ttl_s"] = hostSpan/1_000_000 + 2
 	}
 	if timing != nil {
 		receipt["timing"] = timing

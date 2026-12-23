@@ -301,7 +301,102 @@ def stop_sensors(work, guests, report):
 
 
 def barriers(work):
-    return {role: (work / role / 'upstream.pcap').stat().st_size for role in SENSORS}
+    sizes = {role: (work / role / 'upstream.pcap').stat().st_size for role in SENSORS}
+    for role in ('allowed', 'denied'):
+        sizes[role] = (work / 'resolver' / (role+'.pcap')).stat().st_size
+    return sizes
+
+
+def client_payload(frame, role):
+    # Fixed Ethernet fixture. Fail on fragmentation, extension headers
+    # carrying DNS, and split/coalesced application messages.
+    subnet = 1 if role == 'allowed' else 2
+    if frame[12:14] == b'\x08\x06':
+        return None
+    if frame[12:14] == b'\x08\x00' and len(frame) >= 34:
+        if (frame[14] != 0x45 or int.from_bytes(frame[20:22], 'big') & ~0x4000
+                or int.from_bytes(frame[16:18], 'big') != len(frame)-14):
+            raise ValueError('unexpected client IPv4 framing')
+        protocol, start, family = frame[23], 34, '4'
+        src, dst = frame[26:30], frame[30:34]
+        client, listener = bytes([10, 58, subnet, 2]), bytes([10, 58, 1, 1])
+    elif frame[12:14] == b'\x86\xdd' and len(frame) >= 64:
+        if frame[14] >> 4 != 6 or int.from_bytes(frame[18:20], 'big') != len(frame)-54:
+            raise ValueError('unexpected client IPv6 framing')
+        protocol, start, family = frame[20], 54, '6'
+        if ((protocol == 58 and frame[54] in (135, 136)) or
+                (protocol == 0 and frame[54:64] == bytes.fromhex('3a000100050200008300'))):
+            return None
+        src, dst = frame[22:38], frame[38:54]
+        client = struct.pack('!HH10xH', 0xfd58, subnet, 2)
+        listener = struct.pack('!HH10xH', 0xfd58, 1, 1)
+    else:
+        raise ValueError('unknown client frame')
+    data = frame[start:]
+    if protocol == 17 and len(data) >= 8 and int.from_bytes(data[4:6], 'big') == len(data):
+        lane, payload = 'udp'+family, data[8:]
+    elif protocol == 6 and len(data) >= 20 and 20 <= (data[12] >> 4)*4 <= len(data):
+        lane, payload = 'tcp'+family, data[(data[12] >> 4)*4:]
+        if not payload:
+            return None
+    else:
+        raise ValueError('unexpected transport')
+    sport, dport = struct.unpack_from('!HH', data)
+    if (src, dst, dport) == (client, listener, 15353) and sport:
+        return lane, 'query', sport, payload
+    if (src, dst, sport) == (listener, client, 15353) and dport:
+        return lane, 'reply', dport, payload
+    raise ValueError('wrong client path')
+
+
+def check_client_paths(work, report):
+    for role in ('allowed', 'denied'):
+        records, pin, size = packet_records(work / 'resolver' / (role+'.pcap'), 65536)
+        if pin != report['captures'][role]['resolver_sha256']:
+            raise ValueError('client capture drift')
+        packets = [(offset, offset+16+len(f), p) for offset, f in records
+                   if (p := client_payload(f, role)) is not None]
+        cursor, previous = 0, 24
+        for row in report['observations']:
+            start, end = row['before'][role], row['after'][role]
+            if not previous <= start <= end <= size:
+                raise ValueError('invalid client barrier')
+            previous = end
+            if row['role'] != role:
+                continue
+            port = None
+            for kind in ('query', 'reply'):
+                if cursor == len(packets):
+                    raise ValueError('missing client message')
+                first, last, (lane, direction, local, payload) = packets[cursor]
+                cursor += 1
+                if (not start <= first < last <= end or lane != row['lane'] or direction != kind
+                        or (port is not None and local != port)):
+                    raise ValueError('unexpected client path or order')
+                port = local
+                if hashlib.sha256(payload).hexdigest() != row[kind+'_sha256']:
+                    raise ValueError('client wire mismatch')
+            row['client_port'] = port
+        if cursor != len(packets):
+            raise ValueError('extra client message')
+
+
+def warm_span(rows):
+    # Charge the entire host interval from before the opening command
+    # through the denied answer. No cross-guest timestamp subtraction.
+    spans = {}
+    previous = 0
+    for row in rows:
+        if not previous <= row['start_ns'] < row['end_ns'] <= row['drained_ns']:
+            raise ValueError('inconsistent host timing')
+        previous = row['drained_ns']
+        if row['case'] == 'open':
+            opening = row['start_ns']
+        if row['case'] == 'deny-warm':
+            spans[row['lane']] = (row['end_ns']-opening+999)//1000
+    if list(spans) != list(LANES):
+        raise ValueError('incomplete warm observations')
+    return spans
 
 
 def datagram(frame, native):
@@ -434,6 +529,8 @@ def exercise(work, guests, report):
             result = shell(guests[role], f'/root/client {lane} {role} {i}')
             row['end_ns'] = time.monotonic_ns()
             capture(messages, lane, case['case'], result)
+            for kind in ('query', 'reply'):
+                row[kind+'_sha256'] = digest(messages / f"{lane}-{case['case']}.{kind}")
             time.sleep(1 if case['case'] == 'close' else 0.1)
             row['after'] = barriers(work)
             row['drained_ns'] = time.monotonic_ns()
@@ -443,9 +540,11 @@ def exercise(work, guests, report):
     stop_sensors(work, guests, report)
     end = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
     anchor = work / 'data/anchor'
+    report['host_spans_us'] = warm_span(report['observations'])
     report['replay'] = json.loads(command('sh', 'tools/go.sh', 'run', './tools/m1-campaign-analysis',
                                          'scope-clients', str(work / 'data/cases.csv'), str(anchor),
-                                         report['inputs']['anchor'], start, end, str(messages)))
+                                         report['inputs']['anchor'], start, end, str(messages),
+                                         '--host-span-us', str(max(report['host_spans_us'].values()))))
     if report['replay']['exchanges_checked'] != 48:
         raise ValueError('incomplete client replay')
 
@@ -508,6 +607,7 @@ def scope(work, sockets, report, deadline):
     if hashlib.sha256(matrix).hexdigest() != MATRIX_SHA:
         raise ValueError('matrix drift on replay')
     check_sensors(work, report, list(csv.DictReader(matrix.decode('ascii').splitlines())))
+    check_client_paths(work, report)
 
 
 def run_guests(work, sockets, report, deadline, disk):
