@@ -1,5 +1,9 @@
 # M3 focused failure and native acceptance tests
 
+The [home protection corpus](../../testing/home-protection.md) defines
+offline exact-rule controls, scoring and the independent source review
+proposal. Its passing result cannot qualify a running resolver.
+
 Freeze independent literal expectations before implementation:
 
 | Input/transition | Expected result |

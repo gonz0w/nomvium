@@ -1,5 +1,14 @@
 # Compatibility and evidence
 
+## Home DNS controls — 2026-12-23
+
+The [unfiltered 8.0 client pilot](../testing/openbsd80-scope.md#client-path-and-ttl-checks)
+matched 48 exchanges at the resolver and checked opening A/RRSIG lifetime
+against host elapsed time. The separate [offline compiler fixture](../testing/home-protection.md)
+matched 13 block and 13 allow decisions and recorded five limits.
+Calibrated clock evidence, cache residency, enrolled source quality and
+native filtering effectiveness remain open.
+
 ## Native upstream capture pilot — 2026-12-23
 
 The [8.0 lab](../testing/openbsd80-scope.md#native-upstream-observations)

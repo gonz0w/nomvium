@@ -112,6 +112,38 @@ Matched frames alone cannot establish loss-free capture, per-case silence
 or warm cache lifetime. Do not feed these logs to the separate synchronized
 OpenBSD tcpdump analyzer as if they were native sensor receipts.
 
+## Client path and TTL checks
+
+At each command barrier the controller records offsets in the resolver's
+two client-facing captures as well as the upstream captures. Require
+exactly one complete request followed by its response in that case,
+on the expected link, client address, listener, port pair and transport.
+Compare each payload to its captured client digest, then reconstruct the
+length-prefixed lane digests from resolver packets and compare them to
+the analyzer receipt. This narrow fixture requires one segment per TCP
+message. Unexpected retries, fragments, segmentation, coalescing or
+unsupported framing require investigation.
+
+The Mac monotonic interval starts before launching the opening client
+and ends after receiving the warm refusal from the next client. Round
+up to microseconds. The largest interval across lanes sets the minimum
+for both opening answer TTLs to floor(seconds) plus two. This charges
+the command overhead and one whole extra TTL tick. Use the recorded
+`host_span_us` with the [client replay](../milestones/M1/NAMESPACE-ACL-TDD.md#check-the-timing-of-the-warm-refusal).
+This comparison measures lifetime against host elapsed time. It cannot
+prove cache residency, exclude a guest clock step or calibrate independent
+guest sensors. Discard suspended or interrupted runs from qualification.
+
+On 2026-12-23 the first pilot at `a9f0482c001f213891f552cdaae024e47b1d9a75`
+matched all 96 messages and measured 387359, 215625, 266550 and 274929
+microseconds for udp4, tcp4, udp6 and tcp6 respectively. Both TTLs met
+the two-second minimum in each lane. All four teardowns passed.
+Private report SHA-256
+`e879357b399636138e46e08097ca4f5f5833c381258a4e903bf7e7028febecb5`.
+The subsequent aggregate digest check also passed on these retained files.
+The [offline filtering corpus](home-protection.md) reuses four allowed
+controls. The native pilot runs stock unfiltered Unbound.
+
 ## Native upstream observations
 
 The scope target now starts OpenBSD tcpdump on the resolver's vio2 and

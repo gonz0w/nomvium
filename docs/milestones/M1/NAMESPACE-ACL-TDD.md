@@ -107,6 +107,13 @@ teardown still need the independent native observations described above.
 
 ### Check the timing of the warm refusal
 
+The [QEMU client pilot](../../testing/openbsd80-scope.md#client-path-and-ttl-checks)
+uses a separate `--host-span-us MAX_US` option after the message directory.
+This checks the opening A and RRSIG lifetime against the largest host
+command interval across all four lanes. It cannot be combined with
+`--observations` and produces no calibrated timing receipt. For
+synchronized qualification use the observation procedure below.
+
 Add `--observations "$observations_csv" "$observations_sha256" "$clock_error_us"`
 after the message directory to check the same 48 exchanges against an independently
 retained observation export. Supply the SHA-256 from the handoff. Use the following

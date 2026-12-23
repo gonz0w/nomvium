@@ -98,6 +98,15 @@ func TestScopeClientReplay(t *testing.T) {
 		}
 	}
 	t.Run("timed observations", func(t *testing.T) { testScopeObservations(t, args, cases, files, trust) })
+	t.Run("bounded host span", func(t *testing.T) {
+		for span, pass := range map[string]bool{"248999999": true, "249000000": false, "0": false, "-1": false, "1700000001": false} {
+			var buf bytes.Buffer
+			err := run(append(args, "--host-span-us", span), &buf)
+			if (err == nil) != pass || (pass && (!bytes.Contains(buf.Bytes(), []byte(`"minimum_opening_ttl_s":250`)) || bytes.Contains(buf.Bytes(), []byte(`"timing"`)))) {
+				t.Fatalf("span %s: %v, %s", span, err, buf.String())
+			}
+		}
+	})
 	reject := func() {
 		t.Helper()
 		out.Reset()

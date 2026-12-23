@@ -1,0 +1,9 @@
+ads.example
+pixel.example
+login-fake.example
+download.example
+beacon.example
+updates.example
+gateway.example
+load01.home.arpa
+1.100.51.198.in-addr.arpa
