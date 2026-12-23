@@ -196,6 +196,68 @@ def base_image(run_id, expected):
     return disk
 
 
+PATCHES = ROOT / '.tools/scope80-patches'
+PATCH_PIN = 'd3ae0b41822fcfae1d2e57d545cadb68b6e22cc4bef3ea4e0e91bc9d1838da1f'
+
+
+def patch_files():
+    manifest = checked(PATCHES / 'SHA256.sig', 16384)
+    if PATCHES.is_symlink() or digest(manifest) != PATCH_PIN:
+        raise ValueError('unexpected patch manifest')
+    files = [manifest]
+    required = []
+    for line in manifest.read_text('ascii').splitlines()[2:]:
+        name, pin = re.fullmatch(r'SHA256 \((syspatch80-[0-9]{3}_[a-z0-9]+\.tgz)\) = ([a-f0-9]{64})', line).groups()
+        path = checked(PATCHES / name, 50000000)
+        if digest(path) != pin:
+            raise ValueError('patch archive changed')
+        files.append(path)
+        patch = name[11:-4]
+        if patch not in ('007_xlibs', '010_xserver', '020_xfontlibs'):
+            required.append(patch)
+    if len(files) != 39 or len(required) != 35:
+        raise ValueError('incomplete patch set')
+    return files, required
+
+
+def patch_image(work, sockets, report, deadline):
+    run_id, pin = os.environ['LAB80_IMAGE'], os.environ['LAB80_SHA256']
+    source = base_image(run_id, pin)
+    files, required = patch_files()
+    report.update(profile='8.0 amd64 syspatch 038 TCG', source_run=run_id, source_sha256=pin,
+                  manifest=PATCH_PIN, installer={})
+    (work / 'media').mkdir()
+    cd = work / 'media/install.iso'
+    report['iso'] = make_iso(cd, [*files, ROOT / 'tools/native/scope80-patch.sh'])
+    disk = work / 'disk.raw'
+    command('cp', '-c', str(source), str(disk))
+    if disk.samefile(source) or digest(disk) != pin:
+        raise ValueError('patch clone mismatch')
+    disk.chmod(0o600)
+    args = pc(sockets) + ['-nic', 'none', '-drive', f'file={disk},format=raw,if=none,id=target',
+                          '-device', 'virtio-blk-pci,drive=target,bootindex=1',
+                          *LAB.cdrom_arguments(work, scsi_media=True)]
+    with guest(work, sockets, args, report['installer'], deadline) as (tty, qmp):
+        boot(tty, qmp)
+        tty.expect(b'Enter pathname of shell or RETURN for sh:', seconds=240)
+        tty.send(b'\n')
+        tty.expect(b'# ')
+        output = shell(tty, '(set -e; fsck -p; mount -uw /; mount -a; mkdir /mnt2; '
+                       'mount -t cd9660 -o ro /dev/cd0c /mnt2; /bin/sh /mnt2/scope80-patch.sh)', 1200)
+        installed = output.split(b'\nPATCHES_BEGIN\n')[1].split(b'\nPATCHES_END\n')[0]
+        if installed.decode('ascii').splitlines() != required:
+            raise ValueError('unexpected patch inventory')
+        report['installed'] = required
+        kernel, = re.findall(rb'^NEW_KERNEL ([a-f0-9]{64})$', output, re.M)
+        report['kernel'] = kernel.decode('ascii')
+        tty.send(b'halt\n')
+        tty.expect(b'The operating system has halted.', seconds=90)
+    if digest(source) != pin or digest(cd) != report['iso'] or disk.stat().st_size != LAB.DISK_BYTES:
+        raise ValueError('patch inputs or disk changed')
+    disk.chmod(0o400)
+    report['disk_sha256'] = digest(disk)
+
+
 def setup_scope(work, report):
     matrix = MATRIX.read_bytes()
     if hashlib.sha256(matrix).hexdigest() != MATRIX_SHA:
@@ -872,6 +934,8 @@ def run(mode):
         with tempfile.TemporaryDirectory(prefix='nv80-', dir='/private/tmp') as short:
             if mode == 'install':
                 install(work, Path(short), report, deadline)
+            elif mode == 'patch':
+                patch_image(work, Path(short), report, deadline)
             elif mode == 'scope':
                 scope(work, Path(short), report, deadline)
             else:
@@ -893,6 +957,6 @@ def run(mode):
 
 
 if __name__ == '__main__':
-    if sys.argv[1:] not in (['install'], ['scope']):
-        raise SystemExit('expected install or scope')
+    if sys.argv[1:] not in (['install'], ['patch'], ['scope']):
+        raise SystemExit('expected install, patch or scope')
     run(sys.argv[1])
