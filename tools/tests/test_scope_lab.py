@@ -15,6 +15,91 @@ SPEC.loader.exec_module(LAB)
 
 
 class ScopeLab(unittest.TestCase):
+    def test_sensor_export(self):
+        raw = b'pcap\x00'
+        output = (b'echo EXPORT_BEGIN\nEXPORT_BEGIN\n0 packets dropped by kernel\nEXPORT_DATA\n'
+                  + LAB.hashlib.sha256(raw).hexdigest().encode() + b'\n70 63 61 70 00\nEXPORT_END')
+        self.assertEqual(LAB.sensor_export(output), (b'0 packets dropped by kernel\n', raw))
+        for bad in (output[:-1], output+output, output.replace(b'70 63', b'70 00')):
+            with self.assertRaises(ValueError):
+                LAB.sensor_export(bad)
+
+    def test_upstream_windows(self):
+        cases = list(LAB.csv.DictReader(LAB.MATRIX.read_text().splitlines()))
+        records, rows = [], []
+        offset = 24
+        for lane in LAB.LANES:
+            for case in cases:
+                row = dict(lane=lane, case=case['case'], role=case['client'], before={'resolver': offset})
+                for expected in LAB.expected_questions(case):
+                    wire = b'ID' + expected[2:]
+                    ip = (b'\x45\0' + struct.pack('!H', len(wire)+28) + bytes(4) + b'\x40\x11\0\0'
+                          + LAB.SOURCE + LAB.AUTHORITY)
+                    udp = b'\x01\x02' + expected[:2] + struct.pack('!HH', len(wire)+8, 0)
+                    frame = bytes(12) + b'\x08\x00' + ip + udp + wire
+                    records.append((offset, frame))
+                    offset += 16 + len(frame)
+                row['after'] = {'resolver': offset}
+                rows.append(row)
+        def check():
+            return LAB.attribute(records, offset, rows, cases, 'resolver')
+        self.assertEqual(sum(c.total() for c in check().values()), 36)
+        self.compare_sensors(rows, records, cases)
+        records.append((offset, records[0][1]))
+        with self.assertRaisesRegex(ValueError, 'outside case'):
+            LAB.attribute(records, offset+16+len(records[0][1]), rows, cases, 'resolver')
+        records.pop()
+        start, first = records[0]
+        for index in (12, 20, 23, 26, 36, 38, 44, 55):
+            changed = bytearray(first)
+            changed[index] ^= 1
+            records[0] = (start, bytes(changed))
+            with self.assertRaises(ValueError):
+                check()
+        records[0] = (start, first)
+        rows[0]['after']['resolver'] -= 1
+        with self.assertRaises(ValueError):
+            check()
+        rows[0]['after']['resolver'] += 1
+        rows[1]['after']['resolver'] = rows[3]['after']['resolver']
+        with self.assertRaises(ValueError):
+            check()
+
+    def compare_sensors(self, rows, records, cases):
+        def pcap(snap, frames):
+            header = struct.pack('<IHHIIII', 0xa1b2c3d4, 2, 4, 0, 0, snap, 1)
+            return header + b''.join(struct.pack('<4I', 1, 0, len(f), len(f)) + f for _, f in frames)
+
+        for row in rows:
+            for field in ('before', 'after'):
+                row[field]['upstream'] = row[field]['resolver']
+        report = {'observations': rows, 'exports': {}, 'captures': {'upstream': {}}}
+        with tempfile.TemporaryDirectory() as d:
+            work = Path(d)
+            good = b'0 packets dropped by kernel\n'
+            for role, field in [('resolver', 'resolver_sha256'), ('upstream', 'peer_sha256')]:
+                root = work / role
+                root.mkdir()
+                link, capture, log = root / 'upstream.pcap', root / 'native.pcap', root / 'native.log'
+                link.write_bytes(pcap(65536, records))
+                report['captures']['upstream'][field] = LAB.digest(link)
+                capture.write_bytes(pcap(1600, records))
+                log.write_bytes(good)
+                report['exports'][role] = {'pcap': LAB.digest(capture), 'log': LAB.digest(log)}
+            LAB.check_sensors(work, report, cases)
+            self.assertEqual(report['sensors']['upstream']['datagrams'], 36)
+            for bad in (b'', good+good, b'1 packet dropped by kernel\n', good+b'2 packets dropped by kernel\n'):
+                log.write_bytes(bad)
+                with self.assertRaisesRegex(ValueError, 'tcpdump loss'):
+                    LAB.check_sensors(work, report, cases)
+            log.write_bytes(good)
+            capture.write_bytes(pcap(1600, records[:-1]))
+            with self.assertRaisesRegex(ValueError, 'export changed'):
+                LAB.check_sensors(work, report, cases)
+            report['exports']['upstream']['pcap'] = LAB.digest(capture)
+            with self.assertRaisesRegex(ValueError, 'unmatched native'):
+                LAB.check_sensors(work, report, cases)
+
     def test_staging_only_after_teardown(self):
         with tempfile.TemporaryDirectory() as d:
             work = Path(d)
