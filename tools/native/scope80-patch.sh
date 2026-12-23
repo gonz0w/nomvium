@@ -20,7 +20,7 @@ sha256 -c SHA256
 printf 'file:///var/scope-mirror\n' > /etc/installurl
 cd /
 # A freshly installed disk has never run multi-user boot initialization.
-syslogd -s
+syslogd
 /usr/libexec/reorder_kernel
 before=$(sha256 -q /bsd)
 syspatch
