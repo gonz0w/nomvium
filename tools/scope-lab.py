@@ -285,13 +285,16 @@ def sensor_export(output):
     return log + b'\n', raw
 
 
-def stop_sensors(work, guests):
+def stop_sensors(work, guests, report):
+    report['exports'] = {}
     for role in SENSORS:
         tty = guests[role]
         shell(tty, 'kill -INT "$sensor" && wait "$sensor"')
         output = shell(tty, 'echo EXPORT_BEGIN && cat /var/path.log && echo EXPORT_DATA && '
                        'sha256 -q /var/path.pcap && od -An -tx1 -v /var/path.pcap && echo EXPORT_END')
         log, raw = sensor_export(output)
+        report['exports'][role] = {name: hashlib.sha256(data).hexdigest()
+                                   for name, data in (('log', log), ('pcap', raw))}
         for name, data in (('native.log', log), ('native.pcap', raw)):
             with (work / role / name).open('xb') as file:
                 file.write(data)
@@ -304,8 +307,14 @@ def barriers(work):
 def datagram(frame, native):
     # This fixed pilot sends only IPv4 UDP to its two authorities. Exclude
     # reverse traffic and link setup only from the bidirectional QEMU view.
-    if not native and frame[12:14] in (b'\x08\x06', b'\x86\xdd'):
+    if not native and frame[12:14] == b'\x08\x06':
         return None
+    if not native and frame[12:14] == b'\x86\xdd' and len(frame) >= 64:
+        # The guest link also performs IPv6 neighbor discovery and
+        # multicast listener reports. Never skip arbitrary IPv6 traffic.
+        if ((frame[20] == 58 and frame[54] in (135, 136)) or
+                (frame[20] == 0 and frame[54:64] == bytes.fromhex('3a000100050200008300'))):
+            return None
     if (len(frame) < 42 or frame[12:15] != b'\x08\x00\x45' or frame[23] != 17
             or int.from_bytes(frame[20:22], 'big') & ~0x4000
             or int.from_bytes(frame[16:18], 'big') != len(frame)-14
@@ -342,17 +351,19 @@ def attribute(records, size, observations, cases, role):
     # between independent guest clocks or emulated QEMU timestamps.
     traffic = {}
     previous = 24
-    for row, (lane, case) in zip(observations, ((l, c) for l in LANES for c in cases), strict=True):
+    schedule = ((lane, case) for lane in LANES for case in cases)
+    outgoing = [(offset, len(frame)+16, p) for offset, frame in records
+                if (p := datagram(frame, False)) is not None]
+    for row, (lane, case) in zip(observations, schedule, strict=True):
         start, end = row['before'][role], row['after'][role]
         if ((row['lane'], row['case'], row['role']) != (lane, case['case'], case['client'])
                 or not previous <= start <= end <= size):
             raise ValueError('invalid observation barrier')
         seen = Counter()
-        for offset, frame in records:
-            packet = datagram(frame, False)
-            if packet is None or not start <= offset < end:
+        for offset, length, packet in outgoing:
+            if not start <= offset < end:
                 continue
-            if offset + 16 + len(frame) > end:
+            if offset + length > end:
                 raise ValueError('partial datagram at barrier')
             seen[packet] += 1
         observed = Counter(p[2:4] + p[6:] for p in seen.elements())
@@ -360,6 +371,8 @@ def attribute(records, size, observations, cases, role):
             raise ValueError(f'unexpected upstream questions for {lane} {case["case"]}')
         traffic[lane, case['case']] = seen
         previous = end
+    if sum(c.total() for c in traffic.values()) != len(outgoing):
+        raise ValueError('upstream traffic outside case barriers')
     return traffic
 
 
@@ -367,22 +380,26 @@ def check_sensors(work, report, cases):
     views = []
     for role in SENSORS:
         root = work / role
-        log = (root / 'native.log').read_bytes()
+        with (root / 'native.log').open('rb') as file:
+            log = file.read(8193)
         drops = [line for line in log.splitlines() if b'dropped by kernel' in line]
-        if drops != [b'0 packets dropped by kernel']:
+        if len(log) > 8192 or drops != [b'0 packets dropped by kernel']:
             raise ValueError('missing, nonzero or ambiguous tcpdump loss')
         native, pin, _ = packet_records(root / 'native.pcap', 1600)
+        log_pin = hashlib.sha256(log).hexdigest()
+        if report['exports'][role] != {'log': log_pin, 'pcap': pin}:
+            raise ValueError('native export changed')
         records, link, size = packet_records(root / 'upstream.pcap', 65536)
-        if report['captures']['upstream'][('resolver' if role == 'resolver' else 'peer') + '_sha256'] != link:
+        field = 'resolver_sha256' if role == 'resolver' else 'peer_sha256'
+        if report['captures']['upstream'][field] != link:
             raise ValueError('link capture changed')
         traffic = attribute(records, size, report['observations'], cases, role)
         assigned = sum(traffic.values(), Counter())
-        complete = Counter(p for _, f in records if (p := datagram(f, False)) is not None)
-        if assigned != complete or complete != Counter(datagram(f, True) for _, f in native):
-            raise ValueError('unattributed or unmatched upstream traffic')
+        if assigned != Counter(datagram(f, True) for _, f in native):
+            raise ValueError('unmatched native upstream traffic')
         views.append(traffic)
         report.setdefault('sensors', {})[role] = {
-            'pcap_sha256': pin, 'log_sha256': hashlib.sha256(log).hexdigest(),
+            'pcap_sha256': pin, 'log_sha256': log_pin,
             'kernel_drops': 0, 'datagrams': len(native)}
     if views[0] != views[1]:
         raise ValueError('per-case observations differ across link')
@@ -423,7 +440,7 @@ def exercise(work, guests, report):
         shell(resolver, 'sleep 1; kill -TERM "$pid" && wait "$pid" && cat /var/start')
     for port in (15454, 15455):
         shell(upstream, f'kill -TERM "$pid{port}" && wait "$pid{port}"')
-    stop_sensors(work, guests)
+    stop_sensors(work, guests, report)
     end = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
     anchor = work / 'data/anchor'
     report['replay'] = json.loads(command('sh', 'tools/go.sh', 'run', './tools/m1-campaign-analysis',

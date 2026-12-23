@@ -61,7 +61,9 @@ client received the expected answer. Preserve the failing evidence.
 
 The fixture test checks matrix consistency and compares the oracle with generated
 public zone contents. The [OpenBSD 8.0 pilot](../../testing/openbsd80-scope.md)
-adds native client replay and paired QEMU link observations. Full sensor,
+adds native client replay, paired QEMU link observations and
+[native upstream capture checks](../../testing/openbsd80-scope.md#native-upstream-observations)
+using file offsets around each case. Full sensor,
 timing, target and acceptance evidence remains outstanding under
 [#58](https://github.com/gonz0w/nomvium/issues/58).
 

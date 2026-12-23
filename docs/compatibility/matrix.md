@@ -1,5 +1,14 @@
 # Compatibility and evidence
 
+## Native upstream capture pilot — 2026-12-23
+
+The [8.0 lab](../testing/openbsd80-scope.md#native-upstream-observations)
+now checks stock tcpdump at both ends of the IPv4 authority path against
+QEMU file offsets around every client case. Each sensor saw the same
+36 requests with zero reported kernel drops. The 16 denied windows
+were quiet. File offsets do not establish synchronized clock accuracy,
+warm-cache lifetime, coverage of other paths or SCOPE-01 acceptance.
+
 ## Stock OpenBSD 8.0 scope pilot — 2026-12-18
 
 The [four-guest QEMU lab](../testing/openbsd80-scope.md) ran Unbound 1.26.1

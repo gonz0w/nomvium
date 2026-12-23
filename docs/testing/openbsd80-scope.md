@@ -112,6 +112,48 @@ Matched frames alone cannot establish loss-free capture, per-case silence
 or warm cache lifetime. Do not feed these logs to the separate synchronized
 OpenBSD tcpdump analyzer as if they were native sensor receipts.
 
+## Native upstream observations
+
+The scope target now starts OpenBSD tcpdump on the resolver's vio2 and
+the upstream VM's vio0 before starting either authority. The capture
+selects all IPv4 traffic from 10.58.3.1 to 10.58.3.2, without selecting a
+port, query name or transport. It spans the four lanes and resolver stops.
+The commands must start, terminate on request and return successfully.
+The controller verifies each serial export against the guest's SHA-256.
+The run retains both native PCAPs and both capture logs alongside the
+QEMU captures. Missing, ambiguous or nonzero kernel drop counts fail the
+run. Each native export is limited to 32 KiB and a 1,600-byte snapshot.
+The full Ethernet frame must be present.
+
+For each case the host records both QEMU upstream file lengths just before
+issuing the client command and again after the reply and a 100 ms drain.
+The closing case uses one second. A further second precedes each resolver
+stop. Complete IPv4 requests must fall within a single case at both ends.
+Questions in gaps, before the first case or after the final drain fail
+reconciliation. The two native sensors must independently match the entire
+outbound collection by source port, destination port, DNS bytes including
+transaction ID, and multiplicity. IP and UDP checksum offload is outside
+this comparison.
+
+The oracle is specific to this stock configuration. It expects one signed
+control A query per positive row and a DNSKEY lookup during each opening
+row on port 15454. Each allowed private hit or miss must use port 15455.
+Denied cases must have no requests. Retries and changes to flags, OPT or
+transport need inspection. These file offsets describe observed writes.
+They cannot establish synchronized clock bounds, actual packet send time,
+warm cache lifetime or absence of loss outside the observed path. The
+[time-based analyzer](../milestones/M1/NAMESPACE-ACL-TDD.md) remains separate.
+
+The first sensor pilot on 2026-12-23 used signed source
+`5ba6c63bba61cc6468166c019de4cf4b58215ad2`. Both OpenBSD sensors
+exported 36 datagrams with zero reported kernel drops. The two QEMU
+views matched the 12 signed A queries, four DNSKEY lookups and 20
+private queries in their respective windows. None of the 16 denial
+windows contained an upstream request. All 48 exchanges passed client
+replay and all four supervisors confirmed teardown. The private report
+SHA-256 is `80807a6043b342cb52ea7634032f981c4c587cc6e26af02fa47893d1fa5b42da`.
+The broader timing and qualification requirements remain open.
+
 ## Pilot evidence, 2026-12-18
 
 The installer at `3f7dd42d7bfc9916af1f2ea504be1f3d0854d8d8` produced
