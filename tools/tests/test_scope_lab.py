@@ -56,6 +56,19 @@ class ScopeLab(unittest.TestCase):
         pair = [(24, frame(False)), (83, frame(True))]
         check(pair)
         self.assertEqual(row['client_port'], 8000)
+        timed = dict(row, case='close', start_us=10, end_us=100)
+        traffic = {('udp4', 'close'): LAB.Counter([b'question'])}
+        with mock.patch.object(LAB, 'datagram', return_value=b'question'):
+            def timeline(messages, stamp):
+                return LAB.timeline([timed], messages, [(stamp, b'frame')], traffic)
+            self.assertIn(b'udp4,close,10,24,83,100,', timeline(pair, 45))
+            for stamp in (9, 25, 26, 81, 99, 100):
+                with self.assertRaises(ValueError):
+                    timeline(pair, stamp)
+            for bad in (pair[::-1], pair[:-1], pair+pair, [(12, frame(False)), pair[1]],
+                        [pair[0], (98, frame(True))], [pair[0], (83, frame(True, 8888))]):
+                with self.assertRaises(ValueError):
+                    timeline(bad, 45)
         for bad in (pair[:-1], pair[::-1], pair+pair, [pair[0], (83, frame(True, 8888))],
                     [pair[0], (84, frame(True))], [pair[0], (83, frame(True)[:-1]+b'x')]):
             with self.assertRaises(ValueError):
@@ -65,6 +78,42 @@ class ScopeLab(unittest.TestCase):
         wire['udp4'] = sha(b'')
         with self.assertRaisesRegex(ValueError, 'analyzed messages'):
             check(pair)
+
+    def test_cache_snapshots(self):
+        empty = b'START_RRSET_CACHE\nEND_RRSET_CACHE\nSTART_MSG_CACHE\nEND_MSG_CACHE\nEOF'
+        sig = 'IN RRSIG A 15 3 3600 20270101 20260101 7 secure.test. fixture'
+        name = 'load01.secure.test.'
+        warm = (f'START_RRSET_CACHE\n;rrset 90 1 1 11 5\n{name} 90 IN A 192.0.2.1\n'
+                f'{name} 90 {sig}\nEND_RRSET_CACHE\nSTART_MSG_CACHE\n'
+                f'msg {name} IN A 33152 1 90 5 1 0 0 -1\n{name} IN A 0\nEND_MSG_CACHE\nEOF').encode()
+        self.assertIsNone(LAB.cache_entry(empty, True, sig.split()))
+        self.assertEqual(LAB.cache_entry(warm, False, sig.split()), (90,)*4)
+        with self.assertRaises(ValueError):
+            LAB.cache_entry(warm, True, sig.split())
+        for bad in (empty, warm[:-1], warm.replace(b'90 IN A', b'0 IN A'),
+                    warm.replace(b'fixture', b'changed'), warm.replace(b'192.0.2.1', b'192.0.2.2'),
+                    warm.replace(b'90 5', b'90 0'), warm.replace(b'msg ', b'msg load02.secure.test. IN A\nmsg ')):
+            with self.assertRaises(ValueError):
+                LAB.cache_entry(bad, False, sig.split())
+        with tempfile.TemporaryDirectory() as d:
+            work = Path(d)
+            (work / 'data').mkdir()
+            (work / 'resolver').mkdir()
+            zone = work / 'data/secure.zone'
+            zone.write_text(f'{name} 3600 {sig}\n')
+            report = {'inputs': {'secure.zone': LAB.digest(zone)}, 'cache': {}}
+            for lane in LAB.LANES:
+                for stage in ('cold', 'open', 'deny-warm', 'deny-cold'):
+                    path = work / 'resolver' / f'{lane}-{stage}.cache'
+                    path.write_bytes(empty if stage == 'cold' else warm)
+                    report['cache'][path.name] = LAB.digest(path)
+            LAB.verify_cache(work, report)
+            path.write_bytes(warm.replace(b'90', b'91'))
+            with self.assertRaisesRegex(ValueError, 'export changed'):
+                LAB.verify_cache(work, report)
+            report['cache'][path.name] = LAB.digest(path)
+            with self.assertRaisesRegex(ValueError, 'refreshed'):
+                LAB.verify_cache(work, report)
 
     def test_sensor_export(self):
         raw = b'pcap\x00'

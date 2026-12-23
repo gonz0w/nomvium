@@ -6,7 +6,10 @@ The [unfiltered 8.0 client pilot](../testing/openbsd80-scope.md#client-path-and-
 matched 48 exchanges at the resolver and checked opening A/RRSIG lifetime
 against host elapsed time. The separate [offline compiler fixture](../testing/home-protection.md)
 matched 13 block and 13 allow decisions and recorded five limits.
-Calibrated clock evidence, cache residency, enrolled source quality and
+The [resolver replay](../testing/openbsd80-scope.md#resolver-timing-and-cache-checks)
+matched listener and egress timing on one guest and verified signed
+cache entries around refusals in all four lanes. Cross-guest clock
+calibration, continuous cache residency, enrolled source quality and
 native filtering effectiveness remain open.
 
 ## Native upstream capture pilot — 2026-12-23

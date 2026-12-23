@@ -112,6 +112,43 @@ Matched frames alone cannot establish loss-free capture, per-case silence
 or warm cache lifetime. Do not feed these logs to the separate synchronized
 OpenBSD tcpdump analyzer as if they were native sensor receipts.
 
+## Resolver timing and cache checks
+
+Run the same four-guest target above. On the resolver, stock tcpdump on
+vport0 records port 15353 alongside the outbound capture on vio2. Before
+each command and after each lane's closing drain the fixture reads
+Unix microseconds on that same guest. Each boundary ends the preceding
+case within a lane. Allow ten seconds on either side of the host run for
+the signature verification interval. Reject observations outside it.
+
+After teardown, bind listener messages in order to the independently
+checked client ports and payload digests. Require the exact set of
+outbound requests from each link window strictly between that query
+and reply, including empty sets. Reject backward capture times, adjacent
+events with overlapping uncertainty, unassigned traffic and kernel drops.
+Keep `observations.csv` and the report's `timing` receipt from
+[client timing replay](../milestones/M1/NAMESPACE-ACL-TDD.md#check-the-timing-of-the-warm-refusal).
+The one microsecond allowance covers timestamp quantization on one
+clock. It does not measure UTC accuracy, VM clock steps, capture latency
+or offset to the authority VM. Continue to require the host elapsed check
+and independent link observations. The two-clock upstream replay remains open.
+
+Only the disposable resolver enables a local Unbound control socket under
+`/var/unbound/scope`. It has no IP control listener. Use `dump_cache`
+without sending extra DNS queries. Keep four hashed snapshots per lane
+under `resolver/`, each limited to 16 KiB. Require an empty cache on
+startup. After open, deny-warm and deny-cold require the secure opening
+message and signed RRset, the exact fixture address and signature, positive
+nonincreasing TTLs and no cold name. A changed dump format requires review.
+These samples cannot establish uninterrupted residency between observations.
+
+On 2026-12-23 signed collector `8825335b6d8bb5bba49ecd280436520784ef4e76`
+produced private report SHA-256
+`eccc4fb4446ccad6da3dc4c9d6558244af92f3c7a9687f90be7fef57ad22f699`.
+Offline replay matched 48 exchanges and 36 outbound queries. All 16
+snapshots passed with at least 3599 seconds remaining on the warm records.
+All four supervisors confirmed teardown.
+
 ## Client path and TTL checks
 
 At each command barrier the controller records offsets in the resolver's
@@ -154,7 +191,7 @@ The commands must start, terminate on request and return successfully.
 The controller verifies each serial export against the guest's SHA-256.
 The run retains both native PCAPs and both capture logs alongside the
 QEMU captures. Missing, ambiguous or nonzero kernel drop counts fail the
-run. Each native export is limited to 32 KiB and a 1,600-byte snapshot.
+run. Each native export is limited to 48 KiB and a 1,600-byte snapshot.
 The full Ethernet frame must be present.
 
 For each case the host records both QEMU upstream file lengths just before
