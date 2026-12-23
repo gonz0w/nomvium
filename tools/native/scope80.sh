@@ -87,6 +87,8 @@ EOF
     sha256 /var/scope.conf
     ;;
 upstream)
+    cp /mnt2/client /root/client
+    chmod 500 /root/client
     link vio0 3 2
     mkdir /var/scope
     chmod 755 /var/scope
