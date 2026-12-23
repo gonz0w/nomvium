@@ -66,7 +66,11 @@ adds native client replay, paired QEMU link observations and
 using file offsets around each case. The
 [resolver timing and cache checks](../../testing/openbsd80-scope.md#resolver-timing-and-cache-checks)
 also bind both resolver captures to one guest clock and inspect the
-opening message and RRset around refusals. Full sensor,
+opening message and RRset around refusals.
+[Cross-guest calibration](../../testing/openbsd80-scope.md#cross-guest-calibration)
+brackets each resolver boundary on the authority clock and replays
+both fixture ports against the same window hashes through final drain.
+Full sensor,
 timing, target and acceptance evidence remains outstanding under
 [#58](https://github.com/gonz0w/nomvium/issues/58).
 

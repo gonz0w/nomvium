@@ -46,12 +46,15 @@ class ScopeLab(unittest.TestCase):
 
     def test_patched_runtime(self):
         profile = {'kernel': 'a'*64, 'installed': ['001_ppp', '002_nsd']}
-        output = (b'console echo\nRUNTIME_BEGIN\n001_ppp\n002_nsd\nRUNTIME_FILES\nGENERIC.MP#84\n'
+        output = (b'console echo\nRUNTIME_BEGIN\n001_ppp\n002_nsd\nRUNTIME_FILES\nGENERIC.MP#25\n'
                   + b'a'*64 + b'\n5199077c78d1b93453f331bb6f18dcc3d5803fe52847703bfba97caa70290b8f\n'
-                  + (b'b'*64 + b'\n')*2 + b'aa66532a0ab201ca55fdd189fdead5647ecd2b6fbf4dc1e8fad809e70df2121f')
+                  + b'567579d344617da8972748410d1f2e11f8c5c186f318056161f6d5a4490aa421\n'
+                  + b'594f732a13ec7e42b06864b23e7e19306ddf56edd3a93b594f1b60c443ed92a9\n'
+                  + b'aa66532a0ab201ca55fdd189fdead5647ecd2b6fbf4dc1e8fad809e70df2121f')
         self.assertEqual(LAB.check_runtime(output, profile)['kernel'], profile['kernel'])
         for bad in (output[:-1], output.replace(b'002_nsd', b'003_other'),
-                    output.replace(b'MP#', b'SP#'), output.replace(b'a'*64, b'f'*64),
+                    output.replace(b'MP#25', b'MP#84'), output.replace(b'a'*64, b'f'*64),
+                    output.replace(b'594f73', b'594f74'), output.replace(b'567579', b'567578'),
                     output.replace(b'519907', b'519908'), output.replace(b'aa6653', b'aa6654')):
             with self.assertRaises(ValueError):
                 LAB.check_runtime(bad, profile)
@@ -321,6 +324,19 @@ class ScopeLab(unittest.TestCase):
                 LAB.base_image(run, expected)
             with mock.patch.object(LAB.LAB.OWNER, 'bootstrap_owner_report_passed', return_value=True):
                 self.assertEqual(LAB.base_image(run, expected), disk)
+                with self.assertRaises(ValueError):
+                    LAB.base_image(run, expected, patched=True)
+                patched = dict(record, mode='patch', installed=['001_ppp'], manifest=LAB.PATCH_PIN, kernel='a'*64)
+                (root / 'report.json').write_text(json.dumps(patched))
+                with self.assertRaises(ValueError):
+                    LAB.base_image(run, expected)
+                with mock.patch.object(LAB, 'patch_files', return_value=([], ['001_ppp'])):
+                    self.assertEqual(LAB.base_image(run, expected, patched=True)[0], disk)
+                    patched['installed'] = []
+                    (root / 'report.json').write_text(json.dumps(patched))
+                    with self.assertRaises(ValueError):
+                        LAB.base_image(run, expected, patched=True)
+                (root / 'report.json').write_text(json.dumps(record))
                 for name, pin in [('../'+run, expected), (run, ''), (run, '0'*64)]:
                     with self.assertRaises(ValueError):
                         LAB.base_image(name, pin)

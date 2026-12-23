@@ -4,7 +4,8 @@ This [#58](https://github.com/gonz0w/nomvium/issues/58) development fixture
 runs stock OpenBSD/amd64 under QEMU TCG. It exercises the
 [reachable listener matrix](../milestones/M1/NAMESPACE-ACL-TDD.md).
 Keep the [7.9 continuity lab](native-lab.md) and its receipts separate.
-This release-only image has no syspatches. Never expose it to a live network
+The initial release image has no syspatches. The patched target uses a
+separately sealed clone. Never expose either image to a live network
 or reuse it for deployment, load qualification or installer acceptance.
 
 ## Prepare one base
@@ -50,6 +51,106 @@ Require successful installation, relink, halt, independent supervisor
 teardown and unchanged inputs. Retain the printed run directory under
 `.tools/scope80-runs` privately. Record its UUID and the `disk_sha256`
 from the successful `report.json` separately for reuse.
+
+## Build a patched clone
+
+Keep the release image and its receipt. Review the
+[8.0 errata](https://www.openbsd.org/errata80.html) and
+[amd64 inventory](https://cdn.openbsd.org/pub/OpenBSD/syspatch/8.0/amd64/)
+at run entry. This profile freezes the 38 archives through 038 on
+2026-12-23. A different manifest requires fresh review and pins.
+Allow 10 GB peak growth for a private APFS clone, mirror and temporary
+media. Include retained disks and failed attempts in the aggregate budget.
+
+```sh
+make storage-image-preflight IMAGE_OUTPUT_BUDGET_BYTES=30000000000 IMAGE_PEAK_BYTES=10000000000
+(
+  set -eu
+  umask 077
+  mkdir .tools/scope80-patches
+  cd .tools/scope80-patches
+  mirror=https://cdn.openbsd.org/pub/OpenBSD/syspatch/8.0/amd64
+  curl -fsS --max-time 30 --max-filesize 16384 "$mirror/SHA256.sig" -o SHA256.sig
+  chmod 400 SHA256.sig
+  test "$(shasum -a 256 SHA256.sig | cut -d' ' -f1)" = d3ae0b41822fcfae1d2e57d545cadb68b6e22cc4bef3ea4e0e91bc9d1838da1f
+  awk '/^SHA256 /{print substr($2,2,length($2)-2)}' SHA256.sig |
+  while read -r file; do
+    curl -fsS --max-time 90 --max-filesize 50000000 "$mirror/$file" -o "$file"
+    chmod 400 "$file"
+  done
+)
+LAB80_IMAGE="$install_uuid" LAB80_SHA256="$disk_sha256" \
+  make lab80-patch IMAGE_OUTPUT_BUDGET_BYTES=30000000000 IMAGE_PEAK_BYTES=10000000000
+```
+
+The controller checks every archive hash before launch. Only a fresh
+copy is writable. The [NIC-free patch guest](../../tools/native/scope80-patch.sh)
+verifies the key from the sealed installation, manifest signature and
+all archives, then runs syspatch from a file mirror. Require the exact
+35 applicable entries (no X sets for 007, 010 or 020), zero pending
+against that mirror and a changed kernel matching the new relink receipt.
+Require halt, confirmed teardown and stable source and ISO. Keep the
+successful patch UUID and new sealed disk digest independently. Failed
+images cannot be reused. Restart from the original sealed installation.
+
+```sh
+LAB80_IMAGE="$patch_uuid" LAB80_SHA256="$patched_disk_sha256" \
+  make native-lab80-patched IMAGE_OUTPUT_BUDGET_BYTES=30000000000 IMAGE_PEAK_BYTES=2000000000
+```
+
+This separate target boots four new snapshots. Before any test query,
+require matching installed inventories, kernel checksum and GENERIC.MP
+identity, fixed Unbound and patched NSD digests and identical checkconf
+and control binaries across all guests. The release-only target rejects
+a patched disk and vice versa. Neither target changes host networking.
+
+## Cross-guest calibration
+
+Use the authority's serial console to read its clock immediately before
+and after each resolver barrier, including the end of each closing drain.
+This gives 52 independent brackets. For readings P1, R and P2, bound
+peer minus resolver at that instant by [P1 − R − 2, P2 − R + 2] µs.
+Charge one tick per clock. Reject reversed samples, overlapping edges
+or interval widths over 500 ms. Do not estimate one campaign-wide
+offset or assume equal transit delays. These bounds require clocks that
+advance without steps. Discard suspended runs and preserve anomalies.
+
+For each case, accept peer packets strictly after the later opening
+sample and before the earlier closing sample, with two ticks of guard.
+Compare each full UDP payload and port pair with the resolver's case
+multiset. Reject any unassigned traffic, including gaps and late packets.
+Recompute per-lane window hashes against the timing receipt. This uses
+both authority ports in the continuous captures. The single-port
+`scope-upstream-udp` command remains separate. Brackets establish case
+membership, not absolute UTC accuracy or one-way latency.
+
+## Patched pilot evidence, 2026-12-23
+
+Two early patch clones failed before admission. At `8ac94a2` syslogd
+required an argument to `-s`. At `e7719c0` a redundant pre-patch
+kernel relink failed. Both supervisor teardowns passed. Keep those
+private runs for diagnosis. The installer had already relinked its
+kernel. The corrected flow verifies that kernel first and requires
+a fresh successful relink from syspatch.
+
+Signed source `87ad35e40760a31b77a66d38eb881e4d175b3813` produced
+the patched disk SHA-256
+`6b84df4499dc59f17fb50b222690bb396c2f1fad98361ffb506c86ac46581650`.
+The kernel SHA-256 was
+`bdd66590ba28d10dde3435883f0c5c6b041064b802c286bd2abd4096376e41b1`.
+The private patch report SHA-256 was
+`f565e99ce0d264383cdde21a51a04535d144903694e96bb06c3adbeac3817173`.
+
+Signed pilot `f8b46d6afa824618d9d2dcc3d878fe7cc0fe0582` booted
+GENERIC.MP #25 with Unbound 1.26.1 and NSD 4.15.2 on all four
+snapshots. The outer peer offset limits across 52 boundaries were
+−743802 to −541726 µs. The widest bracket was 202076 µs. All 48
+exchanges, 16 cache samples, 36 matched requests, 16 quiet denial
+windows and four teardowns passed. All three captures reported zero
+kernel drops. Private report SHA-256
+`01e8c2fb27eb20081bfec502f26df392b44e25d8511cfc7748097892cb2a3c8e`.
+This TCG pilot covers the fixed SCOPE-01 fixture. It does not satisfy
+the accelerated target, broader protocol or release gates.
 
 ## Run the matrix
 
@@ -131,7 +232,8 @@ Keep `observations.csv` and the report's `timing` receipt from
 The one microsecond allowance covers timestamp quantization on one
 clock. It does not measure UTC accuracy, VM clock steps, capture latency
 or offset to the authority VM. Continue to require the host elapsed check
-and independent link observations. The two-clock upstream replay remains open.
+and independent link observations. Check the separate
+[peer brackets](#cross-guest-calibration) for upstream case membership.
 
 Only the disposable resolver enables a local Unbound control socket under
 `/var/unbound/scope`. It has no IP control listener. Use `dump_cache`

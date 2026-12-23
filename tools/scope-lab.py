@@ -311,10 +311,12 @@ def check_runtime(output, profile):
     lines = hashes.decode('ascii').splitlines()
     names = ['kernel', 'unbound', 'unbound-checkconf', 'unbound-control', 'nsd']
     pins = dict(zip(names, lines[1:], strict=True))
-    if (not re.fullmatch(r'GENERIC\.MP#[0-9]+', lines[0])
+    if (lines[0] != 'GENERIC.MP#25'
             or any(not re.fullmatch('[0-9a-f]{64}', pin) for pin in pins.values())
             or pins['kernel'] != profile['kernel']
             or pins['unbound'] != '5199077c78d1b93453f331bb6f18dcc3d5803fe52847703bfba97caa70290b8f'
+            or pins['unbound-checkconf'] != '567579d344617da8972748410d1f2e11f8c5c186f318056161f6d5a4490aa421'
+            or pins['unbound-control'] != '594f732a13ec7e42b06864b23e7e19306ddf56edd3a93b594f1b60c443ed92a9'
             or pins['nsd'] != 'aa66532a0ab201ca55fdd189fdead5647ecd2b6fbf4dc1e8fad809e70df2121f'):
         raise ValueError('unexpected boot or resolver identity')
     return dict(pins, osversion=lines[0])

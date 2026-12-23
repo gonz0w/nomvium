@@ -1,5 +1,14 @@
 # Compatibility and evidence
 
+## Patched scope pilot — 2026-12-23
+
+The [8.0 amd64 clone](../testing/openbsd80-scope.md#patched-pilot-evidence-2026-12-23)
+applied 35 applicable patches through 038. Four fresh boots on GENERIC.MP
+#25 passed the fixed matrix. Independent authority brackets bound the
+same 36 requests to resolver case windows. All 16 refusal windows were
+quiet. TCG leaves accelerated qualification open. The brackets do not
+establish UTC accuracy, continuous clock stability or network latency.
+
 ## Home DNS controls — 2026-12-23
 
 The [unfiltered 8.0 client pilot](../testing/openbsd80-scope.md#client-path-and-ttl-checks)
@@ -8,8 +17,8 @@ against host elapsed time. The separate [offline compiler fixture](../testing/ho
 matched 13 block and 13 allow decisions and recorded five limits.
 The [resolver replay](../testing/openbsd80-scope.md#resolver-timing-and-cache-checks)
 matched listener and egress timing on one guest and verified signed
-cache entries around refusals in all four lanes. Cross-guest clock
-calibration, continuous cache residency, enrolled source quality and
+cache entries around refusals in all four lanes. Continuous cache
+residency, enrolled source quality and
 native filtering effectiveness remain open.
 
 ## Native upstream capture pilot — 2026-12-23
