@@ -350,6 +350,7 @@ def client_payload(frame, role):
 
 
 def check_client_paths(work, report):
+    messages = {}
     for role in ('allowed', 'denied'):
         records, pin, size = packet_records(work / 'resolver' / (role+'.pcap'), 65536)
         if pin != report['captures'][role]['resolver_sha256']:
@@ -376,9 +377,19 @@ def check_client_paths(work, report):
                 port = local
                 if hashlib.sha256(payload).hexdigest() != row[kind+'_sha256']:
                     raise ValueError('client wire mismatch')
+                messages[lane, row['case'], kind] = payload
             row['client_port'] = port
         if cursor != len(packets):
             raise ValueError('extra client message')
+    # Rebuild the analyzer's length-prefixed digest from the actual packets.
+    hashes = {lane: hashlib.sha256() for lane in LANES}
+    for row in report['observations']:
+        lane = row['lane']
+        for kind in ('query', 'reply'):
+            data = messages[lane, row['case'], kind]
+            hashes[lane].update(struct.pack('!I', len(data)) + data)
+    if {lane: h.hexdigest() for lane, h in hashes.items()} != report['replay']['wire_sha256']:
+        raise ValueError('analyzed messages differ from resolver capture')
 
 
 def warm_span(rows):
@@ -386,14 +397,18 @@ def warm_span(rows):
     # through the denied answer. No cross-guest timestamp subtraction.
     spans = {}
     previous = 0
+    opening = None
     for row in rows:
         if not previous <= row['start_ns'] < row['end_ns'] <= row['drained_ns']:
             raise ValueError('inconsistent host timing')
         previous = row['drained_ns']
         if row['case'] == 'open':
-            opening = row['start_ns']
+            opening = (row['lane'], row['start_ns'])
         if row['case'] == 'deny-warm':
-            spans[row['lane']] = (row['end_ns']-opening+999)//1000
+            if not opening or opening[0] != row['lane'] or row['lane'] in spans:
+                raise ValueError('missing opening or duplicate denial')
+            spans[row['lane']] = (row['end_ns']-opening[1]+999)//1000
+            opening = None
     if list(spans) != list(LANES):
         raise ValueError('incomplete warm observations')
     return spans
