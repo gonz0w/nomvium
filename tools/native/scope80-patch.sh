@@ -19,11 +19,14 @@ signify -Veq -p "$key" -x SHA256.sig -m SHA256
 sha256 -c SHA256
 printf 'file:///var/scope-mirror\n' > /etc/installurl
 cd /
-# A freshly installed disk has never run multi-user boot initialization.
+# The installer already unpacked and relinked this kernel. Single-user
+# boot has not raised the data limit for the next link.
+ulimit -d 1048576
+ldconfig
 syslogd
-/usr/libexec/reorder_kernel
+sha256 -C /var/db/kernel.SHA256 /bsd
 before=$(sha256 -q /bsd)
-syspatch
+syspatch || { tail /usr/share/relink/kernel/GENERIC.MP/relink.log; exit 1; }
 sha256 -C /var/db/kernel.SHA256 /bsd
 after=$(sha256 -q /bsd)
 [ "$before" != "$after" ]
