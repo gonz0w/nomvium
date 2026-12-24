@@ -515,7 +515,9 @@ This pilot establishes neither SCOPE-01 acceptance nor accelerated performance.
 ## Client prefixes and encrypted forwarding
 
 Use the sealed patched image and the same memory, storage and teardown
-checks as the patched pilot. Run from a clean signed candidate.
+checks as the patched pilot. Run from a clean signed candidate. New runs
+require the [plaintext controls](#plaintext-observation-controls) below.
+The original 24-case receipt predates these controls.
 
 ```sh
 LAB80_IMAGE="$patched_uuid" LAB80_SHA256="$patched_sha256" \
@@ -558,7 +560,7 @@ resolver diagnostics, peer logs and paired captures. A failure keeps its
 own run directory. Confirm all four supervisor teardowns and unchanged
 inputs before reuse.
 
-This pilot observes one numeric IPv4 forwarding endpoint. Paired QEMU
+The original pilot observed one numeric IPv4 forwarding endpoint. Paired QEMU
 captures cover the three private links. They do not measure guest packet
 loss or clock error. Full TLS-01 still needs independent plaintext positive
 controls, calibrated sensors and drain, name-based bootstrap testing,
@@ -641,3 +643,41 @@ limit. Require nonoverlapping monotonic intervals. An overrun leaves the
 observation inconclusive even if the guest reported success. These checks
 do not measure one-way delay, prove lossless observation or calibrate the
 guest clocks. They add no new native run.
+
+### Plaintext observation controls
+
+The access fixture now brackets the 24 client exchanges with eight
+labeled queries. A second NSD process on the isolated upstream guest
+serves the existing synthetic zone on TCP and UDP port 53. It remains
+available during the faults. The TLS peer continues to use port 15454
+for its own backend. The resolver guest sends the controls directly
+while Unbound is stopped, before its first start and after its final
+shutdown. No plaintext route is added to Unbound.
+
+| Transport | Opening A query | Closing A query |
+| --- | --- | --- |
+| UDP over IPv4 | load09.secure.test. | load13.secure.test. |
+| TCP over IPv4 | load10.secure.test. | load14.secure.test. |
+| UDP over IPv6 | load11.secure.test. | load15.secure.test. |
+| TCP over IPv6 | load12.secure.test. | load16.secure.test. |
+
+Use only the existing guest link from 10.58.3.1 to 10.58.3.2 or
+fd58:3::1 to fd58:3::2. Each command has five seconds followed by a
+one-second drain. Retain client messages in the private controls directory.
+Require a nonrecursive question and the exact minimal authoritative A
+answer for the numbered fixture, including the transaction ID, one-hour
+TTL and TCP length where applicable. Each message must fit one payload.
+These direct probes check visibility of plaintext, not DNSSEC validation.
+
+Both captures must show the same frames per direction inside the assigned
+control windows. Reject missing or extra payloads, any plaintext within
+the encrypted cases, and unattributed transport traffic between windows.
+Preserve failed evidence and check supervisor teardown before reuse.
+Replay historical evidence with its original source. Missing controls
+cannot establish coverage under this revision.
+
+Portable tests exercise message construction, collection and paired replay
+using synthetic frames. The guest listener configuration, exact NSD response
+layout, segment boundaries and drain require a new disposable OpenBSD run.
+This single link cannot establish coverage of every egress path or calibrated
+packet loss. TLS-01 remains open.

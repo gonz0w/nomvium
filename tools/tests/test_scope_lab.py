@@ -102,7 +102,7 @@ class ScopeLab(unittest.TestCase):
                 return ([(24+i*70, frame) for i, frame in enumerate(frames)], digest, 24+70*len(frames))
             with mock.patch.object(LAB, 'packet_records', side_effect=[
                     capture([first, reply, second], 'left'), capture(peer, pin)]):
-                return LAB.access_windows(Path('/synthetic'), report)
+                return LAB.access_windows(Path('/synthetic'), report, [], [])
 
         # The two directions can interleave differently at the other endpoint.
         self.assertEqual(check([first, second, reply]), [[first, reply, second]])
@@ -123,6 +123,97 @@ class ScopeLab(unittest.TestCase):
             dict(before=dict(resolver=94, upstream=164), after=row['after'])]
         with self.assertRaises(ValueError):
             check([first, second, reply])
+
+    @staticmethod
+    def plain_pair(lane, number):
+        query, reply = LAB.plain_messages(lane, number)
+        row = dict(lane=lane, number=number, start_ns=number*10, end_ns=number*10+1,
+                   query_sha256=LAB.hashlib.sha256(query).hexdigest(),
+                   reply_sha256=LAB.hashlib.sha256(reply).hexdigest())
+        frames = []
+        for answer, wire in enumerate((query, reply)):
+            ports = (53, 32000) if answer else (32000, 53)
+            if lane.startswith('udp'):
+                proto = 17
+                data = struct.pack('!HHHH', *ports, 8+len(wire), 0) + wire
+            else:
+                proto = 6
+                data = struct.pack('!HH8xBB6x', *ports, 80, 24) + wire
+            hosts = (2, 1) if answer else (1, 2)
+            if lane.endswith('4'):
+                ip = (b'\x08\x00\x45\0' + struct.pack('!H5xB2x', 20+len(data), proto)
+                      + b''.join(bytes([10, 58, 3, h]) for h in hosts))
+            else:
+                ip = (b'\x86\xdd\x60' + struct.pack('!3xHBx', len(data), proto)
+                      + b''.join(struct.pack('!HH10xH', 0xfd58, 3, h) for h in hosts))
+            frames.append(bytes(12) + ip + data)
+        return row, frames
+
+    def test_plain_collection(self):
+        def console(tty, program):
+            _, lane, role, number = program.split()
+            self.assertEqual(role, 'plain')
+            q, a = LAB.plain_messages(lane, int(number))
+            return b'QUESTION '+base64.b64encode(q)+b'\nREPLY '+base64.b64encode(a)
+
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(LAB, 'shell', side_effect=console), \
+                mock.patch.object(LAB, 'barriers', return_value={}), mock.patch.object(LAB.time, 'sleep'):
+            work = Path(directory)
+            (work / 'controls').mkdir()
+            report = dict(plaintext=[])
+            for first in (9, 13):
+                LAB.plain_controls(work, None, report, first)
+            self.assertEqual([r['number'] for r in report['plaintext']], list(range(9, 17)))
+            self.assertEqual(len(list((work / 'controls').iterdir())), 16)
+
+    def test_plain_controls(self):
+        for number, lane in enumerate(LAB.LANES*2, 9):
+            row, pair = self.plain_pair(lane, number)
+            q, a = pair
+            self.assertEqual(LAB.check_plain_window(pair, row), [[q], [a]])
+            with self.assertRaises(ValueError):
+                LAB.tls_packet(q)
+            for bad in ([], [q], [a, q], pair+pair, [q, a[:-1]+b'x'], [q[:-1], a],
+                        [q[:30]+b'X'+q[31:], a], [q, self.tls_frame(31000, 1, 2)]):
+                with self.subTest(lane=lane, number=number), self.assertRaises(ValueError):
+                    LAB.check_plain_window(bad, row)
+            with self.assertRaises(ValueError):
+                LAB.check_plain_window(pair, dict(row, reply_sha256='wrong'))
+
+    def test_plain_schedule_and_observers(self):
+        rows, records = [], []
+        offset = 24
+        for number, lane in enumerate(LAB.LANES*2, 9):
+            row, pair = self.plain_pair(lane, number)
+            row['before'] = dict.fromkeys(LAB.SENSORS, offset)
+            for frame in pair:
+                records.append((offset, frame))
+                offset += 16+len(frame)
+            row['after'] = dict.fromkeys(LAB.SENSORS, offset)
+            rows.append(row)
+        edge = rows[3]['after']
+        denied = dict(start_ns=122, end_ns=129, before=edge, after=edge)
+        report = dict(plaintext=rows, observations=[denied],
+                      captures={'upstream': dict(resolver_sha256='r', peer_sha256='p')})
+
+        def replay(peer):
+            with mock.patch.object(LAB, 'packet_records', side_effect=[
+                    (records, 'r', offset), (peer, 'p', offset)]):
+                return LAB.access_windows(Path('/synthetic'), report, *LAB.control_schedule(report))
+
+        self.assertEqual(replay(records), [[]])
+        # Same DNS payload but different link evidence at the second endpoint.
+        with self.assertRaisesRegex(ValueError, 'plaintext observations disagree'):
+            replay([(24, b'X'+records[0][1][1:])]+records[1:])
+        for bad in ([], rows[:-1], rows[::-1], [rows[1]]+rows[1:],
+                    [dict(rows[0], end_ns=101)]+rows[1:], rows[:-1]+[dict(rows[-1], start_ns=128)]):
+            with self.assertRaises(ValueError):
+                LAB.control_schedule(dict(report, plaintext=bad))
+        # A plaintext control cannot be reassigned to the encrypted interval.
+        rows[4]['before'] = rows[4]['after']
+        denied['after'] = rows[4]['after']
+        with self.assertRaises(ValueError):
+            replay(records)
 
     def test_access_deadlines(self):
         for client in ('lan', 'vpn', 'guest', 'wan'):

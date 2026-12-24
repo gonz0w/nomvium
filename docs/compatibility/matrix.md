@@ -13,6 +13,9 @@ reproduced all 24 observations with per-window stream checks, matched
 outage resets and ordered peer logs. The same captures passed
 [paired directional replay](../testing/openbsd80-scope.md#paired-observations-and-access-deadlines),
 control reset acknowledgement checks and host command deadlines.
+The [new plaintext controls](../testing/openbsd80-scope.md#plaintext-observation-controls)
+have synthetic coverage for UDP and TCP over both IP families. The retained
+pilot lacks these eight controls. Fresh native observation is pending.
 Product management reachability, tunnel policy, bootstrap and complete
 plaintext fallback coverage remain unqualified.
 

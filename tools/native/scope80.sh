@@ -150,6 +150,7 @@ upstream)
     cp /mnt2/*.zone /var/scope/
     chmod 644 /var/scope/*.zone
     ports="15454 15455"
+    if [ -f /mnt2/access ]; then ports="15454 15455 53"; fi
     if [ -f /mnt2/parent.zone ]; then ports="15454 53"; fi
     for port in $ports; do
         dir=/var/scope/$port
@@ -204,6 +205,18 @@ zone:
     zonefile: "public.zone"
 EOF
         fi
+    fi
+    if [ -f /mnt2/access ]; then
+        # A separate normal DNS listener stays reachable throughout TLS faults.
+        sed '/ip-address: 10.58.3.2/a\
+    ip-address: fd58:3::2\
+    minimal-responses: yes' /var/scope/53.conf > /var/scope/plain.conf
+        mv /var/scope/plain.conf /var/scope/53.conf
+        cat >> /var/scope/53.conf <<'EOF'
+zone:
+    name: "secure.test."
+    zonefile: "secure.zone"
+EOF
     fi
     nsd -v
     for port in $ports; do

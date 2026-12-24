@@ -1035,9 +1035,30 @@ def prepare_peer(work, upstream, resolver, report):
     shell(resolver, 'unbound-checkconf /var/scope.conf && sha256 /var/scope.conf')
 
 
+def plain_controls(work, resolver, report, first):
+    for number, lane in enumerate(LANES, first):
+        row = dict(lane=lane, number=number, before=barriers(work))
+        report['plaintext'].append(row)
+        row['start_ns'] = time.monotonic_ns()
+        output = shell(resolver, f'/root/client {lane} plain {number}')
+        row['end_ns'] = time.monotonic_ns()
+        capture(work / 'controls', lane, str(number), output)
+        for kind, expected in zip(('query', 'reply'), plain_messages(lane, number), strict=True):
+            row[kind+'_sha256'] = digest(work / 'controls' / f'{lane}-{number}.{kind}')
+            if row[kind+'_sha256'] != hashlib.sha256(expected).hexdigest():
+                raise ValueError('unexpected plaintext client message')
+        time.sleep(1)
+        row['after'] = barriers(work)
+
+
 def exercise_access(work, guests, report):
     upstream, resolver = guests['upstream'], guests['resolver']
     prepare_peer(work, upstream, resolver, report)
+    shell(upstream, 'nsd -d -c /var/scope/53.conf >/var/plain-start 2>&1 </dev/null & '
+          'plain=$!; sleep 2; kill -0 "$plain"')
+    (work / 'controls').mkdir()
+    report['plaintext'] = []
+    plain_controls(work, resolver, report, 9)
     shell(upstream, 'nsd -d -c /var/scope/15454.conf >/var/nsd-start 2>&1 </dev/null & '
           'nsd=$!; sleep 2; kill -0 "$nsd"')
     (work / 'messages').mkdir()
@@ -1078,16 +1099,24 @@ def exercise_access(work, guests, report):
                 output = shell(upstream, 'kill -TERM "$peer" && { wait "$peer"; echo LOG; cat /var/tls; }')
                 (work / 'upstream' / f'{lane}-{name}.log').write_bytes(output.split(b'\nLOG\n')[1])
     shell(upstream, 'kill -TERM "$nsd" && wait "$nsd"')
+    plain_controls(work, resolver, report, 13)
+    shell(upstream, 'kill -TERM "$plain" && wait "$plain"')
     report['interval'] = [time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(t))
                           for t in (start-10, time.time()+10)]
 
 
-def tls_packet(frame):
+def link_setup(frame):
     if frame[12:14] == b'\x08\x06':
-        return None
+        return True
     if frame[12:14] == b'\x86\xdd' and len(frame) >= 64 and (
             (frame[20] == 58 and frame[54] in (135, 136)) or
             (frame[20] == 0 and frame[54:64] == bytes.fromhex('3a000100050200008300'))):
+        return True
+    return False
+
+
+def tls_packet(frame):
+    if link_setup(frame):
         return None
     if (len(frame) < 54 or frame[12:15] != b'\x08\x00E' or frame[23] != 6 or
             int.from_bytes(frame[16:18], 'big') != len(frame)-14 or
@@ -1212,18 +1241,98 @@ def check_tls_window(frames, name, mode, active):
     return connects
 
 
-def access_windows(work, report):
+def plain_messages(lane, number):
+    # Fixed NSD minimal response. No recursion or EDNS on these direct probes.
+    question = upstream_question(f'load{number:02}.secure.test.', 1)
+    query = struct.pack('!6H', 0x5800+number, 0, 1, 0, 0, 0) + question
+    reply = (struct.pack('!6H', 0x5800+number, 0x8400, 1, 1, 0, 0) + question
+             + struct.pack('!HHHIH4B', 0xc00c, 1, 1, 3600, 4, 192, 0, 2, number))
+    if lane.startswith('tcp'):
+        return [struct.pack('!H', len(w)) + w for w in (query, reply)]
+    return [query, reply]
+
+
+def check_plain_window(frames, row):
+    lane, number = row['lane'], row['number']
+    tcp = lane.startswith('tcp')
+    protocol = 6 if tcp else 17
+    port = None
+    messages = []
+    directions = [[], []]
+    for f in frames:
+        if lane.endswith('4'):
+            if (len(f) < 42 or f[12:15] != b'\x08\x00E' or f[23] != protocol or
+                    int.from_bytes(f[16:18], 'big') != len(f)-14 or
+                    int.from_bytes(f[20:22], 'big') & ~0x4000):
+                raise ValueError('invalid IPv4 control')
+            endpoints, src, dst, data = f[26:34], SOURCE, AUTHORITY, f[34:]
+        else:
+            if (len(f) < 62 or f[12:14] != b'\x86\xdd' or f[14] >> 4 != 6 or f[20] != protocol or
+                    int.from_bytes(f[18:20], 'big') != len(f)-54):
+                raise ValueError('invalid IPv6 control')
+            src, dst = (struct.pack('!HH10xH', 0xfd58, 3, host) for host in (1, 2))
+            endpoints, data = f[22:54], f[54:]
+        sport, dport = struct.unpack_from('!HH', data)
+        if port is None:
+            port = sport
+        if not port or (endpoints, sport, dport) not in ((src+dst, port, 53), (dst+src, 53, port)):
+            raise ValueError('wrong plaintext endpoint')
+        reverse = endpoints == dst+src
+        directions[reverse].append(f)
+        if tcp:
+            if (len(data) < 20 or not 20 <= (data[12] >> 4)*4 <= len(data) or
+                    data[13] not in (2, 18, 16, 17, 24, 25)):
+                raise ValueError('invalid control TCP header')
+            payload = data[(data[12] >> 4)*4:]
+            if not payload:
+                continue
+            if data[13] & 2:
+                raise ValueError('unexpected plaintext SYN data')
+        else:
+            if int.from_bytes(data[4:6], 'big') != len(data):
+                raise ValueError('invalid control UDP length')
+            payload = data[8:]
+        messages.append((reverse, payload))
+    query, reply = plain_messages(lane, number)
+    if (messages != [(False, query), (True, reply)] or
+            hashlib.sha256(query).hexdigest() != row['query_sha256'] or
+            hashlib.sha256(reply).hexdigest() != row['reply_sha256']):
+        raise ValueError('missing or incorrect plaintext control')
+    return directions
+
+
+def control_schedule(report):
+    controls = report.get('plaintext', [])
+    if [(r['lane'], r['number']) for r in controls] != list(zip(LANES*2, range(9, 17))):
+        raise ValueError('incomplete plaintext controls')
+    before, after = controls[:4], controls[4:]
+    previous = 0
+    for row in before:
+        check_access_time(row, 'plain', previous)
+        previous = row['end_ns']
+    if previous > report['observations'][0]['start_ns']:
+        raise ValueError('overlapping plaintext controls')
+    previous = report['observations'][-1]['end_ns']
+    for row in after:
+        check_access_time(row, 'plain', previous)
+        previous = row['end_ns']
+    return before, after
+
+
+def access_windows(work, report, before, after):
     # QEMU can interleave opposite directions differently at the two
     # ends of the link. Compare the ordered bytes in each direction within each case.
     windows = []
+    controls = {}
+    rows = [*before, *report['observations'], *after]
     for side, key in [('resolver', 'resolver_sha256'), ('upstream', 'peer_sha256')]:
         records, pin, size = packet_records(work / side / 'upstream.pcap', 65536)
         if pin != report['captures']['upstream'][key]:
             raise ValueError('changed upstream capture')
         boundaries = {pos for pos, _ in records} | {size}
-        packets = [(pos, frame) for pos, frame in records if tls_packet(frame)]
+        packets = [(pos, frame) for pos, frame in records if not link_setup(frame)]
         cursor, previous = 0, 24
-        for i, row in enumerate(report['observations']):
+        for index, row in enumerate(rows):
             low, high = row['before'][side], row['after'][side]
             if low not in boundaries or high not in boundaries or not previous <= low <= high:
                 raise ValueError('invalid upstream barriers')
@@ -1235,6 +1344,16 @@ def access_windows(work, report):
                     raise ValueError('unattributed upstream traffic')
                 window.append(frame)
                 cursor += 1
+            i = index-len(before)
+            if not 0 <= i < len(report['observations']):
+                directions = check_plain_window(window, row)
+                if side == 'resolver':
+                    controls[index] = directions
+                elif controls[index] != directions:
+                    raise ValueError('plaintext observations disagree')
+                continue
+            for frame in window:
+                tls_packet(frame)
             if side == 'resolver':
                 windows.append(window)
             else:
@@ -1264,7 +1383,7 @@ def replay_access(work, report, cases):
                                          'scope-access', str(work / 'data/cases.csv'), str(work / 'data/anchor'),
                                          report['inputs']['anchor'], start, end, str(work / 'messages')))
     check_client_paths(work, report)
-    windows = access_windows(work, report)
+    windows = access_windows(work, report, *control_schedule(report))
     active = {}
     previous = 0
     schedule = ((lane, case) for lane in LANES for case in cases)
