@@ -33,6 +33,22 @@ class ScopeLab(unittest.TestCase):
             with self.assertRaises(ValueError):
                 LAB.tls_packet(bytes(bad))
 
+    def test_tls_records(self):
+        hello = b'\x16\x03\x03\x05\xf2' + bytes(1522)
+        alert = b'\x17\x03\x03\x00\x13' + bytes(19)
+        data = hello + alert
+        self.assertEqual(LAB.tls_records(data), ((22, 1522), (23, 19)))
+        for bad in (data[:-1], data+b'x', data+b'\x00\x01dns', hello*8, hello+b'\x17\x03\x03\0\0'):
+            with self.assertRaises(ValueError):
+                LAB.tls_records(bad)
+        healthy = hello + b'\x14\x03\x03\0\1\1\x17\x03\x03\0\x35' + bytes(53)
+        query = b'\x17\x03\x03\0\x93' + bytes(147)
+        streams = [b'']*10 + [data]*30 + [healthy+query*n+alert for n in (2, 3)]*4
+        LAB.check_tls_streams(streams)
+        for bad in (streams[1:], streams + [data], [hello+query+alert]+streams[1:]):
+            with self.assertRaises(ValueError):
+                LAB.check_tls_streams(bad)
+
     def test_tls_peer_evidence(self):
         log = b'ssl handshake cert error: Hostname mismatch'
         lines = [b'READY pin', b'ACCEPT', b'END remote error: tls: unknown certificate']

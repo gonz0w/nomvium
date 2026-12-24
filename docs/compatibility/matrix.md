@@ -4,9 +4,9 @@
 
 The [patched OpenBSD 8.0 lab](../testing/openbsd80-scope.md#client-prefixes-and-encrypted-forwarding)
 exercises four source prefixes, Unix control and authenticated forwarding
-to one fixed IPv4 endpoint. The first complete capture showed explicit
-guest and WAN refusals and signed LAN recovery after wrong name, issuer,
-expiry and peer outage. Its original padding check failed. Keep the
+to one fixed IPv4 endpoint. The [24-case pilot](../testing/openbsd80-scope.md#patched-access-pilot-2026-12-24)
+showed explicit guest and WAN refusals and signed LAN recovery after
+wrong name, issuer, expiry and peer outage. Keep the
 [failed receipts](../testing/openbsd80-scope.md#development-evidence).
 Product management reachability, tunnel policy, bootstrap and complete
 plaintext fallback coverage remain unqualified.

@@ -1125,6 +1125,35 @@ def check_peer(lines, log, mode, pin, stage, connects):
         raise ValueError('wrong encrypted questions')
 
 
+def tls_records(data):
+    # Pinned guest pair, client to server. Require whole TLS records even
+    # when the ClientHello spans segments. No decryption or key export.
+    pattern = []
+    at = 0
+    while at < len(data):
+        if at+5 > len(data):
+            raise ValueError('short TLS record header')
+        kind, version, size = struct.unpack_from('!BHH', data, at)
+        at += 5 + size
+        if version != 0x0303 or at > len(data) or not size or len(pattern) >= 7:
+            raise ValueError('unexpected TLS record framing')
+        pattern.append((kind, size))
+    return tuple(pattern)
+
+
+def check_tls_streams(streams):
+    # The wrong certificates elicit one encrypted alert. Healthy streams
+    # have either three padded requests (opening) or two (recovery).
+    hello = ((22, 1522),)
+    healthy = hello + ((20, 1), (23, 53))
+    alert = ((23, 19),)
+    expected = Counter({(): 10, hello+alert: 30,
+                        healthy+((23, 147),)*3+alert: 4,
+                        healthy+((23, 147),)*2+alert: 4})
+    if Counter(tls_records(data) for data in streams) != expected:
+        raise ValueError('unexpected outbound TLS streams')
+
+
 def replay_access(work, report, cases):
     start, end = report['interval']
     if not report['peers']['start_utc'] <= start < end <= report['peers']['end_utc']:
@@ -1138,11 +1167,25 @@ def replay_access(work, report, cases):
         raise ValueError('changed upstream capture')
     packets = []
     previous = 24
+    streams = []
+    active = {}
     for pos, frame in records:
         packet = tls_packet(frame)
         if packet:
             payload = frame[34+(frame[46] >> 4)*4:]
             packets.append((pos, packet, payload))
+            outbound, flags = packet
+            if outbound:
+                port, _, sequence = struct.unpack_from('!HHI', frame, 34)
+                if flags == 2:
+                    streams.append(bytearray())
+                    active[port] = (sequence+1, streams[-1])
+                if payload:
+                    origin, stream = active.get(port, (0, None))
+                    if stream is None or (sequence-origin) % (1 << 32) != len(stream):
+                        raise ValueError('non-contiguous outbound TLS data')
+                    stream.extend(payload)
+    check_tls_streams(streams)
     attributed = 0
     schedule = ((lane, case) for lane in LANES for case in cases)
     for row, (lane, case) in zip(report['observations'], schedule, strict=True):

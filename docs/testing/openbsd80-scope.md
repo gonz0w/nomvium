@@ -577,3 +577,26 @@ window of each stage. Each fault requires ten connection attempts on this
 build. Require a matching resolver diagnostic and peer alert for every
 certificate rejection, or ten resets for the offline case. Reject other
 upstream transport endpoints and outbound data in denied windows.
+
+### Patched access pilot, 2026-12-24
+
+Signed candidate `7e29d8c`, tree `40f9681cf421dd4f9d6285ae249d86a4422dfeac`,
+passed all 24 exchanges on OpenBSD 8.0 amd64 GENERIC.MP #25 through 038.
+Unbound 1.26.1 returned 12 authenticated answers, eight refusals and
+four SERVFAILs. All 24 network control probes received resets. Local
+control worked on all 12 resolver starts. Each substituted certificate
+produced ten matching peer alerts and resolver errors with no decrypted
+DNS question. The stopped peer produced ten resets. All four repairs
+restored signed answers. The longest host fault interval was under 0.33 s.
+
+Both ends matched on 177 allowed, 112 denied and 700 upstream frames.
+Independent reconstruction found 30 client streams with a TLS handshake
+record followed by one encrypted record, ten with no payload, and eight
+healthy streams. No plaintext DNS appeared on the observed upstream link.
+The replay check pins the observed outbound record types and sizes for
+this guest pair. A different handshake, retransmission or missing segment
+requires investigation. Framing alone cannot prove authentication.
+
+The disk and ISO were unchanged. Four supervisor teardowns passed and
+staging was removed. Private report SHA-256
+`c28162f1373dccbb3ee3d59f5eebcd3159529fd5dc24d581f9f2efe4f2832801`.
