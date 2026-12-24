@@ -33,6 +33,25 @@ class ScopeLab(unittest.TestCase):
             with self.assertRaises(ValueError):
                 LAB.tls_packet(bytes(bad))
 
+    def test_tls_peer_evidence(self):
+        log = b'ssl handshake cert error: Hostname mismatch'
+        lines = [b'READY pin', b'ACCEPT', b'END remote error: tls: unknown certificate']
+        LAB.check_peer(lines, log, 'wrong-name', 'pin', 'fault', 1)
+        for bad in (lines[:-1], lines + [b'FRAME 128'], lines + [b'DNS AAAA'], [b'READY other'] + lines[1:]):
+            with self.assertRaises(ValueError):
+                LAB.check_peer(bad, log, 'wrong-name', 'pin', 'fault', 1)
+        with self.assertRaises(ValueError):
+            LAB.check_peer(lines, log, 'wrong-ca', 'pin', 'fault', 1)
+        healthy = [b'READY pin', b'ACCEPT', b'HANDSHAKE']
+        for name, kind in [('load05.secure.test.', 1), ('secure.test.', 48)]:
+            data = b'ID' + LAB.padded_question(name, kind)
+            self.assertEqual(len(data), 128)
+            healthy.extend([b'FRAME 128', b'DNS '+base64.b64encode(data)])
+        LAB.check_peer(healthy, b'', 'valid', 'pin', 'after', 1)
+        healthy[-1] = b'DNS '+base64.b64encode(data[:-1]+b'x')
+        with self.assertRaises(ValueError):
+            LAB.check_peer(healthy, b'', 'valid', 'pin', 'after', 1)
+
     def test_private_authority(self):
         path, pin, analyzer, count = LAB.scope_profile({'mode': 'private'})
         self.assertEqual((LAB.digest(path), analyzer, count), (pin, 'scope-private', 64))

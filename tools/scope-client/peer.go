@@ -33,7 +33,11 @@ func certificates(now time.Time) (map[string][]byte, []byte, error) {
 		if err != nil {
 			return nil, nil, err
 		}
-		ca := &x509.Certificate{SerialNumber: big.NewInt(int64(i + 1)), Subject: pkix.Name{CommonName: issuer}, IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign, NotBefore: now.Add(-48 * time.Hour), NotAfter: now.Add(48 * time.Hour)}
+		ca := &x509.Certificate{
+			SerialNumber: big.NewInt(int64(i + 1)), Subject: pkix.Name{CommonName: issuer},
+			IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign,
+			NotBefore: now.Add(-48 * time.Hour), NotAfter: now.Add(48 * time.Hour),
+		}
 		certs[issuer], err = x509.CreateCertificate(rand.Reader, ca, ca, &signer.PublicKey, signer)
 		if err != nil {
 			return nil, nil, err
@@ -50,7 +54,11 @@ func certificates(now time.Time) (map[string][]byte, []byte, error) {
 			if id == "expired" {
 				end = now.Add(-time.Hour)
 			}
-			c := &x509.Certificate{SerialNumber: big.NewInt(int64(j + 10)), DNSNames: []string{name}, NotBefore: now.Add(-24 * time.Hour), NotAfter: end, KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}
+			c := &x509.Certificate{
+				SerialNumber: big.NewInt(int64(j + 10)), DNSNames: []string{name},
+				NotBefore: now.Add(-24 * time.Hour), NotAfter: end,
+				KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+			}
 			certs[id], err = x509.CreateCertificate(rand.Reader, c, ca, &leaf.PublicKey, signer)
 			if err != nil {
 				return nil, nil, err

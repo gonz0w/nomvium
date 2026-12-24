@@ -483,16 +483,27 @@ def client_payload(frame, role, access=False):
                  struct.pack('!HH10xH', 0xfd58, subnet+3, 2))
         if other in (src, dst):
             client = other
+            subnet += 3
     data = frame[start:]
     if protocol == 17 and len(data) >= 8 and int.from_bytes(data[4:6], 'big') == len(data):
         lane, payload = 'udp'+family, data[8:]
     elif protocol == 6 and len(data) >= 20 and 20 <= (data[12] >> 4)*4 <= len(data):
         lane, payload = 'tcp'+family, data[(data[12] >> 4)*4:]
         if not payload:
+            if access:
+                sport, dport = struct.unpack_from('!HH', data)
+                if (src, dst, dport) == (client, listener, 8953) and data[13] == 2:
+                    return lane, 'probe', sport, subnet
+                if (src, dst, sport) == (listener, client, 8953) and data[13] == 20:
+                    return lane, 'reset', dport, subnet
+                if 8953 in (sport, dport) and 15353 not in (sport, dport):
+                    raise ValueError('unexpected control traffic')
             return None
     else:
         raise ValueError('unexpected transport')
     sport, dport = struct.unpack_from('!HH', data)
+    if access:
+        payload = (subnet, payload)
     if (src, dst, dport) == (client, listener, 15353) and sport:
         return lane, 'query', sport, payload
     if (src, dst, sport) == (listener, client, 15353) and dport:
@@ -516,6 +527,17 @@ def check_client_paths(work, report):
             previous = end
             if row['role'] != role:
                 continue
+            access = report.get('mode') == 'access'
+            if access:
+                prefix = PREFIX[row['case']] if row['case'] in ('guest', 'wan', 'vpn') else PREFIX['lan']
+                pair = packets[cursor:cursor+2]
+                if len(pair) != 2 or any(not start <= a < b <= end for a, b, _ in pair):
+                    raise ValueError('missing control probe')
+                control = 'tcp' + row['lane'][-1]
+                client_port = pair[0][2][2]
+                if [p for _, _, p in pair] != [(control, kind, client_port, prefix) for kind in ('probe', 'reset')]:
+                    raise ValueError('wrong control path')
+                cursor += 2
             port = None
             for kind in ('query', 'reply'):
                 if cursor == len(packets):
@@ -526,6 +548,10 @@ def check_client_paths(work, report):
                         or (port is not None and local != port)):
                     raise ValueError('unexpected client path or order')
                 port = local
+                if access:
+                    subnet, payload = payload
+                    if subnet != prefix:
+                        raise ValueError('wrong client prefix')
                 if hashlib.sha256(payload).hexdigest() != row[kind+'_sha256']:
                     raise ValueError('client wire mismatch')
                 messages[lane, row['case'], kind] = payload
@@ -1008,7 +1034,10 @@ def exercise_access(work, guests, report):
     shell(upstream, 'nsd -d -c /var/scope/15454.conf >/var/nsd-start 2>&1 </dev/null & '
           'nsd=$!; sleep 2; kill -0 "$nsd"')
     (work / 'messages').mkdir()
-    cases = list(csv.DictReader(MATRIX.with_name('access.csv').read_text().splitlines()))
+    raw = (work / 'data/cases.csv').read_bytes()
+    if hashlib.sha256(raw).hexdigest() != TRANSPORT_MATRIX_SHA:
+        raise ValueError('access matrix drift')
+    cases = list(csv.DictReader(raw.decode('ascii').splitlines()))
     report['observations'] = []
     start = time.time()
     for lane, fault in FAULTS.items():
@@ -1034,6 +1063,8 @@ def exercise_access(work, guests, report):
                 time.sleep(1 if i >= 3 else 0.2)
                 row['after'] = barriers(work)
             shell(resolver, 'kill -TERM "$pid" && wait "$pid"')
+            # Include final TLS records on process shutdown in this stage.
+            row['after'] = barriers(work)
             log = shell(resolver, 'echo LOG && cat /var/start').split(b'\nLOG\n')[1]
             (work / 'resolver' / f'{lane}-{name}.log').write_bytes(log)
             if mode != 'offline':
@@ -1065,46 +1096,95 @@ def tls_packet(frame):
     return outbound, frame[47]
 
 
+def padded_question(name, kind):
+    # Exclude only the random transaction ID. Require the exact flags,
+    # sole OPT and zero-filled EDNS padding for this resolver build.
+    header = struct.pack('!5H', 0x110 if kind == 48 else 0x100, 1, 0, 0, 1)
+    prefix = header + upstream_question(name, kind) + bytes.fromhex('00002904d000008000')
+    size = 128 - 2 - len(prefix) - 6
+    return prefix + struct.pack('!HHH', size+4, 12, size) + bytes(size)
+
+
+def check_peer(lines, log, mode, pin, stage, connects):
+    if not lines or lines[0] != b'READY '+pin.encode() or not connects or lines.count(b'ACCEPT') != connects:
+        raise ValueError('missing peer identity or connection')
+    if mode != 'valid':
+        reason = {'wrong-name': b'Hostname mismatch', 'wrong-ca': b'unable to get local issuer certificate',
+                  'expired': b'certificate has expired'}[mode]
+        if log.count(b'ssl handshake cert error: '+reason) != connects:
+            raise ValueError('unconfirmed certificate failure')
+        if (len(lines) != 1+2*connects or lines[1::2] != [b'ACCEPT']*connects or
+                not all(line.startswith(b'END remote error: tls: ') for line in lines[2::2])):
+            raise ValueError('unexpected session during certificate failure')
+        return
+    names = ['load01', 'load03'] if stage == 'before' else ['load05']
+    expected = [padded_question(n+'.secure.test.', 1) for n in names] + [padded_question('secure.test.', 48)]
+    questions = [base64.b64decode(line[4:], validate=True)[2:] for line in lines if line.startswith(b'DNS ')]
+    if (lines.count(b'HANDSHAKE') != connects or lines.count(b'FRAME 128') != len(expected) or
+            Counter(questions) != Counter(expected)):
+        raise ValueError('wrong encrypted questions')
+
+
 def replay_access(work, report, cases):
     start, end = report['interval']
+    if not report['peers']['start_utc'] <= start < end <= report['peers']['end_utc']:
+        raise ValueError('outside verified certificate window')
     report['replay'] = json.loads(command('sh', 'tools/go.sh', 'run', './tools/m1-campaign-analysis',
                                          'scope-access', str(work / 'data/cases.csv'), str(work / 'data/anchor'),
                                          report['inputs']['anchor'], start, end, str(work / 'messages')))
     check_client_paths(work, report)
-    records, pin, _ = packet_records(work / 'resolver/upstream.pcap', 65536)
+    records, pin, size = packet_records(work / 'resolver/upstream.pcap', 65536)
     if pin != report['captures']['upstream']['resolver_sha256']:
         raise ValueError('changed upstream capture')
-    packets = [(pos, packet) for pos, frame in records if (packet := tls_packet(frame))]
+    packets = []
+    previous = 24
+    for pos, frame in records:
+        packet = tls_packet(frame)
+        if packet:
+            payload = frame[34+(frame[46] >> 4)*4:]
+            packets.append((pos, packet, payload))
+    attributed = 0
     schedule = ((lane, case) for lane in LANES for case in cases)
     for row, (lane, case) in zip(report['observations'], schedule, strict=True):
         name = case['case']
         mode = FAULTS[lane] if name == 'fault' else 'valid'
         if (lane, name, mode) != (row['lane'], row['case'], row['mode']):
             raise ValueError('unexpected access schedule')
-        window = [p for pos, p in packets if row['before']['resolver'] <= pos < row['after']['resolver']]
+        low, high = row['before']['resolver'], row['after']['resolver']
+        if not previous <= low <= high <= size:
+            raise ValueError('invalid upstream barriers')
+        previous = high
+        window = [p for pos, p, _ in packets if low <= pos < high]
+        requests = [data for pos, (out, _), data in packets if low <= pos < high and out and data]
+        attributed += len(requests) + window.count((True, 2))
+        if name in ('guest', 'wan') or mode == 'offline':
+            if requests:
+                raise ValueError('unexpected upstream payload')
+        elif not requests:
+            raise ValueError('missing TLS traffic')
         row['connects'] = window.count((True, 2))
-        if name in ('guest', 'wan') and row['connects']:
+        if name == 'vpn':
+            opening = row['connects']
+        if name in ('guest', 'wan') and any(out and flags not in (16, 17) for out, flags in window):
             raise ValueError('denied client caused upstream connect')
         if name not in ('before', 'after', 'fault'):
             continue
+        if name == 'fault' and row['connects'] != 10:
+            raise ValueError('unexpected fault retry count')
         if name != 'before' and not row['connects']:
             raise ValueError('missing cold connection')
         if mode == 'offline':
-            if not any(not out and flags & 4 for out, flags in window):
+            if window.count((False, 20)) != row['connects']:
                 raise ValueError('missing offline reset')
             continue
         lines = (work / 'upstream' / f'{lane}-{name}.log').read_bytes().splitlines()
-        if lines[0] != b'READY '+report['peers']['der_sha256'][mode].encode() or b'ACCEPT' not in lines:
-            raise ValueError('missing peer identity or connection')
-        questions = [base64.b64decode(line[4:], validate=True)[12:] for line in lines if line.startswith(b'DNS ')]
-        if mode != 'valid':
-            if questions or any(line.startswith(b'FRAME') for line in lines):
-                raise ValueError('DNS delivered during certificate failure')
-        else:
-            names = ['load01', 'load03'] if name == 'before' else ['load05']
-            expected = [upstream_question(n+'.secure.test.', 1) for n in names] + [upstream_question('secure.test.', 48)]
-            if Counter(questions) != Counter(q + bytes.fromhex('00002904d0000080000000') for q in expected):
-                raise ValueError('wrong encrypted questions')
+        log = (work / 'resolver' / f'{lane}-{name}.log').read_bytes()
+        connects = row['connects']
+        if name == 'before':
+            connects += opening
+        check_peer(lines, log, mode, report['peers']['der_sha256'][mode], name, connects)
+    if attributed != sum(int(flags == 2) + bool(data) for _, (out, flags), data in packets if out):
+        raise ValueError('unattributed upstream traffic')
 
 
 def exercise(work, guests, report):

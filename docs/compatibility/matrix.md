@@ -1,5 +1,16 @@
 # Compatibility and evidence
 
+## Private client access and TLS forwarding
+
+The [patched OpenBSD 8.0 lab](../testing/openbsd80-scope.md#client-prefixes-and-encrypted-forwarding)
+exercises four source prefixes, Unix control and authenticated forwarding
+to one fixed IPv4 endpoint. The first complete capture showed explicit
+guest and WAN refusals and signed LAN recovery after wrong name, issuer,
+expiry and peer outage. Its original padding check failed. Keep the
+[failed receipts](../testing/openbsd80-scope.md#development-evidence).
+Product management reachability, tunnel policy, bootstrap and complete
+plaintext fallback coverage remain unqualified.
+
 ## Recursive privacy and trust — 2026-12-24
 
 The [patched OpenBSD 8.0 pilot](../testing/openbsd80-scope.md#recursive-privacy-and-trust-recovery)
