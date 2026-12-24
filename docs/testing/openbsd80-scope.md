@@ -621,3 +621,23 @@ Synthetic regressions exercise swapped streams, sequence gaps, reset mismatches
 and contradictory peer logs. Offline replay of the retained report above
 and its paired captures reproduced the same 24 observations. This adds no
 new native run, clock calibration or independent plaintext positive controls.
+
+### Paired observations and access deadlines
+
+For each access case, replay reads the resolver and upstream captures
+against their own file digests and byte offsets. Each boundary must fall
+between complete records. Both observers must assign the same TCP frames
+in the same order to that case in each direction. Opposite directions may
+interleave differently at the two endpoints. In the retained pilot, three
+certificate fault windows showed different interleaving. All 680 upstream
+TCP frames agreed by direction across the 24 cases. A gap containing TCP
+traffic, including traffic after the last window, invalidates replay.
+
+On the client links, match the control reset acknowledgement to the SYN
+sequence plus one modulo 2³², as well as the client port, family and prefix.
+Charge the whole host command, including the control probe and console
+overhead, against the existing 15-second LAN or five-second other-client
+limit. Require nonoverlapping monotonic intervals. An overrun leaves the
+observation inconclusive even if the guest reported success. These checks
+do not measure one-way delay, prove lossless observation or calibrate the
+guest clocks. They add no new native run.

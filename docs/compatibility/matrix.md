@@ -10,7 +10,9 @@ wrong name, issuer, expiry and peer outage. Keep the
 [failed receipts](../testing/openbsd80-scope.md#development-evidence).
 [Offline replay](../testing/openbsd80-scope.md#offline-replay-of-the-access-pilot)
 reproduced all 24 observations with per-window stream checks, matched
-outage resets and ordered peer logs. This reuses the original captures.
+outage resets and ordered peer logs. The same captures passed
+[paired directional replay](../testing/openbsd80-scope.md#paired-observations-and-access-deadlines),
+control reset acknowledgement checks and host command deadlines.
 Product management reachability, tunnel policy, bootstrap and complete
 plaintext fallback coverage remain unqualified.
 

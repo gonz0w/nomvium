@@ -90,6 +90,68 @@ class ScopeLab(unittest.TestCase):
             with self.assertRaises(ValueError):
                 LAB.check_tls_window(bad, 'fault', 'offline', {})
 
+    def test_access_observers(self):
+        first = self.tls_frame(31000, 1, 2)
+        second = self.tls_frame(31001, 2, 2)
+        reply = self.tls_frame(31000, 2, 20, reset=True)
+        row = dict(before=dict(resolver=24, upstream=24), after=dict(resolver=234, upstream=234))
+        report = dict(observations=[row], captures={'upstream': dict(resolver_sha256='left', peer_sha256='right')})
+
+        def check(peer, pin='right'):
+            def capture(frames, digest):
+                return ([(24+i*70, frame) for i, frame in enumerate(frames)], digest, 24+70*len(frames))
+            with mock.patch.object(LAB, 'packet_records', side_effect=[
+                    capture([first, reply, second], 'left'), capture(peer, pin)]):
+                return LAB.access_windows(Path('/synthetic'), report)
+
+        # The two directions can interleave differently at the other endpoint.
+        self.assertEqual(check([first, second, reply]), [[first, reply, second]])
+        for peer in ([second, first, reply], [first, first, reply], [first, second], [first, second, reply, first]):
+            with self.assertRaises(ValueError):
+                check(peer)
+        with self.assertRaises(ValueError):
+            check([first, second, reply], 'changed')
+        for side in ('resolver', 'upstream'):
+            for pos in (25, 94):
+                row['before'][side] = pos
+                with self.assertRaises(ValueError):
+                    check([first, second, reply])
+            row['before'][side] = 24
+        # Identical full captures, but the peer assigns one SYN to another case.
+        report['observations'] = [
+            dict(before=row['before'], after=dict(resolver=94, upstream=164)),
+            dict(before=dict(resolver=94, upstream=164), after=row['after'])]
+        with self.assertRaises(ValueError):
+            check([first, second, reply])
+
+    def test_access_deadlines(self):
+        for client in ('lan', 'vpn', 'guest', 'wan'):
+            limit = (15 if client == 'lan' else 5)*10**9
+            row = dict(start_ns=10, end_ns=10+limit)
+            LAB.check_access_time(row, client, 10)
+            for start, end in [(9, 10), (10, 10), (11, 10), (10, 11+limit), (10, 11.5)]:
+                with self.assertRaises(ValueError):
+                    LAB.check_access_time(dict(start_ns=start, end_ns=end), client, 10)
+
+    def test_access_control_reset(self):
+        def frame(reset, ack=0):
+            path = (bytes([10, 58, 1, 2]), bytes([10, 58, 1, 1]))
+            ports = (31000, 8953)
+            if reset:
+                path, ports = path[::-1], ports[::-1]
+            return (bytes(12) + b'\x08\x00\x45\0\0\x28' + bytes(5) + b'\x06\0\0'
+                    + b''.join(path) + struct.pack('!HHIIBB', *ports, 0xffffffff, ack, 80, 20 if reset else 2)
+                    + bytes(6))
+
+        probe = LAB.client_payload(frame(False), 'allowed', True)
+        reset = LAB.client_payload(frame(True), 'allowed', True)
+        wrong = LAB.client_payload(frame(True, 1), 'allowed', True)
+        LAB.check_control_pair(probe, reset, 'udp4', 1)
+        for first, second, lane, prefix in [(probe, wrong, 'udp4', 1), (reset, probe, 'udp4', 1),
+                                           (probe, reset, 'tcp6', 1), (probe, reset, 'udp4', 4)]:
+            with self.assertRaises(ValueError):
+                LAB.check_control_pair(first, second, lane, prefix)
+
     def test_tls_peer_evidence(self):
         log = b'ssl handshake cert error: Hostname mismatch'
         lines = [b'READY pin', b'ACCEPT', b'END remote error: tls: unknown certificate']
