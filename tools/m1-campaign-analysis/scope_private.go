@@ -6,6 +6,48 @@ import (
 	"errors"
 )
 
+func (c scopeCase) filtersAddress() bool {
+	return c.outcome == "NODATA" || c.outcome == "CNAME" || c.outcome == "SERVFAIL"
+}
+
+// Verify that the authority actually supplied the expected private
+// address. For the signed case require a valid signature before filtering.
+func (c scopeCase) authority(w []byte, trust *referenceTrust) error {
+	want := c.want
+	if c.outcome == "CNAME" {
+		want.alias = wireName("target.public.test.")
+	}
+	if c.outcome == "SERVFAIL" {
+		want.authenticated = true
+		want.originalTTL = referenceOriginalTTL
+	}
+	be := binary.BigEndian
+	at := 12 + len(want.question)
+	if len(w) < at || be.Uint16(w[2:]) != 0x8500 || be.Uint16(w[4:]) != 1 ||
+		string(w[12:at]) != string(want.question) {
+		return errors.New("wrong authority question or flags")
+	}
+	var seen answerSeen
+	for section := 0; section < 3; section++ {
+		for range be.Uint16(w[6+section*2:]) {
+			rr, err := readRR(w, at)
+			if err != nil {
+				return err
+			}
+			at = rr.end
+			if section == 0 {
+				if err := seen.answer(w, rr, &want, trust); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	if at != len(w) || !seen.data || seen.alias != (want.alias != "") || seen.dataSigned != want.authenticated {
+		return errors.New("incomplete private authority answer")
+	}
+	return nil
+}
+
 // An empty answer, a single expected alias, or validation failure. No
 // address or other RR may remain in any section, including additional.
 func (c scopeCase) filtered(tcp bool, query, reply []byte) error {
@@ -49,5 +91,12 @@ func (c scopeCase) filtered(tcp bool, query, reply []byte) error {
 	if err != nil || opt.end != len(w) || opt.kind != 41 || opt.name != "\x00" || opt.ttl>>16 != 0 {
 		return errors.New("unexpected data after filtering")
 	}
-	return checkOptions(w[opt.start:opt.end])
+	options := ""
+	if c.outcome == "SERVFAIL" {
+		options = "\x00\x0f\x00\x02\x00\x0a" // EDE 10, RRSIGs Missing
+	}
+	if string(w[opt.start:opt.end]) != options {
+		return errors.New("unexpected filtered response options")
+	}
+	return nil
 }

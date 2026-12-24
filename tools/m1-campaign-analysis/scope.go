@@ -109,7 +109,7 @@ func scopeClients(args []string, out io.Writer, protection bool) error {
 			return errors.New("invalid host observation interval")
 		}
 	} else if len(args) != 6 && (len(args) != 10 || args[6] != "--observations") {
-		return errors.New("usage: scope-clients MATRIX ANCHOR ANCHOR_SHA256 START_UTC END_UTC DIRECTORY [--observations CSV SHA256 CLOCK_ERROR_US | --host-span-us MAX_US]")
+		return errors.New("usage: scope-clients|scope-private MATRIX ANCHOR ANCHOR_SHA256 START_UTC END_UTC DIRECTORY [--observations CSV SHA256 CLOCK_ERROR_US | --host-span-us MAX_US]")
 	}
 	pin, kind := scopeMatrixDigest, "scope_client_messages"
 	if protection {
@@ -141,15 +141,22 @@ func scopeClients(args []string, out io.Writer, protection bool) error {
 	}
 	defer dir.Close()
 	count := 2 * len(cases) * len(scopeTransports)
-	entries, err := dir.ReadDir(count + 1)
+	fileCount := count
+	for _, c := range cases {
+		if c.filtersAddress() {
+			fileCount += len(scopeTransports)
+		}
+	}
+	entries, err := dir.ReadDir(fileCount + 1)
 	if err != nil && err != io.EOF {
 		return err
 	}
-	if len(entries) != count {
+	if len(entries) != fileCount {
 		return errors.New("unexpected scope capture file count")
 	}
 
 	digests := map[string]string{}
+	authority := map[string]string{}
 	for _, transport := range scopeTransports {
 		tcp := strings.HasPrefix(transport, "tcp")
 		digest := sha256.New()
@@ -179,10 +186,17 @@ func scopeClients(args []string, out io.Writer, protection bool) error {
 			if hostSpan > 0 && c.id == "open" {
 				c.want.minimumTTL = hostSpan/1_000_000 + 2
 			}
-			switch c.outcome {
-			case "NODATA", "CNAME", "SERVFAIL":
+			if c.filtersAddress() {
+				upstream, readErr := readScopeMessage(root, stem+".authority", false)
+				if readErr != nil {
+					return readErr
+				}
+				if err := c.authority(upstream, trust); err != nil {
+					return fmt.Errorf("%s authority: %w", stem, err)
+				}
+				authority[stem] = fmt.Sprintf("%x", sha256.Sum256(upstream))
 				err = c.filtered(tcp, q, r)
-			default:
+			} else {
 				err = c.want.checkExchangeReply(tcp, q, r, trust, false)
 			}
 			if err != nil {
@@ -198,6 +212,9 @@ func scopeClients(args []string, out io.Writer, protection bool) error {
 	receipt := map[string]any{
 		"kind": kind, "exchanges_checked": count / 2, "matrix_sha256": pin,
 		"anchor_sha256": args[2], "start_utc": args[3], "end_utc": args[4], "wire_sha256": digests,
+	}
+	if protection {
+		receipt["authority_sha256"] = authority
 	}
 	if hostSpan > 0 {
 		receipt["host_span_us"] = hostSpan

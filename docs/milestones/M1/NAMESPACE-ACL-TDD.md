@@ -74,6 +74,16 @@ Full sensor,
 timing, target and acceptance evidence remains outstanding under
 [#58](https://github.com/gonz0w/nomvium/issues/58).
 
+## Patched private address controls
+
+Run the separate [private address profile](../../testing/openbsd80-scope.md#private-address-filtering)
+on the sealed 8.0 patched clone. Require positive public and split-DNS
+controls alongside filtered responses, original authority data, both
+upstream sensors and all four client lanes. Preserve the signed failure
+and its retries separately from ACL refusals. The fixture represents
+a published lease name only. DHCP lifecycle and service binding hints
+require separate evidence under #58.
+
 ## Replay the client messages offline
 
 From the repository root, run the development analyzer on a finalized export

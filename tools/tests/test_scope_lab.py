@@ -15,6 +15,38 @@ SPEC.loader.exec_module(LAB)
 
 
 class ScopeLab(unittest.TestCase):
+    def test_private_authority(self):
+        path, pin, analyzer, count = LAB.scope_profile({'mode': 'private'})
+        self.assertEqual((LAB.digest(path), analyzer, count), (pin, 'scope-private', 64))
+        cases = {c['case']: c for c in LAB.csv.DictReader(path.read_text().splitlines())}
+        self.assertEqual(sum(LAB.expected_questions(c).total() for c in cases.values()), 31)
+        self.assertEqual(LAB.expected_questions(cases['signed']).total(), 13)
+        self.assertEqual(LAB.expected_questions(cases['denied']).total(), 0)
+        for key in ('lease4', 'lease6'):
+            self.assertEqual(next(iter(LAB.expected_questions(cases[key])))[:2], struct.pack('!H', 15455))
+
+        case = cases['blocked4']
+        question = next(iter(LAB.expected_questions(case)))
+        ports = b'\x01\x02' + question[:2]
+        query = b'ID' + question[2:]
+        reply = b'ID\x85' + query[3:-11] + b'answer'
+
+        def frame(reverse, wire):
+            endpoints = LAB.AUTHORITY + LAB.SOURCE if reverse else LAB.SOURCE + LAB.AUTHORITY
+            udp = (ports[2:]+ports[:2] if reverse else ports) + struct.pack('!HH', len(wire)+8, 0)
+            return (bytes(12) + b'\x08\x00\x45\0' + struct.pack('!H', len(wire)+28)
+                    + bytes(4) + b'\x40\x11\0\0' + endpoints + udp + wire)
+
+        rows = [dict(lane=lane, before={'resolver': 24}, after={'resolver': 900}) for lane in LAB.LANES]
+        request, response = (24, frame(False, query)), (150, frame(True, reply))
+        pair = [request, response]
+        self.assertEqual(len(LAB.authority_answers(pair, rows, [case])), 4)
+        for bad in (pair[:-1], pair[::-1], pair+[(300, frame(True, reply))],
+                    [request, (150, frame(True, b'XX'+reply[2:]))],
+                    pair+[(300, request[1]), (450, frame(True, reply+b'x'))]):
+            with self.assertRaises(ValueError):
+                LAB.authority_answers(bad, rows, [case])
+
     def test_peer_brackets(self):
         rows = [dict(lane='udp4', case='open', start_us=100, peer_start=[800, 820]),
                 dict(lane='udp4', case='close', start_us=200, peer_start=[900, 920],

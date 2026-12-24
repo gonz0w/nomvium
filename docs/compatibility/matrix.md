@@ -1,5 +1,14 @@
 # Compatibility and evidence
 
+## Private address profile — 2026-12-24
+
+The [patched 8.0 fixture](../testing/openbsd80-scope.md#private-address-filtering)
+checks A and AAAA filtering, a CNAME, signed private data and exceptions,
+and private routing for a synthetic lease name. The initial client pass
+failed the single-request upstream expectation. Retain the observed
+retry counts for this build. No HTTPS/SVCB hint, dynamic lease,
+production policy or full SCOPE-01 acceptance follows from this pilot.
+
 ## Patched scope pilot — 2026-12-23
 
 The [8.0 amd64 clone](../testing/openbsd80-scope.md#patched-pilot-evidence-2026-12-23)
