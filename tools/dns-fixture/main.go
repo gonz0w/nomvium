@@ -257,9 +257,11 @@ func main() {
 	switch {
 	case len(os.Args) == 3 && os.Args[1] == "--m1-reference":
 		generateFixture = generateReference
-	case len(os.Args) == 2 && os.Args[1] != "--m1-reference":
+	case len(os.Args) == 3 && os.Args[1] == "--scope-private":
+		generateFixture = func(output string, now time.Time) error { return generateScopeZones(output, now, true) }
+	case len(os.Args) == 2 && !strings.HasPrefix(os.Args[1], "--"):
 	default:
-		fmt.Fprintln(os.Stderr, "usage: dns-fixture [--m1-reference] NEW_OUTPUT_DIRECTORY")
+		fmt.Fprintln(os.Stderr, "usage: dns-fixture [--m1-reference|--scope-private] NEW_OUTPUT_DIRECTORY")
 		os.Exit(1)
 	}
 	if err := generateFixture(os.Args[len(os.Args)-1], time.Now().UTC().Truncate(time.Second)); err != nil {

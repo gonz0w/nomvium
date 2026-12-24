@@ -82,6 +82,18 @@ forward-zone:
     forward-addr: 10.58.3.2@15454
     forward-first: no
 EOF
+    if [ -f /mnt2/public.zone ]; then
+        cat >> /var/scope.conf <<'EOF'
+server:
+    private-address: 10.0.0.0/8
+    private-address: 172.16.0.0/12
+    private-address: 192.168.0.0/16
+    private-address: fc00::/7
+    private-domain: "office.public.test."
+    private-domain: "office.secure.test."
+    private-domain: "home.arpa."
+EOF
+    fi
     unbound-checkconf /var/scope.conf
     unbound -V
     sha256 /var/scope.conf
@@ -127,6 +139,13 @@ zone:
     name: "100.51.198.in-addr.arpa."
     zonefile: "reverse.zone"
 EOF
+    if [ -f /mnt2/public.zone ]; then
+        cat >> /var/scope/15454.conf <<'EOF'
+zone:
+    name: "public.test."
+    zonefile: "public.zone"
+EOF
+    fi
     nsd -v
     for port in 15454 15455; do
         nsd-checkconf /var/scope/$port.conf

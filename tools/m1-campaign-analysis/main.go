@@ -94,8 +94,8 @@ func run(args []string, out io.Writer) error {
 	if len(args) > 0 && args[0] == "scope-upstream-udp" {
 		return scopeUpstreamUDP(args[1:], out)
 	}
-	if len(args) > 0 && args[0] == "scope-clients" {
-		return scopeClients(args[1:], out)
+	if len(args) > 0 && (args[0] == "scope-clients" || args[0] == "scope-private") {
+		return scopeClients(args[1:], out, args[0] == "scope-private")
 	}
 	var manifestArgs []string
 	if len(args) > 0 && args[0] == "--capture-manifest" {

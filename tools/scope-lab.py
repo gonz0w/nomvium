@@ -264,14 +264,30 @@ def patch_image(work, sockets, report, deadline):
     report['disk_sha256'] = digest(disk)
 
 
+PRIVATE_SHA = '4c51af9986453d063f83c499ed106a12dd0f58cbea3069cf75c5b37a83931a4a'
+
+
+def scope_profile(report):
+    if report.get('mode') == 'private':
+        return MATRIX.with_name('private.csv'), PRIVATE_SHA, 'scope-private', 64
+    return MATRIX, MATRIX_SHA, 'scope-clients', 48
+
+
 def setup_scope(work, report):
-    matrix = MATRIX.read_bytes()
-    if hashlib.sha256(matrix).hexdigest() != MATRIX_SHA:
+    path, pin, _, _ = scope_profile(report)
+    matrix = path.read_bytes()
+    if hashlib.sha256(matrix).hexdigest() != pin:
         raise ValueError('scope matrix changed')
     data = work / 'data'
-    command('sh', 'tools/go.sh', 'run', './tools/dns-fixture', '--m1-reference', str(data))
+    profile = 'scope-private' if pin == PRIVATE_SHA else 'm1-reference'
+    command('sh', 'tools/go.sh', 'run', './tools/dns-fixture', '--'+profile, str(data))
     zone = json.loads((data / 'fixture.json').read_bytes())
-    for name in ('secure.zone', 'private.zone', 'reverse.zone', 'anchor'):
+    if zone['profile'] != profile:
+        raise ValueError('wrong fixture profile')
+    files = ['secure.zone', 'private.zone', 'reverse.zone', 'anchor']
+    if pin == PRIVATE_SHA:
+        files.append('public.zone')
+    for name in files:
         if zone['files_sha256'][name] != digest(data / name):
             raise ValueError('fixture digest mismatch')
     report['zones'] = zone
@@ -736,13 +752,14 @@ def verify_timing(work, report, traffic, outbound, path):
     raw = timeline(report['observations'], listener, outbound, traffic)
     with path.open('xb') as file:
         file.write(raw)
+    _, _, analyzer, count = scope_profile(report)
     replay = report['replay']
     result = json.loads(command('sh', 'tools/go.sh', 'run', './tools/m1-campaign-analysis',
-                                'scope-clients', str(work / 'data/cases.csv'), str(work / 'data/anchor'),
+                                analyzer, str(work / 'data/cases.csv'), str(work / 'data/anchor'),
                                 report['inputs']['anchor'], replay['start_utc'], replay['end_utc'],
                                 str(work / 'messages'), '--observations', str(path),
                                 hashlib.sha256(raw).hexdigest(), '1'))
-    if result['wire_sha256'] != replay['wire_sha256'] or result['exchanges_checked'] != 48:
+    if result['wire_sha256'] != replay['wire_sha256'] or result['exchanges_checked'] != count:
         raise ValueError('timing replay differs from host replay')
     report['timing'] = result['timing']
 
@@ -822,7 +839,8 @@ def exercise(work, guests, report):
     messages = work / 'messages'
     messages.mkdir()
     matrix = (work / 'data/cases.csv').read_bytes()
-    if hashlib.sha256(matrix).hexdigest() != MATRIX_SHA:
+    _, pin, analyzer, count = scope_profile(report)
+    if hashlib.sha256(matrix).hexdigest() != pin:
         raise ValueError('matrix drift')
     cases = list(csv.DictReader(matrix.decode('ascii').splitlines()))
     upstream, resolver = guests['upstream'], guests['resolver']
@@ -865,10 +883,10 @@ def exercise(work, guests, report):
     anchor = work / 'data/anchor'
     report['host_spans_us'] = warm_span(report['observations'])
     report['replay'] = json.loads(command('sh', 'tools/go.sh', 'run', './tools/m1-campaign-analysis',
-                                         'scope-clients', str(work / 'data/cases.csv'), str(anchor),
+                                         analyzer, str(work / 'data/cases.csv'), str(anchor),
                                          report['inputs']['anchor'], start, end, str(messages),
                                          '--host-span-us', str(max(report['host_spans_us'].values()))))
-    if report['replay']['exchanges_checked'] != 48:
+    if report['replay']['exchanges_checked'] != count:
         raise ValueError('incomplete client replay')
 
 
@@ -934,7 +952,7 @@ def scope(work, sockets, report, deadline, patched=False):
             raise ValueError('scope input changed')
     report['captures'] = paired_captures(work)
     matrix = (work / 'data/cases.csv').read_bytes()
-    if hashlib.sha256(matrix).hexdigest() != MATRIX_SHA:
+    if hashlib.sha256(matrix).hexdigest() != scope_profile(report)[1]:
         raise ValueError('matrix drift on replay')
     cases = list(csv.DictReader(matrix.decode('ascii').splitlines()))
     traffic, outbound, peer = check_sensors(work, report, cases)
@@ -1033,8 +1051,8 @@ def run(mode):
                 install(work, Path(short), report, deadline)
             elif mode == 'patch':
                 patch_image(work, Path(short), report, deadline)
-            elif mode in ('scope', 'patched'):
-                scope(work, Path(short), report, deadline, patched=mode == 'patched')
+            elif mode in ('scope', 'patched', 'private'):
+                scope(work, Path(short), report, deadline, patched=mode != 'scope')
             else:
                 raise ValueError('unknown mode')
         if start != identity() or time.monotonic() >= deadline:
@@ -1054,6 +1072,6 @@ def run(mode):
 
 
 if __name__ == '__main__':
-    if sys.argv[1:] not in (['install'], ['patch'], ['scope'], ['patched']):
-        raise SystemExit('expected install, patch, scope or patched')
+    if sys.argv[1:] not in (['install'], ['patch'], ['scope'], ['patched'], ['private']):
+        raise SystemExit('expected install, patch, scope, patched or private')
     run(sys.argv[1])
