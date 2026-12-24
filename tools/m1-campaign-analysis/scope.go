@@ -126,7 +126,9 @@ func scopeClients(args []string, out io.Writer, mode string) error {
 		return errors.New("usage: scope-clients|scope-private MATRIX ANCHOR ANCHOR_SHA256 START_UTC END_UTC DIRECTORY [--observations CSV SHA256 CLOCK_ERROR_US | --host-span-us MAX_US]")
 	}
 	pin, kind := scopeMatrixDigest, "scope_client_messages"
-	if mode == "scope-private" {
+	if mode == "scope-access" {
+		pin, kind = "b58ab3ab08108ca839902893702657f08fe1437d509adb47de3e0ca54c55b61f", "scope_access_messages"
+	} else if mode == "scope-private" {
 		pin, kind = privateMatrixDigest, "scope_private_messages"
 	} else if next != nil {
 		pin, kind = privacyMatrixDigest, "scope_privacy_messages"
@@ -216,7 +218,9 @@ func scopeClients(args []string, out io.Writer, mode string) error {
 			if hostSpan > 0 && c.id == "open" {
 				c.want.minimumTTL = hostSpan/1_000_000 + 2
 			}
-			if c.needsAuthority() {
+			if c.outcome == "TLSFAIL" {
+				err = c.filtered(tcp, q, r)
+			} else if c.needsAuthority() {
 				upstream, readErr := readScopeMessage(root, stem+".authority", false)
 				if readErr != nil {
 					return readErr

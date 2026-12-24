@@ -270,7 +270,12 @@ PRIVATE_SHA = '4c51af9986453d063f83c499ed106a12dd0f58cbea3069cf75c5b37a83931a4a'
 PRIVACY_SHA = 'fd9e38c0a08f8273340dc5b8dfa672889e1775fd92a3631541463d2b1a80e110'
 
 
+TRANSPORT_MATRIX_SHA = 'b58ab3ab08108ca839902893702657f08fe1437d509adb47de3e0ca54c55b61f'
+
+
 def scope_profile(report):
+    if report.get('mode') == 'access':
+        return MATRIX.with_name('access.csv'), TRANSPORT_MATRIX_SHA, 'scope-access', 24
     if report.get('mode') == 'privacy':
         return MATRIX.with_name('privacy.csv'), PRIVACY_SHA, 'scope-privacy', 40
     if report.get('mode') == 'private':
@@ -290,6 +295,8 @@ def setup_scope(work, report):
     if zone['profile'] != profile:
         raise ValueError('wrong fixture profile')
     files = ['secure.zone', 'private.zone', 'reverse.zone', 'anchor']
+    if pin == TRANSPORT_MATRIX_SHA:
+        (data / 'access').touch()
     if pin == PRIVATE_SHA:
         files.append('public.zone')
     for name in files:
@@ -445,7 +452,7 @@ def barriers(work):
     return sizes
 
 
-def client_payload(frame, role):
+def client_payload(frame, role, access=False):
     # Fixed Ethernet fixture. Fail on fragmentation, extension headers
     # carrying DNS, and split/coalesced application messages.
     subnet = 1 if role == 'allowed' else 2
@@ -470,6 +477,12 @@ def client_payload(frame, role):
         listener = struct.pack('!HH10xH', 0xfd58, 1, 1)
     else:
         raise ValueError('unknown client frame')
+    if access:
+        # The second source prefix on each link models VPN or WAN.
+        other = (bytes([10, 58, subnet+3, 2]) if family == '4' else
+                 struct.pack('!HH10xH', 0xfd58, subnet+3, 2))
+        if other in (src, dst):
+            client = other
     data = frame[start:]
     if protocol == 17 and len(data) >= 8 and int.from_bytes(data[4:6], 'big') == len(data):
         lane, payload = 'udp'+family, data[8:]
@@ -494,7 +507,7 @@ def check_client_paths(work, report):
         if pin != report['captures'][role]['resolver_sha256']:
             raise ValueError('client capture drift')
         packets = [(offset, offset+16+len(f), p) for offset, f in records
-                   if (p := client_payload(f, role)) is not None]
+                   if (p := client_payload(f, role, report.get('mode') == 'access')) is not None]
         cursor, previous = 0, 24
         for row in report['observations']:
             start, end = row['before'][role], row['after'][role]
@@ -959,6 +972,139 @@ def trust_step(resolver, upstream, stage, report):
     return pins
 
 
+FAULTS = dict(zip(LANES, ('wrong-name', 'wrong-ca', 'expired', 'offline'), strict=True))
+PREFIX = {'lan': 1, 'vpn': 4, 'guest': 2, 'wan': 5}
+
+
+def prepare_peer(work, upstream, resolver, report):
+    public = work / 'public'
+    public.mkdir()
+    output = shell(upstream, '/root/client peer prepare')
+    for line in output.splitlines():
+        if line.startswith(b'DER '):
+            _, name, encoded = line.decode('ascii').split()
+            if name not in ('trusted-ca', 'alternate-ca', 'valid', 'wrong-name', 'wrong-ca', 'expired'):
+                raise ValueError('unknown public input')
+            with (public / (name+'.der')).open('xb') as file:
+                file.write(base64.b64decode(encoded, validate=True))
+    ca = public / 'trusted-ca.der'
+    now = time.time()
+    interval = [time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(now+t)) for t in (-60, 1800)]
+    report['peers'] = json.loads(command('sh', 'tools/go.sh', 'run', './tools/m1-campaign-analysis',
+                                         'tls-peer-fixtures', str(public), digest(ca), *interval))
+    pem = b'-----BEGIN CERTIFICATE-----\n' + base64.encodebytes(ca.read_bytes()) + b'-----END CERTIFICATE-----\n'
+    for line in pem.decode('ascii').splitlines():
+        shell(resolver, "echo '" + line + "' >> /var/peer.pem")
+    pin = hashlib.sha256(pem).hexdigest()
+    if shell(resolver, 'sha256 -q /var/peer.pem').splitlines()[-1].decode() != pin:
+        raise ValueError('resolver trust bundle mismatch')
+    report['bundle_sha256'] = pin
+    shell(resolver, 'unbound-checkconf /var/scope.conf && sha256 /var/scope.conf')
+
+
+def exercise_access(work, guests, report):
+    upstream, resolver = guests['upstream'], guests['resolver']
+    prepare_peer(work, upstream, resolver, report)
+    shell(upstream, 'nsd -d -c /var/scope/15454.conf >/var/nsd 2>&1 </dev/null & '
+          'nsd=$!; sleep 2; kill -0 "$nsd"')
+    (work / 'messages').mkdir()
+    cases = list(csv.DictReader(MATRIX.with_name('access.csv').read_text().splitlines()))
+    report['observations'] = []
+    start = time.time()
+    for lane, fault in FAULTS.items():
+        for mode, indexes in [('valid', range(4)), (fault, [4]), ('valid', [5])]:
+            if mode != 'offline':
+                shell(upstream, f'/root/client peer {mode} >/var/tls 2>&1 </dev/null & '
+                      'peer=$!; sleep 1; kill -0 "$peer" && cat /var/tls')
+            shell(resolver, 'unbound -d -c /var/scope.conf >/var/start 2>&1 </dev/null & '
+                  'pid=$!; sleep 2; kill -0 "$pid" && unbound-control -c /var/scope.conf status || '
+                  '(cat /var/start; false)')
+            for i in indexes:
+                case = cases[i]
+                name, client = case['case'], case['client']
+                role = 'allowed' if client in ('lan', 'vpn') else 'denied'
+                row = {'lane': lane, 'case': name, 'role': role, 'mode': mode, 'before': barriers(work)}
+                report['observations'].append(row)
+                row['start_ns'] = time.monotonic_ns()
+                output = shell(guests[role], f'/root/client {lane} {client} {i+1}')
+                row['end_ns'] = time.monotonic_ns()
+                capture(work / 'messages', lane, name, output)
+                for kind in ('query', 'reply'):
+                    row[kind+'_sha256'] = digest(work / 'messages' / f'{lane}-{name}.{kind}')
+                time.sleep(1 if i >= 3 else 0.2)
+                row['after'] = barriers(work)
+            shell(resolver, 'kill -TERM "$pid" && wait "$pid"')
+            log = shell(resolver, 'echo LOG && cat /var/start').split(b'\nLOG\n')[1]
+            (work / 'resolver' / f'{lane}-{name}.log').write_bytes(log)
+            if mode != 'offline':
+                output = shell(upstream, 'kill -TERM "$peer" && { wait "$peer"; echo LOG; cat /var/tls; }')
+                (work / 'upstream' / f'{lane}-{name}.log').write_bytes(output.split(b'\nLOG\n')[1])
+    shell(upstream, 'kill -TERM "$nsd" && wait "$nsd"')
+    report['interval'] = [time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(t))
+                          for t in (start-10, time.time()+10)]
+
+
+def tls_packet(frame):
+    if frame[12:14] == b'\x08\x06':
+        return None
+    if frame[12:14] == b'\x86\xdd' and len(frame) >= 64 and (
+            (frame[20] == 58 and frame[54] in (135, 136)) or
+            (frame[20] == 0 and frame[54:64] == bytes.fromhex('3a000100050200008300'))):
+        return None
+    if (len(frame) < 54 or frame[12:15] != b'\x08\x00E' or frame[23] != 6 or
+            int.from_bytes(frame[16:18], 'big') != len(frame)-14 or
+            int.from_bytes(frame[20:22], 'big') & ~0x4000):
+        raise ValueError('unexpected upstream protocol')
+    src, dst = frame[26:30], frame[30:34]
+    sport, dport = struct.unpack_from('!HH', frame, 34)
+    outbound = (src, dst, dport) == (SOURCE, AUTHORITY, 18530)
+    if not outbound and (src, dst, sport) != (AUTHORITY, SOURCE, 18530):
+        raise ValueError('unexpected upstream endpoint')
+    return outbound, frame[47]
+
+
+def replay_access(work, report, cases):
+    start, end = report['interval']
+    report['replay'] = json.loads(command('sh', 'tools/go.sh', 'run', './tools/m1-campaign-analysis',
+                                         'scope-access', str(work / 'data/cases.csv'), str(work / 'data/anchor'),
+                                         report['inputs']['anchor'], start, end, str(work / 'messages')))
+    check_client_paths(work, report)
+    records, pin, _ = packet_records(work / 'resolver/upstream.pcap', 65536)
+    if pin != report['captures']['upstream']['resolver_sha256']:
+        raise ValueError('changed upstream capture')
+    packets = [(pos, packet) for pos, frame in records if (packet := tls_packet(frame))]
+    schedule = ((lane, case) for lane in LANES for case in cases)
+    for row, (lane, case) in zip(report['observations'], schedule, strict=True):
+        name = case['case']
+        mode = FAULTS[lane] if name == 'fault' else 'valid'
+        if (lane, name, mode) != (row['lane'], row['case'], row['mode']):
+            raise ValueError('unexpected access schedule')
+        window = [p for pos, p in packets if row['before']['resolver'] <= pos < row['after']['resolver']]
+        row['connects'] = window.count((True, 2))
+        if name in ('guest', 'wan') and row['connects']:
+            raise ValueError('denied client caused upstream connect')
+        if name not in ('before', 'after', 'fault'):
+            continue
+        if name != 'before' and not row['connects']:
+            raise ValueError('missing cold connection')
+        if mode == 'offline':
+            if not any(not out and flags & 4 for out, flags in window):
+                raise ValueError('missing offline reset')
+            continue
+        lines = (work / 'upstream' / f'{lane}-{name}.log').read_bytes().splitlines()
+        if lines[0] != b'READY '+report['peers']['der_sha256'][mode].encode() or b'ACCEPT' not in lines:
+            raise ValueError('missing peer identity or connection')
+        questions = [base64.b64decode(line[4:], validate=True)[12:] for line in lines if line.startswith(b'DNS ')]
+        if mode != 'valid':
+            if questions or any(line.startswith(b'FRAME') for line in lines):
+                raise ValueError('DNS delivered during certificate failure')
+        else:
+            names = ['load01', 'load03'] if name == 'before' else ['load05']
+            expected = [upstream_question(n+'.secure.test.', 1) for n in names] + [upstream_question('secure.test.', 48)]
+            if Counter(questions) != Counter(q + bytes.fromhex('00002904d0000080000000') for q in expected):
+                raise ValueError('wrong encrypted questions')
+
+
 def exercise(work, guests, report):
     messages = work / 'messages'
     messages.mkdir()
@@ -1112,6 +1258,9 @@ def scope(work, sockets, report, deadline, patched=False):
     if hashlib.sha256(matrix).hexdigest() != scope_profile(report)[1]:
         raise ValueError('matrix drift on replay')
     cases = list(csv.DictReader(matrix.decode('ascii').splitlines()))
+    if report['mode'] == 'access':
+        replay_access(work, report, cases)
+        return
     traffic, outbound, peer = check_sensors(work, report, cases)
     replay_clients(work, report, cases)
     check_client_paths(work, report)
@@ -1140,7 +1289,10 @@ def run_guests(work, sockets, report, deadline, disk):
                 if any(value != runtimes['resolver'] for value in runtimes.values()):
                     raise ValueError('guest runtime mismatch')
                 report['runtime'] = runtimes
-        exercise(work, guests, report)
+        if report['mode'] == 'access':
+            exercise_access(work, guests, report)
+        else:
+            exercise(work, guests, report)
         for tty in guests.values():
             tty.send(b'halt\n')
         for tty in guests.values():
@@ -1209,7 +1361,7 @@ def run(mode):
                 install(work, Path(short), report, deadline)
             elif mode == 'patch':
                 patch_image(work, Path(short), report, deadline)
-            elif mode in ('scope', 'patched', 'private', 'privacy'):
+            elif mode in ('scope', 'patched', 'private', 'privacy', 'access'):
                 scope(work, Path(short), report, deadline, patched=mode != 'scope')
             else:
                 raise ValueError('unknown mode')
@@ -1230,6 +1382,6 @@ def run(mode):
 
 
 if __name__ == '__main__':
-    if sys.argv[1:] not in (['install'], ['patch'], ['scope'], ['patched'], ['private'], ['privacy']):
-        raise SystemExit('expected install, patch, scope, patched, private or privacy')
+    if sys.argv[1:] not in (['install'], ['patch'], ['scope'], ['patched'], ['private'], ['privacy'], ['access']):
+        raise SystemExit('expected install, patch, scope, patched, private, privacy or access')
     run(sys.argv[1])
