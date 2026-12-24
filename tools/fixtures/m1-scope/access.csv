@@ -1,0 +1,7 @@
+case,client,qname,qtype,rcode,ad,rdata,default_upstream
+vpn,vpn,load01.secure.test.,A,NOERROR,1,192.0.2.1,tls
+guest,guest,load01.secure.test.,A,REFUSED,0,,quiet
+wan,wan,load02.secure.test.,A,REFUSED,0,,quiet
+before,lan,load03.secure.test.,A,NOERROR,1,192.0.2.3,tls
+fault,lan,load04.secure.test.,A,TLSFAIL,0,,quiet
+after,lan,load05.secure.test.,A,NOERROR,1,192.0.2.5,tls

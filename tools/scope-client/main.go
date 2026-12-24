@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/csv"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -15,6 +16,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -23,7 +25,7 @@ const privacyMatrix = "fd9e38c0a08f8273340dc5b8dfa672889e1775fd92a3631541463d2b1
 
 func question(data []byte, lane, role string, row int) ([]byte, string, string, error) {
 	switch fmt.Sprintf("%x", sha256.Sum256(data)) {
-	case matrix, privacyMatrix, "4c51af9986453d063f83c499ed106a12dd0f58cbea3069cf75c5b37a83931a4a":
+	case "b58ab3ab08108ca839902893702657f08fe1437d509adb47de3e0ca54c55b61f", matrix, privacyMatrix, "4c51af9986453d063f83c499ed106a12dd0f58cbea3069cf75c5b37a83931a4a":
 	default:
 		return nil, "", "", fmt.Errorf("wrong scope matrix")
 	}
@@ -32,7 +34,11 @@ func question(data []byte, lane, role string, row int) ([]byte, string, string, 
 		return nil, "", "", fmt.Errorf("unexpected scope case")
 	}
 	link := "1"
-	if role == "denied" {
+	if role == "vpn" {
+		link = "4"
+	} else if role == "wan" {
+		link = "5"
+	} else if role == "guest" || role == "denied" {
 		link = "2"
 	}
 	var src, dst string
@@ -72,11 +78,30 @@ func exchange(lane, role string, row int) error {
 		return err
 	}
 	until := time.Now().Add(5 * time.Second)
+	if role == "lan" {
+		until = time.Now().Add(15 * time.Second)
+	}
 	local := net.ParseIP(src)
 	d := net.Dialer{Deadline: until, LocalAddr: &net.UDPAddr{IP: local}}
 	tcp := lane[:3] == "tcp"
 	if tcp {
 		d.LocalAddr = &net.TCPAddr{IP: local}
+	}
+	if role != "allowed" && role != "denied" {
+		host, _, err := net.SplitHostPort(dst)
+		if err != nil {
+			return err
+		}
+		probe := net.Dialer{Timeout: 2 * time.Second, LocalAddr: &net.TCPAddr{IP: local}}
+		c, err := probe.Dial("tcp"+lane[3:], net.JoinHostPort(host, "8953"))
+		if err == nil {
+			c.Close()
+			return errors.New("network control reachable")
+		}
+		if !errors.Is(err, syscall.ECONNREFUSED) {
+			return fmt.Errorf("inconclusive control: %w", err)
+		}
+		fmt.Println("CONTROL REFUSED", src)
 	}
 	conn, err := d.Dial(lane, dst)
 	if err != nil {
@@ -113,6 +138,13 @@ func exchange(lane, role string, row int) error {
 func main() {
 	if runtime.GOOS != "openbsd" || runtime.GOARCH != "amd64" {
 		os.Exit(2)
+	}
+	if len(os.Args) == 3 && os.Args[1] == "peer" {
+		if err := peer(os.Args[2]); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
 	}
 	if len(os.Args) == 2 && os.Args[1] == "barrier" {
 		fmt.Println("BARRIER", time.Now().UnixMicro())

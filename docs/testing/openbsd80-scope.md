@@ -511,3 +511,92 @@ still requires exact target and patch identity, clock and loss evidence,
 case attribution with final drain, additional ACL/control paths, trust and
 time failures, recursive and conditional failure/recovery and TLS testing.
 This pilot establishes neither SCOPE-01 acceptance nor accelerated performance.
+
+## Client prefixes and encrypted forwarding
+
+Use the sealed patched image and the same memory, storage and teardown
+checks as the patched pilot. Run from a clean signed candidate.
+
+```sh
+LAB80_IMAGE="$patched_uuid" LAB80_SHA256="$patched_sha256" \
+  make native-lab80-access IMAGE_OUTPUT_BUDGET_BYTES=30000000000 IMAGE_PEAK_BYTES=2000000000
+```
+
+The [matrix](../../tools/fixtures/m1-scope/access.csv) exercises four
+source prefixes on two links. The third IPv4 octet and second IPv6 hextet
+identify LAN (1), guest (2), VPN (4) and WAN (5). Each client uses host 2
+and reaches host 1 on prefix 1. The resolver allows 1 and 4, with default
+refusal for both families. VPN primes a signed answer, guest asks for the
+same name and WAN asks for a cold name. LAN supplies the surrounding TLS
+controls. Every exchange requires a refused TCP connection on 8953.
+The operator checks status through Unbound's local Unix socket on each
+start. These are synthetic source addresses. No VPN tunnel, firewall,
+routed WAN or product administration listener is exercised.
+
+The upstream guest generates two temporary CAs and four leaves for the
+[certificate controls](../milestones/M1/TLS-FORWARDING-TDD.md). Only
+public DER crosses the console. The host checks all six before installing
+the single trusted public CA in the resolver snapshot. The server key
+stays on the disposable upstream snapshot. A Go TLS peer on 10.58.3.2
+port 18530 uses the local NSD fixture for signed answers. It disables
+session tickets and records decrypted questions. Unbound authenticates
+`upstream.test` at the fixed address with `forward-first: no`.
+
+| Client lane | Fault between healthy controls |
+| --- | --- |
+| UDP/IPv4 | Different server name |
+| TCP/IPv4 | Alternate issuer |
+| UDP/IPv6 | Expired leaf |
+| TCP/IPv6 | Listener stopped |
+
+Each lane starts fresh resolver and peer processes for the opening group,
+fault and recovery. The LAN client has 15 seconds including its control
+probe, other clients five. Allow one second of drain after each LAN query.
+Require a matching SERVFAIL for the fault and signed AD responses before
+and after it. Preserve the private report, public certificate hashes,
+resolver diagnostics, peer logs and paired captures. A failure keeps its
+own run directory. Confirm all four supervisor teardowns and unchanged
+inputs before reuse.
+
+This pilot observes one numeric IPv4 forwarding endpoint. Paired QEMU
+captures cover the three private links. They do not measure guest packet
+loss or clock error. Full TLS-01 still needs independent plaintext positive
+controls, calibrated sensors and drain, name-based bootstrap testing,
+additional upstream paths and the qualification target.
+
+### Development evidence
+
+Candidate `d1cc8ca` stopped before queries because the startup log
+collided with OpenBSD's NSD directory. Candidate `28b6b72` collected
+24 exchanges but replay expected unpadded requests. Both failed receipts
+remain private with four confirmed teardowns each. The second capture
+showed a 128-byte question with EDNS padding and a final encrypted record
+on each healthy resolver shutdown. Replay now checks the complete padded
+question apart from transaction ID and includes shutdown in the last
+window of each stage. Each fault requires ten connection attempts on this
+build. Require a matching resolver diagnostic and peer alert for every
+certificate rejection, or ten resets for the offline case. Reject other
+upstream transport endpoints and outbound data in denied windows.
+
+### Patched access pilot, 2026-12-24
+
+Signed candidate `7e29d8c`, tree `40f9681cf421dd4f9d6285ae249d86a4422dfeac`,
+passed all 24 exchanges on OpenBSD 8.0 amd64 GENERIC.MP #25 through 038.
+Unbound 1.26.1 returned 12 authenticated answers, eight refusals and
+four SERVFAILs. All 24 network control probes received resets. Local
+control worked on all 12 resolver starts. Each substituted certificate
+produced ten matching peer alerts and resolver errors with no decrypted
+DNS question. The stopped peer produced ten resets. All four repairs
+restored signed answers. The longest host fault interval was under 0.33 s.
+
+Both ends matched on 177 allowed, 112 denied and 700 upstream frames.
+Independent reconstruction found 30 client streams with a TLS handshake
+record followed by one encrypted record, ten with no payload, and eight
+healthy streams. No plaintext DNS appeared on the observed upstream link.
+The replay check pins the observed outbound record types and sizes for
+this guest pair. A different handshake, retransmission or missing segment
+requires investigation. Framing alone cannot prove authentication.
+
+The disk and ISO were unchanged. Four supervisor teardowns passed and
+staging was removed. Private report SHA-256
+`c28162f1373dccbb3ee3d59f5eebcd3159529fd5dc24d581f9f2efe4f2832801`.
