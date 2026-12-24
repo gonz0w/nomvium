@@ -20,12 +20,32 @@ import (
 	"time"
 )
 
+const transportMatrixDigest = "b58ab3ab08108ca839902893702657f08fe1437d509adb47de3e0ca54c55b61f"
+const privateMatrix = "4c51af9986453d063f83c499ed106a12dd0f58cbea3069cf75c5b37a83931a4a"
 const matrix = "992086dc374e33bda4bcdf0ba3f8d8bab88c5fab17d1e97b68640c76f1829352"
 const privacyMatrix = "fd9e38c0a08f8273340dc5b8dfa672889e1775fd92a3631541463d2b1a80e110"
 
 func question(data []byte, lane, role string, row int) ([]byte, string, string, error) {
-	switch fmt.Sprintf("%x", sha256.Sum256(data)) {
-	case "b58ab3ab08108ca839902893702657f08fe1437d509adb47de3e0ca54c55b61f", matrix, privacyMatrix, "4c51af9986453d063f83c499ed106a12dd0f58cbea3069cf75c5b37a83931a4a":
+	pin := fmt.Sprintf("%x", sha256.Sum256(data))
+	if role == "plain" {
+		// Direct observer controls bracket the pilot while Unbound is stopped.
+		first, ok := map[string]int{"udp4": 9, "tcp4": 10, "udp6": 11, "tcp6": 12}[lane]
+		if pin != transportMatrixDigest || !ok || (row != first && row != first+4) {
+			return nil, "", "", errors.New("unexpected plaintext control")
+		}
+		src, dst := "10.58.3.1", "10.58.3.2:53"
+		if lane[3] == '6' {
+			src, dst = "fd58:3::1", "[fd58:3::2]:53"
+		}
+		q := []byte{0x58, byte(row), 0, 0, 0, 1, 0, 0, 0, 0, 0, 0}
+		q = fmt.Appendf(q, "\x06load%02d\x06secure\x04test\x00\x00\x01\x00\x01", row)
+		if lane[:3] == "tcp" {
+			q = append(binary.BigEndian.AppendUint16(nil, uint16(len(q))), q...)
+		}
+		return q, src, dst, nil
+	}
+	switch pin {
+	case transportMatrixDigest, matrix, privacyMatrix, privateMatrix:
 	default:
 		return nil, "", "", fmt.Errorf("wrong scope matrix")
 	}
@@ -87,7 +107,7 @@ func exchange(lane, role string, row int) error {
 	if tcp {
 		d.LocalAddr = &net.TCPAddr{IP: local}
 	}
-	if role != "allowed" && role != "denied" {
+	if role != "allowed" && role != "denied" && role != "plain" {
 		host, _, err := net.SplitHostPort(dst)
 		if err != nil {
 			return err

@@ -89,3 +89,43 @@ func checkMatrix(t *testing.T, file string, count int) {
 		t.Fatal("matrix drift")
 	}
 }
+
+func TestPlainControls(t *testing.T) {
+	data, err := os.ReadFile("../fixtures/m1-scope/access.csv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, lane := range []string{"udp4", "tcp4", "udp6", "tcp6"} {
+		for _, id := range []int{9 + i, 13 + i} {
+			q, src, dst, err := question(data, lane, "plain", id)
+			if err != nil {
+				t.Fatal(err)
+			}
+			wantSrc, wantDst := "10.58.3.1", "10.58.3.2:53"
+			if lane[3] == '6' {
+				wantSrc, wantDst = "fd58:3::1", "[fd58:3::2]:53"
+			}
+			want := []byte{0x58, byte(id), 0, 0, 0, 1, 0, 0, 0, 0, 0, 0}
+			want = append(want, 6, 'l', 'o', 'a', 'd', '0'+byte(id/10), '0'+byte(id%10))
+			want = append(want, "\x06secure\x04test\x00\x00\x01\x00\x01"...)
+			if lane[:3] == "tcp" {
+				want = append(binary.BigEndian.AppendUint16(nil, uint16(len(want))), want...)
+			}
+			if !bytes.Equal(q, want) || src != wantSrc || dst != wantDst {
+				t.Fatal(lane, id, src, dst, q)
+			}
+		}
+		for _, bad := range []int{0, 8, 10 + i, 17} {
+			if _, _, _, err := question(data, lane, "plain", bad); err == nil {
+				t.Fatal("unexpected control", lane, bad)
+			}
+		}
+	}
+	other, err := os.ReadFile("../fixtures/m1-scope/cases.csv")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, err := question(other, "udp4", "plain", 9); err == nil {
+		t.Fatal("accepted control outside access pilot")
+	}
+}
