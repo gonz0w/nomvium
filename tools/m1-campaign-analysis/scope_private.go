@@ -6,24 +6,28 @@ import (
 	"errors"
 )
 
-func (c scopeCase) filtersAddress() bool {
-	return c.outcome == "NODATA" || c.outcome == "CNAME" || c.outcome == "SERVFAIL"
+func (c scopeCase) needsAuthority() bool {
+	return c.outcome == "NODATA" || c.outcome == "CNAME" || c.outcome == "SERVFAIL" || c.outcome == "STALE" || c.outcome == "EXPIRED"
 }
 
-// Verify that the authority actually supplied the expected private
-// address. For the signed case require a valid signature before filtering.
+// Verify that the authority supplied the expected address. For trust
+// faults, verify the new signature at actual run time, outside the fault.
 func (c scopeCase) authority(w []byte, trust *referenceTrust) error {
 	want := c.want
 	if c.outcome == "CNAME" {
 		want.alias = wireName("target.public.test.")
 	}
-	if c.outcome == "SERVFAIL" {
+	flags := uint16(0x8500)
+	if c.outcome == "STALE" || c.outcome == "EXPIRED" {
+		flags = 0x8400
+	}
+	if c.outcome == "SERVFAIL" || c.outcome == "STALE" || c.outcome == "EXPIRED" {
 		want.authenticated = true
 		want.originalTTL = referenceOriginalTTL
 	}
 	be := binary.BigEndian
 	at := 12 + len(want.question)
-	if len(w) < at || be.Uint16(w[2:]) != 0x8500 || be.Uint16(w[4:]) != 1 ||
+	if len(w) < at || be.Uint16(w[2:]) != flags || be.Uint16(w[4:]) != 1 ||
 		string(w[12:at]) != string(want.question) {
 		return errors.New("wrong authority question or flags")
 	}
@@ -43,7 +47,7 @@ func (c scopeCase) authority(w []byte, trust *referenceTrust) error {
 		}
 	}
 	if at != len(w) || !seen.data || seen.alias != (want.alias != "") || seen.dataSigned != want.authenticated {
-		return errors.New("incomplete private authority answer")
+		return errors.New("incomplete authority answer")
 	}
 	return nil
 }
@@ -61,7 +65,7 @@ func (c scopeCase) filtered(tcp bool, query, reply []byte) error {
 	}
 	be := binary.BigEndian
 	flags, answers := uint16(0x8180), uint16(0)
-	if c.outcome == "SERVFAIL" {
+	if c.outcome == "SERVFAIL" || c.outcome == "STALE" || c.outcome == "EXPIRED" {
 		flags |= 2
 	}
 	if c.outcome == "CNAME" {
@@ -92,8 +96,13 @@ func (c scopeCase) filtered(tcp bool, query, reply []byte) error {
 		return errors.New("unexpected data after filtering")
 	}
 	options := ""
-	if c.outcome == "SERVFAIL" {
-		options = "\x00\x0f\x00\x02\x00\x0a" // EDE 10, RRSIGs Missing
+	switch c.outcome {
+	case "SERVFAIL":
+		options = "\x00\x0f\x00\x02\x00\x0a" // RRSIGs Missing
+	case "STALE":
+		options = "\x00\x0f\x00\x02\x00\x06" // DNSSEC Bogus
+	case "EXPIRED":
+		options = "\x00\x0f\x00\x02\x00\x07" // Signature Expired
 	}
 	if string(w[opt.start:opt.end]) != options {
 		return errors.New("unexpected filtered response options")

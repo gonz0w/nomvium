@@ -200,14 +200,13 @@ class ScopeLab(unittest.TestCase):
             with self.assertRaises(ValueError):
                 LAB.sensor_export(bad)
 
-    def test_upstream_windows(self):
-        cases = list(LAB.csv.DictReader(LAB.MATRIX.read_text().splitlines()))
+    def upstream_records(self, cases):
         records, rows = [], []
         offset = 24
         for lane in LAB.LANES:
             for case in cases:
                 row = dict(lane=lane, case=case['case'], role=case['client'], before={'resolver': offset})
-                for expected in LAB.expected_questions(case):
+                for expected in LAB.expected_questions(case).elements():
                     wire = b'ID' + expected[2:]
                     ip = (b'\x45\0' + struct.pack('!H', len(wire)+28) + bytes(4) + b'\x40\x11\0\0'
                           + LAB.SOURCE + LAB.AUTHORITY)
@@ -217,6 +216,42 @@ class ScopeLab(unittest.TestCase):
                     offset += 16 + len(frame)
                 row['after'] = {'resolver': offset}
                 rows.append(row)
+        return records, rows, offset
+
+    def test_recursive_privacy(self):
+        path, pin, analyzer, count = LAB.scope_profile({'mode': 'privacy'})
+        self.assertEqual((LAB.digest(path), analyzer, count), (pin, 'scope-privacy', 40))
+        cases = list(LAB.csv.DictReader(path.read_text().splitlines()))
+        self.assertEqual(sum(LAB.expected_questions(c).total() for c in cases), 50)
+        records, rows, offset = self.upstream_records(cases)
+        for _, frame in records:
+            packet = LAB.datagram(frame, True)
+            port = int.from_bytes(packet[2:4], 'big')
+            self.assertIn(port, (53, 15454))
+            if port == 15454:
+                self.assertNotIn(b'load01', packet)
+            self.assertTrue(packet.endswith(bytes.fromhex('00002904d0000080000000')))
+
+        def check():
+            return LAB.attribute(records, offset, rows, cases, 'resolver')
+
+        self.assertEqual(len(check()), 40)
+        for index in (36, 54, -1):
+            original = records[0]
+            changed = bytearray(original[1])
+            changed[index] ^= 1
+            records[0] = (original[0], bytes(changed))
+            with self.assertRaisesRegex(ValueError, 'unexpected upstream'):
+                check()
+            records[0] = original
+        records.pop()
+        with self.assertRaises(ValueError):
+            check()
+
+    def test_upstream_windows(self):
+        cases = list(LAB.csv.DictReader(LAB.MATRIX.read_text().splitlines()))
+        records, rows, offset = self.upstream_records(cases)
+
         def check():
             return LAB.attribute(records, offset, rows, cases, 'resolver')
         self.assertEqual(sum(c.total() for c in check().values()), 36)

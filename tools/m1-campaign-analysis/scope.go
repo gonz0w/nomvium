@@ -20,6 +20,8 @@ const scopeMatrixDigest = "992086dc374e33bda4bcdf0ba3f8d8bab88c5fab17d1e97b68640
 
 var scopeTransports = []string{"udp4", "tcp4", "udp6", "tcp6"}
 
+const privacyMatrixDigest = "fd9e38c0a08f8273340dc5b8dfa672889e1775fd92a3631541463d2b1a80e110"
+
 const privateMatrixDigest = "4c51af9986453d063f83c499ed106a12dd0f58cbea3069cf75c5b37a83931a4a"
 
 type scopeCase struct {
@@ -100,7 +102,19 @@ func readScopeMessage(root *os.Root, name string, tcp bool) ([]byte, error) {
 	return data, nil
 }
 
-func scopeClients(args []string, out io.Writer, protection bool) error {
+func scopeClients(args []string, out io.Writer, mode string) error {
+	var next *referenceTrust
+	if mode == "scope-privacy" {
+		if len(args) < 8 {
+			return errors.New("scope-privacy requires NEXT_ANCHOR NEXT_SHA256 before the client replay arguments")
+		}
+		var err error
+		next, err = loadReferenceTrust(args[0], args[1], args[5], args[6])
+		if err != nil {
+			return err
+		}
+		args = args[2:]
+	}
 	var hostSpan int64
 	if len(args) == 8 && args[6] == "--host-span-us" {
 		var err error
@@ -112,8 +126,10 @@ func scopeClients(args []string, out io.Writer, protection bool) error {
 		return errors.New("usage: scope-clients|scope-private MATRIX ANCHOR ANCHOR_SHA256 START_UTC END_UTC DIRECTORY [--observations CSV SHA256 CLOCK_ERROR_US | --host-span-us MAX_US]")
 	}
 	pin, kind := scopeMatrixDigest, "scope_client_messages"
-	if protection {
+	if mode == "scope-private" {
 		pin, kind = privateMatrixDigest, "scope_private_messages"
+	} else if next != nil {
+		pin, kind = privacyMatrixDigest, "scope_privacy_messages"
 	}
 	cases, err := loadMatrix(args[0], pin)
 	if err != nil {
@@ -124,6 +140,9 @@ func scopeClients(args []string, out io.Writer, protection bool) error {
 		return err
 	}
 	var timing *scopeTiming
+	if next != nil && bytes.Equal(next.key, trust.key) {
+		return errors.New("rollover requires distinct trust anchors")
+	}
 	if len(args) == 10 {
 		timing, err = loadScopeTiming(args[7], args[8], args[9], trust, cases)
 		if err != nil {
@@ -143,7 +162,7 @@ func scopeClients(args []string, out io.Writer, protection bool) error {
 	count := 2 * len(cases) * len(scopeTransports)
 	fileCount := count
 	for _, c := range cases {
-		if c.filtersAddress() {
+		if c.needsAuthority() {
 			fileCount += len(scopeTransports)
 		}
 	}
@@ -169,6 +188,17 @@ func scopeClients(args []string, out io.Writer, protection bool) error {
 			if err := c.want.checkQuestion(tcp, q); err != nil {
 				return fmt.Errorf("%s query: %w", stem, err)
 			}
+			if next != nil {
+				wire, _ := dnsMessage(tcp, q)
+				options := wire[12+len(c.want.question)+11:]
+				var expected []byte
+				if c.id == "rotated" {
+					expected = []byte{0, 8, 0, 7, 0, 1, 24, 0, 192, 0, 2}
+				}
+				if !bytes.Equal(options, expected) {
+					return fmt.Errorf("%s unexpected client subnet options", stem)
+				}
+			}
 			r, err := readScopeMessage(root, stem+".reply", tcp)
 			if err != nil {
 				return fmt.Errorf("%s reply: %w", stem, err)
@@ -186,18 +216,26 @@ func scopeClients(args []string, out io.Writer, protection bool) error {
 			if hostSpan > 0 && c.id == "open" {
 				c.want.minimumTTL = hostSpan/1_000_000 + 2
 			}
-			if c.filtersAddress() {
+			if c.needsAuthority() {
 				upstream, readErr := readScopeMessage(root, stem+".authority", false)
 				if readErr != nil {
 					return readErr
 				}
-				if err := c.authority(upstream, trust); err != nil {
+				source := trust
+				if next != nil {
+					source = next
+				}
+				if err := c.authority(upstream, source); err != nil {
 					return fmt.Errorf("%s authority: %w", stem, err)
 				}
 				authority[stem] = fmt.Sprintf("%x", sha256.Sum256(upstream))
 				err = c.filtered(tcp, q, r)
 			} else {
-				err = c.want.checkExchangeReply(tcp, q, r, trust, false)
+				active := trust
+				if next != nil && c.id != "open" && c.id != "overlap" {
+					active = next
+				}
+				err = c.want.checkExchangeReply(tcp, q, r, active, false)
 			}
 			if err != nil {
 				return fmt.Errorf("%s reply: %w", stem, err)
@@ -213,7 +251,11 @@ func scopeClients(args []string, out io.Writer, protection bool) error {
 		"kind": kind, "exchanges_checked": count / 2, "matrix_sha256": pin,
 		"anchor_sha256": args[2], "start_utc": args[3], "end_utc": args[4], "wire_sha256": digests,
 	}
-	if protection {
+	if next != nil {
+		receipt["next_anchor_sha256"] = next.digest
+		receipt["authority_sha256"] = authority
+	}
+	if mode == "scope-private" {
 		receipt["authority_sha256"] = authority
 	}
 	if hostSpan > 0 {

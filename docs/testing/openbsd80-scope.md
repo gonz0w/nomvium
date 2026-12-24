@@ -205,6 +205,95 @@ This is a DNS answer test. It does not exercise browser behavior,
 HTTPS/SVCB address hints, dynamic DHCP publication or lease expiry.
 Do not infer filtering of address hints from A/AAAA outcomes.
 
+## Recursive privacy and trust recovery
+
+Use the [privacy matrix](../../tools/fixtures/m1-scope/privacy.csv) on
+the same sealed patched disk. Keep the release, forwarding and private
+address runs separate. Recheck the patch inventory and storage gates above.
+
+```sh
+LAB80_IMAGE="$patch_uuid" LAB80_SHA256="$patched_disk_sha256" \
+  make native-lab80-privacy IMAGE_OUTPUT_BUDGET_BYTES=30000000000 IMAGE_PEAK_BYTES=2000000000
+```
+
+Two NSD processes on one isolated guest serve a synthetic parent
+(test. on port 15454) and delegated child (secure.test. on port 53).
+The resolver starts iteration at the parent. It has no default forwarder
+in this run. This exercises a delegation below a stub, without contacting
+the public root. Check the installed default for QNAME minimisation and
+explicitly require strict mode. See [RFC 9156](https://www.rfc-editor.org/rfc/rfc9156.html)
+and [Unbound configuration](https://nlnetlabs.nl/documentation/unbound/unbound.conf/).
+
+For every allowed exchange the parent may receive only an A query for
+secure.test. and A and AAAA lookups for child.test. The child gets
+the full host A question and a DNSKEY lookup for secure.test.
+The two fault cases each require six DNSKEY attempts. Compare the full
+query bytes apart from source port and transaction ID, then match those
+fields across sensors too. Require empty EDNS options upstream, including
+when the rotated client query carries the synthetic 192.0.2.0/24
+[client subnet](https://www.rfc-editor.org/rfc/rfc7871.html).
+The parent and child share a host, so the host operator can correlate
+both streams. This fixture measures disclosure by endpoint.
+
+### Trust sequence
+
+Generate two independent signing keys in memory for the same records.
+Use their public DNSKEYs as local trust anchors. Start a fresh resolver
+per lane. Keep it running through the transitions, checking configuration
+before reload and requiring fresh authority traffic afterwards.
+
+| Stage | Required behavior |
+| --- | --- |
+| Open and denied repeats | First key authenticates the opening A. Warm and cold denials stay quiet. |
+| Overlap and rotation | Trust both keys. Authenticate under the original key, then restart the child with the new signed zone and authenticate under the new key. |
+| Retirement | Trust only the new key and verify its answer. |
+| Stale and restored | Restore only the old anchor. Require SERVFAIL with EDE 6. Reinstate the new anchor and verify authenticated service. |
+| Expired and close | Advance only the validator date by seven days. Require SERVFAIL with EDE 7. Remove the override and verify authenticated service. |
+
+The failure checks require no answer, no AD and the exact
+[extended DNS error](https://www.rfc-editor.org/rfc/rfc8914.html).
+Independently verify the child answer against the new key at actual
+run time for both faults. For offline replay use `scope-privacy` with
+the next anchor path and its SHA-256 **before** the usual
+[client arguments](../milestones/M1/NAMESPACE-ACL-TDD.md#replay-the-client-messages-offline).
+Pass privacy.csv and the first anchor in the usual positions. Retain
+80 client messages, eight authority answers and the observation table.
+A message-only pass cannot establish delegation traffic, logging,
+reload history or clock calibration.
+
+### Visibility and retention
+
+The lab checks the effective defaults for query and reply logging
+and requires both off. It checks the resolver process log after each
+lane for the synthetic query labels and client addresses. This check
+does not cover every diagnostic or system log. The operator can still
+observe client IPs, names, timing, cache entries and traffic. The test
+controller deliberately retains synthetic packets, messages, cache
+snapshots, consoles and public anchors in the private run directory.
+Apply the evidence retention rules below. Do not collect home traffic.
+
+An [encrypted DNS forwarder](https://www.rfc-editor.org/rfc/rfc7858.html)
+terminates the encrypted connection. It can see the resolver's source
+address, submitted names, query types, timing and any forwarded subnet
+option. Its retention policy is independent of local logging. This lab
+does not exercise encrypted forwarding, automatic RFC 5011 maintenance,
+a parent DS rollover, a system clock step or production restore.
+
+### Pilot evidence, 2026-12-24
+
+The initial collector `f6d5f6e` failed the existing forwarding
+expectation on udp4 open. Retain that failed run. The new oracle
+checks iterative questions separately and the two fault rows now
+identify the original upstream address for signature replay.
+
+Signed source `565a1e01c274ffc9f686987ba179340e9ebef045`
+on the sealed 8.0 amd64 patch 038 clone passed all 40 exchanges
+including eight validated fault inputs. Both sensors matched 200
+requests. No client subnet option reached either port. All three
+captures reported zero kernel drops and all four teardowns passed.
+The private report SHA-256 is
+`c13cff8e41f8013bce9a89623a802e2a7b2e4282fa0c03a96efdeaf9c20fcb96`.
+
 ## Run the matrix
 
 Use the recorded values below. Reserve another 2 GB of transient growth for
