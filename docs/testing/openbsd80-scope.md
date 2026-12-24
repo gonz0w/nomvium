@@ -600,3 +600,24 @@ requires investigation. Framing alone cannot prove authentication.
 The disk and ISO were unchanged. Four supervisor teardowns passed and
 staging was removed. Private report SHA-256
 `c28162f1373dccbb3ee3d59f5eebcd3159529fd5dc24d581f9f2efe4f2832801`.
+
+### Offline replay of the access pilot
+
+Replay checks the pinned guest pair one window at a time. Whole-run
+counts alone cannot distinguish an encrypted alert in a fault window
+from the same alert moved into recovery. Require complete capture records
+inside each window and account for every upstream TCP frame. The VPN
+request opens one connection with two padded requests. Guest and WAN
+must send no payload or new connection. LAN adds one request on that
+connection before shutdown. Each certificate fault has ten separate
+ClientHello and alert streams. For the stopped peer, match each reset
+to the preceding connection attempt by client port and acknowledgement
+number. Recovery opens a new connection with two requests and shutdown.
+
+The healthy peer log must start with the pinned identity, one accept
+and a handshake, then pair every frame length with its decrypted question.
+Extra errors, partial frames and reordered events invalidate the observation.
+Synthetic regressions exercise swapped streams, sequence gaps, reset mismatches
+and contradictory peer logs. Offline replay of the retained report above
+and its paired captures reproduced the same 24 observations. This adds no
+new native run, clock calibration or independent plaintext positive controls.

@@ -8,6 +8,9 @@ to one fixed IPv4 endpoint. The [24-case pilot](../testing/openbsd80-scope.md#pa
 showed explicit guest and WAN refusals and signed LAN recovery after
 wrong name, issuer, expiry and peer outage. Keep the
 [failed receipts](../testing/openbsd80-scope.md#development-evidence).
+[Offline replay](../testing/openbsd80-scope.md#offline-replay-of-the-access-pilot)
+reproduced all 24 observations with per-window stream checks, matched
+outage resets and ordered peer logs. This reuses the original captures.
 Product management reachability, tunnel policy, bootstrap and complete
 plaintext fallback coverage remain unqualified.
 

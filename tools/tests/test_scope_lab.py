@@ -41,13 +41,54 @@ class ScopeLab(unittest.TestCase):
         for bad in (data[:-1], data+b'x', data+b'\x00\x01dns', hello*8, hello+b'\x17\x03\x03\0\0'):
             with self.assertRaises(ValueError):
                 LAB.tls_records(bad)
-        healthy = hello + b'\x14\x03\x03\0\1\1\x17\x03\x03\0\x35' + bytes(53)
+
+    @staticmethod
+    def tls_frame(port, seq, flags, payload=b'', reset=False):
+        endpoints = LAB.AUTHORITY + LAB.SOURCE if reset else LAB.SOURCE + LAB.AUTHORITY
+        ports = (18530, port) if reset else (port, 18530)
+        numbers = (0, seq) if reset else (seq, 0)
+        return (bytes(12) + b'\x08\x00\x45\0' + struct.pack('!H', 40+len(payload))
+                + bytes(5) + b'\x06\0\0' + endpoints
+                + struct.pack('!HHIIBB', *ports, *numbers, 80, flags) + bytes(6) + payload)
+
+    def test_tls_windows(self):
+        hello = b'\x16\x03\x03\x05\xf2' + bytes(1522)
+        alert = b'\x17\x03\x03\0\x13' + bytes(19)
         query = b'\x17\x03\x03\0\x93' + bytes(147)
-        streams = [b'']*10 + [data]*30 + [healthy+query*n+alert for n in (2, 3)]*4
-        LAB.check_tls_streams(streams)
-        for bad in (streams[1:], streams + [data], [hello+query+alert]+streams[1:]):
+        healthy = hello + b'\x14\x03\x03\0\1\1\x17\x03\x03\0\x35' + bytes(53) + query*2
+        frame = self.tls_frame
+        syn = frame(30001, 99, 2)
+        vpn = [syn, frame(30001, 100, 16, healthy[:700]), frame(30001, 800, 24, healthy[700:])]
+        control = [frame(30001, 100+len(healthy), 24, query+alert)]
+        after = [syn, frame(30001, 100, 24, healthy+alert)]
+        fault = [[frame(port, 99, 2), frame(port, 100, 24, hello+alert)] for port in range(30001, 30011)]
+        failures = sum(fault, [])
+        active = {}
+        for name, packets, count in [('vpn', vpn, 1), ('guest', [], 0), ('wan', [], 0),
+                                     ('before', control, 0), ('fault', failures, 10), ('after', after, 1)]:
+            mode = 'expired' if name == 'fault' else 'valid'
+            self.assertEqual(LAB.check_tls_window(packets, name, mode, active), count)
+
+        # Swapping a failed stream with recovery preserves whole-run counts.
+        for name, packets in [('fault', after+failures[2:]), ('after', fault[0]),
+                              ('fault', failures[:-2]), ('fault', failures+fault[0]),
+                              ('vpn', vpn[:1]+vpn[2:]), ('before', []), ('before', control*2),
+                              ('guest', control), ('wan', [syn]), ('after', after+after)]:
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                state = {}
+                LAB.check_tls_window(vpn, 'vpn', 'valid', state)
+                LAB.check_tls_window(packets, name, 'expired' if name == 'fault' else 'valid', state)
+
+    def test_offline_resets(self):
+        frames = []
+        for port in range(30001, 30011):
+            frames.extend([self.tls_frame(port, 0xffffffff, 2), self.tls_frame(port, 0, 20, reset=True)])
+        self.assertEqual(LAB.check_tls_window(frames, 'fault', 'offline', {}), 10)
+        for bad in (frames[:-1], frames[:-2], frames+[frames[1]], frames[:1]+[frames[3]]+frames[2:],
+                    frames[:1]+[self.tls_frame(30001, 1, 20, reset=True)]+frames[2:],
+                    [frames[1], frames[0]]+frames[2:]):
             with self.assertRaises(ValueError):
-                LAB.check_tls_streams(bad)
+                LAB.check_tls_window(bad, 'fault', 'offline', {})
 
     def test_tls_peer_evidence(self):
         log = b'ssl handshake cert error: Hostname mismatch'
@@ -64,6 +105,12 @@ class ScopeLab(unittest.TestCase):
             self.assertEqual(len(data), 128)
             healthy.extend([b'FRAME 128', b'DNS '+base64.b64encode(data)])
         LAB.check_peer(healthy, b'', 'valid', 'pin', 'after', 1)
+        for bad in (healthy + [b'FRAME 12'], healthy + [b'END invalid question size'],
+                    healthy[:3] + healthy[5:] + healthy[3:5],
+                    healthy[:1] + healthy[2:3] + healthy[1:2] + healthy[3:],
+                    healthy[:3] + healthy[4:5] + healthy[3:4] + healthy[5:]):
+            with self.assertRaises(ValueError):
+                LAB.check_peer(bad, b'', 'valid', 'pin', 'after', 1)
         healthy[-1] = b'DNS '+base64.b64encode(data[:-1]+b'x')
         with self.assertRaises(ValueError):
             LAB.check_peer(healthy, b'', 'valid', 'pin', 'after', 1)
