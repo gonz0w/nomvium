@@ -152,6 +152,59 @@ kernel drops. Private report SHA-256
 This TCG pilot covers the fixed SCOPE-01 fixture. It does not satisfy
 the accelerated target, broader protocol or release gates.
 
+## Private address filtering
+
+Run this separate profile with the same sealed patched disk, storage
+checks and isolated topology. The original 48-exchange matrix stays
+available through `native-lab80-patched`.
+
+```sh
+LAB80_IMAGE="$patch_uuid" LAB80_SHA256="$patched_disk_sha256" \
+  make native-lab80-private IMAGE_OUTPUT_BUDGET_BYTES=30000000000 IMAGE_PEAK_BYTES=2000000000
+```
+
+The [private matrix](../../tools/fixtures/m1-scope/private.csv) runs 16
+cases in each of the four lanes. The development configuration uses
+[Unbound private-address and private-domain](https://nlnetlabs.nl/documentation/unbound/unbound.conf/)
+for RFC 1918 and IPv6 ULA. The exercised ranges are 10/8 and fc00::/7.
+The synthetic default authority serves public.test. and the signed
+secure.test. island. Only office.public.test., office.secure.test. and
+home.arpa. and their descendants have exceptions. Never copy these
+fixture exceptions or trust anchors to a live network.
+
+| Control | Required result |
+| --- | --- |
+| Ordinary address and signed opening/closing records | Exact address, with verified signatures and AD for signed data |
+| Public private A and AAAA, including the sibling otheroffice | NOERROR without an address |
+| Public alias | Only the expected CNAME remains |
+| Signed private A outside the exception | Valid signed upstream data, then SERVFAIL with EDE 10 and no AD |
+| Approved split names | Exact A and AAAA, with signature verification for the signed A |
+| Synthetic lease.home.arpa. | A and AAAA via private port 15455 only, REFUSED for denied source without upstream traffic |
+
+Replay `scope-private` with the same arguments as
+[scope-clients](../milestones/M1/NAMESPACE-ACL-TDD.md#replay-the-client-messages-offline)
+using private.csv and the matching anchor. In addition to 128 client
+messages require 20 `.authority` files. The controller pairs primary
+questions with NSD replies on the resolver link by case, reversed UDP
+ports, ID and question. Repeated replies must match apart from ID.
+Keep one per filtered case and lane. Check the original address and
+alias or signature before crediting a filtered reply. Compare digests
+across both replays. Standalone message replay requires separate review
+of capture provenance, timing, routing and loss.
+
+On 2026-12-24 the first collector at `2903578` passed client checks
+but failed upstream replay on udp4 blocked4. Retain this failure.
+On that patched build each empty unsigned result took two queries,
+the alias took one query and two target lookups, and the signed
+failure took 12 A queries and one DS query. Require those exact
+questions and flags on both sensors, 31 requests per lane. Treat any
+change as a new observation requiring review. These retries are a
+load consideration. This functional test makes no capacity claim.
+
+This is a DNS answer test. It does not exercise browser behavior,
+HTTPS/SVCB address hints, dynamic DHCP publication or lease expiry.
+Do not infer filtering of address hints from A/AAAA outcomes.
+
 ## Run the matrix
 
 Use the recorded values below. Reserve another 2 GB of transient growth for

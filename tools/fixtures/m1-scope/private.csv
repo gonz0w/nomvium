@@ -1,0 +1,17 @@
+case,client,qname,qtype,rcode,ad,rdata,default_upstream
+open,allowed,load01.secure.test.,A,NOERROR,1,192.0.2.1,observe
+deny-warm,denied,load01.secure.test.,A,REFUSED,0,,quiet
+deny-cold,denied,load02.secure.test.,A,REFUSED,0,,quiet
+outside,allowed,web.public.test.,A,NOERROR,0,192.0.2.40,observe
+blocked4,allowed,v4.public.test.,A,NODATA,0,10.58.4.9,observe
+blocked6,allowed,v6.public.test.,AAAA,NODATA,0,fd58:4::9,observe
+alias,allowed,alias.public.test.,A,CNAME,0,10.58.4.9,observe
+split4,allowed,host.office.public.test.,A,NOERROR,0,10.58.4.9,observe
+split6,allowed,host.office.public.test.,AAAA,NOERROR,0,fd58:4::9,observe
+sibling,allowed,host.otheroffice.public.test.,A,NODATA,0,10.58.4.9,observe
+signed,allowed,local.secure.test.,A,SERVFAIL,0,10.58.4.9,observe
+trusted,allowed,office.secure.test.,A,NOERROR,1,10.58.4.9,observe
+lease4,allowed,lease.home.arpa.,A,NOERROR,0,10.58.4.9,quiet
+lease6,allowed,lease.home.arpa.,AAAA,NOERROR,0,fd58:4::9,quiet
+denied,denied,lease.home.arpa.,A,REFUSED,0,,quiet
+close,allowed,load03.secure.test.,A,NOERROR,1,192.0.2.3,observe

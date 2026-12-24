@@ -264,14 +264,30 @@ def patch_image(work, sockets, report, deadline):
     report['disk_sha256'] = digest(disk)
 
 
+PRIVATE_SHA = '4c51af9986453d063f83c499ed106a12dd0f58cbea3069cf75c5b37a83931a4a'
+
+
+def scope_profile(report):
+    if report.get('mode') == 'private':
+        return MATRIX.with_name('private.csv'), PRIVATE_SHA, 'scope-private', 64
+    return MATRIX, MATRIX_SHA, 'scope-clients', 48
+
+
 def setup_scope(work, report):
-    matrix = MATRIX.read_bytes()
-    if hashlib.sha256(matrix).hexdigest() != MATRIX_SHA:
+    path, pin, _, _ = scope_profile(report)
+    matrix = path.read_bytes()
+    if hashlib.sha256(matrix).hexdigest() != pin:
         raise ValueError('scope matrix changed')
     data = work / 'data'
-    command('sh', 'tools/go.sh', 'run', './tools/dns-fixture', '--m1-reference', str(data))
+    profile = 'scope-private' if pin == PRIVATE_SHA else 'm1-reference'
+    command('sh', 'tools/go.sh', 'run', './tools/dns-fixture', '--'+profile, str(data))
     zone = json.loads((data / 'fixture.json').read_bytes())
-    for name in ('secure.zone', 'private.zone', 'reverse.zone', 'anchor'):
+    if zone['profile'] != profile:
+        raise ValueError('wrong fixture profile')
+    files = ['secure.zone', 'private.zone', 'reverse.zone', 'anchor']
+    if pin == PRIVATE_SHA:
+        files.append('public.zone')
+    for name in files:
         if zone['files_sha256'][name] != digest(data / name):
             raise ValueError('fixture digest mismatch')
     report['zones'] = zone
@@ -536,22 +552,70 @@ def datagram(frame, native):
     return frame[34:38] + frame[42:]
 
 
+def upstream_question(name, kind):
+    labels = b''.join(bytes([len(x)]) + x.encode('ascii') for x in name.split('.'))
+    return labels + struct.pack('!HH', kind, 1)
+
+
 def expected_questions(case):
     if case['client'] == 'denied':
         return Counter()
     # Compare the complete fixed Unbound 1.26.1 profile except source
     # port and transaction ID. Keep both in cross-sensor comparisons.
     def question(port, flags, name, kind):
-        labels = b''.join(bytes([len(x)]) + x.encode('ascii') for x in name.split('.'))
-        return (struct.pack('!6H', port, flags, 1, 0, 0, 1) + labels
-                + struct.pack('!HH', kind, 1) + bytes.fromhex('00002904d0000080000000'))
+        return (struct.pack('!6H', port, flags, 1, 0, 0, 1) + upstream_question(name, kind)
+                + bytes.fromhex('00002904d0000080000000'))
     default = case['default_upstream'] == 'observe'
     kind = {'A': 1, 'AAAA': 28, 'PTR': 12}[case['qtype']]
     requests = [question(15454 if default else 15455, 0x100 if default else 0x10,
                          case['qname'], kind)]
     if case['case'] == 'open':
         requests.append(question(15454, 0x110, 'secure.test.', 48))
+    elif case['rcode'] == 'NODATA':
+        requests *= 2
+    elif case['rcode'] == 'CNAME':
+        requests.extend([question(15454, 0x100, 'target.public.test.', 1)] * 2)
+    elif case['rcode'] == 'SERVFAIL':
+        requests.extend([question(15454, 0x110, case['qname'], 1)] * 11)
+        requests.append(question(15454, 0x110, case['qname'], 43))
     return Counter(requests)
+
+
+def authority_answers(records, rows, cases):
+    # Keep the actual NSD response that supplied the filtered RRset.
+    # Match the reverse UDP tuple, ID and question on the same link.
+    answers = {}
+    for row, case in zip(rows, cases * len(LANES), strict=True):
+        if case['rcode'] not in ('NODATA', 'CNAME', 'SERVFAIL'):
+            continue
+        first, last = row['before']['resolver'], row['after']['resolver']
+        primary = upstream_question(case['qname'], {'A': 1, 'AAAA': 28}[case['qtype']])
+        pending = set()
+        replies = []
+        for offset, frame in records:
+            if not first <= offset < last or frame[12:14] != b'\x08\x00':
+                continue
+            if offset+16+len(frame) > last:
+                raise ValueError('partial authority exchange')
+            packet = datagram(frame, False)
+            if packet is not None:
+                if packet[16:-11] == primary:
+                    if packet[:6] in pending:
+                        raise ValueError('ambiguous authority request')
+                    pending.add(packet[:6])
+            else:
+                wire = frame[42:]
+                if wire[12:12+len(primary)] != primary:
+                    continue
+                key = frame[36:38]+frame[34:36]+wire[:2]
+                if key not in pending:
+                    raise ValueError('unmatched authority reply')
+                pending.remove(key)
+                replies.append(wire)
+        if pending or not replies or any(w[2:] != replies[0][2:] for w in replies):
+            raise ValueError('missing or inconsistent authority answers')
+        answers[row['lane']+'-'+case['case']+'.authority'] = replies[0]
+    return answers
 
 
 def attribute(records, size, observations, cases, role):
@@ -736,13 +800,15 @@ def verify_timing(work, report, traffic, outbound, path):
     raw = timeline(report['observations'], listener, outbound, traffic)
     with path.open('xb') as file:
         file.write(raw)
+    _, _, analyzer, count = scope_profile(report)
     replay = report['replay']
     result = json.loads(command('sh', 'tools/go.sh', 'run', './tools/m1-campaign-analysis',
-                                'scope-clients', str(work / 'data/cases.csv'), str(work / 'data/anchor'),
+                                analyzer, str(work / 'data/cases.csv'), str(work / 'data/anchor'),
                                 report['inputs']['anchor'], replay['start_utc'], replay['end_utc'],
                                 str(work / 'messages'), '--observations', str(path),
                                 hashlib.sha256(raw).hexdigest(), '1'))
-    if result['wire_sha256'] != replay['wire_sha256'] or result['exchanges_checked'] != 48:
+    if (result['wire_sha256'] != replay['wire_sha256'] or result['exchanges_checked'] != count
+            or result.get('authority_sha256') != replay.get('authority_sha256')):
         raise ValueError('timing replay differs from host replay')
     report['timing'] = result['timing']
 
@@ -822,7 +888,8 @@ def exercise(work, guests, report):
     messages = work / 'messages'
     messages.mkdir()
     matrix = (work / 'data/cases.csv').read_bytes()
-    if hashlib.sha256(matrix).hexdigest() != MATRIX_SHA:
+    pin = scope_profile(report)[1]
+    if hashlib.sha256(matrix).hexdigest() != pin:
         raise ValueError('matrix drift')
     cases = list(csv.DictReader(matrix.decode('ascii').splitlines()))
     upstream, resolver = guests['upstream'], guests['resolver']
@@ -862,14 +929,34 @@ def exercise(work, guests, report):
         shell(upstream, f'kill -TERM "$pid{port}" && wait "$pid{port}"')
     stop_sensors(work, guests, report)
     end = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(time.time()+10))
+    report['interval'] = [start, end]
+
+
+def replay_clients(work, report, cases):
+    _, pin, analyzer, count = scope_profile(report)
+    start, end = report['interval']
+    messages = work / 'messages'
+    if pin == PRIVATE_SHA:
+        records, link, _ = packet_records(work / 'resolver/upstream.pcap', 65536)
+        if link != report['captures']['upstream']['resolver_sha256']:
+            raise ValueError('authority capture changed')
+        answers = authority_answers(records, report['observations'], cases)
+        for name, wire in answers.items():
+            with (messages / name).open('xb') as file:
+                file.write(wire)
     anchor = work / 'data/anchor'
     report['host_spans_us'] = warm_span(report['observations'])
     report['replay'] = json.loads(command('sh', 'tools/go.sh', 'run', './tools/m1-campaign-analysis',
-                                         'scope-clients', str(work / 'data/cases.csv'), str(anchor),
+                                         analyzer, str(work / 'data/cases.csv'), str(anchor),
                                          report['inputs']['anchor'], start, end, str(messages),
                                          '--host-span-us', str(max(report['host_spans_us'].values()))))
-    if report['replay']['exchanges_checked'] != 48:
+    if report['replay']['exchanges_checked'] != count:
         raise ValueError('incomplete client replay')
+    if pin == PRIVATE_SHA:
+        expected = {name.removesuffix('.authority'): hashlib.sha256(wire).hexdigest()
+                    for name, wire in answers.items()}
+        if report['replay']['authority_sha256'] != expected:
+            raise ValueError('authority replay differs from capture')
 
 
 def packet_records(path, snap, timed=False):
@@ -934,10 +1021,11 @@ def scope(work, sockets, report, deadline, patched=False):
             raise ValueError('scope input changed')
     report['captures'] = paired_captures(work)
     matrix = (work / 'data/cases.csv').read_bytes()
-    if hashlib.sha256(matrix).hexdigest() != MATRIX_SHA:
+    if hashlib.sha256(matrix).hexdigest() != scope_profile(report)[1]:
         raise ValueError('matrix drift on replay')
     cases = list(csv.DictReader(matrix.decode('ascii').splitlines()))
     traffic, outbound, peer = check_sensors(work, report, cases)
+    replay_clients(work, report, cases)
     check_client_paths(work, report)
     verify_cache(work, report)
     verify_timing(work, report, traffic, outbound, work / 'observations.csv')
@@ -1033,8 +1121,8 @@ def run(mode):
                 install(work, Path(short), report, deadline)
             elif mode == 'patch':
                 patch_image(work, Path(short), report, deadline)
-            elif mode in ('scope', 'patched'):
-                scope(work, Path(short), report, deadline, patched=mode == 'patched')
+            elif mode in ('scope', 'patched', 'private'):
+                scope(work, Path(short), report, deadline, patched=mode != 'scope')
             else:
                 raise ValueError('unknown mode')
         if start != identity() or time.monotonic() >= deadline:
@@ -1054,6 +1142,6 @@ def run(mode):
 
 
 if __name__ == '__main__':
-    if sys.argv[1:] not in (['install'], ['patch'], ['scope'], ['patched']):
-        raise SystemExit('expected install, patch, scope or patched')
+    if sys.argv[1:] not in (['install'], ['patch'], ['scope'], ['patched'], ['private']):
+        raise SystemExit('expected install, patch, scope, patched or private')
     run(sys.argv[1])

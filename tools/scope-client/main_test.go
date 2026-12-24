@@ -13,12 +13,17 @@ import (
 )
 
 func TestMatrix(t *testing.T) {
-	data, err := os.ReadFile("../fixtures/m1-scope/cases.csv")
+	checkMatrix(t, "cases.csv", 12)
+	checkMatrix(t, "private.csv", 16)
+}
+
+func checkMatrix(t *testing.T, file string, count int) {
+	data, err := os.ReadFile("../fixtures/m1-scope/" + file)
 	if err != nil {
 		t.Fatal(err)
 	}
 	rows, err := csv.NewReader(bytes.NewReader(data)).ReadAll()
-	if err != nil || len(rows) != 13 {
+	if err != nil || len(rows) != count+1 {
 		t.Fatal("scope matrix")
 	}
 	for i, r := range rows[1:] {
@@ -64,7 +69,7 @@ func TestMatrix(t *testing.T) {
 	for _, bad := range []struct {
 		lane, role string
 		row        int
-	}{{"udp", "allowed", 1}, {"udp4", "denied", 1}, {"udp4", "allowed", 0}, {"tcp6", "allowed", 13}} {
+	}{{"udp", "allowed", 1}, {"udp4", "denied", 1}, {"udp4", "allowed", 0}, {"tcp6", "allowed", count + 1}} {
 		if _, _, _, err := question(data, bad.lane, bad.role, bad.row); err == nil {
 			t.Fatal("accepted", bad)
 		}

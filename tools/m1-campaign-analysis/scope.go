@@ -20,14 +20,21 @@ const scopeMatrixDigest = "992086dc374e33bda4bcdf0ba3f8d8bab88c5fab17d1e97b68640
 
 var scopeTransports = []string{"udp4", "tcp4", "udp6", "tcp6"}
 
+const privateMatrixDigest = "4c51af9986453d063f83c499ed106a12dd0f58cbea3069cf75c5b37a83931a4a"
+
 type scopeCase struct {
 	id      string
 	want    corpusRow
 	observe bool
+	outcome string
 }
 
 func loadScopeCases(path string) ([]scopeCase, error) {
-	raw, err := readPinnedFile(path, scopeMatrixDigest, 4096)
+	return loadMatrix(path, scopeMatrixDigest)
+}
+
+func loadMatrix(path, pin string) ([]scopeCase, error) {
+	raw, err := readPinnedFile(path, pin, 4096)
 	if err != nil {
 		return nil, err
 	}
@@ -54,7 +61,7 @@ func loadScopeCases(path string) ([]scopeCase, error) {
 			_, zone, _ := strings.Cut(row[2], ".") // Both missing names are direct children.
 			want.denialZone = wireName(zone)
 		}
-		cases = append(cases, scopeCase{id: row[0], want: want, observe: row[7] == "observe"})
+		cases = append(cases, scopeCase{id: row[0], want: want, observe: row[7] == "observe", outcome: row[4]})
 	}
 	return cases, nil
 }
@@ -93,7 +100,7 @@ func readScopeMessage(root *os.Root, name string, tcp bool) ([]byte, error) {
 	return data, nil
 }
 
-func scopeClients(args []string, out io.Writer) error {
+func scopeClients(args []string, out io.Writer, protection bool) error {
 	var hostSpan int64
 	if len(args) == 8 && args[6] == "--host-span-us" {
 		var err error
@@ -102,9 +109,13 @@ func scopeClients(args []string, out io.Writer) error {
 			return errors.New("invalid host observation interval")
 		}
 	} else if len(args) != 6 && (len(args) != 10 || args[6] != "--observations") {
-		return errors.New("usage: scope-clients MATRIX ANCHOR ANCHOR_SHA256 START_UTC END_UTC DIRECTORY [--observations CSV SHA256 CLOCK_ERROR_US | --host-span-us MAX_US]")
+		return errors.New("usage: scope-clients|scope-private MATRIX ANCHOR ANCHOR_SHA256 START_UTC END_UTC DIRECTORY [--observations CSV SHA256 CLOCK_ERROR_US | --host-span-us MAX_US]")
 	}
-	cases, err := loadScopeCases(args[0])
+	pin, kind := scopeMatrixDigest, "scope_client_messages"
+	if protection {
+		pin, kind = privateMatrixDigest, "scope_private_messages"
+	}
+	cases, err := loadMatrix(args[0], pin)
 	if err != nil {
 		return err
 	}
@@ -130,15 +141,22 @@ func scopeClients(args []string, out io.Writer) error {
 	}
 	defer dir.Close()
 	count := 2 * len(cases) * len(scopeTransports)
-	entries, err := dir.ReadDir(count + 1)
+	fileCount := count
+	for _, c := range cases {
+		if c.filtersAddress() {
+			fileCount += len(scopeTransports)
+		}
+	}
+	entries, err := dir.ReadDir(fileCount + 1)
 	if err != nil && err != io.EOF {
 		return err
 	}
-	if len(entries) != count {
+	if len(entries) != fileCount {
 		return errors.New("unexpected scope capture file count")
 	}
 
 	digests := map[string]string{}
+	authority := map[string]string{}
 	for _, transport := range scopeTransports {
 		tcp := strings.HasPrefix(transport, "tcp")
 		digest := sha256.New()
@@ -168,7 +186,20 @@ func scopeClients(args []string, out io.Writer) error {
 			if hostSpan > 0 && c.id == "open" {
 				c.want.minimumTTL = hostSpan/1_000_000 + 2
 			}
-			if err := c.want.checkExchangeReply(tcp, q, r, trust, false); err != nil {
+			if c.filtersAddress() {
+				upstream, readErr := readScopeMessage(root, stem+".authority", false)
+				if readErr != nil {
+					return readErr
+				}
+				if err := c.authority(upstream, trust); err != nil {
+					return fmt.Errorf("%s authority: %w", stem, err)
+				}
+				authority[stem] = fmt.Sprintf("%x", sha256.Sum256(upstream))
+				err = c.filtered(tcp, q, r)
+			} else {
+				err = c.want.checkExchangeReply(tcp, q, r, trust, false)
+			}
+			if err != nil {
 				return fmt.Errorf("%s reply: %w", stem, err)
 			}
 			for _, data := range [][]byte{q, r} {
@@ -179,8 +210,11 @@ func scopeClients(args []string, out io.Writer) error {
 		digests[transport] = fmt.Sprintf("%x", digest.Sum(nil))
 	}
 	receipt := map[string]any{
-		"kind": "scope_client_messages", "exchanges_checked": count / 2, "matrix_sha256": scopeMatrixDigest,
+		"kind": kind, "exchanges_checked": count / 2, "matrix_sha256": pin,
 		"anchor_sha256": args[2], "start_utc": args[3], "end_utc": args[4], "wire_sha256": digests,
+	}
+	if protection {
+		receipt["authority_sha256"] = authority
 	}
 	if hostSpan > 0 {
 		receipt["host_span_us"] = hostSpan
