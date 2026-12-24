@@ -1,5 +1,15 @@
 # Compatibility and evidence
 
+## Recursive privacy and trust — 2026-12-24
+
+The [patched OpenBSD 8.0 pilot](../testing/openbsd80-scope.md#recursive-privacy-and-trust-recovery)
+observed minimized questions at a synthetic parent, no forwarded client
+subnet and authenticated recovery after a stale static anchor and a
+validator date fault. All four transports passed. This covers one
+delegation, two local trust anchors and process log checks. Public root
+operation, automated trust maintenance, system clock recovery, encrypted
+forwarders and deployment retention remain open.
+
 ## Private address profile — 2026-12-24
 
 The [patched 8.0 fixture](../testing/openbsd80-scope.md#private-address-filtering)

@@ -84,6 +84,16 @@ and its retries separately from ACL refusals. The fixture represents
 a published lease name only. DHCP lifecycle and service binding hints
 require separate evidence under #58.
 
+## Recursive privacy and trust
+
+Run the [separate patched profile](../../testing/openbsd80-scope.md#recursive-privacy-and-trust-recovery)
+with both signing generations. Require exact parent and child questions,
+no forwarded client subnet, authenticated overlap and retirement, and
+distinct failures followed by successful recovery for old trust and
+validator date faults. Verify the original child signature under the
+new key at real run time in each failure case. Preserve the forwarding
+and private-address profiles and their receipts separately.
+
 ## Replay the client messages offline
 
 From the repository root, run the development analyzer on a finalized export
