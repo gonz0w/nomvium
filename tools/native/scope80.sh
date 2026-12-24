@@ -94,6 +94,28 @@ server:
     private-domain: "home.arpa."
 EOF
     fi
+    if [ -f /mnt2/parent.zone ]; then
+        # Iteration begins at a local parent. No default forwarding route.
+        sed -e '/^forward-zone:/,$d' -e '/    log-queries:/d' \
+            -e '/    qname-minimisation:/d' /var/scope.conf > /var/initial.conf
+        cat >> /var/initial.conf <<'EOF'
+stub-zone:
+    name: "test."
+    stub-addr: 10.58.3.2@15454
+    stub-first: no
+server:
+    qname-minimisation-strict: yes
+EOF
+        cp /var/initial.conf /var/scope.conf
+        cp /var/initial.conf /var/expired.conf
+        printf '    val-override-date: %s\n' "$(cat /mnt2/clock)" >> /var/expired.conf
+        unbound-checkconf /var/expired.conf
+        for option in log-queries log-replies val-permissive-mode; do
+            [ "$(unbound-checkconf -o "$option" /var/initial.conf)" = no ]
+        done
+        [ "$(unbound-checkconf -o qname-minimisation /var/initial.conf)" = yes ]
+        sha256 /var/initial.conf /var/expired.conf
+    fi
     unbound-checkconf /var/scope.conf
     unbound -V
     sha256 /var/scope.conf
@@ -106,7 +128,9 @@ upstream)
     chmod 755 /var/scope
     cp /mnt2/*.zone /var/scope/
     chmod 644 /var/scope/*.zone
-    for port in 15454 15455; do
+    ports="15454 15455"
+    if [ -f /mnt2/parent.zone ]; then ports="15454 53"; fi
+    for port in $ports; do
         dir=/var/scope/$port
         mkdir "$dir"
         chown _nsd:_nsd "$dir"
@@ -126,6 +150,19 @@ remote-control:
     control-enable: no
 EOF
     done
+    if [ -f /mnt2/parent.zone ]; then
+        cat >> /var/scope/15454.conf <<'EOF'
+zone:
+    name: "test."
+    zonefile: "parent.zone"
+EOF
+        cat >> /var/scope/53.conf <<'EOF'
+zone:
+    name: "secure.test."
+    zonefile: "active.zone"
+EOF
+        cp /var/scope/secure.zone /var/scope/active.zone
+    else
     cat >> /var/scope/15454.conf <<'EOF'
 zone:
     name: "secure.test."
@@ -146,10 +183,11 @@ zone:
     zonefile: "public.zone"
 EOF
     fi
+    fi
     nsd -v
-    for port in 15454 15455; do
-        nsd-checkconf /var/scope/$port.conf
-        sha256 /var/scope/$port.conf
+    for port in $ports; do
+        nsd-checkconf "/var/scope/$port.conf"
+        sha256 "/var/scope/$port.conf"
     done
     ;;
 allowed|denied)

@@ -267,7 +267,12 @@ def patch_image(work, sockets, report, deadline):
 PRIVATE_SHA = '4c51af9986453d063f83c499ed106a12dd0f58cbea3069cf75c5b37a83931a4a'
 
 
+PRIVACY_SHA = '093f73ba97a81249a8ec29cd5d35000a7b271695e5a0f96037a96c912b866225'
+
+
 def scope_profile(report):
+    if report.get('mode') == 'privacy':
+        return MATRIX.with_name('privacy.csv'), PRIVACY_SHA, 'scope-privacy', 40
     if report.get('mode') == 'private':
         return MATRIX.with_name('private.csv'), PRIVATE_SHA, 'scope-private', 64
     return MATRIX, MATRIX_SHA, 'scope-clients', 48
@@ -291,6 +296,23 @@ def setup_scope(work, report):
         if zone['files_sha256'][name] != digest(data / name):
             raise ValueError('fixture digest mismatch')
     report['zones'] = zone
+    if pin == PRIVACY_SHA:
+        # Independently signed copy of the same RRsets, no private keys on disk.
+        other = work / 'rotation'
+        command('sh', 'tools/go.sh', 'run', './tools/dns-fixture', '--m1-reference', str(other))
+        rotation = json.loads((other / 'fixture.json').read_bytes())
+        for src, dst in [('secure.zone', 'next.zone'), ('anchor', 'next-anchor')]:
+            shutil.copyfile(other / src, data / dst)
+            if digest(data / dst) != rotation['files_sha256'][src]:
+                raise ValueError('rotation fixture changed')
+        if digest(data / 'anchor') == digest(data / 'next-anchor'):
+            raise ValueError('unchanged anchor')
+        report['rotation'] = rotation
+        (data / 'clock').write_text(time.strftime('%Y%m%d%H%M%S', time.gmtime(time.time()+604800)))
+        (data / 'parent.zone').write_text(
+            'test. 300 IN SOA ns.test. hostmaster.test. 1 300 300 600 60\n'
+            'test. 300 IN NS ns.test.\nns.test. 300 IN A 10.58.3.2\n'
+            'secure.test. 300 IN NS child.test.\nchild.test. 300 IN A 10.58.3.2\n')
     subprocess.run(['sh', 'tools/go.sh', 'build', '-trimpath', '-o', str(data / 'client'),
                     './tools/scope-client'], cwd=ROOT, check=True, timeout=120,
                    env={**os.environ, 'GOOS': 'openbsd', 'GOARCH': 'amd64', 'CGO_ENABLED': '0'})
@@ -884,6 +906,35 @@ def snapshot(work, tty, report, lane, stage):
     report.setdefault('cache', {})[name] = hashlib.sha256(raw).hexdigest()
 
 
+def child_zone(tty, name):
+    if name not in ('secure', 'next'):
+        raise ValueError('unknown signing generation')
+    shell(tty, f'cp /var/scope/{name}.zone /var/scope/active.zone && '
+          'nsd-checkzone secure.test. /var/scope/active.zone')
+    shell(tty, 'nsd -d -c /var/scope/53.conf >/var/start53 2>&1 </dev/null & '
+          'pid53=$!; sleep 2; kill -0 "$pid53" || (cat /var/start53; false)')
+
+
+def trust_step(resolver, upstream, stage, report):
+    if stage == 'rotated':
+        shell(upstream, 'kill -TERM "$pid53" && wait "$pid53"')
+        child_zone(upstream, 'next')
+    anchors = {'open': 'anchor', 'overlap': 'both', 'rotated': 'both', 'retired': 'next-anchor',
+               'stale': 'anchor', 'restored': 'next-anchor', 'expired': 'next-anchor', 'close': 'next-anchor'}
+    name = anchors[stage]
+    source = '/mnt2/anchor /mnt2/next-anchor' if name == 'both' else '/mnt2/'+name
+    config = 'expired' if stage == 'expired' else 'initial'
+    output = shell(resolver, f'(set -e; cat {source} > /var/unbound/scope/anchor; '
+                   f'cp /var/{config}.conf /var/scope.conf; unbound-checkconf /var/scope.conf; '
+                   'echo ACTIVE; sha256 -q /var/unbound/scope/anchor /var/scope.conf)')
+    pins = output.split(b'\nACTIVE\n')[1].decode('ascii').splitlines()
+    if name != 'both' and pins[0] != report['inputs'][name]:
+        raise ValueError('active anchor mismatch')
+    if stage != 'open':
+        shell(resolver, 'unbound-control -c /var/scope.conf reload && sleep 1')
+    return pins
+
+
 def exercise(work, guests, report):
     messages = work / 'messages'
     messages.mkdir()
@@ -894,12 +945,17 @@ def exercise(work, guests, report):
     cases = list(csv.DictReader(matrix.decode('ascii').splitlines()))
     upstream, resolver = guests['upstream'], guests['resolver']
     start_sensors(guests)
-    for port in (15454, 15455):
+    privacy = pin == PRIVACY_SHA
+    ports = (15454,) if privacy else (15454, 15455)
+    for port in ports:
         shell(upstream, f'nsd -d -c /var/scope/{port}.conf >/var/start{port} 2>&1 </dev/null & '
               f'pid{port}=$!; sleep 2; kill -0 "$pid{port}" || (cat /var/start{port}; false)')
     start = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(time.time()-10))
     report['observations'] = []
     for lane in LANES:
+        if privacy:
+            child_zone(upstream, 'secure')
+            initial = trust_step(resolver, upstream, 'open', report)
         # A new process for every cold sequence. The readiness check does
         # not query any control or seed cache entries.
         shell(resolver, 'unbound -d -c /var/scope.conf >/var/start 2>&1 </dev/null & '
@@ -910,6 +966,8 @@ def exercise(work, guests, report):
             if role not in ('allowed', 'denied'):
                 raise ValueError('unexpected client')
             row = {'lane': lane, 'case': case['case'], 'role': role, 'start_ns': time.monotonic_ns()}
+            if privacy and role == 'allowed':
+                row['active'] = initial if i == 1 else trust_step(resolver, upstream, case['case'], report)
             row['before'] = barriers(work)
             row['start_us'], row['peer_start'] = clock_sample(upstream, resolver)
             report['observations'].append(row)
@@ -924,8 +982,12 @@ def exercise(work, guests, report):
             if case['case'] in ('open', 'deny-warm', 'deny-cold'):
                 snapshot(work, resolver, report, lane, case['case'])
         row['end_us'], row['peer_end'] = clock_sample(upstream, resolver)
-        shell(resolver, 'sleep 1; kill -TERM "$pid" && wait "$pid" && cat /var/start')
-    for port in (15454, 15455):
+        log = shell(resolver, 'sleep 1; kill -TERM "$pid" && wait "$pid" && cat /var/start')
+        if privacy:
+            if b'load01.secure.test' in log.lower() or b'load02.secure.test' in log.lower():
+                raise ValueError('synthetic name in resolver log')
+            shell(upstream, 'kill -TERM "$pid53" && wait "$pid53"')
+    for port in ports:
         shell(upstream, f'kill -TERM "$pid{port}" && wait "$pid{port}"')
     stop_sensors(work, guests, report)
     end = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(time.time()+10))
@@ -1121,7 +1183,7 @@ def run(mode):
                 install(work, Path(short), report, deadline)
             elif mode == 'patch':
                 patch_image(work, Path(short), report, deadline)
-            elif mode in ('scope', 'patched', 'private'):
+            elif mode in ('scope', 'patched', 'private', 'privacy'):
                 scope(work, Path(short), report, deadline, patched=mode != 'scope')
             else:
                 raise ValueError('unknown mode')
@@ -1142,6 +1204,6 @@ def run(mode):
 
 
 if __name__ == '__main__':
-    if sys.argv[1:] not in (['install'], ['patch'], ['scope'], ['patched'], ['private']):
-        raise SystemExit('expected install, patch, scope, patched or private')
+    if sys.argv[1:] not in (['install'], ['patch'], ['scope'], ['patched'], ['private'], ['privacy']):
+        raise SystemExit('expected install, patch, scope, patched, private or privacy')
     run(sys.argv[1])

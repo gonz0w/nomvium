@@ -1,0 +1,11 @@
+case,client,qname,qtype,rcode,ad,rdata,default_upstream
+open,allowed,load01.secure.test.,A,NOERROR,1,192.0.2.1,recursive
+deny-warm,denied,load01.secure.test.,A,REFUSED,0,,quiet
+deny-cold,denied,load02.secure.test.,A,REFUSED,0,,quiet
+overlap,allowed,load01.secure.test.,A,NOERROR,1,192.0.2.1,recursive
+rotated,allowed,load01.secure.test.,A,NOERROR,1,192.0.2.1,recursive
+retired,allowed,load01.secure.test.,A,NOERROR,1,192.0.2.1,recursive
+stale,allowed,load01.secure.test.,A,STALE,0,,recursive
+restored,allowed,load01.secure.test.,A,NOERROR,1,192.0.2.1,recursive
+expired,allowed,load01.secure.test.,A,EXPIRED,0,,recursive
+close,allowed,load01.secure.test.,A,NOERROR,1,192.0.2.1,recursive

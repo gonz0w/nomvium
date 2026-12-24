@@ -19,10 +19,11 @@ import (
 )
 
 const matrix = "992086dc374e33bda4bcdf0ba3f8d8bab88c5fab17d1e97b68640c76f1829352"
+const privacyMatrix = "093f73ba97a81249a8ec29cd5d35000a7b271695e5a0f96037a96c912b866225"
 
 func question(data []byte, lane, role string, row int) ([]byte, string, string, error) {
 	switch fmt.Sprintf("%x", sha256.Sum256(data)) {
-	case matrix, "4c51af9986453d063f83c499ed106a12dd0f58cbea3069cf75c5b37a83931a4a":
+	case matrix, privacyMatrix, "4c51af9986453d063f83c499ed106a12dd0f58cbea3069cf75c5b37a83931a4a":
 	default:
 		return nil, "", "", fmt.Errorf("wrong scope matrix")
 	}
@@ -50,6 +51,11 @@ func question(data []byte, lane, role string, row int) ([]byte, string, string, 
 	}
 	kind := map[string]byte{"A": 1, "AAAA": 28, "PTR": 12}[rows[row][3]]
 	q = append(q, 0, kind, 0, 1, 0, 0, 41, 4, 208, 0, 0, 128, 0, 0, 0)
+	if rows[row][0] == "rotated" {
+		// Synthetic ECS option, 192.0.2.0/24. The resolver must not forward it.
+		q[len(q)-1] = 11
+		q = append(q, 0, 8, 0, 7, 0, 1, 24, 0, 192, 0, 2)
+	}
 	if lane[:3] == "tcp" {
 		q = append(binary.BigEndian.AppendUint16(nil, uint16(len(q))), q...)
 	}
