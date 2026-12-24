@@ -21,7 +21,7 @@ func TestScopePrivate(t *testing.T) {
 	trust, key, _ := signingFixture(t)
 	count := 0
 	for _, c := range cases {
-		if !c.filtersAddress() {
+		if !c.needsAuthority() {
 			continue
 		}
 		count++

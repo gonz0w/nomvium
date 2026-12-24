@@ -19,7 +19,7 @@ import (
 )
 
 const matrix = "992086dc374e33bda4bcdf0ba3f8d8bab88c5fab17d1e97b68640c76f1829352"
-const privacyMatrix = "093f73ba97a81249a8ec29cd5d35000a7b271695e5a0f96037a96c912b866225"
+const privacyMatrix = "fd9e38c0a08f8273340dc5b8dfa672889e1775fd92a3631541463d2b1a80e110"
 
 func question(data []byte, lane, role string, row int) ([]byte, string, string, error) {
 	switch fmt.Sprintf("%x", sha256.Sum256(data)) {

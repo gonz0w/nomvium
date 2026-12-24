@@ -267,7 +267,7 @@ def patch_image(work, sockets, report, deadline):
 PRIVATE_SHA = '4c51af9986453d063f83c499ed106a12dd0f58cbea3069cf75c5b37a83931a4a'
 
 
-PRIVACY_SHA = '093f73ba97a81249a8ec29cd5d35000a7b271695e5a0f96037a96c912b866225'
+PRIVACY_SHA = 'fd9e38c0a08f8273340dc5b8dfa672889e1775fd92a3631541463d2b1a80e110'
 
 
 def scope_profile(report):
@@ -309,6 +309,8 @@ def setup_scope(work, report):
             raise ValueError('unchanged anchor')
         report['rotation'] = rotation
         (data / 'clock').write_text(time.strftime('%Y%m%d%H%M%S', time.gmtime(time.time()+604800)))
+        report['overlap_sha256'] = hashlib.sha256(
+            (data / 'anchor').read_bytes() + (data / 'next-anchor').read_bytes()).hexdigest()
         (data / 'parent.zone').write_text(
             'test. 300 IN SOA ns.test. hostmaster.test. 1 300 300 600 60\n'
             'test. 300 IN NS ns.test.\nns.test. 300 IN A 10.58.3.2\n'
@@ -588,6 +590,15 @@ def expected_questions(case):
         return (struct.pack('!6H', port, flags, 1, 0, 0, 1) + upstream_question(name, kind)
                 + bytes.fromhex('00002904d0000080000000'))
     default = case['default_upstream'] == 'observe'
+    if case['default_upstream'] == 'recursive':
+        # Full wire equality includes an empty OPT, even when the client
+        # supplies ECS. The parent must never receive the full host name.
+        requests = [question(15454, 0x10, 'secure.test.', 1),
+                    question(15454, 0x10, 'child.test.', 1),
+                    question(15454, 0x10, 'child.test.', 28),
+                    question(53, 0x10, case['qname'], 1)]
+        attempts = 6 if case['rcode'] in ('STALE', 'EXPIRED') else 1
+        return Counter(requests + [question(53, 0x10, 'secure.test.', 48)] * attempts)
     kind = {'A': 1, 'AAAA': 28, 'PTR': 12}[case['qtype']]
     requests = [question(15454 if default else 15455, 0x100 if default else 0x10,
                          case['qname'], kind)]
@@ -608,7 +619,7 @@ def authority_answers(records, rows, cases):
     # Match the reverse UDP tuple, ID and question on the same link.
     answers = {}
     for row, case in zip(rows, cases * len(LANES), strict=True):
-        if case['rcode'] not in ('NODATA', 'CNAME', 'SERVFAIL'):
+        if case['rcode'] not in ('NODATA', 'CNAME', 'SERVFAIL', 'STALE', 'EXPIRED'):
             continue
         first, last = row['before']['resolver'], row['after']['resolver']
         primary = upstream_question(case['qname'], {'A': 1, 'AAAA': 28}[case['qtype']])
@@ -709,7 +720,7 @@ def check_sensors(work, report, cases):
     return views[0], outbound, ingress
 
 
-def cache_entry(raw, cold, signature):
+def cache_entry(raw, cold, signature, recursive=False):
     # Stock 8.0 dump_cache format, synthetic fixture only. Require a
     # secure single-answer message referencing the secure signed RRset.
     lines = raw.decode('ascii').splitlines()
@@ -736,7 +747,7 @@ def cache_entry(raw, cold, signature):
     if (len(header) != 6 or header[0] != ';rrset' or header[2:] != ['1', '1', '11', '5']
             or answer[2:] != ['IN', 'A', '192.0.2.1']
             or sig[2:13] != signature or len(signature) != 11
-            or entry[:6] != ['msg', name, 'IN', 'A', '33152', '1']
+            or entry[:6] != ['msg', name, 'IN', 'A', '32896' if recursive else '33152', '1']
             or entry[7:] != ['5', '1', '0', '0', '-1']
             or ref != [name, 'IN', 'A', '0']):
         raise ValueError('unexpected opening cache data')
@@ -762,7 +773,7 @@ def verify_cache(work, report):
                 raw = file.read(16385)
             if len(raw) > 16384 or hashlib.sha256(raw).hexdigest() != report['cache'][name]:
                 raise ValueError('cache export changed or oversized')
-            current = cache_entry(raw, stage == 'cold', signature)
+            current = cache_entry(raw, stage == 'cold', signature, report.get('mode') == 'privacy')
             if previous and any(a < b for a, b in zip(previous, current)):
                 raise ValueError('opening refreshed')
             if current:
@@ -817,15 +828,22 @@ def timeline(rows, listener, outbound, traffic):
     return ('\n'.join(lines)+'\n').encode('ascii')
 
 
+def analyzer_args(work, report):
+    analyzer = scope_profile(report)[2]
+    if analyzer == 'scope-privacy':
+        return [analyzer, str(work / 'data/next-anchor'), report['inputs']['next-anchor']]
+    return [analyzer]
+
+
 def verify_timing(work, report, traffic, outbound, path):
     listener, _, _ = read_sensor(work / 'resolver', 'listener', report['exports']['listener'])
     raw = timeline(report['observations'], listener, outbound, traffic)
     with path.open('xb') as file:
         file.write(raw)
-    _, _, analyzer, count = scope_profile(report)
+    count = scope_profile(report)[3]
     replay = report['replay']
     result = json.loads(command('sh', 'tools/go.sh', 'run', './tools/m1-campaign-analysis',
-                                analyzer, str(work / 'data/cases.csv'), str(work / 'data/anchor'),
+                                *analyzer_args(work, report), str(work / 'data/cases.csv'), str(work / 'data/anchor'),
                                 report['inputs']['anchor'], replay['start_utc'], replay['end_utc'],
                                 str(work / 'messages'), '--observations', str(path),
                                 hashlib.sha256(raw).hexdigest(), '1'))
@@ -906,11 +924,13 @@ def snapshot(work, tty, report, lane, stage):
     report.setdefault('cache', {})[name] = hashlib.sha256(raw).hexdigest()
 
 
-def child_zone(tty, name):
+def child_zone(tty, name, report):
     if name not in ('secure', 'next'):
         raise ValueError('unknown signing generation')
-    shell(tty, f'cp /var/scope/{name}.zone /var/scope/active.zone && '
-          'nsd-checkzone secure.test. /var/scope/active.zone')
+    output = shell(tty, f'cp /var/scope/{name}.zone /var/scope/active.zone && '
+                   'nsd-checkzone secure.test. /var/scope/active.zone && sha256 -q /var/scope/active.zone')
+    if output.splitlines()[-1].decode() != report['inputs'][name+'.zone']:
+        raise ValueError('unexpected child zone')
     shell(tty, 'nsd -d -c /var/scope/53.conf >/var/start53 2>&1 </dev/null & '
           'pid53=$!; sleep 2; kill -0 "$pid53" || (cat /var/start53; false)')
 
@@ -918,7 +938,7 @@ def child_zone(tty, name):
 def trust_step(resolver, upstream, stage, report):
     if stage == 'rotated':
         shell(upstream, 'kill -TERM "$pid53" && wait "$pid53"')
-        child_zone(upstream, 'next')
+        child_zone(upstream, 'next', report)
     anchors = {'open': 'anchor', 'overlap': 'both', 'rotated': 'both', 'retired': 'next-anchor',
                'stale': 'anchor', 'restored': 'next-anchor', 'expired': 'next-anchor', 'close': 'next-anchor'}
     name = anchors[stage]
@@ -928,8 +948,12 @@ def trust_step(resolver, upstream, stage, report):
                    f'cp /var/{config}.conf /var/scope.conf; unbound-checkconf /var/scope.conf; '
                    'echo ACTIVE; sha256 -q /var/unbound/scope/anchor /var/scope.conf)')
     pins = output.split(b'\nACTIVE\n')[1].decode('ascii').splitlines()
-    if name != 'both' and pins[0] != report['inputs'][name]:
+    expected = report['overlap_sha256'] if name == 'both' else report['inputs'][name]
+    if len(pins) != 2 or pins[0] != expected:
         raise ValueError('active anchor mismatch')
+    configs = report.setdefault('configs', {})
+    if configs.setdefault(config, pins[1]) != pins[1] or (config == 'expired' and pins[1] == configs['initial']):
+        raise ValueError('unexpected validator configuration')
     if stage != 'open':
         shell(resolver, 'unbound-control -c /var/scope.conf reload && sleep 1')
     return pins
@@ -954,7 +978,7 @@ def exercise(work, guests, report):
     report['observations'] = []
     for lane in LANES:
         if privacy:
-            child_zone(upstream, 'secure')
+            child_zone(upstream, 'secure', report)
             initial = trust_step(resolver, upstream, 'open', report)
         # A new process for every cold sequence. The readiness check does
         # not query any control or seed cache entries.
@@ -982,10 +1006,12 @@ def exercise(work, guests, report):
             if case['case'] in ('open', 'deny-warm', 'deny-cold'):
                 snapshot(work, resolver, report, lane, case['case'])
         row['end_us'], row['peer_end'] = clock_sample(upstream, resolver)
-        log = shell(resolver, 'sleep 1; kill -TERM "$pid" && wait "$pid" && cat /var/start')
+        shell(resolver, 'sleep 1; kill -TERM "$pid" && wait "$pid" && cat /var/start')
         if privacy:
-            if b'load01.secure.test' in log.lower() or b'load02.secure.test' in log.lower():
-                raise ValueError('synthetic name in resolver log')
+            # Read the guest file directly too, independently of serial buffering.
+            log = shell(resolver, "grep -Ei 'load0[12]|10[.]58[.][12][.]2|fd58:[12]::2' /var/start >/dev/null; "
+                        'test "$?" = 1 && test -s /var/start && sha256 -q /var/start')
+            report.setdefault('resolver_logs', {})[lane] = log.splitlines()[-1].decode('ascii')
             shell(upstream, 'kill -TERM "$pid53" && wait "$pid53"')
     for port in ports:
         shell(upstream, f'kill -TERM "$pid{port}" && wait "$pid{port}"')
@@ -995,10 +1021,10 @@ def exercise(work, guests, report):
 
 
 def replay_clients(work, report, cases):
-    _, pin, analyzer, count = scope_profile(report)
+    _, pin, _, count = scope_profile(report)
     start, end = report['interval']
     messages = work / 'messages'
-    if pin == PRIVATE_SHA:
+    if pin in (PRIVATE_SHA, PRIVACY_SHA):
         records, link, _ = packet_records(work / 'resolver/upstream.pcap', 65536)
         if link != report['captures']['upstream']['resolver_sha256']:
             raise ValueError('authority capture changed')
@@ -1009,12 +1035,12 @@ def replay_clients(work, report, cases):
     anchor = work / 'data/anchor'
     report['host_spans_us'] = warm_span(report['observations'])
     report['replay'] = json.loads(command('sh', 'tools/go.sh', 'run', './tools/m1-campaign-analysis',
-                                         analyzer, str(work / 'data/cases.csv'), str(anchor),
+                                         *analyzer_args(work, report), str(work / 'data/cases.csv'), str(anchor),
                                          report['inputs']['anchor'], start, end, str(messages),
                                          '--host-span-us', str(max(report['host_spans_us'].values()))))
     if report['replay']['exchanges_checked'] != count:
         raise ValueError('incomplete client replay')
-    if pin == PRIVATE_SHA:
+    if pin in (PRIVATE_SHA, PRIVACY_SHA):
         expected = {name.removesuffix('.authority'): hashlib.sha256(wire).hexdigest()
                     for name, wire in answers.items()}
         if report['replay']['authority_sha256'] != expected:

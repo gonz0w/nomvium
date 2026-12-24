@@ -15,6 +15,7 @@ import (
 func TestMatrix(t *testing.T) {
 	checkMatrix(t, "cases.csv", 12)
 	checkMatrix(t, "private.csv", 16)
+	checkMatrix(t, "privacy.csv", 10)
 }
 
 func checkMatrix(t *testing.T, file string, count int) {
@@ -61,7 +62,12 @@ func checkMatrix(t *testing.T, file string, count int) {
 				q = q[1+size:]
 			}
 			kind := map[string]byte{"PTR": 12, "A": 1, "AAAA": 28}[r[3]]
-			if kind == 0 || !bytes.Equal(q, []byte{0, kind, 0, 1, 0, 0, 41, 4, 208, 0, 0, 128, 0, 0, 0}) {
+			wantWire := []byte{0, kind, 0, 1, 0, 0, 41, 4, 208, 0, 0, 128, 0, 0, 0}
+			if r[0] == "rotated" {
+				wantWire[14] = 11
+				wantWire = append(wantWire, 0, 8, 0, 7, 0, 1, 24, 0, 192, 0, 2)
+			}
+			if kind == 0 || !bytes.Equal(q, wantWire) {
 				t.Fatal("type, class or OPT")
 			}
 		}

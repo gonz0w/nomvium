@@ -5,7 +5,7 @@ deny-cold,denied,load02.secure.test.,A,REFUSED,0,,quiet
 overlap,allowed,load01.secure.test.,A,NOERROR,1,192.0.2.1,recursive
 rotated,allowed,load01.secure.test.,A,NOERROR,1,192.0.2.1,recursive
 retired,allowed,load01.secure.test.,A,NOERROR,1,192.0.2.1,recursive
-stale,allowed,load01.secure.test.,A,STALE,0,,recursive
+stale,allowed,load01.secure.test.,A,STALE,0,192.0.2.1,recursive
 restored,allowed,load01.secure.test.,A,NOERROR,1,192.0.2.1,recursive
-expired,allowed,load01.secure.test.,A,EXPIRED,0,,recursive
+expired,allowed,load01.secure.test.,A,EXPIRED,0,192.0.2.1,recursive
 close,allowed,load01.secure.test.,A,NOERROR,1,192.0.2.1,recursive

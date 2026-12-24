@@ -96,7 +96,7 @@ EOF
     fi
     if [ -f /mnt2/parent.zone ]; then
         # Iteration begins at a local parent. No default forwarding route.
-        sed -e '/^forward-zone:/,$d' -e '/    log-queries:/d' \
+        sed -e '/^stub-zone:/,$d' -e '/    log-queries:/d' \
             -e '/    qname-minimisation:/d' /var/scope.conf > /var/initial.conf
         cat >> /var/initial.conf <<'EOF'
 stub-zone:
@@ -163,12 +163,12 @@ zone:
 EOF
         cp /var/scope/secure.zone /var/scope/active.zone
     else
-    cat >> /var/scope/15454.conf <<'EOF'
+        cat >> /var/scope/15454.conf <<'EOF'
 zone:
     name: "secure.test."
     zonefile: "secure.zone"
 EOF
-    cat >> /var/scope/15455.conf <<'EOF'
+        cat >> /var/scope/15455.conf <<'EOF'
 zone:
     name: "home.arpa."
     zonefile: "private.zone"
@@ -176,13 +176,13 @@ zone:
     name: "100.51.198.in-addr.arpa."
     zonefile: "reverse.zone"
 EOF
-    if [ -f /mnt2/public.zone ]; then
-        cat >> /var/scope/15454.conf <<'EOF'
+        if [ -f /mnt2/public.zone ]; then
+            cat >> /var/scope/15454.conf <<'EOF'
 zone:
     name: "public.test."
     zonefile: "public.zone"
 EOF
-    fi
+        fi
     fi
     nsd -v
     for port in $ports; do
