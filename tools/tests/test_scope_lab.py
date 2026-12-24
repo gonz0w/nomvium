@@ -15,6 +15,59 @@ SPEC.loader.exec_module(LAB)
 
 
 class ScopeLab(unittest.TestCase):
+    def test_access(self):
+        path, pin, analyzer, count = LAB.scope_profile({'mode': 'access'})
+        self.assertEqual((LAB.digest(path), analyzer, count), (pin, 'scope-access', 24))
+        cases = list(LAB.csv.DictReader(path.read_text().splitlines()))
+        self.assertEqual([(c['client'], c['rcode']) for c in cases], [
+            ('vpn', 'NOERROR'), ('guest', 'REFUSED'), ('wan', 'REFUSED'),
+            ('lan', 'NOERROR'), ('lan', 'TLSFAIL'), ('lan', 'NOERROR')])
+        self.assertEqual(set(LAB.FAULTS.values()), {'expired', 'wrong-name', 'wrong-ca', 'offline'})
+        syn = (bytes(12) + b'\x08\x00\x45\0\0\x28' + bytes(5) + b'\x06\0\0'
+               + LAB.SOURCE + LAB.AUTHORITY + struct.pack('!HH', 30100, 18530)
+               + bytes(8) + b'\x50\x02' + bytes(6))
+        self.assertEqual(LAB.tls_packet(syn), (True, 2))
+        for index, value in ((23, 17), (20, 32), (30, 11), (12, 134), (37, 53), (46, 0)):
+            bad = bytearray(syn)
+            bad[index] = value
+            with self.assertRaises(ValueError):
+                LAB.tls_packet(bytes(bad))
+
+    def test_tls_records(self):
+        hello = b'\x16\x03\x03\x05\xf2' + bytes(1522)
+        alert = b'\x17\x03\x03\x00\x13' + bytes(19)
+        data = hello + alert
+        self.assertEqual(LAB.tls_records(data), ((22, 1522), (23, 19)))
+        for bad in (data[:-1], data+b'x', data+b'\x00\x01dns', hello*8, hello+b'\x17\x03\x03\0\0'):
+            with self.assertRaises(ValueError):
+                LAB.tls_records(bad)
+        healthy = hello + b'\x14\x03\x03\0\1\1\x17\x03\x03\0\x35' + bytes(53)
+        query = b'\x17\x03\x03\0\x93' + bytes(147)
+        streams = [b'']*10 + [data]*30 + [healthy+query*n+alert for n in (2, 3)]*4
+        LAB.check_tls_streams(streams)
+        for bad in (streams[1:], streams + [data], [hello+query+alert]+streams[1:]):
+            with self.assertRaises(ValueError):
+                LAB.check_tls_streams(bad)
+
+    def test_tls_peer_evidence(self):
+        log = b'ssl handshake cert error: Hostname mismatch'
+        lines = [b'READY pin', b'ACCEPT', b'END remote error: tls: unknown certificate']
+        LAB.check_peer(lines, log, 'wrong-name', 'pin', 'fault', 1)
+        for bad in (lines[:-1], lines + [b'FRAME 128'], lines + [b'DNS AAAA'], [b'READY other'] + lines[1:]):
+            with self.assertRaises(ValueError):
+                LAB.check_peer(bad, log, 'wrong-name', 'pin', 'fault', 1)
+        with self.assertRaises(ValueError):
+            LAB.check_peer(lines, log, 'wrong-ca', 'pin', 'fault', 1)
+        healthy = [b'READY pin', b'ACCEPT', b'HANDSHAKE']
+        for name, kind in [('load05.secure.test.', 1), ('secure.test.', 48)]:
+            data = b'ID' + LAB.padded_question(name, kind)
+            self.assertEqual(len(data), 128)
+            healthy.extend([b'FRAME 128', b'DNS '+base64.b64encode(data)])
+        LAB.check_peer(healthy, b'', 'valid', 'pin', 'after', 1)
+        healthy[-1] = b'DNS '+base64.b64encode(data[:-1]+b'x')
+        with self.assertRaises(ValueError):
+            LAB.check_peer(healthy, b'', 'valid', 'pin', 'after', 1)
+
     def test_private_authority(self):
         path, pin, analyzer, count = LAB.scope_profile({'mode': 'private'})
         self.assertEqual((LAB.digest(path), analyzer, count), (pin, 'scope-private', 64))

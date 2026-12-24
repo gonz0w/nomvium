@@ -65,7 +65,7 @@ func (c scopeCase) filtered(tcp bool, query, reply []byte) error {
 	}
 	be := binary.BigEndian
 	flags, answers := uint16(0x8180), uint16(0)
-	if c.outcome == "SERVFAIL" || c.outcome == "STALE" || c.outcome == "EXPIRED" {
+	if c.outcome == "TLSFAIL" || c.outcome == "SERVFAIL" || c.outcome == "STALE" || c.outcome == "EXPIRED" {
 		flags |= 2
 	}
 	if c.outcome == "CNAME" {

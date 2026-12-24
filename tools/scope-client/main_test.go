@@ -13,6 +13,7 @@ import (
 )
 
 func TestMatrix(t *testing.T) {
+	checkMatrix(t, "access.csv", 6)
 	checkMatrix(t, "cases.csv", 12)
 	checkMatrix(t, "private.csv", 16)
 	checkMatrix(t, "privacy.csv", 10)
@@ -40,7 +41,11 @@ func checkMatrix(t *testing.T, file string, count int) {
 				q = q[2:]
 			}
 			link := "1"
-			if r[1] == "denied" {
+			if r[1] == "vpn" {
+				link = "4"
+			} else if r[1] == "wan" {
+				link = "5"
+			} else if r[1] == "guest" || r[1] == "denied" {
 				link = "2"
 			}
 			want, listener := "10.58."+link+".2", "10.58.1.1"

@@ -82,6 +82,27 @@ forward-zone:
     forward-addr: 10.58.3.2@15454
     forward-first: no
 EOF
+    if [ -f /mnt2/access ]; then
+        ifconfig vport0 inet alias 10.58.4.1/24
+        ifconfig vport0 inet6 alias fd58:4::1/64
+        ifconfig vport0 inet alias 10.58.5.1/24
+        ifconfig vport0 inet6 alias fd58:5::1/64
+        sed '/^stub-zone:/,$d' /var/scope.conf > /var/access.conf
+        cat >> /var/access.conf <<'EOF'
+server:
+    access-control: 10.58.4.0/24 allow
+    access-control: fd58:4::/64 allow
+    tls-cert-bundle: "/var/peer.pem"
+    verbosity: 3
+forward-zone:
+    name: "."
+    forward-tls-upstream: yes
+    forward-addr: 10.58.3.2@18530#upstream.test
+    forward-first: no
+EOF
+        cp /var/access.conf /var/scope.conf
+        touch /var/peer.pem
+    fi
     if [ -f /mnt2/public.zone ]; then
         cat >> /var/scope.conf <<'EOF'
 server:
@@ -193,8 +214,16 @@ EOF
 allowed|denied)
     if [ "$1" = allowed ]; then
         link vio0 1 2
+        if [ -f /mnt2/access ]; then
+            ifconfig vio0 inet alias 10.58.4.2/24
+            ifconfig vio0 inet6 alias fd58:4::2/64
+        fi
     else
         link vio0 2 2
+        if [ -f /mnt2/access ]; then
+            ifconfig vio0 inet alias 10.58.5.2/24
+            ifconfig vio0 inet6 alias fd58:5::2/64
+        fi
         route -n add -host 10.58.1.1 10.58.2.1
         route -n add -inet6 -host fd58:1::1 fd58:2::1
     fi
