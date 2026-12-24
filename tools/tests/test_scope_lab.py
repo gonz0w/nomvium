@@ -102,7 +102,7 @@ class ScopeLab(unittest.TestCase):
                 return ([(24+i*70, frame) for i, frame in enumerate(frames)], digest, 24+70*len(frames))
             with mock.patch.object(LAB, 'packet_records', side_effect=[
                     capture([first, reply, second], 'left'), capture(peer, pin)]):
-                return LAB.access_windows(Path('/synthetic'), report, [], [])
+                return LAB.access_windows(Path('/synthetic'), report, [], [])[0]
 
         # The two directions can interleave differently at the other endpoint.
         self.assertEqual(check([first, second, reply]), [[first, reply, second]])
@@ -161,10 +161,113 @@ class ScopeLab(unittest.TestCase):
             work = Path(directory)
             (work / 'controls').mkdir()
             report = dict(plaintext=[])
-            for first in (9, 13):
-                LAB.plain_controls(work, None, report, first)
+            with mock.patch.object(LAB, 'barrier', side_effect=range(32)):
+                for first in (9, 13):
+                    LAB.plain_controls(work, LAB.SENSORS, report, first)
+            self.assertEqual(report['plaintext'][0]['guest_start_us'], dict(resolver=0, upstream=1))
+            self.assertEqual(report['plaintext'][-1]['guest_end_us'], dict(resolver=30, upstream=31))
             self.assertEqual([r['number'] for r in report['plaintext']], list(range(9, 17)))
             self.assertEqual(len(list((work / 'controls').iterdir())), 16)
+
+    def test_access_sensor_lifecycle(self):
+        guests = {'resolver': 'r', 'upstream': 'u'}
+        calls = []
+
+        def console(tty, command, seconds=30):
+            calls.append((tty, command))
+            if 'EXPORT_BEGIN' in command:
+                raw = tty.encode()
+                return (b'echo\nEXPORT_BEGIN\n0 packets dropped by kernel\nEXPORT_DATA\n'
+                        + LAB.hashlib.sha256(raw).hexdigest().encode() + b'\n'
+                        + raw.hex().encode() + b'\nEXPORT_END')
+
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(LAB, 'shell', side_effect=console):
+            root = Path(directory)
+            for role in guests:
+                (root / role).mkdir()
+            report = {'mode': 'access'}
+            LAB.start_sensors(guests, access=True)
+            self.assertEqual(len(calls), 2)
+            for (tty, command), (role, interface) in zip(calls, LAB.SENSORS.items(), strict=True):
+                self.assertEqual(tty, guests[role])
+                self.assertIn(f"-i {interface} -w /var/path.pcap '(udp or tcp) and port 53'", command)
+                self.assertIn('kill -0 "$sensor"', command)
+            LAB.stop_sensors(root, guests, report)
+            self.assertEqual(len(calls), 6)
+            for i, (role, tty) in enumerate(guests.items()):
+                self.assertEqual(calls[2+i*2], (tty, 'kill -INT "$sensor" && wait "$sensor"'))
+                self.assertIn('sha256 -q /var/path.pcap', calls[3+i*2][1])
+                self.assertEqual((root / role / 'native.pcap').read_bytes(), tty.encode())
+                self.assertEqual(report['exports'][role]['pcap'], LAB.digest(root / role / 'native.pcap'))
+            calls.clear()
+            LAB.start_sensors(guests)
+            self.assertEqual(len(calls), 3)
+            self.assertIn("vport0 -w /var/client.pcap 'port 15353'", calls[0][1])
+            for _, command in calls[1:]:
+                self.assertIn("'ip and src host 10.58.3.1 and dst host 10.58.3.2'", command)
+
+    def test_plain_sensor_replay(self):
+        # Independent guest clocks. Only the relative order on each guest matters.
+        rows, expected = [], []
+        packets = {role: [] for role in LAB.SENSORS}
+        for number, lane in enumerate(LAB.LANES*2, 9):
+            row, pair = self.plain_pair(lane, number)
+            rows.append(row)
+            expected.append([[pair[0]], [pair[1]]])
+            row['guest_start_us'], row['guest_end_us'] = {}, {}
+            for i, role in enumerate(LAB.SENSORS):
+                start = (i+1)*1000000 + number*100
+                row['guest_start_us'][role] = start
+                row['guest_end_us'][role] = start+80
+                for index, raw in enumerate(pair):
+                    frame = bytearray(raw)
+                    if lane.endswith('4'):
+                        frame[24:26] = b'ip'
+                    offset = (34 if lane.endswith('4') else 54) + (6 if lane.startswith('udp') else 16)
+                    frame[offset:offset+2] = b'cs'
+                    packets[role].append((start+10+index, bytes(frame)))
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            report = {'plaintext': rows, 'exports': {}}
+
+            def write(role, records, drops=0):
+                folder = root / role
+                folder.mkdir(exist_ok=True)
+                data = struct.pack('<IHHIIII', 0xa1b2c3d4, 2, 4, 0, 0, 1600, 1)
+                for stamp, frame in records:
+                    data += struct.pack('<4I', *divmod(stamp, 1000000), len(frame), len(frame)) + frame
+                (folder / 'native.pcap').write_bytes(data)
+                (folder / 'native.log').write_text(f'{drops} packets dropped by kernel\n')
+                report['exports'][role] = {k: LAB.digest(folder / ('native.'+k)) for k in ('log', 'pcap')}
+
+            for role in LAB.SENSORS:
+                write(role, packets[role])
+            LAB.check_plain_sensors(root, report, expected)
+            for role, records in packets.items():
+                self.assertEqual(report['sensors'][role]['frames'], 16)
+                stamp, first = records[0]
+                last, reply = records[-1]
+                for bad in [records[1:], records[:-1], records+[records[-1]],
+                            [(stamp-10, first)]+records[1:], records+[(last+100, reply)],
+                            records[:8]+[(records[7][0]+80, first)]+records[8:],
+                            [(stamp, b'X'+first[1:])]+records[1:]]:
+                    write(role, bad)
+                    with self.assertRaises(ValueError):
+                        LAB.check_plain_sensors(root, report, expected)
+                write(role, records)
+                (root / role / 'native.log').write_bytes(b'changed\n0 packets dropped by kernel\n')
+                with self.assertRaisesRegex(ValueError, 'export changed'):
+                    LAB.check_plain_sensors(root, report, expected)
+                write(role, records, 2)
+                with self.assertRaisesRegex(ValueError, 'tcpdump loss'):
+                    LAB.check_plain_sensors(root, report, expected)
+                write(role, records)
+                saved = rows[1]['guest_start_us'][role]
+                rows[1]['guest_start_us'][role] = rows[0]['guest_end_us'][role]
+                with self.assertRaises(ValueError):
+                    LAB.check_plain_sensors(root, report, expected)
+                rows[1]['guest_start_us'][role] = saved
 
     def test_plain_controls(self):
         for number, lane in enumerate(LAB.LANES*2, 9):
@@ -199,7 +302,7 @@ class ScopeLab(unittest.TestCase):
         def replay(peer):
             with mock.patch.object(LAB, 'packet_records', side_effect=[
                     (records, 'r', offset), (peer, 'p', offset)]):
-                return LAB.access_windows(Path('/synthetic'), report, *LAB.control_schedule(report))
+                return LAB.access_windows(Path('/synthetic'), report, *LAB.control_schedule(report))[0]
 
         self.assertEqual(replay(records), [[]])
         # Same DNS payload but different link evidence at the second endpoint.
