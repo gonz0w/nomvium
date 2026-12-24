@@ -493,9 +493,11 @@ def client_payload(frame, role, access=False):
             if access:
                 sport, dport = struct.unpack_from('!HH', data)
                 if (src, dst, dport) == (client, listener, 8953) and data[13] == 2:
-                    return lane, 'probe', sport, subnet
+                    seq, = struct.unpack_from('!I', data, 4)
+                    return lane, 'probe', sport, (subnet, (seq+1) % (1 << 32))
                 if (src, dst, sport) == (listener, client, 8953) and data[13] == 20:
-                    return lane, 'reset', dport, subnet
+                    ack, = struct.unpack_from('!I', data, 8)
+                    return lane, 'reset', dport, (subnet, ack)
                 if 8953 in (sport, dport) and 15353 not in (sport, dport):
                     raise ValueError('unexpected control traffic')
             return None
@@ -509,6 +511,14 @@ def client_payload(frame, role, access=False):
     if (src, dst, sport) == (listener, client, 15353) and dport:
         return lane, 'reply', dport, payload
     raise ValueError('wrong client path')
+
+
+def check_control_pair(probe, reset, lane, prefix):
+    control = 'tcp' + lane[-1]
+    _, _, port, (_, ack) = probe
+    if (not port or probe != (control, 'probe', port, (prefix, ack)) or
+            reset != (control, 'reset', port, (prefix, ack))):
+        raise ValueError('wrong control path')
 
 
 def check_client_paths(work, report):
@@ -533,10 +543,7 @@ def check_client_paths(work, report):
                 pair = packets[cursor:cursor+2]
                 if len(pair) != 2 or any(not start <= a < b <= end for a, b, _ in pair):
                     raise ValueError('missing control probe')
-                control = 'tcp' + row['lane'][-1]
-                client_port = pair[0][2][2]
-                if [p for _, _, p in pair] != [(control, kind, client_port, prefix) for kind in ('probe', 'reset')]:
-                    raise ValueError('wrong control path')
+                check_control_pair(pair[0][2], pair[1][2], row['lane'], prefix)
                 cursor += 2
             port = None
             for kind in ('query', 'reply'):
@@ -1205,6 +1212,50 @@ def check_tls_window(frames, name, mode, active):
     return connects
 
 
+def access_windows(work, report):
+    # QEMU can interleave opposite directions differently at the two
+    # ends of the link. Compare the ordered bytes in each direction within each case.
+    windows = []
+    for side, key in [('resolver', 'resolver_sha256'), ('upstream', 'peer_sha256')]:
+        records, pin, size = packet_records(work / side / 'upstream.pcap', 65536)
+        if pin != report['captures']['upstream'][key]:
+            raise ValueError('changed upstream capture')
+        boundaries = {pos for pos, _ in records} | {size}
+        packets = [(pos, frame) for pos, frame in records if tls_packet(frame)]
+        cursor, previous = 0, 24
+        for i, row in enumerate(report['observations']):
+            low, high = row['before'][side], row['after'][side]
+            if low not in boundaries or high not in boundaries or not previous <= low <= high:
+                raise ValueError('invalid upstream barriers')
+            previous = high
+            window = []
+            while cursor < len(packets) and packets[cursor][0] < high:
+                pos, frame = packets[cursor]
+                if pos < low:
+                    raise ValueError('unattributed upstream traffic')
+                window.append(frame)
+                cursor += 1
+            if side == 'resolver':
+                windows.append(window)
+            else:
+                for source in (SOURCE, AUTHORITY):
+                    if ([f for f in window if f[26:30] == source] !=
+                            [f for f in windows[i] if f[26:30] == source]):
+                        raise ValueError('upstream observations disagree')
+        if cursor != len(packets):
+            raise ValueError('unattributed upstream traffic')
+    return windows
+
+
+def check_access_time(row, client, previous):
+    # Charge the entire host command including the control probe. These
+    # monotonic intervals do not measure guest clocks or packet latency.
+    start, end = row['start_ns'], row['end_ns']
+    limit = (15 if client == 'lan' else 5)*10**9
+    if type(start) is not int or type(end) is not int or not previous <= start < end <= start+limit:
+        raise ValueError('invalid access interval or exceeded deadline')
+
+
 def replay_access(work, report, cases):
     start, end = report['interval']
     if not report['peers']['start_utc'] <= start < end <= report['peers']['end_utc']:
@@ -1213,26 +1264,17 @@ def replay_access(work, report, cases):
                                          'scope-access', str(work / 'data/cases.csv'), str(work / 'data/anchor'),
                                          report['inputs']['anchor'], start, end, str(work / 'messages')))
     check_client_paths(work, report)
-    records, pin, size = packet_records(work / 'resolver/upstream.pcap', 65536)
-    if pin != report['captures']['upstream']['resolver_sha256']:
-        raise ValueError('changed upstream capture')
-    boundaries = {pos for pos, _ in records} | {size}
-    packets = [(pos, frame) for pos, frame in records if tls_packet(frame)]
-    previous = 24
+    windows = access_windows(work, report)
     active = {}
-    attributed = 0
+    previous = 0
     schedule = ((lane, case) for lane in LANES for case in cases)
-    for row, (lane, case) in zip(report['observations'], schedule, strict=True):
+    for row, (lane, case), window in zip(report['observations'], schedule, windows, strict=True):
         name = case['case']
         mode = FAULTS[lane] if name == 'fault' else 'valid'
         if (lane, name, mode) != (row['lane'], row['case'], row['mode']):
             raise ValueError('unexpected access schedule')
-        low, high = row['before']['resolver'], row['after']['resolver']
-        if low not in boundaries or high not in boundaries or not previous <= low <= high:
-            raise ValueError('invalid upstream barriers')
-        previous = high
-        window = [frame for pos, frame in packets if low <= pos < high]
-        attributed += len(window)
+        check_access_time(row, case['client'], previous)
+        previous = row['end_ns']
         row['connects'] = check_tls_window(window, name, mode, active)
         if name == 'vpn':
             opening = row['connects']
@@ -1244,8 +1286,6 @@ def replay_access(work, report, cases):
         if name == 'before':
             connects += opening
         check_peer(lines, log, mode, report['peers']['der_sha256'][mode], name, connects)
-    if attributed != len(packets):
-        raise ValueError('unattributed upstream traffic')
 
 
 def exercise(work, guests, report):
