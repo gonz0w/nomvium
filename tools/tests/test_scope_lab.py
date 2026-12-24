@@ -15,6 +15,24 @@ SPEC.loader.exec_module(LAB)
 
 
 class ScopeLab(unittest.TestCase):
+    def test_access(self):
+        path, pin, analyzer, count = LAB.scope_profile({'mode': 'access'})
+        self.assertEqual((LAB.digest(path), analyzer, count), (pin, 'scope-access', 24))
+        cases = list(LAB.csv.DictReader(path.read_text().splitlines()))
+        self.assertEqual([(c['client'], c['rcode']) for c in cases], [
+            ('vpn', 'NOERROR'), ('guest', 'REFUSED'), ('wan', 'REFUSED'),
+            ('lan', 'NOERROR'), ('lan', 'TLSFAIL'), ('lan', 'NOERROR')])
+        self.assertEqual(set(LAB.FAULTS.values()), {'expired', 'wrong-name', 'wrong-ca', 'offline'})
+        syn = (bytes(12) + b'\x08\x00\x45\0\0\x28' + bytes(5) + b'\x06\0\0'
+               + LAB.SOURCE + LAB.AUTHORITY + struct.pack('!HH', 30100, 18530)
+               + bytes(8) + b'\x50\x02' + bytes(6))
+        self.assertEqual(LAB.tls_packet(syn), (True, 2))
+        for index, value in ((23, 17), (20, 32), (30, 11), (12, 134), (37, 53), (46, 0)):
+            bad = bytearray(syn)
+            bad[index] = value
+            with self.assertRaises(ValueError):
+                LAB.tls_packet(bytes(bad))
+
     def test_private_authority(self):
         path, pin, analyzer, count = LAB.scope_profile({'mode': 'private'})
         self.assertEqual((LAB.digest(path), analyzer, count), (pin, 'scope-private', 64))

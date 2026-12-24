@@ -1005,7 +1005,7 @@ def prepare_peer(work, upstream, resolver, report):
 def exercise_access(work, guests, report):
     upstream, resolver = guests['upstream'], guests['resolver']
     prepare_peer(work, upstream, resolver, report)
-    shell(upstream, 'nsd -d -c /var/scope/15454.conf >/var/nsd 2>&1 </dev/null & '
+    shell(upstream, 'nsd -d -c /var/scope/15454.conf >/var/nsd-start 2>&1 </dev/null & '
           'nsd=$!; sleep 2; kill -0 "$nsd"')
     (work / 'messages').mkdir()
     cases = list(csv.DictReader(MATRIX.with_name('access.csv').read_text().splitlines()))
@@ -1057,6 +1057,8 @@ def tls_packet(frame):
         raise ValueError('unexpected upstream protocol')
     src, dst = frame[26:30], frame[30:34]
     sport, dport = struct.unpack_from('!HH', frame, 34)
+    if not 20 <= (frame[46] >> 4)*4 <= len(frame)-34:
+        raise ValueError('invalid TLS transport header')
     outbound = (src, dst, dport) == (SOURCE, AUTHORITY, 18530)
     if not outbound and (src, dst, sport) != (AUTHORITY, SOURCE, 18530):
         raise ValueError('unexpected upstream endpoint')

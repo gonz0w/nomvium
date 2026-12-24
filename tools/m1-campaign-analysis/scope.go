@@ -16,6 +16,8 @@ import (
 	"syscall"
 )
 
+const transportMatrixDigest = "b58ab3ab08108ca839902893702657f08fe1437d509adb47de3e0ca54c55b61f"
+
 const scopeMatrixDigest = "992086dc374e33bda4bcdf0ba3f8d8bab88c5fab17d1e97b68640c76f1829352"
 
 var scopeTransports = []string{"udp4", "tcp4", "udp6", "tcp6"}
@@ -127,7 +129,7 @@ func scopeClients(args []string, out io.Writer, mode string) error {
 	}
 	pin, kind := scopeMatrixDigest, "scope_client_messages"
 	if mode == "scope-access" {
-		pin, kind = "b58ab3ab08108ca839902893702657f08fe1437d509adb47de3e0ca54c55b61f", "scope_access_messages"
+		pin, kind = transportMatrixDigest, "scope_access_messages"
 	} else if mode == "scope-private" {
 		pin, kind = privateMatrixDigest, "scope_private_messages"
 	} else if next != nil {

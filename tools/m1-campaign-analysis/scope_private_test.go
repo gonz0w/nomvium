@@ -87,3 +87,27 @@ func TestScopePrivate(t *testing.T) {
 		t.Fatal("incomplete private address coverage")
 	}
 }
+
+func TestTLSFailure(t *testing.T) {
+	cases, err := loadMatrix("../fixtures/m1-scope/access.csv", transportMatrixDigest)
+	if err != nil || len(cases) != 6 {
+		t.Fatal(err)
+	}
+	c := cases[4]
+	q := append([]byte{88, 5, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1}, c.want.question...)
+	opt := []byte{0, 0, 41, 4, 208, 0, 0, 128, 0, 0, 0}
+	q = append(q, opt...)
+	reply := answerPacket(q, false, 0x8182, nil, nil)
+	reply[11] = 1
+	reply = append(reply, opt...)
+	if err := c.filtered(false, q, reply); err != nil {
+		t.Fatal(err)
+	}
+	for _, i := range []int{0, 2, 3, 5, 7, 9, 11, 13, len(reply) - 1} {
+		bad := append([]byte{}, reply...)
+		bad[i] ^= 2
+		if c.filtered(false, q, bad) == nil {
+			t.Fatal("accepted mutated SERVFAIL", i)
+		}
+	}
+}
