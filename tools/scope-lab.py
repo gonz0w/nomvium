@@ -1117,11 +1117,19 @@ def check_peer(lines, log, mode, pin, stage, connects):
                 not all(line.startswith(b'END remote error: tls: ') for line in lines[2::2])):
             raise ValueError('unexpected session during certificate failure')
         return
-    names = ['load01', 'load03'] if stage == 'before' else ['load05']
-    expected = [padded_question(n+'.secure.test.', 1) for n in names] + [padded_question('secure.test.', 48)]
-    questions = [base64.b64decode(line[4:], validate=True)[2:] for line in lines if line.startswith(b'DNS ')]
-    if (lines.count(b'HANDSHAKE') != connects or lines.count(b'FRAME 128') != len(expected) or
-            Counter(questions) != Counter(expected)):
+    first = 'load01' if stage == 'before' else 'load05'
+    expected = [padded_question(first+'.secure.test.', 1), padded_question('secure.test.', 48)]
+    if stage == 'before':
+        expected.append(padded_question('load03.secure.test.', 1))
+    if (connects != 1 or lines[1:3] != [b'ACCEPT', b'HANDSHAKE'] or
+            lines[3::2] != [b'FRAME 128']*len(expected) or len(lines) != 3+2*len(expected)):
+        raise ValueError('unexpected healthy peer transcript')
+    questions = []
+    for line in lines[4::2]:
+        if not line.startswith(b'DNS '):
+            raise ValueError('missing decrypted question')
+        questions.append(base64.b64decode(line[4:], validate=True)[2:])
+    if questions != expected:
         raise ValueError('wrong encrypted questions')
 
 
@@ -1141,17 +1149,60 @@ def tls_records(data):
     return tuple(pattern)
 
 
-def check_tls_streams(streams):
-    # The wrong certificates elicit one encrypted alert. Healthy streams
-    # have either three padded requests (opening) or two (recovery).
+def check_tls_window(frames, name, mode, active):
+    # VPN opens the connection used by the LAN control. The intervening
+    # refusals must not send data. Each fault and repair starts cold.
+    if name in ('vpn', 'fault', 'after'):
+        active.clear()
+    streams = []
+    pending = None
+    connects = 0
+    for frame in frames:
+        outbound, flags = tls_packet(frame)
+        src, dst, seq, ack = struct.unpack_from('!HHII', frame, 34)
+        payload = frame[34+(frame[46] >> 4)*4:]
+        if mode == 'offline':
+            # This peer refuses each serial attempt with RST+ACK.
+            if payload:
+                raise ValueError('unexpected offline payload')
+            if outbound and flags == 2 and pending is None:
+                pending = (src, (seq+1) % (1 << 32))
+                connects += 1
+            elif not outbound and flags == 20 and pending == (dst, ack):
+                pending = None
+            else:
+                raise ValueError('unmatched offline reset')
+            continue
+        if not outbound:
+            continue
+        if name in ('guest', 'wan') and (payload or flags not in (16, 17)):
+            raise ValueError('denied client caused upstream traffic')
+        if flags == 2:
+            if payload:
+                raise ValueError('unexpected SYN data')
+            connects += 1
+            streams.append(bytearray())
+            active[src] = (seq+1, streams[-1])
+        if payload:
+            origin, stream = active.get(src, (0, None))
+            if stream is None or (seq-origin) % (1 << 32) != len(stream):
+                raise ValueError('non-contiguous outbound TLS data')
+            if name == 'before' and not streams:
+                streams.append(stream)
+            stream.extend(payload)
+
     hello = ((22, 1522),)
-    healthy = hello + ((20, 1), (23, 53))
+    healthy = hello + ((20, 1), (23, 53)) + ((23, 147),)*2
     alert = ((23, 19),)
-    expected = Counter({(): 10, hello+alert: 30,
-                        healthy+((23, 147),)*3+alert: 4,
-                        healthy+((23, 147),)*2+alert: 4})
-    if Counter(tls_records(data) for data in streams) != expected:
-        raise ValueError('unexpected outbound TLS streams')
+    expected = {'vpn': [healthy], 'guest': [], 'wan': [],
+                'before': [healthy + ((23, 147),) + alert],
+                'fault': [] if mode == 'offline' else [hello + alert]*10,
+                'after': [healthy + alert]}
+    attempts = {'vpn': 1, 'guest': 0, 'wan': 0, 'before': 0, 'fault': 10, 'after': 1}
+    if (pending is not None or connects != attempts[name] or
+            [tls_records(data) for data in streams] != expected[name]):
+        raise ValueError('unexpected outbound TLS window')
+    return connects
 
 
 def replay_access(work, report, cases):
@@ -1165,27 +1216,10 @@ def replay_access(work, report, cases):
     records, pin, size = packet_records(work / 'resolver/upstream.pcap', 65536)
     if pin != report['captures']['upstream']['resolver_sha256']:
         raise ValueError('changed upstream capture')
-    packets = []
+    boundaries = {pos for pos, _ in records} | {size}
+    packets = [(pos, frame) for pos, frame in records if tls_packet(frame)]
     previous = 24
-    streams = []
     active = {}
-    for pos, frame in records:
-        packet = tls_packet(frame)
-        if packet:
-            payload = frame[34+(frame[46] >> 4)*4:]
-            packets.append((pos, packet, payload))
-            outbound, flags = packet
-            if outbound:
-                port, _, sequence = struct.unpack_from('!HHI', frame, 34)
-                if flags == 2:
-                    streams.append(bytearray())
-                    active[port] = (sequence+1, streams[-1])
-                if payload:
-                    origin, stream = active.get(port, (0, None))
-                    if stream is None or (sequence-origin) % (1 << 32) != len(stream):
-                        raise ValueError('non-contiguous outbound TLS data')
-                    stream.extend(payload)
-    check_tls_streams(streams)
     attributed = 0
     schedule = ((lane, case) for lane in LANES for case in cases)
     for row, (lane, case) in zip(report['observations'], schedule, strict=True):
@@ -1194,31 +1228,15 @@ def replay_access(work, report, cases):
         if (lane, name, mode) != (row['lane'], row['case'], row['mode']):
             raise ValueError('unexpected access schedule')
         low, high = row['before']['resolver'], row['after']['resolver']
-        if not previous <= low <= high <= size:
+        if low not in boundaries or high not in boundaries or not previous <= low <= high:
             raise ValueError('invalid upstream barriers')
         previous = high
-        window = [p for pos, p, _ in packets if low <= pos < high]
-        requests = [data for pos, (out, _), data in packets if low <= pos < high and out and data]
-        attributed += len(requests) + window.count((True, 2))
-        if name in ('guest', 'wan') or mode == 'offline':
-            if requests:
-                raise ValueError('unexpected upstream payload')
-        elif not requests:
-            raise ValueError('missing TLS traffic')
-        row['connects'] = window.count((True, 2))
+        window = [frame for pos, frame in packets if low <= pos < high]
+        attributed += len(window)
+        row['connects'] = check_tls_window(window, name, mode, active)
         if name == 'vpn':
             opening = row['connects']
-        if name in ('guest', 'wan') and any(out and flags not in (16, 17) for out, flags in window):
-            raise ValueError('denied client caused upstream connect')
-        if name not in ('before', 'after', 'fault'):
-            continue
-        if name == 'fault' and row['connects'] != 10:
-            raise ValueError('unexpected fault retry count')
-        if name != 'before' and not row['connects']:
-            raise ValueError('missing cold connection')
-        if mode == 'offline':
-            if window.count((False, 20)) != row['connects']:
-                raise ValueError('missing offline reset')
+        if name not in ('before', 'after', 'fault') or mode == 'offline':
             continue
         lines = (work / 'upstream' / f'{lane}-{name}.log').read_bytes().splitlines()
         log = (work / 'resolver' / f'{lane}-{name}.log').read_bytes()
@@ -1226,7 +1244,7 @@ def replay_access(work, report, cases):
         if name == 'before':
             connects += opening
         check_peer(lines, log, mode, report['peers']['der_sha256'][mode], name, connects)
-    if attributed != sum(int(flags == 2) + bool(data) for _, (out, flags), data in packets if out):
+    if attributed != len(packets):
         raise ValueError('unattributed upstream traffic')
 
 
