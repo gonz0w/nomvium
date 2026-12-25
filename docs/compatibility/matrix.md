@@ -18,7 +18,9 @@ have synthetic coverage for UDP and TCP over both IP families. The retained
 pilot lacks these eight controls. [Guest capture checks](../testing/openbsd80-scope.md#guest-captures-for-plaintext-controls)
 also require port 53 evidence from both guests, zero reported kernel
 drops and agreement with each link window. These have synthetic coverage
-only. Fresh native observation is pending.
+only. [Clock and drain checks](../testing/openbsd80-scope.md#access-clock-brackets-and-drains)
+require 64 serial samples and host drain timings across the 32 exchanges.
+The pilot lacks these measurements. Fresh native observation is pending.
 Product management reachability, tunnel policy, bootstrap and complete
 plaintext fallback coverage remain unqualified.
 

@@ -161,11 +161,13 @@ class ScopeLab(unittest.TestCase):
             work = Path(directory)
             (work / 'controls').mkdir()
             report = dict(plaintext=[])
-            with mock.patch.object(LAB, 'barrier', side_effect=range(32)):
+            with mock.patch.object(LAB, 'barrier', side_effect=range(48)):
                 for first in (9, 13):
                     LAB.plain_controls(work, LAB.SENSORS, report, first)
-            self.assertEqual(report['plaintext'][0]['guest_start_us'], dict(resolver=0, upstream=1))
-            self.assertEqual(report['plaintext'][-1]['guest_end_us'], dict(resolver=30, upstream=31))
+            self.assertEqual(report['plaintext'][0]['peer_start'], [0, 2])
+            self.assertEqual(report['plaintext'][0]['start_us'], 1)
+            self.assertEqual(report['plaintext'][-1]['peer_end'], [45, 47])
+            self.assertEqual(report['plaintext'][-1]['end_us'], 46)
             self.assertEqual([r['number'] for r in report['plaintext']], list(range(9, 17)))
             self.assertEqual(len(list((work / 'controls').iterdir())), 16)
 
@@ -214,11 +216,12 @@ class ScopeLab(unittest.TestCase):
             row, pair = self.plain_pair(lane, number)
             rows.append(row)
             expected.append([[pair[0]], [pair[1]]])
-            row['guest_start_us'], row['guest_end_us'] = {}, {}
             for i, role in enumerate(LAB.SENSORS):
                 start = (i+1)*1000000 + number*100
-                row['guest_start_us'][role] = start
-                row['guest_end_us'][role] = start+80
+                if role == 'resolver':
+                    row.update(start_us=start, end_us=start+80)
+                else:
+                    row.update(peer_start=[start-8, start], peer_end=[start+80, start+88])
                 for index, raw in enumerate(pair):
                     frame = bytearray(raw)
                     if lane.endswith('4'):
@@ -248,8 +251,10 @@ class ScopeLab(unittest.TestCase):
                 self.assertEqual(report['sensors'][role]['frames'], 16)
                 stamp, first = records[0]
                 last, reply = records[-1]
+                close = rows[-1]['end_us'] if role == 'resolver' else rows[-1]['peer_end'][0]
                 for bad in [records[1:], records[:-1], records+[records[-1]],
-                            [(stamp-10, first)]+records[1:], records+[(last+100, reply)],
+                            [(stamp-10, first)]+records[1:], [(stamp-8, first)]+records[1:], records+[(last+100, reply)],
+                            records[:-1]+[(close-2, reply)],
                             records[:8]+[(records[7][0]+80, first)]+records[8:],
                             [(stamp, b'X'+first[1:])]+records[1:]]:
                     write(role, bad)
@@ -263,11 +268,16 @@ class ScopeLab(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'tcpdump loss'):
                     LAB.check_plain_sensors(root, report, expected)
                 write(role, records)
-                saved = rows[1]['guest_start_us'][role]
-                rows[1]['guest_start_us'][role] = rows[0]['guest_end_us'][role]
+                key = 'start_us' if role == 'resolver' else 'peer_start'
+                saved = rows[1][key]
+                if role == 'resolver':
+                    rows[1][key] = rows[0]['end_us']
+                else:
+                    edge = rows[0]['peer_end'][0]
+                    rows[1][key] = [edge-8, edge]
                 with self.assertRaises(ValueError):
                     LAB.check_plain_sensors(root, report, expected)
-                rows[1]['guest_start_us'][role] = saved
+                rows[1][key] = saved
 
     def test_plain_controls(self):
         for number, lane in enumerate(LAB.LANES*2, 9):
@@ -402,6 +412,36 @@ class ScopeLab(unittest.TestCase):
                     pair+[(300, request[1]), (450, frame(True, reply+b'x'))]):
             with self.assertRaises(ValueError):
                 LAB.authority_answers(bad, rows, [case])
+
+    def test_access_clock_order(self):
+        for live in (True, False):
+            with mock.patch.object(LAB, 'barrier', side_effect=[10, 2, 20]) as read:
+                self.assertEqual(LAB.clock_sample('peer', 'resolver', live=live), (2, [10, 20]))
+                self.assertEqual(read.call_args_list, [mock.call('peer'), mock.call('resolver', live=live),
+                                                       mock.call('peer')])
+        self.assertEqual(LAB.clock_bounds(100, 100, 500096), (-2, 499998))
+
+    def test_access_calibration(self):
+        interval = ['1970-01-01T00:00:01Z', '1970-01-01T00:00:09Z']
+        first = dict(case='vpn', start_ns=1, end_ns=10, drained_ns=200000010,
+                     start_us=2000000, peer_start=[2000100, 2000120],
+                     end_us=2300000, peer_end=[2300080, 2300110])
+        last = dict(start_ns=300000000, end_ns=300000100, drained_ns=1300000100,
+                    start_us=2400000, peer_start=[2400080, 2400120],
+                    end_us=3500000, peer_end=[3500060, 3500100])
+        self.assertEqual(LAB.access_calibration([first, last], interval),
+                         dict(samples=4, max_width_us=44, min_offset_us=58, max_offset_us=122))
+        for change in [dict(start_us=2300002), dict(peer_start=[2300112, 2400000]),
+                       dict(peer_start=[2400080, 2400080]), dict(peer_end=[3500000, 3999997]),
+                       dict(end_us=8999998), dict(peer_end=[8999990, 8999998]),
+                       dict(drained_ns=1300000099), dict(start_ns=200000009),
+                       dict(peer_start=[2400080.0, 2400120]), dict(end_us=2400002)]:
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                LAB.access_calibration([first, dict(last, **change)], interval)
+        for change in [dict(start_us=1000002), dict(peer_start=[1000002, 1000100]),
+                       dict(drained_ns=200000009), dict(case='fault'), dict(number=9)]:
+            with self.assertRaises(ValueError):
+                LAB.access_calibration([dict(first, **change), last], interval)
 
     def test_peer_brackets(self):
         rows = [dict(lane='udp4', case='open', start_us=100, peer_start=[800, 820]),

@@ -4,6 +4,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack, contextmanager
 import base64
+import calendar
 import csv
 import hashlib
 import importlib.util
@@ -911,13 +912,20 @@ def barrier(tty, live=False):
     return int(stamp)
 
 
-def clock_sample(upstream, resolver):
+def clock_sample(upstream, resolver, *, live=True):
     # Independent serial round trips. No estimate of symmetric delay
     # or constant skew, and no network traffic on the measured link.
     first = barrier(upstream)
-    stamp = barrier(resolver, live=True)
+    stamp = barrier(resolver, live=live)
     last = barrier(upstream)
     return stamp, [first, last]
+
+
+def clock_bounds(stamp, first, last):
+    if (any(type(t) is not int for t in (stamp, first, last)) or
+            not 0 < first < last or last-first+4 > 500000):
+        raise ValueError('invalid peer calibration interval')
+    return first-stamp-2, last-stamp+2
 
 
 def peer_windows(rows, peer, traffic, timing):
@@ -940,11 +948,9 @@ def peer_windows(rows, peer, traffic, timing):
             raise ValueError('clock regression between lanes')
         previous = end, right[1]
         for stamp, (first, last) in [(start, left), (end, right)]:
-            width = last-first+4
-            if not 0 < first < last or width > 500000:
-                raise ValueError('invalid peer calibration interval')
-            widths.append(width)
-            offsets.append((first-stamp-2, last-stamp+2))
+            low, high = clock_bounds(stamp, first, last)
+            widths.append(high-low)
+            offsets.append((low, high))
         if left[1]+2 >= right[0] or start+2 >= end:
             raise ValueError('overlapping clock samples')
         hashes[lane].update(f'{case},{start},{end}\n'.encode())
@@ -1045,7 +1051,7 @@ def plain_controls(work, guests, report, first):
     for number, lane in enumerate(LANES, first):
         row = dict(lane=lane, number=number, before=barriers(work))
         report['plaintext'].append(row)
-        row['guest_start_us'] = {side: barrier(guests[side]) for side in SENSORS}
+        row['start_us'], row['peer_start'] = clock_sample(guests['upstream'], guests['resolver'], live=False)
         row['start_ns'] = time.monotonic_ns()
         output = shell(guests['resolver'], f'/root/client {lane} plain {number}')
         row['end_ns'] = time.monotonic_ns()
@@ -1055,7 +1061,8 @@ def plain_controls(work, guests, report, first):
             if row[kind+'_sha256'] != hashlib.sha256(expected).hexdigest():
                 raise ValueError('unexpected plaintext client message')
         time.sleep(1)
-        row['guest_end_us'] = {side: barrier(guests[side]) for side in SENSORS}
+        row['drained_ns'] = time.monotonic_ns()
+        row['end_us'], row['peer_end'] = clock_sample(guests['upstream'], guests['resolver'], live=False)
         row['after'] = barriers(work)
 
 
@@ -1066,6 +1073,7 @@ def exercise_access(work, guests, report):
           'plain=$!; sleep 2; kill -0 "$plain"')
     (work / 'controls').mkdir()
     report['plaintext'] = []
+    start = time.time()
     start_sensors(guests, access=True)
     plain_controls(work, guests, report, 9)
     shell(upstream, 'nsd -d -c /var/scope/15454.conf >/var/nsd-start 2>&1 </dev/null & '
@@ -1076,7 +1084,6 @@ def exercise_access(work, guests, report):
         raise ValueError('access matrix drift')
     cases = list(csv.DictReader(raw.decode('ascii').splitlines()))
     report['observations'] = []
-    start = time.time()
     for lane, fault in FAULTS.items():
         for mode, indexes in [('valid', range(4)), (fault, [4]), ('valid', [5])]:
             if mode != 'offline':
@@ -1091,6 +1098,7 @@ def exercise_access(work, guests, report):
                 role = 'allowed' if client in ('lan', 'vpn') else 'denied'
                 row = {'lane': lane, 'case': name, 'role': role, 'mode': mode, 'before': barriers(work)}
                 report['observations'].append(row)
+                row['start_us'], row['peer_start'] = clock_sample(upstream, resolver)
                 row['start_ns'] = time.monotonic_ns()
                 output = shell(guests[role], f'/root/client {lane} {client} {i+1}')
                 row['end_ns'] = time.monotonic_ns()
@@ -1098,6 +1106,8 @@ def exercise_access(work, guests, report):
                 for kind in ('query', 'reply'):
                     row[kind+'_sha256'] = digest(work / 'messages' / f'{lane}-{name}.{kind}')
                 time.sleep(1 if i >= 3 else 0.2)
+                row['drained_ns'] = time.monotonic_ns()
+                row['end_us'], row['peer_end'] = clock_sample(upstream, resolver)
                 row['after'] = barriers(work)
             shell(resolver, 'kill -TERM "$pid" && wait "$pid"')
             # Include final TLS records on process shutdown in this stage.
@@ -1331,15 +1341,18 @@ def check_plain_sensors(work, report, controls):
         records, pin, log_pin = read_sensor(work / role, 'native', report['exports'][role])
         cursor, previous = 0, 0
         for row, expected in zip(report['plaintext'], controls, strict=True):
-            start = row['guest_start_us'][role]
-            end = row['guest_end_us'][role]
+            if role == 'resolver':
+                start, end = row['start_us'], row['end_us']
+            else:
+                # Inside both possible edges of the peer clock bracket.
+                start, end = row['peer_start'][1], row['peer_end'][0]
             if type(start) is not int or type(end) is not int or not previous < start < end:
                 raise ValueError('invalid guest plaintext interval')
             previous = end
             frames = []
             while cursor < len(records) and records[cursor][0] <= end:
                 stamp, frame = records[cursor]
-                if not start < stamp < end:
+                if not start+2 < stamp < end-2:
                     raise ValueError('plaintext outside guest control window')
                 frames.append(frame)
                 cursor += 1
@@ -1428,6 +1441,33 @@ def check_access_time(row, client, previous):
         raise ValueError('invalid access interval or exceeded deadline')
 
 
+def access_calibration(rows, interval):
+    # Both sampled clocks must fit the same interval used for certificate
+    # and DNSSEC replay. Never subtract timestamps from different clocks
+    # to infer the duration of a query or drain.
+    lower, upper = [calendar.timegm(time.strptime(t, '%Y-%m-%dT%H:%M:%SZ'))*1000000 for t in interval]
+    resolver, upstream = lower, lower
+    drained = 0
+    offsets = []
+    for row in rows:
+        short = 'number' not in row and row.get('case') in ('vpn', 'guest', 'wan')
+        minimum = 200000000 if short else 1000000000
+        start, end, finish = row['start_ns'], row['end_ns'], row['drained_ns']
+        if (any(type(t) is not int for t in (start, end, finish)) or
+                not drained <= start < end or finish-end < minimum):
+            raise ValueError('overlapping access exchange or short drain')
+        drained = finish
+        for edge in ('start', 'end'):
+            stamp = row[edge+'_us']
+            first, last = row['peer_'+edge]
+            offsets.append(clock_bounds(stamp, first, last))
+            if not (resolver+2 < stamp < upper-2 and upstream+2 < first < last < upper-2):
+                raise ValueError('overlapping or out-of-window access clocks')
+            resolver, upstream = stamp, last
+    return dict(samples=len(offsets), max_width_us=max(b-a for a, b in offsets),
+                min_offset_us=min(a for a, _ in offsets), max_offset_us=max(b for _, b in offsets))
+
+
 def replay_access(work, report, cases):
     start, end = report['interval']
     if not report['peers']['start_utc'] <= start < end <= report['peers']['end_utc']:
@@ -1436,7 +1476,9 @@ def replay_access(work, report, cases):
                                          'scope-access', str(work / 'data/cases.csv'), str(work / 'data/anchor'),
                                          report['inputs']['anchor'], start, end, str(work / 'messages')))
     check_client_paths(work, report)
-    windows, controls = access_windows(work, report, *control_schedule(report))
+    before, after = control_schedule(report)
+    report['calibration'] = access_calibration(before + report['observations'] + after, report['interval'])
+    windows, controls = access_windows(work, report, before, after)
     check_plain_sensors(work, report, controls)
     active = {}
     previous = 0
