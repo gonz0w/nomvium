@@ -708,3 +708,26 @@ claimed. This filter measures port 53 on one fixture link. It cannot
 establish loss or silence on other routes or ports, clock agreement
 between guests, or the adequacy of the drain. Keep the broader QEMU
 transport checks and TLS-01 qualification requirements in force.
+
+### Access clock brackets and drains
+
+For each of the eight plaintext controls and 24 access cases, read the
+upstream clock, the resolver clock, then the upstream clock again. Take
+one sample before the command and one after the drain. Check that Unbound
+is alive at each resolver reading during the access cases. The direct
+controls run with Unbound stopped.
+
+Require serial order on each guest within the UTC interval used for
+certificate and DNSSEC replay, including the ten-second host margins.
+Allow two microseconds of uncertainty on each edge. Reject a bracket wider
+than 500 ms including those guards. Report the widest bracket and the
+extreme upstream offsets from all 64 samples. For upstream port 53 frames,
+use the later opening reading and earlier closing reading. On both guests
+exclude frames within two microseconds of either boundary.
+
+Measure drains from command completion on the host monotonic clock.
+Require 200 ms for VPN, guest and WAN and one second for LAN and direct
+controls before sampling again. Reject a new command during a prior drain.
+Synthetic replay checks these limits. The samples cannot prove continuous
+clock stability, packet latency or that the drain caught all late traffic.
+Historical reports lack these samples and require their original replay code.
