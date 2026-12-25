@@ -15,7 +15,10 @@ outage resets and ordered peer logs. The same captures passed
 control reset acknowledgement checks and host command deadlines.
 The [new plaintext controls](../testing/openbsd80-scope.md#plaintext-observation-controls)
 have synthetic coverage for UDP and TCP over both IP families. The retained
-pilot lacks these eight controls. Fresh native observation is pending.
+pilot lacks these eight controls. [Guest capture checks](../testing/openbsd80-scope.md#guest-captures-for-plaintext-controls)
+also require port 53 evidence from both guests, zero reported kernel
+drops and agreement with each link window. These have synthetic coverage
+only. Fresh native observation is pending.
 Product management reachability, tunnel policy, bootstrap and complete
 plaintext fallback coverage remain unqualified.
 

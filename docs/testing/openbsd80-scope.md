@@ -517,7 +517,8 @@ This pilot establishes neither SCOPE-01 acceptance nor accelerated performance.
 Use the sealed patched image and the same memory, storage and teardown
 checks as the patched pilot. Run from a clean signed candidate. New runs
 require the [plaintext controls](#plaintext-observation-controls) below.
-The original 24-case receipt predates these controls.
+The original 24-case receipt predates these controls and the
+[guest capture checks](#guest-captures-for-plaintext-controls).
 
 ```sh
 LAB80_IMAGE="$patched_uuid" LAB80_SHA256="$patched_sha256" \
@@ -681,3 +682,29 @@ using synthetic frames. The guest listener configuration, exact NSD response
 layout, segment boundaries and drain require a new disposable OpenBSD run.
 This single link cannot establish coverage of every egress path or calibrated
 packet loss. TLS-01 remains open.
+
+### Guest captures for plaintext controls
+
+For new access runs, start stock tcpdump on the resolver's vio2 and the
+upstream guest's vio0 before the first direct query. Both captures use
+`(udp or tcp) and port 53` in both directions. Keep the observers running
+through all 24 encrypted cases and the closing controls. Stop each with
+SIGINT and require a successful wait. Retain the guest logs and captures
+as `native.log` and `native.pcap` under each role. The existing 1,600-byte
+snapshot, 48 KiB export cap, guest digest and zero kernel drop checks apply.
+A missing or ambiguous drop count leaves the run inconclusive.
+
+Read each guest clock over its serial console before each direct query
+and after the one-second drain. Compare packet timestamps only with the
+bounds from that same guest. A frame on a boundary, in a gap, during the
+encrypted cases or after the last control invalidates replay. Require all
+eight exchanges at both ends. Match each direction in order to the paired
+QEMU frames, ignoring only IPv4 header and UDP or TCP checksum fields
+that offload can change. Keep the original frames and file digests intact.
+
+The synthetic tests exercise capture commands, log and PCAP checks,
+guest-local timing and frame comparison. No new native observation is
+claimed. This filter measures port 53 on one fixture link. It cannot
+establish loss or silence on other routes or ports, clock agreement
+between guests, or the adequacy of the drain. Keep the broader QEMU
+transport checks and TLS-01 qualification requirements in force.

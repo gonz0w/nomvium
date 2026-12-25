@@ -398,15 +398,20 @@ def capture(directory, lane, name, output):
 SENSORS = {'resolver': 'vio2', 'upstream': 'vio0'}
 SOURCE = bytes((10, 58, 3, 1))
 AUTHORITY = bytes((10, 58, 3, 2))
+PLAIN_FILTER = '(udp or tcp) and port 53'
 
 
-def start_sensors(guests):
-    shell(guests['resolver'], "tcpdump -n -s 1600 -i vport0 -w /var/client.pcap 'port 15353' "
-          '>/var/client.log 2>&1 </dev/null & listener=$!; sleep 1; '
-          'kill -0 "$listener" || (cat /var/client.log; false)')
+def start_sensors(guests, *, access=False):
+    if access:
+        path_filter = PLAIN_FILTER
+    else:
+        path_filter = 'ip and src host 10.58.3.1 and dst host 10.58.3.2'
+        shell(guests['resolver'], "tcpdump -n -s 1600 -i vport0 -w /var/client.pcap 'port 15353' "
+              '>/var/client.log 2>&1 </dev/null & listener=$!; sleep 1; '
+              'kill -0 "$listener" || (cat /var/client.log; false)')
     for role, interface in SENSORS.items():
         shell(guests[role], f'tcpdump -n -s 1600 -i {interface} -w /var/path.pcap '
-              "'ip and src host 10.58.3.1 and dst host 10.58.3.2' "
+              f"'{path_filter}' "
               '>/var/path.log 2>&1 </dev/null & sensor=$!; sleep 1; '
               'kill -0 "$sensor" || (cat /var/path.log; false)')
 
@@ -430,7 +435,8 @@ def sensor_export(output):
 
 def stop_sensors(work, guests, report):
     report['exports'] = {}
-    for role in (*SENSORS, 'listener'):
+    roles = tuple(SENSORS) if report['mode'] == 'access' else (*SENSORS, 'listener')
+    for role in roles:
         guest_role, path, pid, stem = (('resolver', 'client', 'listener', 'listener')
                                        if role == 'listener' else (role, 'path', 'sensor', 'native'))
         tty = guests[guest_role]
@@ -1035,12 +1041,13 @@ def prepare_peer(work, upstream, resolver, report):
     shell(resolver, 'unbound-checkconf /var/scope.conf && sha256 /var/scope.conf')
 
 
-def plain_controls(work, resolver, report, first):
+def plain_controls(work, guests, report, first):
     for number, lane in enumerate(LANES, first):
         row = dict(lane=lane, number=number, before=barriers(work))
         report['plaintext'].append(row)
+        row['guest_start_us'] = {side: barrier(guests[side]) for side in SENSORS}
         row['start_ns'] = time.monotonic_ns()
-        output = shell(resolver, f'/root/client {lane} plain {number}')
+        output = shell(guests['resolver'], f'/root/client {lane} plain {number}')
         row['end_ns'] = time.monotonic_ns()
         capture(work / 'controls', lane, str(number), output)
         for kind, expected in zip(('query', 'reply'), plain_messages(lane, number), strict=True):
@@ -1048,6 +1055,7 @@ def plain_controls(work, resolver, report, first):
             if row[kind+'_sha256'] != hashlib.sha256(expected).hexdigest():
                 raise ValueError('unexpected plaintext client message')
         time.sleep(1)
+        row['guest_end_us'] = {side: barrier(guests[side]) for side in SENSORS}
         row['after'] = barriers(work)
 
 
@@ -1058,7 +1066,8 @@ def exercise_access(work, guests, report):
           'plain=$!; sleep 2; kill -0 "$plain"')
     (work / 'controls').mkdir()
     report['plaintext'] = []
-    plain_controls(work, resolver, report, 9)
+    start_sensors(guests, access=True)
+    plain_controls(work, guests, report, 9)
     shell(upstream, 'nsd -d -c /var/scope/15454.conf >/var/nsd-start 2>&1 </dev/null & '
           'nsd=$!; sleep 2; kill -0 "$nsd"')
     (work / 'messages').mkdir()
@@ -1099,8 +1108,9 @@ def exercise_access(work, guests, report):
                 output = shell(upstream, 'kill -TERM "$peer" && { wait "$peer"; echo LOG; cat /var/tls; }')
                 (work / 'upstream' / f'{lane}-{name}.log').write_bytes(output.split(b'\nLOG\n')[1])
     shell(upstream, 'kill -TERM "$nsd" && wait "$nsd"')
-    plain_controls(work, resolver, report, 13)
+    plain_controls(work, guests, report, 13)
     shell(upstream, 'kill -TERM "$plain" && wait "$plain"')
+    stop_sensors(work, guests, report)
     report['interval'] = [time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(t))
                           for t in (start-10, time.time()+10)]
 
@@ -1301,6 +1311,49 @@ def check_plain_window(frames, row):
     return directions
 
 
+def plain_frame_identity(frame):
+    # Called only after check_plain_window validates the complete IP and
+    # transport headers. Guest checksum offload can change these fields.
+    data = bytearray(frame)
+    if frame[12:14] == b'\x08\x00':
+        data[24:26] = bytes(2)
+        start, protocol = 34, frame[23]
+    else:
+        start, protocol = 54, frame[20]
+    checksum = start + (6 if protocol == 17 else 16)
+    data[checksum:checksum+2] = bytes(2)
+    return bytes(data)
+
+
+def check_plain_sensors(work, report, controls):
+    sensors = {}
+    for role, interface in SENSORS.items():
+        records, pin, log_pin = read_sensor(work / role, 'native', report['exports'][role])
+        cursor, previous = 0, 0
+        for row, expected in zip(report['plaintext'], controls, strict=True):
+            start = row['guest_start_us'][role]
+            end = row['guest_end_us'][role]
+            if type(start) is not int or type(end) is not int or not previous < start < end:
+                raise ValueError('invalid guest plaintext interval')
+            previous = end
+            frames = []
+            while cursor < len(records) and records[cursor][0] <= end:
+                stamp, frame = records[cursor]
+                if not start < stamp < end:
+                    raise ValueError('plaintext outside guest control window')
+                frames.append(frame)
+                cursor += 1
+            observed = check_plain_window(frames, row)
+            for native, link in zip(observed, expected, strict=True):
+                if list(map(plain_frame_identity, native)) != list(map(plain_frame_identity, link)):
+                    raise ValueError('guest and link plaintext observations differ')
+        if cursor != len(records):
+            raise ValueError('plaintext after final guest control')
+        sensors[role] = dict(interface=interface, filter=PLAIN_FILTER, frames=cursor,
+                             pcap_sha256=pin, log_sha256=log_pin, kernel_drops=0)
+    report['sensors'] = sensors
+
+
 def control_schedule(report):
     controls = report.get('plaintext', [])
     if [(r['lane'], r['number']) for r in controls] != list(zip(LANES*2, range(9, 17))):
@@ -1363,7 +1416,7 @@ def access_windows(work, report, before, after):
                         raise ValueError('upstream observations disagree')
         if cursor != len(packets):
             raise ValueError('unattributed upstream traffic')
-    return windows
+    return windows, [controls[i] for i in sorted(controls)]
 
 
 def check_access_time(row, client, previous):
@@ -1383,7 +1436,8 @@ def replay_access(work, report, cases):
                                          'scope-access', str(work / 'data/cases.csv'), str(work / 'data/anchor'),
                                          report['inputs']['anchor'], start, end, str(work / 'messages')))
     check_client_paths(work, report)
-    windows = access_windows(work, report, *control_schedule(report))
+    windows, controls = access_windows(work, report, *control_schedule(report))
+    check_plain_sensors(work, report, controls)
     active = {}
     previous = 0
     schedule = ((lane, case) for lane in LANES for case in cases)
