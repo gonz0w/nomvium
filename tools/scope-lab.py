@@ -1021,6 +1021,55 @@ FAULTS = dict(zip(LANES, ('wrong-name', 'wrong-ca', 'expired', 'offline'), stric
 PREFIX = {'lan': 1, 'vpn': 4, 'guest': 2, 'wan': 5}
 
 
+RESOLVER_CONFIG_SHA = 'cf8ebe7648e5b5a84bf7dd85c647f9b64b63948336704cb602232823d9deb158'
+
+
+def certificate_receipt(public, pin, start, end):
+    return json.loads(command('sh', 'tools/go.sh', 'run', './tools/m1-campaign-analysis',
+                              'tls-peer-fixtures', str(public), pin, start, end))
+
+
+def trust_bundle(public, pin):
+    ca = public / 'trusted-ca.der'
+    if not stat.S_ISREG(ca.lstat().st_mode):
+        raise ValueError('expected regular CA input')
+    with ca.open('rb') as stream:
+        raw = stream.read(16385)
+    if not 0 < len(raw) <= 16384 or hashlib.sha256(raw).hexdigest() != pin:
+        raise ValueError('unexpected trusted CA')
+    return b'-----BEGIN CERTIFICATE-----\n' + base64.encodebytes(raw) + b'-----END CERTIFICATE-----\n'
+
+
+def recheck_certificates(public, peers, bundle):
+    pin = peers['der_sha256']['trusted-ca']
+    if certificate_receipt(public, pin, peers['start_utc'], peers['end_utc']) != peers:
+        raise ValueError('changed certificate receipt')
+    if hashlib.sha256(trust_bundle(public, pin)).hexdigest() != bundle:
+        raise ValueError('changed resolver trust bundle')
+
+
+def resolver_pins(report):
+    return [RESOLVER_CONFIG_SHA, report['inputs']['anchor'], report['bundle_sha256']]
+
+
+def resolver_files(resolver, report):
+    output = shell(resolver, 'echo FILES && sha256 -q /var/scope.conf /var/unbound/scope/anchor /var/peer.pem')
+    _, values = output.split(b'\nFILES\n')
+    pins = values.decode('ascii').splitlines()
+    if pins != resolver_pins(report):
+        raise ValueError('resolver input drift')
+    return pins
+
+
+def check_resolver_stages(stages, report):
+    pins = resolver_pins(report)
+    expected = [dict(lane=lane, case=name, mode=mode, before=pins, after=pins)
+                for lane, fault in FAULTS.items()
+                for name, mode in [('before', 'valid'), ('fault', fault), ('after', 'valid')]]
+    if stages != expected:
+        raise ValueError('missing or changed resolver stage')
+
+
 def prepare_peer(work, upstream, resolver, report):
     public = work / 'public'
     public.mkdir()
@@ -1035,9 +1084,8 @@ def prepare_peer(work, upstream, resolver, report):
     ca = public / 'trusted-ca.der'
     now = time.time()
     interval = [time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(now+t)) for t in (-60, 1800)]
-    report['peers'] = json.loads(command('sh', 'tools/go.sh', 'run', './tools/m1-campaign-analysis',
-                                         'tls-peer-fixtures', str(public), digest(ca), *interval))
-    pem = b'-----BEGIN CERTIFICATE-----\n' + base64.encodebytes(ca.read_bytes()) + b'-----END CERTIFICATE-----\n'
+    report['peers'] = certificate_receipt(public, digest(ca), *interval)
+    pem = trust_bundle(public, report['peers']['der_sha256']['trusted-ca'])
     for line in pem.decode('ascii').splitlines():
         shell(resolver, "echo '" + line + "' >> /var/peer.pem")
     pin = hashlib.sha256(pem).hexdigest()
@@ -1084,11 +1132,15 @@ def exercise_access(work, guests, report):
         raise ValueError('access matrix drift')
     cases = list(csv.DictReader(raw.decode('ascii').splitlines()))
     report['observations'] = []
+    report['resolver_stages'] = []
     for lane, fault in FAULTS.items():
         for mode, indexes in [('valid', range(4)), (fault, [4]), ('valid', [5])]:
             if mode != 'offline':
                 shell(upstream, f'/root/client peer {mode} >/var/tls 2>&1 </dev/null & '
                       'peer=$!; sleep 1; kill -0 "$peer" && cat /var/tls')
+            stage = dict(lane=lane, case=cases[indexes[-1]]['case'], mode=mode,
+                         before=resolver_files(resolver, report))
+            report['resolver_stages'].append(stage)
             shell(resolver, 'unbound -d -c /var/scope.conf >/var/start 2>&1 </dev/null & '
                   'pid=$!; sleep 2; kill -0 "$pid" && unbound-control -c /var/scope.conf status || '
                   '(cat /var/start; false)')
@@ -1110,6 +1162,7 @@ def exercise_access(work, guests, report):
                 row['end_us'], row['peer_end'] = clock_sample(upstream, resolver)
                 row['after'] = barriers(work)
             shell(resolver, 'kill -TERM "$pid" && wait "$pid"')
+            stage['after'] = resolver_files(resolver, report)
             # Include final TLS records on process shutdown in this stage.
             row['after'] = barriers(work)
             log = shell(resolver, 'echo LOG && cat /var/start').split(b'\nLOG\n')[1]
@@ -1477,6 +1530,8 @@ def replay_access(work, report, cases):
                                          report['inputs']['anchor'], start, end, str(work / 'messages')))
     check_client_paths(work, report)
     before, after = control_schedule(report)
+    recheck_certificates(work / 'public', report['peers'], report['bundle_sha256'])
+    check_resolver_stages(report.get('resolver_stages'), report)
     report['calibration'] = access_calibration(before + report['observations'] + after, report['interval'])
     windows, controls = access_windows(work, report, before, after)
     check_plain_sensors(work, report, controls)
