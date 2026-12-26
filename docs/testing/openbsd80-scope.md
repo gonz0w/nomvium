@@ -1088,3 +1088,28 @@ supplied synthetic accept lines from the captured ports alongside the
 endpoints or changing the resolver address, source port or listener port
 on each line failed all 152 trials. Fresh collection must still confirm
 native accept order. Preserve divergent ordering for review.
+
+### Requested TLS server name
+
+Keep the requested name fixed at `upstream.test` even when the server
+presents the wrong-name certificate. On each online attempt, replay
+reassembles the outbound stream and checks the first TLS record. For
+this pinned 1,527-byte ClientHello, walk the length-prefixed fields
+and require exactly one server_name extension with one matching host
+name, byte for byte. Extension order may vary. Reject duplicate
+extensions, malformed vector lengths and names found only in padding.
+The two captures must already agree on the outbound bytes.
+
+The peer's certificate callback appends `sni=expected`, `sni=absent` or
+`sni=other` to SELECT. Keep the raw client input out of the log. Only
+the expected name passes replay. Missing or different names still
+exercise certificate selection in the in-memory controls. Preserve any
+unexpected transcript or changed ClientHello format for review.
+
+Both retained captures matched all 38 online attempts. Changing the
+name without changing its length failed all 38 checks at each endpoint.
+The pilot lacks callback classifications. Replay supplied them in
+memory and rejected all 114 missing, absent or different classifications.
+SNI shows what name the client sent. Resolver authentication still needs
+the separate trust, certificate failure and recovery observations.
+Fresh native collection remains open.

@@ -49,14 +49,20 @@ func TestPeerHandshakeEvidence(t *testing.T) {
 		ClientSessionCache: tls.NewLRUClientSessionCache(2),
 		Time:               func() time.Time { return now },
 	}
-	for i, mode := range []string{"valid", "valid", "wrong-name", "expired", "wrong-ca", "no-sni", "valid"} {
+	for i, mode := range []string{"valid", "valid", "wrong-name", "expired", "wrong-ca", "no-sni", "other-sni", "valid"} {
 		t.Run(mode, func(t *testing.T) {
 			var log bytes.Buffer
 			der := ders[mode]
 			config := client.Clone()
+			sni := "expected"
 			if mode == "no-sni" {
+				sni = "absent"
 				// IP literals omit SNI. Keep verification enabled and expect a name failure.
 				config.ServerName = "192.0.2.1"
+				der = ders["valid"]
+			} else if mode == "other-sni" {
+				sni = "other"
+				config.ServerName = "other.test"
 				der = ders["valid"]
 			}
 			cfg := peerConfig(der, key, &log)
@@ -74,7 +80,7 @@ func TestPeerHandshakeEvidence(t *testing.T) {
 			c := tls.Client(b, config)
 			clientErr := c.Handshake()
 			serverErr := <-done
-			want := fmt.Sprintf("ACCEPT 10.58.3.1:%d 10.58.3.2:18530\nSELECT %x\n", 31000+i, sha256.Sum256(der))
+			want := fmt.Sprintf("ACCEPT 10.58.3.1:%d 10.58.3.2:18530\nSELECT %x sni=%s\n", 31000+i, sha256.Sum256(der), sni)
 			if mode == "valid" {
 				if clientErr != nil || serverErr != nil {
 					t.Fatalf("client %v server %v", clientErr, serverErr)

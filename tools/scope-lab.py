@@ -1604,7 +1604,7 @@ def check_peer(lines, mode, pin, stage, ports):
     accepts = [f'ACCEPT 10.58.3.1:{port} 10.58.3.2:18530'.encode() for port in ports]
     if not lines or lines[0] != b'READY '+pin.encode() or not ports or len(set(ports)) != len(ports):
         raise ValueError('missing peer identity or connection')
-    selected = b'SELECT '+pin.encode()
+    selected = b'SELECT '+pin.encode()+b' sni=expected'
     if mode != 'valid':
         _, alert = CERT_FAILURES[mode]
         expected = [line for accept in accepts for line in (accept, selected, b'END remote error: tls: '+alert)]
@@ -1641,6 +1641,44 @@ def tls_records(data, *, limit=7):
             raise ValueError('unexpected TLS record framing')
         pattern.append((kind, size))
     return tuple(pattern)
+
+
+def check_client_hello(record):
+    # Pinned single-record ClientHello, including both length fields and
+    # legacy versions. Walk the vectors since extension order can vary.
+    if len(record) != 1527 or record[:11] != b'\x16\x03\x03\x05\xf2\x01\x00\x05\xee\x03\x03':
+        raise ValueError('unexpected ClientHello header')
+    at = 43  # skip the 32-byte random
+
+    def take(size):
+        nonlocal at
+        if at+size > len(record):
+            raise ValueError('truncated ClientHello field')
+        at += size
+        return record[at-size:at]
+
+    def length(width):
+        return int.from_bytes(take(width), 'big')
+
+    session = take(length(1))
+    suites = take(length(2))
+    compression = take(length(1))
+    extensions = length(2)
+    if (len(session) > 32 or not suites or len(suites) % 2 or compression != b'\0' or
+            extensions != len(record)-at):
+        raise ValueError('unexpected ClientHello vectors')
+    seen = set()
+    while at < len(record):
+        kind = length(2)
+        data = take(length(2))
+        if kind in seen:
+            raise ValueError('duplicate ClientHello extension')
+        seen.add(kind)
+        # Exactly one host_name, with the same name during certificate faults.
+        if kind == 0 and data != b'\x00\x10\x00\x00\x0dupstream.test':
+            raise ValueError('unexpected TLS server name')
+    if 0 not in seen:
+        raise ValueError('missing TLS server name')
 
 
 def check_tls_connection(packets, stage):
@@ -1790,6 +1828,8 @@ def check_tls_window(frames, name, mode, active):
     if (pending is not None or connects != attempts[name] or
             [tls_records(data) for data in streams] != expected[name]):
         raise ValueError('unexpected outbound TLS window')
+    for stream in streams:
+        check_client_hello(stream[:1527])
     return connects
 
 
