@@ -469,6 +469,33 @@ Matched frames alone cannot establish loss-free capture, per-case silence
 or warm cache lifetime. Do not feed these logs to the separate synchronized
 OpenBSD tcpdump analyzer as if they were native sensor receipts.
 
+## Client and capture console replay
+
+For the fixed, private-address and recursive matrices, pin all four
+private consoles after shutdown. Match the lane, case and client
+sequence to the pinned matrix. On each client require the command,
+source and destination endpoints, question, reply and successful exit
+for each exchange in order through halt. Reconstruct the messages
+from the resolver-side packet capture, including TCP length prefixes.
+Keep the encrypted access profile's control probes separate.
+
+Check the resolver listener and both upstream path captures. Match
+the echoed tcpdump commands, including interface, filter and output
+file. For long commands validate the repeated text and cursor movement
+of the 80-column guest shell. Require distinct concurrent job PIDs on
+the resolver. Match the resolver and peer clock readings to the report
+between successful starts and stops on each guest. Verify the export
+commands, interface banners, guest PCAP hashes and reconstructed log
+and packet digests against the saved exports. Keep the separate packet
+and drop checks. Preserve changed terminal formats for review.
+
+Offline replay with retrospective console hashes matched 288 exchanges
+and 18 exports from three patched fixed runs, one private-address run
+and two recursive runs. Removing individual client, clock, capture or
+halt markers caused 2,220 rejections. This checks agreement among
+retained artifacts. It cannot authenticate the original collection,
+prove uninterrupted capture or qualify a fresh native run.
+
 ## Resolver timing and cache checks
 
 Run the same four-guest target above. On the resolver, stock tcpdump on

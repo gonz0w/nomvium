@@ -441,6 +441,77 @@ class ScopeLab(unittest.TestCase):
             for _, command in calls[1:]:
                 self.assertIn("'ip and src host 10.58.3.1 and dst host 10.58.3.2'", command)
 
+    def test_scope_capture_consoles(self):
+        lines = {'resolver': [], 'upstream': []}
+        ok = b'NV80_STATUS:0'
+        rows = [dict(case='close', start_us=101, end_us=201, peer_start=[100, 102], peer_end=[200, 202])]
+
+        def shell(role, command, seconds=30):
+            output = lines[role]
+            output.append(f'# {command}; echo NV80_STATUS:$?'.encode())
+            if command.startswith('tcpdump'):
+                output.extend([b'[1] 14' if 'vport0' in command else b'[2] 15', ok])
+            elif command.startswith('kill -INT'):
+                output.append(ok)
+            else:
+                interface = 'vport0' if 'client.log' in command else LAB.SENSORS[role]
+                raw = interface.encode()
+                export = [b'EXPORT_BEGIN', b'tcpdump: listening on '+raw+b', link-type EN10MB',
+                          b'0 packets dropped by kernel', b'EXPORT_DATA', LAB.hashlib.sha256(raw).hexdigest().encode(),
+                          raw.hex().encode(), b'EXPORT_END']
+                output.extend([*export, ok])
+                return b'echo\n'+b'\n'.join(export)
+
+        guests = {role: role for role in lines}
+        report = dict(mode='privacy')
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(LAB, 'shell', side_effect=shell):
+            root = Path(d)
+            LAB.start_sensors(guests)
+            for role, output in lines.items():
+                (root / role).mkdir()
+                resolver = role == 'resolver'
+                command = b'# '+(b'kill -0 "$pid" && ' if resolver else b'')+b'/root/client barrier; echo NV80_STATUS:$?'
+                for t in ([101, 201] if resolver else [100, 102, 200, 202]):
+                    output.extend([command, f'BARRIER {t}'.encode(), ok])
+            LAB.stop_sensors(root, guests, report)
+        exports = report['exports']
+        for role, output in lines.items():
+            output.append(b'# halt')
+            LAB.check_scope_sensor(output, role, rows, exports)
+            for i in range(len(output)):
+                with self.subTest(role=role, missing=i), self.assertRaises(ValueError):
+                    LAB.check_scope_sensor(output[:i]+output[i+1:], role, rows, exports)
+            for old, new in [(b'10.58.3.2', b'10.58.3.3'), (ok, b'NV80_STATUS:1'), (b'[2] 15', b'[2] 0'),
+                             (b'BARRIER 10', b'BARRIER 11'), (b'path.pcap', b'other.pcap')]:
+                with self.assertRaises(ValueError):
+                    LAB.check_scope_sensor([line.replace(old, new) for line in output], role, rows, exports)
+            with self.assertRaises(ValueError):
+                LAB.check_scope_sensor(output, role, rows, {**exports, role: exports['listener']})
+        with self.assertRaisesRegex(ValueError, 'capture job'):
+            LAB.check_scope_sensor([line.replace(b'[2] 15', b'[2] 14') for line in lines['resolver']],
+                                   'resolver', rows, exports)
+        command = lines['resolver'][0]
+        redraw = command[:78]+b'\r'+command[40:78]+b' '*40+b'<'+b'\x08'*41+command[78:]
+        self.assertEqual(LAB.capture_echo(redraw), command)
+        for bad in [redraw.replace(b'\r', b'\rx'), redraw.replace(b'<', b'!'), command*8]:
+            with self.assertRaises(ValueError):
+                LAB.capture_echo(bad)
+
+    def test_scope_client_console(self):
+        cases = [dict(case='open', client='allowed'), dict(case='deny-warm', client='denied')]
+        rows = [dict(lane='udp4', role='denied', case='deny-warm', client_port=31000)]
+        messages = {('udp4', 'deny-warm', 'query'): b'q', ('udp4', 'deny-warm', 'reply'): b'r'}
+        lines = [b'# /root/client udp4 denied 2; echo NV80_STATUS:$?',
+                 b'ENDPOINT 10.58.2.2:31000 10.58.1.1:15353 udp4 2', b'QUESTION cQ==', b'REPLY cg==',
+                 b'NV80_STATUS:0', b'# halt']
+        LAB.check_client_console(lines, 'denied', rows, cases, messages, access=False)
+        for bad in [lines[:1]+[b'CONTROL REFUSED 10.58.2.2']+lines[1:], lines[:-1], lines+lines,
+                    [line.replace(b'31000', b'32000') for line in lines], lines[:2]+lines[2:4][::-1]+lines[4:]]:
+            with self.assertRaises(ValueError):
+                LAB.check_client_console(bad, 'denied', rows, cases, messages, access=False)
+        with self.assertRaises(ValueError):
+            LAB.check_client_console(lines, 'denied', rows, cases[::-1], messages, access=False)
+
     def test_sensor_console(self):
         ok = b'NV80_STATUS:0'
         raw = b'capture'
