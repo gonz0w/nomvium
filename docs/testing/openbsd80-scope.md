@@ -352,6 +352,29 @@ the daemon used. Retain the separate packet and signed client checks.
 This static exercise does not qualify automatic anchor maintenance,
 system clock recovery or production log retention.
 
+### Recursive cache replay
+
+Match all 16 private exports to their resolver console dumps and report
+digests. Require a successful dump after each start before the first
+clock reading, then one after the opening and each refusal before the
+next clock reading. Apply the [cache limits](#resolver-timing-and-cache-checks)
+and require an empty first dump on each transport.
+
+In each warm sample match the opening A and DNSKEY records and their
+signatures to the original zone and anchor. Check the delegation NS,
+child IPv4 glue and parent SOA. Require exactly three messages with
+their expected references, including the child AAAA negative response
+referencing the parent SOA. Match by owner and type in any enumeration
+order. Check all 15 TTL readings for positive values within the fixture
+limits and reject increases between successive warm samples. The report
+continues to summarize only the four opening A lifetime readings.
+
+Offline replay matched 32 samples across two retained pilots with
+retrospective console digests. Replay detected all 32 changed dump
+digests and 1,104 individual warm dump line omissions or replacements.
+Preserve unexpected layouts for review. The samples cannot establish
+continuous residency, secure deletion or production retention policy.
+
 ### Visibility and retention
 
 The lab checks the effective defaults for query and reply logging
