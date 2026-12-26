@@ -45,6 +45,10 @@ confirmed the signed VPN answer lifetime through each guest refusal.
 require empty caches on all 12 starts and correlate status, dumps and
 query boundaries. The access pilot has no cache dumps. The full sampling
 sequence has synthetic coverage only.
+[Warm cache inventory](../testing/openbsd80-scope.md#warm-access-cache-inventory)
+checks matched 48 warm dumps from four separate forwarding runs and
+rejected 1,440 changes. The access inventory itself still needs fresh
+OpenBSD collection.
 [Stage log replay](../testing/openbsd80-scope.md#tls-stage-logs-and-upstream-clocks)
 matched 12 resolver and 11 peer logs to the pilot consoles. Ordering
 against upstream clock brackets and resolver file readings has only

@@ -1137,3 +1137,29 @@ certificate failures. Changing the echo, suite, version or replacing the
 server key_share extension type with pre_shared_key failed replay on
 each connection at each endpoint (304 trials). These are offline checks
 of the pilot. Fresh native observation remains open.
+
+### Warm access cache inventory
+
+After the VPN query and each refusal, expect only the opening A record
+for `load01.secure.test.` and the `secure.test.` DNSKEY used for
+validation. Both questions appear in the healthy TLS peer transcript.
+Require exactly one signed RRset and one matching message per question.
+An extra answer for a later LAN control would undermine the cold query
+check. Preserve any different inventory or dump format for review.
+
+Compare the public DNSKEY to the pinned anchor and signed zone. Match
+both RRSIG records to the zone, allowing the observed optional key ID
+comments. Check each message reference and the fixture's trust and
+security fields. Match entries by owner because the two sections may
+enumerate them in different orders. Track the header, data, signature
+and message TTLs separately for both owners. All eight values must be
+positive, at most 3,600 seconds and nonincreasing through the refusals.
+Apply the VPN lifetime floor to their minimum. This comparison checks
+sampled state. The client analyzer separately verifies signed answers.
+
+The access pilot has no cache exports. All 24 synthetic snapshots used
+its retained zone and anchor. The inventory checker also matched 48
+warm dumps from four separate scope and private forwarding runs.
+Replay rejected all 1,440 trials that removed a content line, duplicated
+one or added a field to it. These checks cannot establish
+native access cache contents or continuity between samples.
