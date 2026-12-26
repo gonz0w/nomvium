@@ -1035,7 +1035,9 @@ or absence of plaintext traffic on other links.
 
 Match every resolver log line to the job PID confirmed by local status
 for that stage. Require worker zero, nondecreasing whole-second timestamps
-and validator then iterator startup notices. Match the fault diagnostics
+and validator then iterator startup notices no later than the first query
+second. The opening log is named for the final LAN control, but the VPN
+query supplies its startup bound. Match the fault diagnostics
 to the seconds overlapping the resolver query and drain interval. This
 cannot establish ordering within a second. Reject unexpected errors on
 healthy starts and recovery.

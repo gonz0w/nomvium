@@ -2078,6 +2078,10 @@ def replay_access(work, report, cases):
         check_tls_transport(capture, report['observations'])
     check_plain_sensors(work, report, controls)
     logs, pids = check_access_consoles(work, report, cases, messages)
+    check_access_stages(report, cases, windows, logs, pids)
+
+
+def check_access_stages(report, cases, windows, logs, pids):
     active = {}
     replies = {}
     previous = 0
@@ -2093,13 +2097,14 @@ def replay_access(work, report, cases):
         if mode != 'offline':
             check_tls_replies(window, name, replies)
         if name == 'vpn':
-            opening = row['connects']
+            opening = row
         if name not in ('before', 'after', 'fault'):
             continue
-        connects = row['connects']
-        if name == 'before':
-            connects += opening
-        check_resolver_log(logs['resolver'][lane, name], pids[lane, name], row, connects)
+        # The first process serves VPN through LAN, but its log is named
+        # for the final LAN control. Bound startup by the first query.
+        first = opening if name == 'before' else row
+        connects = row['connects'] + (opening['connects'] if name == 'before' else 0)
+        check_resolver_log(logs['resolver'][lane, name], pids[lane, name], first, connects)
         if mode != 'offline':
             lines = logs['upstream'][lane, name].splitlines()
             check_peer(lines, mode, report['peers']['der_sha256'][mode], name, connects)

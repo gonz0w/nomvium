@@ -888,6 +888,25 @@ class ScopeLab(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         LAB.recheck_certificates(public, receipt, bundle)
 
+    def test_access_startup_precedes_vpn(self):
+        path = LAB.scope_profile({'mode': 'access'})[0]
+        cases = list(LAB.csv.DictReader(path.read_text().splitlines()))[:4]
+        rows = [dict(lane='udp4', case=case['case'], mode='valid', start_us=t*1000000,
+                     end_us=t*1000000+500000, start_ns=t*10, end_ns=t*10+1)
+                for case, t in zip(cases, (100, 102, 104, 106), strict=True)]
+        report = dict(observations=rows, peers=dict(der_sha256=dict(valid='pin')))
+        key = ('udp4', 'before')
+        startup = (b'[100] unbound[512:0] notice: init module 0: validator\n'
+                   b'[100] unbound[512:0] notice: init module 1: iterator')
+        logs = dict(resolver={key: startup}, upstream={key: b'peer'})
+        with mock.patch.object(LAB, 'LANES', ('udp4',)), mock.patch.object(LAB, 'check_tls_replies'), \
+                mock.patch.object(LAB, 'check_tls_window', side_effect=[1, 0, 0, 0]*2), \
+                mock.patch.object(LAB, 'check_peer'):
+            LAB.check_access_stages(report, cases, [[]]*4, logs, {key: b'512'})
+            logs['resolver'][key] = startup.replace(b'[100]', b'[105]')
+            with self.assertRaisesRegex(ValueError, 'diagnostic outside'):
+                LAB.check_access_stages(report, cases, [[]]*4, logs, {key: b'512'})
+
     def test_resolver_diagnostics(self):
         start = [b'[98] unbound[512:0] notice: init module 0: validator',
                  b'[98] unbound[512:0] notice: init module 1: iterator']
