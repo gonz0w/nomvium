@@ -835,7 +835,7 @@ or coverage of all interfaces. Fresh OpenBSD qualification remains open.
 
 ### Access console and local control evidence
 
-Keep the resolver and both client serial logs private. After guest shutdown
+Keep the resolver, upstream and both client serial logs private. After shutdown
 hash each complete regular file, up to 1 MiB per console. Replay checks
 these digests before parsing. The OpenBSD shell can echo commands with
 two carriage returns before a newline. Accept LF, CR LF and CR CR LF
@@ -908,3 +908,31 @@ Offline comparison reproduced all 16 saved dumps from a separate
 non-access console. The combined sequence has synthetic coverage only.
 Empty samples establish cache state at those readings. They cannot
 establish uninterrupted process identity or exclude intervening traffic.
+
+### TLS stage logs and upstream clocks
+
+Include the upstream console in the four file digests. Compare its 128
+clock readings in order with both ends of the upstream bracket for
+each of the 64 resolver readings. Compare clocks within each guest.
+Keep the [clock and drain checks](#access-clock-brackets-and-drains)
+for timing and uncertainty.
+
+On the resolver, require the three expected file hashes before each
+local status block and again after the last query in that process.
+Check all 24 readings in order against the expected configuration,
+anchor and trust bundle. The closing reading precedes the resolver log.
+On each console, compare every stage log with the output after `LOG`
+through the line before the successful shell status. Use LF separators
+without an added final newline. Read only nonempty regular files from
+the fixed stage paths, at most 1 MiB in total per role. Use those same
+bytes for TLS checks. Require 12 resolver logs and 11 peer logs. Reject
+a peer log during the offline fault.
+
+Offline comparison matched all 23 logs with the retained pilot consoles.
+The pilot predates the clock brackets, file readings and cache samples.
+A synthetic sequence combined those logs and status blocks with simulated
+clocks and file readings and cache dumps from a separate run. Replay
+rejected omission of each of 136 resolver and 139 upstream events and
+a one-byte change to each log. These checks establish consistency of
+the supplied records. They cannot authenticate their origin, establish
+clock accuracy or replace fresh native observation.

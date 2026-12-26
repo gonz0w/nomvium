@@ -1197,18 +1197,21 @@ def plain_controls(work, guests, report, first):
         row['after'] = barriers(work)
 
 
-def access_console_bytes(path):
+ACCESS_CONSOLES = ('resolver', 'upstream', 'allowed', 'denied')
+
+
+def access_evidence_bytes(path):
     if not stat.S_ISREG(path.lstat().st_mode):
-        raise ValueError('expected regular access console')
+        raise ValueError('expected regular access evidence file')
     with path.open('rb') as stream:
         raw = stream.read((1 << 20)+1)
     if not 0 < len(raw) <= 1 << 20:
-        raise ValueError('invalid access console size')
+        raise ValueError('invalid access evidence size')
     return raw
 
 
 def access_console(path, pin):
-    raw = access_console_bytes(path)
+    raw = access_evidence_bytes(path)
     if hashlib.sha256(raw).hexdigest() != pin:
         raise ValueError('access console drift')
     # The guest echoes commands with CR CR LF and emits output with CR LF.
@@ -1240,24 +1243,53 @@ def check_status_console(lines, pins):
         raise ValueError('resolver status receipts disagree')
 
 
-def check_resolver_sequence(lines, report):
-    # Status contents are checked separately. Keep their positions relative
-    # to the cache samples and the resolver's own clock readings.
+def stage_logs(work, role):
+    # Use only fixed paths. No peer runs during the offline fault.
+    logs = {}
+    remaining = 1 << 20
+    for lane, fault in FAULTS.items():
+        for name in ('before', 'fault', 'after'):
+            path = work / role / f'{lane}-{name}.log'
+            if role == 'upstream' and name == 'fault' and fault == 'offline':
+                if path.is_symlink() or path.exists():
+                    raise ValueError('unexpected offline peer log')
+                continue
+            raw = access_evidence_bytes(path)
+            remaining -= len(raw)
+            if remaining < 0:
+                raise ValueError('stage logs exceed console limit')
+            logs[lane, name] = raw
+    return logs
+
+
+def check_stage_sequence(lines, report, role, logs):
+    # Compare each console in its own clock domain. Status contents and
+    # cache semantics are checked separately against the same report.
+    resolver = role == 'resolver'
     expected = []
+    if resolver:
+        files = ('files', [pin.encode('ascii') for pin in resolver_pins(report)])
 
     def interval(row):
-        expected.extend([('clock', row['start_us']), ('clock', row['end_us'])])
+        for edge in ('start', 'end'):
+            stamps = [row[edge+'_us']] if resolver else row['peer_'+edge]
+            expected.extend(('clock', stamp) for stamp in stamps)
 
     for row in report['plaintext'][:4]:
         interval(row)
     for row in report['observations']:
         lane, name = row['lane'], row['case']
-        if name in ('vpn', 'fault', 'after'):
+        if resolver and name in ('vpn', 'fault', 'after'):
             stage = 'cold' if name == 'vpn' else ACCESS_COLD[name]
-            expected.extend([('status', None), ('cache', report['cache'][f'{lane}-{stage}.cache'])])
+            expected.extend([files, ('status', None), ('cache', report['cache'][f'{lane}-{stage}.cache'])])
         interval(row)
-        if name in ACCESS_WARM:
+        if resolver and name in ACCESS_WARM:
             expected.append(('cache', report['cache'][f'{lane}-{name}.cache']))
+        if name in ACCESS_COLD:
+            if resolver:
+                expected.append(files)
+            if resolver or name != 'fault' or FAULTS[lane] != 'offline':
+                expected.append(('log', logs[lane, name]))
     for row in report['plaintext'][4:]:
         interval(row)
 
@@ -1265,6 +1297,17 @@ def check_resolver_sequence(lines, report):
     for i, line in enumerate(lines):
         if line.startswith(b'unbound (pid'):
             event = ('status', None)
+        elif line == b'FILES':
+            if lines[i+4:i+5] != [b'NV80_STATUS:0']:
+                raise ValueError('incomplete resolver input readings')
+            event = ('files', lines[i+1:i+4])
+        elif line == b'LOG':
+            end = i+1
+            while end < len(lines) and not lines[end].startswith(b'NV80_STATUS:'):
+                end += 1
+            if end == len(lines) or lines[end] != b'NV80_STATUS:0':
+                raise ValueError('incomplete stage log')
+            event = ('log', b'\n'.join(lines[i+1:end]))
         elif line == b'CACHE_BEGIN':
             try:
                 end = lines.index(b'EOF', i+1)
@@ -1276,14 +1319,14 @@ def check_resolver_sequence(lines, report):
             event = ('cache', hashlib.sha256(raw).hexdigest())
         elif line.startswith(b'BARRIER'):
             if not re.fullmatch(rb'BARRIER [1-9][0-9]{0,18}', line) or lines[i+1:i+2] != [b'NV80_STATUS:0']:
-                raise ValueError('invalid resolver clock reading')
+                raise ValueError('invalid stage clock reading')
             event = ('clock', int(line.split()[1]))
         else:
             continue
         if event != next(events, None):
-            raise ValueError('resolver evidence out of order')
+            raise ValueError('stage evidence out of order')
     if next(events, None) is not None:
-        raise ValueError('incomplete resolver evidence')
+        raise ValueError('incomplete stage evidence')
 
 
 def check_client_console(lines, role, rows, cases, messages):
@@ -1316,17 +1359,20 @@ def check_client_console(lines, role, rows, cases, messages):
 
 
 def check_access_consoles(work, report, cases, messages):
-    roles = ('resolver', 'allowed', 'denied')
+    logs = {}
     pins = report.get('console_sha256')
-    if not isinstance(pins, dict) or set(pins) != set(roles):
+    if not isinstance(pins, dict) or set(pins) != set(ACCESS_CONSOLES):
         raise ValueError('missing access consoles')
-    for role in roles:
+    for role in ACCESS_CONSOLES:
         lines = access_console(work / role / 'console.log', pins[role])
         if role == 'resolver':
             check_status_console(lines, report.get('control_status'))
-            check_resolver_sequence(lines, report)
+        if role in ('resolver', 'upstream'):
+            logs[role] = stage_logs(work, role)
+            check_stage_sequence(lines, report, role, logs[role])
         else:
             check_client_console(lines, role, report['observations'], cases, messages)
+    return logs
 
 
 def exercise_access(work, guests, report):
@@ -1818,7 +1864,7 @@ def replay_access(work, report, cases):
                                          '--host-span-us', str(max(report['host_spans_us'].values()))))
     verify_cache(work, report)
     messages = check_client_paths(work, report)
-    check_access_consoles(work, report, cases, messages)
+    logs = check_access_consoles(work, report, cases, messages)
     before, after = control_schedule(report)
     recheck_certificates(work / 'public', report['peers'], report['bundle_sha256'])
     check_resolver_stages(report.get('resolver_stages'), report)
@@ -1843,8 +1889,8 @@ def replay_access(work, report, cases):
             opening = row['connects']
         if name not in ('before', 'after', 'fault') or mode == 'offline':
             continue
-        lines = (work / 'upstream' / f'{lane}-{name}.log').read_bytes().splitlines()
-        log = (work / 'resolver' / f'{lane}-{name}.log').read_bytes()
+        lines = logs['upstream'][lane, name].splitlines()
+        log = logs['resolver'][lane, name]
         connects = row['connects']
         if name == 'before':
             connects += opening
@@ -2006,8 +2052,8 @@ def scope(work, sockets, report, deadline, patched=False):
     cases = list(csv.DictReader(matrix.decode('ascii').splitlines()))
     if report['mode'] == 'access':
         report['console_sha256'] = {
-            role: hashlib.sha256(access_console_bytes(work / role / 'console.log')).hexdigest()
-            for role in ('resolver', 'allowed', 'denied')}
+            role: hashlib.sha256(access_evidence_bytes(work / role / 'console.log')).hexdigest()
+            for role in ACCESS_CONSOLES}
         replay_access(work, report, cases)
         return
     traffic, outbound, peer = check_sensors(work, report, cases)
