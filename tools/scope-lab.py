@@ -808,6 +808,118 @@ def private_exchanges(records, rows, cases, role):
     return pairs
 
 
+# Exact NSD parent responses after the echoed question, before the OPT.
+# The delegation includes glue. child.test. has A and a negative AAAA.
+REFERRAL = upstream_question('secure.test.', 1)
+CHILD_A = upstream_question('child.test.', 1)
+CHILD_AAAA = upstream_question('child.test.', 28)
+HOST_A = upstream_question('load01.secure.test.', 1)
+ZONE_KEY = upstream_question('secure.test.', 48)
+PARENT_REPLIES = {
+    REFERRAL: ('80000001000000010002', 'c00c000200010000012c0008056368696c64c013'
+               'c029000100010000012c00040a3a0302'),
+    CHILD_A: ('84000001000100010002', 'c00c000100010000012c00040a3a0302c012000200010000012c'
+              '0005026e73c012c038000100010000012c00040a3a0302'),
+    CHILD_AAAA: ('84000001000000010001', 'c012000600010000003c0026026e73c0120a686f73746d6173746572'
+                 'c012000000010000012c0000012c000002580000003c'),
+}
+
+
+def privacy_replies(work, report, rotated):
+    # Render only the pinned fixture records. The Go analyzer separately
+    # verifies client answers and the child A during both trust faults.
+    def read(name):
+        raw = access_evidence_bytes(work / 'data' / name)
+        if hashlib.sha256(raw).hexdigest() != report['inputs'][name]:
+            raise ValueError('changed privacy fixture')
+        return raw.decode('ascii')
+
+    zone = read('next.zone' if rotated else 'secure.zone').splitlines()
+    anchor = read('next-anchor' if rotated else 'anchor').strip()
+    if (len(anchor.split()) != 8 or not anchor.startswith('secure.test. 3600 IN DNSKEY 257 3 15 ') or
+            zone.count(anchor) != 1):
+        raise ValueError('privacy DNSKEY differs from anchor')
+    key = base64.b64decode(anchor.split()[-1], validate=True)
+    if len(key) != 32:
+        raise ValueError('invalid privacy DNSKEY')
+
+    def signed(owner, name, kind, code, data):
+        prefix = f'{name} 3600 IN RRSIG {kind} 15 '
+        fields, = [line[len(prefix):].split() for line in zone if line.startswith(prefix)]
+        labels, ttl, expires, starts, tag, signer, signature = fields
+        if signer != 'secure.test.' or ttl != '3600' or labels != str(name.count('.')):
+            raise ValueError('unexpected privacy signature fields')
+        times = [calendar.timegm(time.strptime(t, '%Y%m%d%H%M%S')) for t in (expires, starts)]
+        if not all(0 <= t < 2**32 for t in times) or not 0 <= int(tag) < 2**16:
+            raise ValueError('invalid privacy signature time or key tag')
+        sig = struct.pack('!HBBIIIH', code, 15, int(labels), 3600, *times, int(tag))
+        sig += b'\x06secure\x04test\0' + base64.b64decode(signature, validate=True)
+        if len(sig) != 95:
+            raise ValueError('invalid privacy signature length')
+
+        def rr(number, body):
+            return struct.pack('!HHHIH', 0xc000 | owner, number, 1, 3600, len(body)) + body
+
+        return rr(code, data) + rr(46, sig)
+
+    opt = bytes.fromhex('00002904d0000080000000')
+    replies = {q: bytes.fromhex(header)+q+bytes.fromhex(body)+opt
+               for q, (header, body) in PARENT_REPLIES.items()}
+    replies[ZONE_KEY] = (bytes.fromhex('84000001000200000001') + ZONE_KEY +
+                         signed(12, 'secure.test.', 'DNSKEY', 48, b'\x01\x01\x03\x0f'+key) + opt)
+    # Compression pointers refer to the question, its zone suffix and
+    # the ns label in the authority section of the fixed A response.
+    replies[HOST_A] = (bytes.fromhex('84000001000200020003') + HOST_A +
+                       signed(12, 'load01.secure.test.', 'A', 1, bytes([192, 0, 2, 1])) +
+                       signed(19, 'secure.test.', 'NS', 2, b'\x02ns\xc0\x13') +
+                       signed(171, 'ns.secure.test.', 'A', 1, bytes([192, 0, 2, 53])) + opt)
+    return replies
+
+
+def privacy_exchanges(records, rows, role, generations):
+    # attribute() checks the full request inventory, ports and empty OPT.
+    # Opposite directions can interleave differently at each capture.
+    packets = [(pos, f) for pos, f in records if f[12:14] == b'\x08\x00']
+    cursor = 0
+    windows = []
+    for row in rows:
+        low, high = row['before'][role], row['after'][role]
+        expected = generations[0] if row['case'] in ('open', 'overlap') else generations[1]
+        requests, replies = [], []
+        pending = {}
+        complete = set()
+        used = set()
+        while cursor < len(packets) and packets[cursor][0] < high:
+            pos, frame = packets[cursor]
+            cursor += 1
+            if pos < low or pos+16+len(frame) > high:
+                raise ValueError('recursive exchange outside case')
+            if frame[26:30] == SOURCE:
+                question = frame[54:-11]
+                key = frame[34:38]+frame[42:44]
+                if (question not in expected or key in used or question in pending.values() or
+                        (question != REFERRAL and REFERRAL not in complete) or
+                        (question == ZONE_KEY and HOST_A not in complete) or
+                        (question == CHILD_AAAA and CHILD_A not in complete)):
+                    raise ValueError('ambiguous or premature recursive request')
+                used.add(key)
+                pending[key] = question
+                requests.append(frame)
+            else:
+                key = frame[36:38]+frame[34:36]+frame[42:44]
+                question = pending.pop(key, None)
+                if question is None or frame[44:] != expected[question]:
+                    raise ValueError('unmatched recursive authority reply')
+                complete.add(question)
+                replies.append(frame)
+        if pending:
+            raise ValueError('incomplete recursive exchange')
+        windows.append((requests, replies))
+    if cursor != len(packets):
+        raise ValueError('extra recursive traffic')
+    return windows
+
+
 def authority_answers(records, rows, cases):
     # Keep the actual NSD response that supplied the filtered RRset.
     # Match the reverse UDP tuple, ID and question on the same link.
@@ -891,6 +1003,8 @@ def read_sensor(root, stem, expected):
 def check_sensors(work, report, cases):
     views = []
     exchanges = []
+    if report.get('mode') == 'privacy':
+        generations = [privacy_replies(work, report, rotated) for rotated in (False, True)]
     for role in SENSORS:
         root = work / role
         native, pin, log_pin = read_sensor(root, 'native', report['exports'][role])
@@ -905,6 +1019,8 @@ def check_sensors(work, report, cases):
         traffic = attribute(records, size, report['observations'], cases, role)
         if report.get('mode') == 'private':
             exchanges.append(private_exchanges(records, report['observations'], cases, role))
+        elif report.get('mode') == 'privacy':
+            exchanges.append(privacy_exchanges(records, report['observations'], role, generations))
         assigned = sum(traffic.values(), Counter())
         if assigned != Counter(datagram(f, True) for _, f in native):
             raise ValueError('unmatched native upstream traffic')
@@ -913,7 +1029,7 @@ def check_sensors(work, report, cases):
             'pcap_sha256': pin, 'log_sha256': log_pin,
             'kernel_drops': 0, 'datagrams': len(native)}
     if exchanges and exchanges[0] != exchanges[1]:
-        raise ValueError('private authority exchanges disagree')
+        raise ValueError('authority exchanges disagree')
     if views[0] != views[1]:
         raise ValueError('per-case observations differ across link')
     return views[0], outbound, ingress
