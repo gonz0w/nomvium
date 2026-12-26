@@ -356,6 +356,60 @@ class ScopeLab(unittest.TestCase):
             with self.assertRaises(ValueError):
                 LAB.check_control_pair(first, second, lane, prefix)
 
+    def test_access_config_pin(self):
+        script = (LAB.ROOT / 'tools/native/scope80.sh').read_bytes()
+        base = script.split(b"cat > /var/scope.conf <<'EOF'\n")[1].split(b'stub-zone:')[0]
+        extra = script.split(b"cat >> /var/access.conf <<'EOF'\n")[1].split(b'EOF\n')[0]
+        self.assertEqual(LAB.hashlib.sha256(base+extra).hexdigest(), LAB.RESOLVER_CONFIG_SHA)
+
+    def test_resolver_files(self):
+        report = dict(inputs=dict(anchor='a'*64), bundle_sha256='b'*64)
+        pins = [LAB.RESOLVER_CONFIG_SHA, 'a'*64, 'b'*64]
+        output = b'command\nFILES\n'+('\n'.join(pins)).encode()
+        with mock.patch.object(LAB, 'shell', return_value=output) as shell:
+            self.assertEqual(LAB.resolver_files('tty', report), pins)
+            self.assertIn('sha256 -q /var/scope.conf /var/unbound/scope/anchor /var/peer.pem',
+                          shell.call_args.args[1])
+        for bad in [output[:-1], output+b'\nextra', output.replace(b'FILES', b'OTHER'),
+                    output.replace(b'a'*64, b'b'*64), output.replace(b'FILES', b'FILES\nFILES')]:
+            with mock.patch.object(LAB, 'shell', return_value=bad), self.assertRaises(ValueError):
+                LAB.resolver_files('tty', report)
+        stages = [dict(lane=lane, case=name, mode=mode, before=pins, after=pins)
+                  for lane in LAB.LANES
+                  for name, mode in zip(('before', 'fault', 'after'), ('valid', LAB.FAULTS[lane], 'valid'))]
+        LAB.check_resolver_stages(stages, report)
+        for bad in [stages[:-1], stages[::-1], stages+stages[:1], stages[:2]+stages[:1]+stages[3:]]:
+            with self.assertRaises(ValueError):
+                LAB.check_resolver_stages(bad, report)
+        for edge in ('before', 'after'):
+            for i in range(3):
+                changed = pins.copy()
+                changed[i] = '0'*64
+                with self.assertRaises(ValueError):
+                    LAB.check_resolver_stages(stages[:-2]+[dict(stages[-2], **{edge: changed}), stages[-1]], report)
+
+    def test_recheck_certificates(self):
+        with tempfile.TemporaryDirectory() as directory:
+            public = Path(directory)
+            ca = public / 'trusted-ca.der'
+            ca.write_bytes(b'fixture')
+            pin = LAB.digest(ca)
+            receipt = dict(der_sha256={'trusted-ca': pin, 'valid': 'leaf'}, start_utc='start', end_utc='end')
+            pem = b'-----BEGIN CERTIFICATE-----\nZml4dHVyZQ==\n-----END CERTIFICATE-----\n'
+            bundle = LAB.hashlib.sha256(pem).hexdigest()
+            with mock.patch.object(LAB, 'command', return_value=json.dumps(receipt)) as run:
+                LAB.recheck_certificates(public, receipt, bundle)
+                self.assertEqual(run.call_args.args[-4:], (str(public), pin, 'start', 'end'))
+                for bad in [dict(receipt, end_utc='later'), dict(receipt, der_sha256={'trusted-ca': pin})]:
+                    with self.assertRaises(ValueError):
+                        LAB.recheck_certificates(public, bad, bundle)
+                with self.assertRaises(ValueError):
+                    LAB.recheck_certificates(public, receipt, '0'*64)
+                for raw in [b'other', b'', bytes(16385)]:
+                    ca.write_bytes(raw)
+                    with self.assertRaises(ValueError):
+                        LAB.recheck_certificates(public, receipt, bundle)
+
     def test_tls_peer_evidence(self):
         log = b'ssl handshake cert error: Hostname mismatch'
         lines = [b'READY pin', b'ACCEPT', b'END remote error: tls: unknown certificate']

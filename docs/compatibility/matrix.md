@@ -20,7 +20,10 @@ also require port 53 evidence from both guests, zero reported kernel
 drops and agreement with each link window. These have synthetic coverage
 only. [Clock and drain checks](../testing/openbsd80-scope.md#access-clock-brackets-and-drains)
 require 64 serial samples and host drain timings across the 32 exchanges.
-The pilot lacks these measurements. Fresh native observation is pending.
+The pilot lacks these measurements. Its six public certificates passed
+[trust replay](../testing/openbsd80-scope.md#resolver-trust-across-restarts).
+Resolver file checks across all 12 stages have synthetic coverage only.
+Fresh native observation is pending.
 Product management reachability, tunnel policy, bootstrap and complete
 plaintext fallback coverage remain unqualified.
 
