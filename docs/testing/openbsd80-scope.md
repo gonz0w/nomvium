@@ -1001,3 +1001,32 @@ Matching corruption at both link endpoints also failed. These tests do
 not establish NSD segmentation or close behavior on OpenBSD. Preserve
 other layouts and retransmissions for review. An incomplete or unexpected
 exchange leaves observer coverage inconclusive.
+
+### Upstream TCP connection checks
+
+Check each endpoint's capture independently after matching the frames
+by direction. Group connections by resolver port within each process.
+Keep the VPN connection through the LAN control. Require ten distinct
+ports for each fault and one connection for each healthy process.
+For an unavailable peer, require ten serial SYN and reset pairs with
+zero SYN acknowledgement and reset sequence fields.
+
+For online attempts require a complete three-way handshake. Track both
+sequence spaces modulo 2^32. Each acknowledgement must cover all peer
+bytes seen so far in that capture. Count adjacent payload segments from
+one sender as one transfer. Check the observed order of transfers and
+standalone acknowledgements separately for certificate failure, opening
+and recovery. Keep the [TLS record checks](#tls-server-reply-windows).
+
+Either endpoint can close first. Require each FIN and its acknowledgement.
+In the observed simultaneous close, both peers send a FIN, repeat it at
+the same sequence number acknowledging the other FIN, then send final
+acknowledgements. Allow either order within each pair. Reject payloads
+during teardown. Preserve different layouts or retransmissions for review.
+
+Offline replay matched 680 TCP frames at each end of the retained pilot
+across 38 online connections and ten refused attempts. Removing or
+duplicating each frame in turn, or changing its sequence number or
+acknowledgement by one bit, failed all 5,440 trials. These checks describe
+this fixture. They cannot prove TLS authentication, continuous capture
+or absence of plaintext traffic on other links.

@@ -16,6 +16,9 @@ control reset acknowledgement checks and host command deadlines.
 [Server reply replay](../testing/openbsd80-scope.md#tls-server-reply-windows)
 also matched all 24 retained windows, including 38 server handshakes
 and the separate offline reset case.
+[Upstream TCP replay](../testing/openbsd80-scope.md#upstream-tcp-connection-checks)
+matched 680 transport frames at each endpoint, including simultaneous
+closes. It rejected all 5,440 single-frame mutations in offline replay.
 [Client link replay](../testing/openbsd80-scope.md#paired-access-client-links)
 matched 24 control refusals and 12 UDP and 12 TCP exchanges at both
 ends of the client links. [Console replay](../testing/openbsd80-scope.md#access-console-and-local-control-evidence)
