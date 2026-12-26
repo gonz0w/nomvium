@@ -646,6 +646,7 @@ def check_client_paths(work, report):
             hashes[lane].update(struct.pack('!I', len(data)) + data)
     if {lane: h.hexdigest() for lane, h in hashes.items()} != report['replay']['wire_sha256']:
         raise ValueError('analyzed messages differ from resolver capture')
+    return messages
 
 
 def warm_span(rows):
@@ -1179,6 +1180,91 @@ def plain_controls(work, guests, report, first):
         row['after'] = barriers(work)
 
 
+def access_console_bytes(path):
+    if not stat.S_ISREG(path.lstat().st_mode):
+        raise ValueError('expected regular access console')
+    with path.open('rb') as stream:
+        raw = stream.read((1 << 20)+1)
+    if not 0 < len(raw) <= 1 << 20:
+        raise ValueError('invalid access console size')
+    return raw
+
+
+def access_console(path, pin):
+    raw = access_console_bytes(path)
+    if hashlib.sha256(raw).hexdigest() != pin:
+        raise ValueError('access console drift')
+    # The guest echoes commands with CR CR LF and emits output with CR LF.
+    return re.split(rb'\r{0,2}\n', raw)
+
+
+def access_status(lines):
+    # Match the shell's background job to the process answering on the
+    # Unix socket. tcpdump can occupy an earlier job slot.
+    job = re.fullmatch(rb'\[[1-9][0-9]*\] ([1-9][0-9]*)', lines[0]) if len(lines) == 8 else None
+    if (not job or lines[1:5] != [b'version: 1.26.1', b'verbosity: 3', b'threads: 1',
+                                  b'modules: 2 [ validator iterator ]'] or
+            not re.fullmatch(rb'uptime: [0-9]+ seconds', lines[5]) or
+            lines[6] != b'options: control(namedpipe)' or
+            lines[7] != b'unbound (pid '+job[1]+b') is running...'):
+        raise ValueError('unexpected local resolver status')
+    return hashlib.sha256(b'\n'.join(lines)).hexdigest()
+
+
+def check_status_console(lines, pins):
+    observed = []
+    for i, line in enumerate(lines):
+        if line.startswith(b'unbound (pid'):
+            if i < 7 or lines[i+1:i+2] != [b'NV80_STATUS:0']:
+                raise ValueError('incomplete resolver status')
+            observed.append(access_status(lines[i-7:i+1]))
+    if (len(observed) != 3*len(LANES) or observed != pins or
+            sum(line.startswith(b'options: control') for line in lines) != len(observed)):
+        raise ValueError('resolver status receipts disagree')
+
+
+def check_client_console(lines, role, rows, cases, messages):
+    # Reconstruct the serial transcript from the matrix and captured bytes.
+    schedule = {case['case']: (i, case['client']) for i, case in enumerate(cases, 1)}
+    expected = []
+    for row in rows:
+        if row['role'] != role:
+            continue
+        lane, name = row['lane'], row['case']
+        number, client = schedule[name]
+        prefix = PREFIX[client]
+        port = row['client_port']
+        if lane.endswith('4'):
+            src = f'10.58.{prefix}.2'
+            endpoints = f'{src}:{port} 10.58.1.1:15353'
+        else:
+            src = f'fd58:{prefix}::2'
+            endpoints = f'[{src}]:{port} [fd58:1::1]:15353'
+        expected.extend([f'# /root/client {lane} {client} {number}; echo NV80_STATUS:$?'.encode(),
+                         f'CONTROL REFUSED {src}'.encode(),
+                         f'ENDPOINT {endpoints} {lane} {number}'.encode(),
+                         b'QUESTION '+base64.b64encode(messages[lane, name, 'query']),
+                         b'REPLY '+base64.b64encode(messages[lane, name, 'reply']),
+                         b'NV80_STATUS:0'])
+    markers = (b'# /root/client ', b'CONTROL ', b'ENDPOINT ', b'QUESTION ', b'REPLY ', b'# halt')
+    indexes = [i for i, line in enumerate(lines) if line.startswith(markers)]
+    if not expected or not indexes or lines[indexes[0]:indexes[-1]+1] != expected+[b'# halt']:
+        raise ValueError('client console does not match captured exchange')
+
+
+def check_access_consoles(work, report, cases, messages):
+    roles = ('resolver', 'allowed', 'denied')
+    pins = report.get('console_sha256')
+    if not isinstance(pins, dict) or set(pins) != set(roles):
+        raise ValueError('missing access consoles')
+    for role in roles:
+        lines = access_console(work / role / 'console.log', pins[role])
+        if role == 'resolver':
+            check_status_console(lines, report.get('control_status'))
+        else:
+            check_client_console(lines, role, report['observations'], cases, messages)
+
+
 def exercise_access(work, guests, report):
     upstream, resolver = guests['upstream'], guests['resolver']
     prepare_peer(work, upstream, resolver, report)
@@ -1198,6 +1284,7 @@ def exercise_access(work, guests, report):
     cases = list(csv.DictReader(raw.decode('ascii').splitlines()))
     report['observations'] = []
     report['resolver_stages'] = []
+    report['control_status'] = []
     for lane, fault in FAULTS.items():
         for mode, indexes in [('valid', range(4)), (fault, [4]), ('valid', [5])]:
             if mode != 'offline':
@@ -1206,9 +1293,10 @@ def exercise_access(work, guests, report):
             stage = dict(lane=lane, case=cases[indexes[-1]]['case'], mode=mode,
                          before=resolver_files(resolver, report))
             report['resolver_stages'].append(stage)
-            shell(resolver, 'unbound -d -c /var/scope.conf >/var/start 2>&1 </dev/null & '
-                  'pid=$!; sleep 2; kill -0 "$pid" && unbound-control -c /var/scope.conf status || '
-                  '(cat /var/start; false)')
+            status = shell(resolver, 'unbound -d -c /var/scope.conf >/var/start 2>&1 </dev/null & '
+                           'pid=$!; sleep 2; kill -0 "$pid" && unbound-control -c /var/scope.conf status || '
+                           '(cat /var/start; false)')
+            report['control_status'].append(access_status(status.splitlines()[-8:]))
             for i in indexes:
                 case = cases[i]
                 name, client = case['case'], case['client']
@@ -1659,7 +1747,8 @@ def replay_access(work, report, cases):
     report['replay'] = json.loads(command('sh', 'tools/go.sh', 'run', './tools/m1-campaign-analysis',
                                          'scope-access', str(work / 'data/cases.csv'), str(work / 'data/anchor'),
                                          report['inputs']['anchor'], start, end, str(work / 'messages')))
-    check_client_paths(work, report)
+    messages = check_client_paths(work, report)
+    check_access_consoles(work, report, cases, messages)
     before, after = control_schedule(report)
     recheck_certificates(work / 'public', report['peers'], report['bundle_sha256'])
     check_resolver_stages(report.get('resolver_stages'), report)
@@ -1846,6 +1935,9 @@ def scope(work, sockets, report, deadline, patched=False):
         raise ValueError('matrix drift on replay')
     cases = list(csv.DictReader(matrix.decode('ascii').splitlines()))
     if report['mode'] == 'access':
+        report['console_sha256'] = {
+            role: hashlib.sha256(access_console_bytes(work / role / 'console.log')).hexdigest()
+            for role in ('resolver', 'allowed', 'denied')}
         replay_access(work, report, cases)
         return
     traffic, outbound, peer = check_sensors(work, report, cases)

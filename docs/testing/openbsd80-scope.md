@@ -832,3 +832,32 @@ at both ends while holding digest checks fixed. All 48 were rejected.
 This establishes the observed refusals on the fixture's selected listener
 addresses. It cannot establish general management isolation, tunnel policy
 or coverage of all interfaces. Fresh OpenBSD qualification remains open.
+
+### Access console and local control evidence
+
+Keep the resolver and both client serial logs private. After guest shutdown
+hash each complete regular file, up to 1 MiB per console. Replay checks
+these digests before parsing. The OpenBSD shell can echo commands with
+two carriage returns before a newline. Accept LF, CR LF and CR CR LF
+line endings and preserve embedded carriage returns.
+
+For each client, reconstruct the ordered commands from the pinned case
+matrix. Require the matching source on the control refusal, both DNS
+endpoints including the captured client port, lane and row number, the
+exact base64 query and reply from the paired link and a successful shell
+status. Require the complete sequence through the halt command. This
+links each refusal to its DNS exchange without exposing raw logs.
+
+At each Unbound start, compare the job PID with the running PID returned
+by local control. Require Unbound 1.26.1, verbosity 3, one thread, validator
+and iterator in order, numeric uptime and named-pipe control. Retain a
+digest of each normalized status block. Compare all 12 in order with the
+resolver console and require successful command exits.
+
+Focused replay of the retained pilot matched 24 client exchanges and 12
+status blocks. The console and status digests were derived from the retained
+files during replay. New collection still needs an OpenBSD run. Changing
+the DNS destination port in each exchange or the job PID at any start
+failed replay. These observations do not establish authorization for other
+local callers, management reachability on other interfaces or general
+DNSSEC correctness.

@@ -460,6 +460,63 @@ class ScopeLab(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check(records)
 
+    def test_access_status(self):
+        lines = [b'[2] 123', b'version: 1.26.1', b'verbosity: 3', b'threads: 1',
+                 b'modules: 2 [ validator iterator ]', b'uptime: 2 seconds',
+                 b'options: control(namedpipe)', b'unbound (pid 123) is running...']
+        pin = LAB.access_status(lines)
+        self.assertEqual(pin, LAB.hashlib.sha256(b'\n'.join(lines)).hexdigest())
+        for i, bad in enumerate([b'[1] 124', b'version: 1.26.2', b'verbosity: 0', b'threads: 2',
+                                 b'modules: 1 [ iterator ]', b'uptime: -1 seconds',
+                                 b'options: control(ssl)', b'unbound (pid 456) is running...']):
+            with self.subTest(i=i), self.assertRaises(ValueError):
+                LAB.access_status(lines[:i]+[bad]+lines[i+1:])
+        records = (lines+[b'NV80_STATUS:0'])*12
+        LAB.check_status_console(records, [pin]*12)
+        for bad in [records[:-1], records[9:], records+records[:9], records+[b'options: control(ssl)'],
+                    records[:-1]+[b'NV80_STATUS:1']]:
+            with self.assertRaises(ValueError):
+                LAB.check_status_console(bad, [pin]*12)
+        with self.assertRaises(ValueError):
+            LAB.check_status_console(records, ['0'*64]+[pin]*11)
+
+    def test_access_client_console(self):
+        path, _, _, _ = LAB.scope_profile({'mode': 'access'})
+        cases = list(LAB.csv.DictReader(path.read_text().splitlines()))
+        messages = {('tcp6', 'wan', 'query'): b'q', ('tcp6', 'wan', 'reply'): b'r'}
+        rows = [dict(lane='tcp6', role='denied', case='wan', client_port=31000)]
+        lines = [b'boot', b'# /root/client tcp6 wan 3; echo NV80_STATUS:$?', b'CONTROL REFUSED fd58:5::2',
+                 b'ENDPOINT [fd58:5::2]:31000 [fd58:1::1]:15353 tcp6 3', b'QUESTION cQ==', b'REPLY cg==',
+                 b'NV80_STATUS:0', b'# halt', b'halted']
+
+        def check(data):
+            LAB.check_client_console(data, 'denied', rows, cases, messages)
+
+        check(lines)
+        for i in range(1, 8):
+            with self.subTest(i=i), self.assertRaises(ValueError):
+                check(lines[:i]+lines[i+1:])
+        for bad in [lines[:2]+lines[1:], lines+[lines[4]], lines[:4]+lines[4:6][::-1]+lines[6:],
+                    [line.replace(b'31000', b'32000') for line in lines],
+                    [line.replace(b'5::2', b'2::2') for line in lines],
+                    [line.replace(b'tcp6', b'udp6') for line in lines],
+                    lines[:6]+[b'NV80_STATUS:1']+lines[7:]]:
+            with self.assertRaises(ValueError):
+                check(bad)
+
+    def test_access_console_limits(self):
+        with self.assertRaises(ValueError):
+            LAB.check_access_consoles(Path('/synthetic'), {}, [], {})
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'console.log'
+            path.write_bytes(b'one\r\r\ntwo\r\nthree\rfour\n')
+            pin = LAB.digest(path)
+            self.assertEqual(LAB.access_console(path, pin)[:3], [b'one', b'two', b'three\rfour'])
+            for bad in [b'other', b'', bytes(1 << 20)+b'x']:
+                path.write_bytes(bad)
+                with self.assertRaises(ValueError):
+                    LAB.access_console(path, pin if bad == b'other' else LAB.digest(path))
+
     def test_access_config_pin(self):
         script = (LAB.ROOT / 'tools/native/scope80.sh').read_bytes()
         base = script.split(b"cat > /var/scope.conf <<'EOF'\n")[1].split(b'stub-zone:')[0]
