@@ -1522,6 +1522,84 @@ class ScopeLab(unittest.TestCase):
                 rows.append(row)
         return records, rows, offset
 
+    def test_privacy_reply_fixtures(self):
+        with tempfile.TemporaryDirectory() as d:
+            work = Path(d)
+            data = work / 'data'
+            data.mkdir()
+            report = {'inputs': {}}
+            generations = []
+            for rotated in (False, True):
+                key = base64.b64encode(bytes([1+rotated])*32).decode()
+                sig = base64.b64encode(bytes([3+rotated])*64).decode()
+                anchor = f'secure.test. 3600 IN DNSKEY 257 3 15 {key}'
+                lines = [anchor]
+                for name, kind in [('secure.test.', 'DNSKEY'), ('load01.secure.test.', 'A'),
+                                   ('secure.test.', 'NS'), ('ns.secure.test.', 'A')]:
+                    lines.append(f'{name} 3600 IN RRSIG {kind} 15 {name.count(".")} 3600 '
+                                 f'20261227000000 20261224000000 7 secure.test. {sig}')
+                for filename, body in [('next-anchor' if rotated else 'anchor', anchor),
+                                       ('next.zone' if rotated else 'secure.zone', '\n'.join(lines))]:
+                    (data / filename).write_text(body+'\n')
+                    report['inputs'][filename] = LAB.digest(data / filename)
+                replies = LAB.privacy_replies(work, report, rotated)
+                generations.append(replies)
+                self.assertEqual([len(replies[q])+2 for q in (LAB.REFERRAL, LAB.CHILD_A, LAB.CHILD_AAAA,
+                                                              LAB.HOST_A, LAB.ZONE_KEY)], [76, 88, 89, 417, 195])
+                self.assertEqual(replies[LAB.ZONE_KEY][43:75], base64.b64decode(key))
+                self.assertEqual(replies[LAB.HOST_A][-75:-11], base64.b64decode(sig))
+            for q in generations[0]:
+                self.assertEqual(generations[0][q] == generations[1][q], q in LAB.PARENT_REPLIES)
+            (data / 'next-anchor').write_bytes((data / 'anchor').read_bytes())
+            with self.assertRaisesRegex(ValueError, 'changed privacy'):
+                LAB.privacy_replies(work, report, True)
+            report['inputs']['next-anchor'] = LAB.digest(data / 'next-anchor')
+            with self.assertRaisesRegex(ValueError, 'differs from anchor'):
+                LAB.privacy_replies(work, report, True)
+
+    def test_privacy_exchange_order(self):
+        # Use short stand-ins for the separately tested reply templates.
+        questions = (LAB.REFERRAL, LAB.HOST_A, LAB.CHILD_A, LAB.CHILD_AAAA, LAB.ZONE_KEY, LAB.ZONE_KEY)
+        generations = [{q: q+(b'' if q in LAB.PARENT_REPLIES else bytes([i])) for q in questions}
+                       for i in range(2)]
+
+        def exchange(i, generation=1):
+            q = questions[i]
+            ports = struct.pack('!HH', 32000+i, 15454 if q in LAB.PARENT_REPLIES else 53)
+            prefix = bytes(12)+b'\x08\x00'+bytes(12)
+            query = prefix+LAB.SOURCE+LAB.AUTHORITY+ports+bytes(4)+bytes([0, i])+bytes(10)+q+bytes(11)
+            reply = prefix+LAB.AUTHORITY+LAB.SOURCE+ports[2:]+ports[:2]+bytes(4)+bytes([0, i])+generations[generation][q]
+            return query, reply
+
+        def check(frames, stage='stale', cut=0):
+            records, pos = [], 24
+            for frame in frames:
+                records.append((pos, frame))
+                pos += 16+len(frame)
+            row = dict(case=stage, before={'resolver': 24}, after={'resolver': pos-cut})
+            return LAB.privacy_exchanges(records, [row], 'resolver', generations)
+
+        referral, host, address, ipv6, key, retry = map(exchange, range(6))
+        start = [*referral, host[0], *address]
+        normal = [*start, host[1], ipv6[0], key[0], ipv6[1], key[1], *retry]
+        interleaved = [*start, ipv6[0], host[1], key[0], ipv6[1], key[1], *retry]
+        self.assertEqual(check(normal), check(interleaved))
+        reordered = [*referral, host[0], address[0], host[1], address[1], *normal[6:]]
+        self.assertNotEqual(check(normal), check(reordered))
+        for bad in (normal[:-1], normal+[retry[1]], [referral[0], *host, referral[1]],
+                    [*referral, host[0], *key, host[1]], [*referral, address[0], *ipv6, address[1]],
+                    normal[:-3]+[retry[0], key[1], retry[1]], normal[:-2]+list(key),
+                    normal[:-1]+[key[1]], normal[:-1]+[exchange(5, 0)[1]],
+                    start+[exchange(1, 0)[1]]+normal[6:]):
+            with self.assertRaises(ValueError):
+                check(bad)
+        with self.assertRaises(ValueError):
+            check(normal, cut=1)
+        for stage in ('open', 'overlap'):
+            check([*referral, *exchange(1, 0), *exchange(4, 0)], stage)
+            with self.assertRaises(ValueError):
+                check(normal, stage)
+
     def test_recursive_privacy(self):
         path, pin, analyzer, count = LAB.scope_profile({'mode': 'privacy'})
         self.assertEqual((LAB.digest(path), analyzer, count), (pin, 'scope-privacy', 40))

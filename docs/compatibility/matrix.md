@@ -87,7 +87,10 @@ The [patched OpenBSD 8.0 pilot](../testing/openbsd80-scope.md#recursive-privacy-
 observed minimized questions at a synthetic parent, no forwarded client
 subnet and authenticated recovery after a stale static anchor and a
 validator date fault. All four transports passed. This covers one
-delegation, two local trust anchors and process log checks. Public root
+delegation, two local trust anchors and process log checks.
+[Recursive reply replay](../testing/openbsd80-scope.md#recursive-reply-and-rotation-checks)
+matched 200 pairs at each end of two retained runs and rejected 416
+cross-generation substitutions. Fresh native checks remain open. Public root
 operation, automated trust maintenance, system clock recovery, encrypted
 forwarders and deployment retention remain open.
 

@@ -287,6 +287,38 @@ Pass privacy.csv and the first anchor in the usual positions. Retain
 A message-only pass cannot establish delegation traffic, logging,
 reload history or clock calibration.
 
+### Recursive reply and rotation checks
+
+Use both QEMU link captures after checking the outgoing question
+inventory and the native sensors. Within each case, match every UDP
+reply to a pending request by reversed ports and transaction ID.
+Require a distinct tuple and ID combination for each attempt. Compare
+the ordered requests and ordered replies separately at both ends.
+Independent lookups can overlap, so a request and an unrelated reply
+can switch places between captures.
+
+Require the parent referral before further lookups, the child host A
+response before the DNSKEY question and the server address A response
+before its AAAA lookup. Finish each DNSKEY attempt before retrying.
+No pending exchange may cross a case boundary. Refused clients must
+leave both directions quiet.
+
+Compare the complete parent referral, glue, A and negative AAAA
+responses with the pinned NSD layout. Rebuild the expected child A and
+DNSKEY replies from the fixed records and the public signatures in the
+digest-checked zone. Match its DNSKEY to the corresponding anchor.
+Use the first zone for opening and overlap, then the rotated zone even
+when the resolver has reverted to the stale anchor or advanced its
+validation date. Keep the separate Go signature and client checks.
+Matching wire bytes alone cannot establish which anchors Unbound loaded.
+
+Offline replay of two retained successful pilots matched 200 pairs per
+capture, 40 client exchanges and eight fault inputs per run. Both ends
+of both runs rejected 7,616 changes in total, including 416 substitutions
+of the other generation's signed responses. These are repeat checks of
+existing captures. Preserve changed delegation behavior, timing or wire
+layouts for review. Fresh native qualification remains open.
+
 ### Visibility and retention
 
 The lab checks the effective defaults for query and reply logging
