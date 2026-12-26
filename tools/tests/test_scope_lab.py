@@ -257,10 +257,13 @@ class ScopeLab(unittest.TestCase):
                 self.assertEqual(tty, guests[role])
                 self.assertIn(f"-i {interface} -w /var/path.pcap '(udp or tcp) and port 53'", command)
                 self.assertIn('kill -0 "$sensor"', command)
+                self.assertTrue(command.endswith(
+                    f"&& echo SENSOR_READY \"$sensor\" {interface} '(udp or tcp) and port 53'"))
             LAB.stop_sensors(root, guests, report)
             self.assertEqual(len(calls), 6)
             for i, (role, tty) in enumerate(guests.items()):
-                self.assertEqual(calls[2+i*2], (tty, 'kill -INT "$sensor" && wait "$sensor"'))
+                self.assertEqual(calls[2+i*2], (tty, 'kill -INT "$sensor" && wait "$sensor"'
+                                                     ' && echo SENSOR_STOPPED "$sensor"'))
                 self.assertIn('sha256 -q /var/path.pcap', calls[3+i*2][1])
                 self.assertEqual((root / role / 'native.pcap').read_bytes(), tty.encode())
                 self.assertEqual(report['exports'][role]['pcap'], LAB.digest(root / role / 'native.pcap'))
@@ -270,6 +273,43 @@ class ScopeLab(unittest.TestCase):
             self.assertIn("vport0 -w /var/client.pcap 'port 15353'", calls[0][1])
             for _, command in calls[1:]:
                 self.assertIn("'ip and src host 10.58.3.1 and dst host 10.58.3.2'", command)
+
+    def test_sensor_console(self):
+        ok = b'NV80_STATUS:0'
+        raw = b'capture'
+        pin = LAB.hashlib.sha256(raw).hexdigest()
+        for role, interface in [('resolver', 'vio2'), ('upstream', 'vio0')]:
+            banner = f'tcpdump: listening on {interface}, link-type EN10MB'.encode()
+            log = [banner, b'', b'8 packets received by filter', b'0 packets dropped by kernel']
+            pins = dict(log=LAB.hashlib.sha256(b'\n'.join(log)+b'\n').hexdigest(), pcap=pin)
+            start = [b'[2] 321', f'SENSOR_READY 321 {interface} (udp or tcp) and port 53'.encode(), ok]
+            clocks = [b'BARRIER 101', ok, b'BARRIER 205', ok, b'BARRIER 311', ok]
+            stop = [b'SENSOR_STOPPED 321', ok]
+            export = [b'EXPORT_BEGIN', *log, b'EXPORT_DATA', pin.encode(), raw.hex().encode(), b'EXPORT_END', ok]
+            lines = start+clocks+stop+export
+            LAB.check_sensor_console(lines, role, pins)
+            for i in (0, 1, 2, *range(len(start+clocks), len(lines))):
+                with self.subTest(role=role, i=i), self.assertRaises(ValueError):
+                    LAB.check_sensor_console(lines[:i]+lines[i+1:], role, pins)
+            for bad in (start+lines, lines+stop, lines+export, start+stop+export,
+                        clocks[:2]+start+clocks[2:]+stop+export,
+                        start+clocks[:-2]+stop+clocks[-2:]+export, start+clocks+export+stop,
+                        [b'[1] 322']+lines[1:], [start[0], start[1].replace(b'53', b'54')]+lines[2:],
+                        start+clocks+[b'SENSOR_STOPPED 320', ok]+export,
+                        start[:2]+[b'NV80_STATUS:1']+lines[3:],
+                        start+clocks+stop[:1]+[b'NV80_STATUS:1']+export,
+                        lines[:-1]+[b'NV80_STATUS:1']):
+                with self.assertRaises(ValueError):
+                    LAB.check_sensor_console(bad, role, pins)
+            for key in pins:
+                with self.assertRaises(ValueError):
+                    LAB.check_sensor_console(lines, role, {**pins, key: '0'*64})
+            # Even a matching digest cannot justify the wrong listening interface.
+            wrong = banner.replace(interface.encode(), b'vio9')
+            altered = LAB.hashlib.sha256(b'\n'.join([wrong, *log[1:]])+b'\n').hexdigest()
+            with self.assertRaises(ValueError):
+                LAB.check_sensor_console([wrong if l == banner else l for l in lines], role,
+                                         dict(pins, log=altered))
 
     def test_plain_sensor_replay(self):
         # Independent guest clocks. Only the relative order on each guest matters.

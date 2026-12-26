@@ -958,3 +958,26 @@ missing or repeated blocks and modified message files. Fresh OpenBSD
 collection must still confirm the command echo, response layout, packet
 visibility and timing. The direct probes cannot establish the absence of
 fallback on other paths.
+
+### Capture jobs and serial exports
+
+For access runs, record the tcpdump job PID, interface and selected
+filter after the startup liveness check on each guest. Match the PID
+with the shell job line. Require successful startup before the first
+clock sample. After the last sample, signal the same PID with SIGINT
+and record it again only after a successful wait. Require successful
+command exits and exactly one subsequent export on each console.
+
+Replay the console export with the same 48 KiB capture limit and guest
+digest check used at collection. Check the tcpdump listening line for
+the expected Ethernet interface and match both log and capture digests
+to the [guest capture evidence](#guest-captures-for-plaintext-controls).
+The filter receipt records the requested expression. It cannot establish
+the active kernel filter or continuous observation by itself.
+
+A separate non-access run supplied two retained console exports. Each
+matched its saved log and 124-frame capture. With simulated job markers,
+replay rejected an early stop, a premature export, a different job PID
+and a failed export on both guests. The access pilot lacks these records.
+Fresh OpenBSD collection, loss calibration and wider egress coverage
+remain outstanding.
