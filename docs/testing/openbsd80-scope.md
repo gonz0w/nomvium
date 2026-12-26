@@ -861,3 +861,29 @@ the DNS destination port in each exchange or the job PID at any start
 failed replay. These observations do not establish authorization for other
 local callers, management reachability on other interfaces or general
 DNSSEC correctness.
+
+### VPN cache and guest refusal
+
+For each lane of the access matrix, take an empty-cache control after
+Unbound starts and before the VPN query. Use the Unix socket to save
+three more dumps after the VPN answer, guest refusal and WAN refusal.
+Apply the [cache checks](#resolver-timing-and-cache-checks) to these 16
+files. Each dump must fit 16 KiB. The signed opening message and RRset
+must remain present with positive, nonincreasing TTLs. The cold WAN
+name must stay absent. Preserve unexpected results for review.
+
+Charge the entire host interval from the start of the VPN command
+through completion of the guest command, including the intervening dump.
+Round each duration up to microseconds. Use the largest value with
+`scope-access --host-span-us` after the usual message arguments.
+Require both the opening A and RRSIG TTLs and the minimum TTL in the
+first warm dump to meet the [whole-second margin](#client-path-and-ttl-checks).
+The sampled cache cannot exclude eviction or restart between readings.
+
+Offline replay of the 24-case pilot measured 704549, 413508, 429361 and
+387654 microseconds for udp4, tcp4, udp6 and tcp6. The retained wire
+messages met the two-second floor. Lowering either opening TTL to one
+second on any lane failed replay. The pilot lacks access cache exports.
+Synthetic dumps using the retained zone and an intercepted command
+sequence exercise the checks. Native collection and continuous cache
+residency remain unverified.

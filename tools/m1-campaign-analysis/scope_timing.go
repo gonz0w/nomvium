@@ -73,10 +73,10 @@ func loadScopeTiming(path, digest, errorUS string, trust *referenceTrust, cases 
 				return nil, fmt.Errorf("%s-%s discontinuous window or ambiguous exchange timing", transport, c.id)
 			}
 			previousEnd = end
-			switch c.id {
-			case "open":
+			switch {
+			case openingCase(c.id):
 				openingQuery = query
-			case "deny-warm":
+			case c.id == "deny-warm" || c.id == "guest":
 				// Charging the entire opening exchange covers time before the
 				// resolver emitted the reply. Reserve one further whole TTL tick.
 				lane.OpeningToDeniedMaxUS = query - openingQuery + 2*uncertainty

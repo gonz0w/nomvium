@@ -718,6 +718,11 @@ class ScopeLab(unittest.TestCase):
                 rows.append(dict(case=case, lane=lane, start_ns=start, end_ns=start+1001,
                                  drained_ns=start+1500))
         self.assertEqual(LAB.warm_span(rows), dict.fromkeys(LAB.LANES, 4))
+        clients = [dict(row, case='vpn' if row['case'] == 'open' else 'guest') for row in rows]
+        self.assertEqual(LAB.warm_span(clients, access=True), dict.fromkeys(LAB.LANES, 4))
+        for bad in (clients[1:], clients[:-1], clients[::-1], rows, clients[:1]+clients):
+            with self.assertRaises(ValueError):
+                LAB.warm_span(bad, access=True)
         for bad in (rows[1:], rows[:-1], rows[::-1]):
             with self.assertRaises(ValueError):
                 LAB.warm_span(bad)
@@ -774,6 +779,42 @@ class ScopeLab(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'analyzed messages'):
             check(pair)
 
+    def test_access_cache_collection(self):
+        events = []
+
+        def shell(tty, command):
+            if command.startswith('/root/client ') and tty in ('allowed', 'denied'):
+                events.append(command.split()[2])
+                return b'QUESTION '+base64.b64encode(bytes(12))+b'\nREPLY '+base64.b64encode(bytes(12))
+            if 'dump_cache' in command:
+                events.append('snapshot')
+                return b'echo CACHE_BEGIN\nCACHE_BEGIN\ncache'
+            return b'echo LOG\nLOG\nlog'
+
+        guests = {role: role for role in ('resolver', 'upstream', 'allowed', 'denied')}
+        with tempfile.TemporaryDirectory() as directory, LAB.ExitStack() as stack:
+            work = Path(directory)
+            for name in ('data', 'resolver', 'upstream'):
+                (work / name).mkdir()
+            matrix = LAB.scope_profile({'mode': 'access'})[0]
+            (work / 'data/cases.csv').write_bytes(matrix.read_bytes())
+            for name in ('prepare_peer', 'plain_controls', 'start_sensors', 'stop_sensors',
+                         'barriers', 'resolver_files', 'access_status'):
+                stack.enter_context(mock.patch.object(LAB, name))
+            stack.enter_context(mock.patch.object(LAB.time, 'sleep'))
+            stack.enter_context(mock.patch.object(LAB, 'clock_sample', return_value=(1, [1, 2])))
+            stack.enter_context(mock.patch.object(LAB, 'shell', side_effect=shell))
+            report = {}
+            LAB.exercise_access(work, guests, report)
+            self.assertEqual(events, ['snapshot', 'vpn', 'snapshot', 'guest', 'snapshot',
+                                      'wan', 'snapshot', 'lan', 'lan', 'lan']*4)
+            self.assertEqual(set(report['cache']), {f'{lane}-{stage}.cache' for lane in LAB.LANES
+                                                    for stage in ('cold', 'vpn', 'guest', 'wan')})
+            with mock.patch.object(LAB, 'shell', return_value=b'echo\nCACHE_BEGIN\n'+bytes(16385)):
+                with self.assertRaisesRegex(ValueError, 'export size'):
+                    LAB.snapshot(work, 'resolver', report, 'udp4', 'extra')
+            self.assertFalse((work / 'resolver/udp4-extra.cache').exists())
+
     def test_cache_snapshots(self):
         empty = b'START_RRSET_CACHE\nEND_RRSET_CACHE\nSTART_MSG_CACHE\nEND_MSG_CACHE\nEOF'
         sig = 'IN RRSIG A 15 3 3600 20270101 20260101 7 secure.test. fixture'
@@ -809,6 +850,24 @@ class ScopeLab(unittest.TestCase):
             report['cache'][path.name] = LAB.digest(path)
             with self.assertRaisesRegex(ValueError, 'refreshed'):
                 LAB.verify_cache(work, report)
+
+            report.update(mode='access', cache={}, replay={'minimum_opening_ttl_s': 90})
+            for lane in LAB.LANES:
+                for stage in ('cold', 'vpn', 'guest', 'wan'):
+                    path = work / 'resolver' / f'{lane}-{stage}.cache'
+                    path.write_bytes(empty if stage == 'cold' else warm)
+                    report['cache'][path.name] = LAB.digest(path)
+            LAB.verify_cache(work, report)
+            self.assertEqual(report['cache_min_ttl_s']['tcp6'], dict(vpn=90, guest=90, wan=90))
+            report['replay']['minimum_opening_ttl_s'] = 91
+            with self.assertRaisesRegex(ValueError, 'lifetime'):
+                LAB.verify_cache(work, report)
+            report['replay']['minimum_opening_ttl_s'] = 90
+            for bad in (empty, warm.replace(b'90', b'91'), warm.replace(b'load01', b'load02')):
+                path.write_bytes(bad)
+                report['cache'][path.name] = LAB.digest(path)
+                with self.assertRaises(ValueError):
+                    LAB.verify_cache(work, report)
 
     def test_sensor_export(self):
         raw = b'pcap\x00'

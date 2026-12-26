@@ -88,7 +88,7 @@ func testScopeObservations(t *testing.T, baseArgs []string, cases []scopeCase, f
 		{"crosses opening boundary", 1, 3, fmt.Sprint(trust.start.UnixMicro() + 49)},
 		{"ambiguous query and reply", 1, 4, fmt.Sprint(trust.start.UnixMicro() + 200)},
 		{"reply reaches window end", 1, 4, fmt.Sprint(trust.start.UnixMicro() + 10_000_000 - 50)},
-		{"outside signed interval", 48, 5, fmt.Sprint(trust.end.UnixMicro() + 1)},
+		{"outside signed interval", len(rows) - 1, 5, fmt.Sprint(trust.end.UnixMicro() + 1)},
 		{"wrong query", 3, 6, rows[2][6]},
 		{"wrong reply", 4, 7, rows[3][7]},
 	} {

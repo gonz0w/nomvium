@@ -33,6 +33,11 @@ type scopeCase struct {
 	outcome string
 }
 
+// The access matrix primes the signed opening name from the VPN prefix.
+func openingCase(id string) bool {
+	return id == "open" || id == "vpn"
+}
+
 func loadScopeCases(path string) ([]scopeCase, error) {
 	return loadMatrix(path, scopeMatrixDigest)
 }
@@ -58,7 +63,7 @@ func loadMatrix(path, pin string) ([]scopeCase, error) {
 		if want.authenticated {
 			want.originalTTL = referenceOriginalTTL
 		}
-		if row[0] == "open" {
+		if openingCase(row[0]) {
 			want.minimumTTL = 1
 		}
 		if want.negative {
@@ -125,7 +130,7 @@ func scopeClients(args []string, out io.Writer, mode string) error {
 			return errors.New("invalid host observation interval")
 		}
 	} else if len(args) != 6 && (len(args) != 10 || args[6] != "--observations") {
-		return errors.New("usage: scope-clients|scope-private MATRIX ANCHOR ANCHOR_SHA256 START_UTC END_UTC DIRECTORY [--observations CSV SHA256 CLOCK_ERROR_US | --host-span-us MAX_US]")
+		return errors.New("usage: scope-clients|scope-private|scope-access MATRIX ANCHOR ANCHOR_SHA256 START_UTC END_UTC DIRECTORY [--observations CSV SHA256 CLOCK_ERROR_US | --host-span-us MAX_US]")
 	}
 	pin, kind := scopeMatrixDigest, "scope_client_messages"
 	if mode == "scope-access" {
@@ -213,11 +218,11 @@ func scopeClients(args []string, out io.Writer, mode string) error {
 				if observation.queryHash != fmt.Sprintf("%x", sha256.Sum256(q)) || observation.replyHash != fmt.Sprintf("%x", sha256.Sum256(r)) {
 					return fmt.Errorf("%s: observed message digest mismatch", stem)
 				}
-				if c.id == "open" {
+				if openingCase(c.id) {
 					c.want.minimumTTL = lane.MinimumOpeningTTL
 				}
 			}
-			if hostSpan > 0 && c.id == "open" {
+			if hostSpan > 0 && openingCase(c.id) {
 				c.want.minimumTTL = hostSpan/1_000_000 + 2
 			}
 			if c.outcome == "TLSFAIL" {

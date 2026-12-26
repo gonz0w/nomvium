@@ -649,9 +649,10 @@ def check_client_paths(work, report):
     return messages
 
 
-def warm_span(rows):
+def warm_span(rows, *, access=False):
     # Charge the entire host interval from before the opening command
     # through the denied answer. No cross-guest timestamp subtraction.
+    first, denied = ('vpn', 'guest') if access else ('open', 'deny-warm')
     spans = {}
     previous = 0
     opening = None
@@ -659,14 +660,16 @@ def warm_span(rows):
         if not previous <= row['start_ns'] < row['end_ns'] <= row['drained_ns']:
             raise ValueError('inconsistent host timing')
         previous = row['drained_ns']
-        if row['case'] == 'open':
+        if row['case'] == first:
+            if opening or row['lane'] in spans:
+                raise ValueError('duplicate warm opening')
             opening = (row['lane'], row['start_ns'])
-        if row['case'] == 'deny-warm':
+        if row['case'] == denied:
             if not opening or opening[0] != row['lane'] or row['lane'] in spans:
                 raise ValueError('missing opening or duplicate denial')
             spans[row['lane']] = (row['end_ns']-opening[1]+999)//1000
             opening = None
-    if list(spans) != list(LANES):
+    if opening or list(spans) != list(LANES):
         raise ValueError('incomplete warm observations')
     return spans
 
@@ -882,17 +885,21 @@ def verify_cache(work, report):
         raise ValueError('signed zone changed')
     signature, = [line.split()[2:] for line in zone.read_text('ascii').splitlines()
                   if line.startswith('load01.secure.test. 3600 IN RRSIG A ')]
+    access = report.get('mode') == 'access'
+    stages = ('cold', 'vpn', 'guest', 'wan') if access else ('cold', 'open', 'deny-warm', 'deny-cold')
     result = {}
     for lane in LANES:
         result[lane] = {}
         previous = None
-        for stage in ('cold', 'open', 'deny-warm', 'deny-cold'):
+        for stage in stages:
             name = f'{lane}-{stage}.cache'
             with (work / 'resolver' / name).open('rb') as file:
                 raw = file.read(16385)
             if len(raw) > 16384 or hashlib.sha256(raw).hexdigest() != report['cache'][name]:
                 raise ValueError('cache export changed or oversized')
             current = cache_entry(raw, stage == 'cold', signature, report.get('mode') == 'privacy')
+            if stage == 'vpn' and min(current) < report['replay']['minimum_opening_ttl_s']:
+                raise ValueError('insufficient VPN cache lifetime')
             if previous and any(a < b for a, b in zip(previous, current)):
                 raise ValueError('opening refreshed')
             if current:
@@ -1042,6 +1049,8 @@ def peer_windows(rows, peer, traffic, timing):
 def snapshot(work, tty, report, lane, stage):
     output = shell(tty, 'echo CACHE_BEGIN && unbound-control -c /var/scope.conf dump_cache')
     _, raw = output.split(b'\nCACHE_BEGIN\n')
+    if not 0 < len(raw) <= 16384:
+        raise ValueError('invalid cache export size')
     name = f'{lane}-{stage}.cache'
     with (work / 'resolver' / name).open('xb') as file:
         file.write(raw)
@@ -1297,6 +1306,8 @@ def exercise_access(work, guests, report):
                            'pid=$!; sleep 2; kill -0 "$pid" && unbound-control -c /var/scope.conf status || '
                            '(cat /var/start; false)')
             report['control_status'].append(access_status(status.splitlines()[-8:]))
+            if indexes[0] == 0:
+                snapshot(work, resolver, report, lane, 'cold')
             for i in indexes:
                 case = cases[i]
                 name, client = case['case'], case['client']
@@ -1314,6 +1325,8 @@ def exercise_access(work, guests, report):
                 row['drained_ns'] = time.monotonic_ns()
                 row['end_us'], row['peer_end'] = clock_sample(upstream, resolver)
                 row['after'] = barriers(work)
+                if name in ('vpn', 'guest', 'wan'):
+                    snapshot(work, resolver, report, lane, name)
             shell(resolver, 'kill -TERM "$pid" && wait "$pid"')
             stage['after'] = resolver_files(resolver, report)
             # Include final TLS records on process shutdown in this stage.
@@ -1744,9 +1757,12 @@ def replay_access(work, report, cases):
     start, end = report['interval']
     if not report['peers']['start_utc'] <= start < end <= report['peers']['end_utc']:
         raise ValueError('outside verified certificate window')
+    report['host_spans_us'] = warm_span(report['observations'], access=True)
     report['replay'] = json.loads(command('sh', 'tools/go.sh', 'run', './tools/m1-campaign-analysis',
                                          'scope-access', str(work / 'data/cases.csv'), str(work / 'data/anchor'),
-                                         report['inputs']['anchor'], start, end, str(work / 'messages')))
+                                         report['inputs']['anchor'], start, end, str(work / 'messages'),
+                                         '--host-span-us', str(max(report['host_spans_us'].values()))))
+    verify_cache(work, report)
     messages = check_client_paths(work, report)
     check_access_consoles(work, report, cases, messages)
     before, after = control_schedule(report)
