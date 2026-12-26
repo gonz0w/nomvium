@@ -412,23 +412,31 @@ class ScopeLab(unittest.TestCase):
 
     def test_tls_peer_evidence(self):
         log = b'ssl handshake cert error: Hostname mismatch'
-        lines = [b'READY pin', b'ACCEPT', b'END remote error: tls: unknown certificate']
+        lines = [b'READY pin', b'ACCEPT', b'SELECT pin', b'END remote error: tls: unknown certificate']
         LAB.check_peer(lines, log, 'wrong-name', 'pin', 'fault', 1)
-        for bad in (lines[:-1], lines + [b'FRAME 128'], lines + [b'DNS AAAA'], [b'READY other'] + lines[1:]):
+        repeated = lines + lines[1:]
+        LAB.check_peer(repeated, log*2, 'wrong-name', 'pin', 'fault', 2)
+        for event in (b'SELECT other', b'HANDSHAKE 0304 resumed=false', b'ACCEPT'):
+            with self.assertRaises(ValueError):
+                LAB.check_peer(repeated[:-2]+[event, repeated[-1]], log*2, 'wrong-name', 'pin', 'fault', 2)
+        for bad in (lines[:-1], lines[:2]+lines[3:], lines + [b'FRAME 128'], lines + [b'DNS AAAA'], [b'READY other'] + lines[1:]):
             with self.assertRaises(ValueError):
                 LAB.check_peer(bad, log, 'wrong-name', 'pin', 'fault', 1)
         with self.assertRaises(ValueError):
             LAB.check_peer(lines, log, 'wrong-ca', 'pin', 'fault', 1)
-        healthy = [b'READY pin', b'ACCEPT', b'HANDSHAKE']
+        healthy = [b'READY pin', b'ACCEPT', b'SELECT pin', b'HANDSHAKE 0304 resumed=false']
         for name, kind in [('load05.secure.test.', 1), ('secure.test.', 48)]:
             data = b'ID' + LAB.padded_question(name, kind)
             self.assertEqual(len(data), 128)
             healthy.extend([b'FRAME 128', b'DNS '+base64.b64encode(data)])
         LAB.check_peer(healthy, b'', 'valid', 'pin', 'after', 1)
         for bad in (healthy + [b'FRAME 12'], healthy + [b'END invalid question size'],
-                    healthy[:3] + healthy[5:] + healthy[3:5],
+                    healthy[:3] + [b'HANDSHAKE 0304 resumed=true'] + healthy[4:],
+                    healthy[:3] + [b'HANDSHAKE 0303 resumed=false'] + healthy[4:],
+                    healthy[:2] + [b'SELECT other'] + healthy[3:], healthy[:2] + healthy[3:],
+                    healthy[:4] + healthy[6:] + healthy[4:6],
                     healthy[:1] + healthy[2:3] + healthy[1:2] + healthy[3:],
-                    healthy[:3] + healthy[4:5] + healthy[3:4] + healthy[5:]):
+                    healthy[:4] + healthy[5:6] + healthy[4:5] + healthy[6:]):
             with self.assertRaises(ValueError):
                 LAB.check_peer(bad, b'', 'valid', 'pin', 'after', 1)
         healthy[-1] = b'DNS '+base64.b64encode(data[:-1]+b'x')

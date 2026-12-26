@@ -1217,24 +1217,26 @@ def padded_question(name, kind):
 def check_peer(lines, log, mode, pin, stage, connects):
     if not lines or lines[0] != b'READY '+pin.encode() or not connects or lines.count(b'ACCEPT') != connects:
         raise ValueError('missing peer identity or connection')
+    selected = b'SELECT '+pin.encode()
     if mode != 'valid':
         reason = {'wrong-name': b'Hostname mismatch', 'wrong-ca': b'unable to get local issuer certificate',
                   'expired': b'certificate has expired'}[mode]
         if log.count(b'ssl handshake cert error: '+reason) != connects:
             raise ValueError('unconfirmed certificate failure')
-        if (len(lines) != 1+2*connects or lines[1::2] != [b'ACCEPT']*connects or
-                not all(line.startswith(b'END remote error: tls: ') for line in lines[2::2])):
+        if (len(lines) != 1+3*connects or lines[1::3] != [b'ACCEPT']*connects or
+                lines[2::3] != [selected]*connects or
+                not all(line.startswith(b'END remote error: tls: ') for line in lines[3::3])):
             raise ValueError('unexpected session during certificate failure')
         return
     first = 'load01' if stage == 'before' else 'load05'
     expected = [padded_question(first+'.secure.test.', 1), padded_question('secure.test.', 48)]
     if stage == 'before':
         expected.append(padded_question('load03.secure.test.', 1))
-    if (connects != 1 or lines[1:3] != [b'ACCEPT', b'HANDSHAKE'] or
-            lines[3::2] != [b'FRAME 128']*len(expected) or len(lines) != 3+2*len(expected)):
+    if (connects != 1 or lines[1:4] != [b'ACCEPT', selected, b'HANDSHAKE 0304 resumed=false'] or
+            lines[4::2] != [b'FRAME 128']*len(expected) or len(lines) != 4+2*len(expected)):
         raise ValueError('unexpected healthy peer transcript')
     questions = []
-    for line in lines[4::2]:
+    for line in lines[5::2]:
         if not line.startswith(b'DNS '):
             raise ValueError('missing decrypted question')
         questions.append(base64.b64decode(line[4:], validate=True)[2:])

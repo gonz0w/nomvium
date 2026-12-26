@@ -754,3 +754,27 @@ a temporary copy failed verification. The pilot lacks stage readings.
 Synthetic checks cover file drift and stage order. Boundary readings
 cannot establish which bytes the process loaded or exclude changes
 between readings. Native observation and TLS-01 qualification remain open.
+
+### Per-connection certificate selection
+
+For each accepted connection, the peer logs the SHA-256 digest of the
+public leaf selected by the TLS callback. Require one matching selection
+after each accept, even when the client omits SNI. Compare it with the
+verified fixture leaf for that stage. Keep the listener's readiness digest
+and the resolver's certificate diagnostics as separate checks.
+
+On success the peer logs the negotiated version and resumption flag before
+reading DNS. Tickets stay disabled and a resumed session stops before DNS.
+The pinned record sequence expects a fresh TLS 1.3 handshake
+(`HANDSHAKE 0304 resumed=false`). A different version requires separate
+review of the record sequence. This limit applies to the fixture only.
+Each failed certificate attempt must end with a remote alert after selection,
+without a completed handshake or DNS frame. The offline case has no peer.
+
+The in-memory Go tests compare the selected digest with the client-observed
+leaf on success and check selection before certificate rejection. The
+historical pilot lacks these events. Combined replay used synthetic selections
+for 30 failed attempts and eight healthy connections. Use the original
+source for historical replay. Selection alone cannot establish delivery
+or resolver verification. Fresh guest logs and paired observations are
+still required for TLS-01.
