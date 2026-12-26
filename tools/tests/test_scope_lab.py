@@ -98,13 +98,19 @@ class ScopeLab(unittest.TestCase):
         return frames
 
     def test_tls_transport(self):
-        rows = [dict(case=name, mode='expired' if name == 'fault' else 'valid')
+        rows = [dict(lane='udp6', case=name, mode='expired' if name == 'fault' else 'valid')
                 for name in ('vpn', 'guest', 'wan', 'before', 'fault', 'after')]
         opening = self.tls_connection('before')
         failures = [self.tls_connection('fault', 32000+i, crossed=i%2) for i in range(10)]
         recovery = self.tls_connection('after')
         windows = [opening[:-8], [], [], opening[-8:], sum(failures, []), recovery]
-        LAB.check_tls_transport(windows, rows)
+        ports = LAB.check_tls_transport(windows, rows)
+        self.assertEqual(ports, {('udp6', 'before'): (31000,), ('udp6', 'after'): (31000,),
+                                 ('udp6', 'fault'): tuple(range(32000, 32010))})
+        # Order by the completed opening, even if a different SYN arrived first.
+        interleaved = failures[0][:2]+failures[1]+failures[0][2:]+sum(failures[2:], [])
+        changed = LAB.check_tls_transport(windows[:4]+[interleaved, recovery], rows)
+        self.assertEqual(changed['udp6', 'fault'][:2], (32001, 32000))
         # Opposite directions of simultaneous closes can interleave differently.
         other = failures[1]
         alternate = other[:-6]+other[-6:-4][::-1]+other[-4:-2][::-1]+other[-2:][::-1]
@@ -901,11 +907,12 @@ class ScopeLab(unittest.TestCase):
         logs = dict(resolver={key: startup}, upstream={key: b'peer'})
         with mock.patch.object(LAB, 'LANES', ('udp4',)), mock.patch.object(LAB, 'check_tls_replies'), \
                 mock.patch.object(LAB, 'check_tls_window', side_effect=[1, 0, 0, 0]*2), \
-                mock.patch.object(LAB, 'check_peer'):
-            LAB.check_access_stages(report, cases, [[]]*4, logs, {key: b'512'})
+                mock.patch.object(LAB, 'check_peer') as peer:
+            LAB.check_access_stages(report, cases, [[]]*4, logs, {key: b'512'}, {key: (31000,)})
+            peer.assert_called_once_with([b'peer'], 'valid', 'pin', 'before', (31000,))
             logs['resolver'][key] = startup.replace(b'[100]', b'[105]')
             with self.assertRaisesRegex(ValueError, 'diagnostic outside'):
-                LAB.check_access_stages(report, cases, [[]]*4, logs, {key: b'512'})
+                LAB.check_access_stages(report, cases, [[]]*4, logs, {key: b'512'}, {key: (31000,)})
 
     def test_resolver_diagnostics(self):
         start = [b'[98] unbound[512:0] notice: init module 0: validator',
@@ -951,32 +958,43 @@ class ScopeLab(unittest.TestCase):
                 LAB.check_resolver_log(raw, b'512', row, 9)
 
     def test_tls_peer_evidence(self):
-        lines = [b'READY pin', b'ACCEPT', b'SELECT pin', b'END remote error: tls: unknown certificate']
-        LAB.check_peer(lines, 'wrong-name', 'pin', 'fault', 1)
-        repeated = lines + lines[1:]
-        LAB.check_peer(repeated, 'wrong-name', 'pin', 'fault', 2)
+        accepted = b'ACCEPT 10.58.3.1:31000 10.58.3.2:18530'
+        lines = [b'READY pin', accepted, b'SELECT pin', b'END remote error: tls: unknown certificate']
+        LAB.check_peer(lines, 'wrong-name', 'pin', 'fault', (31000,))
+        repeated = lines + [accepted.replace(b'31000', b'31001')]+lines[2:]
+        LAB.check_peer(repeated, 'wrong-name', 'pin', 'fault', (31000, 31001))
         for event in (b'SELECT other', b'HANDSHAKE 0304 resumed=false', b'ACCEPT'):
             with self.assertRaises(ValueError):
-                LAB.check_peer(repeated[:-2]+[event, repeated[-1]], 'wrong-name', 'pin', 'fault', 2)
+                LAB.check_peer(repeated[:-2]+[event, repeated[-1]], 'wrong-name', 'pin', 'fault', (31000, 31001))
         for bad in (lines[:-1], lines[:2]+lines[3:], lines + [b'FRAME 128'], lines + [b'DNS AAAA'], [b'READY other'] + lines[1:]):
             with self.assertRaises(ValueError):
-                LAB.check_peer(bad, 'wrong-name', 'pin', 'fault', 1)
+                LAB.check_peer(bad, 'wrong-name', 'pin', 'fault', (31000,))
         with self.assertRaises(ValueError):
-            LAB.check_peer(lines, 'wrong-ca', 'pin', 'fault', 1)
+            LAB.check_peer(lines, 'wrong-ca', 'pin', 'fault', (31000,))
         for mode, alert in [('wrong-name', b'unknown certificate'),
                             ('wrong-ca', b'unknown certificate authority'), ('expired', b'expired certificate')]:
             end = b'END remote error: tls: '+alert
-            transcript = lines[:1]+(lines[1:3]+[end])*10
-            LAB.check_peer(transcript, mode, 'pin', 'fault', 10)
+            ports = tuple(range(31000, 31010))
+            transcript = lines[:1]
+            for port in ports:
+                transcript.extend([f'ACCEPT 10.58.3.1:{port} 10.58.3.2:18530'.encode(), lines[2], end])
+            LAB.check_peer(transcript, mode, 'pin', 'fault', ports)
+            for changed in (ports[::-1], ports[:-1], ports[:1]+ports[:-1]):
+                with self.assertRaises(ValueError):
+                    LAB.check_peer(transcript, mode, 'pin', 'fault', changed)
             for bad in (end+b' extra', b'END remote error: tls: unrelated', end[:-1]):
                 with self.assertRaises(ValueError):
-                    LAB.check_peer(transcript[:-1]+[bad], mode, 'pin', 'fault', 10)
-        healthy = [b'READY pin', b'ACCEPT', b'SELECT pin', b'HANDSHAKE 0304 resumed=false']
+                    LAB.check_peer(transcript[:-1]+[bad], mode, 'pin', 'fault', ports)
+        healthy = [b'READY pin', accepted, b'SELECT pin', b'HANDSHAKE 0304 resumed=false']
         for name, kind in [('load05.secure.test.', 1), ('secure.test.', 48)]:
             data = b'ID' + LAB.padded_question(name, kind)
             self.assertEqual(len(data), 128)
             healthy.extend([b'FRAME 128', b'DNS '+base64.b64encode(data)])
-        LAB.check_peer(healthy, 'valid', 'pin', 'after', 1)
+        LAB.check_peer(healthy, 'valid', 'pin', 'after', (31000,))
+        for event in (b'ACCEPT', accepted.replace(b'31000', b'31001'), accepted.replace(b'18530', b'53'),
+                      accepted.replace(b'3.1:', b'4.1:'), accepted.replace(b'3.2:', b'3.3:')):
+            with self.assertRaises(ValueError):
+                LAB.check_peer([healthy[0], event]+healthy[2:], 'valid', 'pin', 'after', (31000,))
         for bad in (healthy + [b'FRAME 12'], healthy + [b'END invalid question size'],
                     healthy[:3] + [b'HANDSHAKE 0304 resumed=true'] + healthy[4:],
                     healthy[:3] + [b'HANDSHAKE 0303 resumed=false'] + healthy[4:],
@@ -985,10 +1003,10 @@ class ScopeLab(unittest.TestCase):
                     healthy[:1] + healthy[2:3] + healthy[1:2] + healthy[3:],
                     healthy[:4] + healthy[5:6] + healthy[4:5] + healthy[6:]):
             with self.assertRaises(ValueError):
-                LAB.check_peer(bad, 'valid', 'pin', 'after', 1)
+                LAB.check_peer(bad, 'valid', 'pin', 'after', (31000,))
         healthy[-1] = b'DNS '+base64.b64encode(data[:-1]+b'x')
         with self.assertRaises(ValueError):
-            LAB.check_peer(healthy, 'valid', 'pin', 'after', 1)
+            LAB.check_peer(healthy, 'valid', 'pin', 'after', (31000,))
 
     def test_private_authority(self):
         path, pin, analyzer, count = LAB.scope_profile({'mode': 'private'})

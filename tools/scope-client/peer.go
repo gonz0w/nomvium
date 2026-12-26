@@ -144,7 +144,7 @@ func peerHandshake(conn *tls.Conn, log io.Writer) error {
 	if err := conn.SetDeadline(time.Now().Add(10 * time.Second)); err != nil {
 		return err
 	}
-	if _, err := fmt.Fprintln(log, "ACCEPT"); err != nil {
+	if _, err := fmt.Fprintln(log, "ACCEPT", conn.RemoteAddr(), conn.LocalAddr()); err != nil {
 		return err
 	}
 	if err := conn.Handshake(); err != nil {

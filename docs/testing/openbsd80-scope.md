@@ -1063,3 +1063,28 @@ and successful handshake fields in memory. Changing each PID or replacing
 each alert in turn failed replay. Fresh OpenBSD observation must confirm
 the timing and event sequence. Preserve other versions or retry patterns
 for review.
+
+### Accepted TLS sockets
+
+Before each handshake, the fixture peer records the remote resolver
+address and port followed by its own listening address and port on the
+`ACCEPT` line. Keep these logs in the private run directory. Match each
+accept to the [validated TCP opening](#upstream-tcp-connection-checks)
+before checking the selected certificate, handshake or rejection alert.
+
+Within each resolver process, order connections by the final ACK of
+the three-way handshake. A SYN alone does not establish an accepted
+socket. Require the same order on both captures and in the peer log.
+Match the resolver address 10.58.3.1 and observed source port to the
+fixed listener 10.58.3.2 port 18530. The opening VPN connection stays
+in use through the LAN control. Each certificate fault has ten distinct
+ports. Recovery starts a new process. The offline fault has no accept.
+
+Both retained captures agreed on all 38 online connection openings.
+The historical peer recorded only a bare `ACCEPT`. In-memory Go tests
+exercise socket reporting with distinct fixture ports. Offline replay
+supplied synthetic accept lines from the captured ports alongside the
+[simulated metadata](#resolver-and-peer-fault-diagnostics). Removing the
+endpoints or changing the resolver address, source port or listener port
+on each line failed all 152 trials. Fresh collection must still confirm
+native accept order. Preserve divergent ordering for review.
