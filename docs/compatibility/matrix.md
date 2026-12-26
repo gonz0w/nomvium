@@ -23,8 +23,10 @@ matched the corresponding client messages and 12 local control status
 blocks. Console digests were computed retrospectively for this pilot.
 [Warm refusal replay](../testing/openbsd80-scope.md#vpn-cache-and-guest-refusal)
 confirmed the signed VPN answer lifetime through each guest refusal.
-The access pilot has no cache dumps. The new sampling checks have
-synthetic coverage only.
+[Cold fault and recovery controls](../testing/openbsd80-scope.md#cold-fault-and-recovery-controls)
+require empty caches on all 12 starts and correlate status, dumps and
+query boundaries. The access pilot has no cache dumps. The full sampling
+sequence has synthetic coverage only.
 This covers the selected fixture addresses only.
 The [new plaintext controls](../testing/openbsd80-scope.md#plaintext-observation-controls)
 have synthetic coverage for UDP and TCP over both IP families. The retained

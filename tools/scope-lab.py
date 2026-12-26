@@ -879,6 +879,10 @@ def cache_entry(raw, cold, signature, recursive=False):
     return ttls
 
 
+ACCESS_COLD = {'before': 'cold', 'fault': 'fault-cold', 'after': 'recovery-cold'}
+ACCESS_WARM = ('vpn', 'guest', 'wan')
+
+
 def verify_cache(work, report):
     zone = work / 'data/secure.zone'
     if digest(zone) != report['inputs']['secure.zone']:
@@ -886,7 +890,11 @@ def verify_cache(work, report):
     signature, = [line.split()[2:] for line in zone.read_text('ascii').splitlines()
                   if line.startswith('load01.secure.test. 3600 IN RRSIG A ')]
     access = report.get('mode') == 'access'
-    stages = ('cold', 'vpn', 'guest', 'wan') if access else ('cold', 'open', 'deny-warm', 'deny-cold')
+    stages = ('cold', 'open', 'deny-warm', 'deny-cold')
+    if access:
+        stages = (*ACCESS_COLD.values(), *ACCESS_WARM)
+        if set(report['cache']) != {f'{lane}-{stage}.cache' for lane in LANES for stage in stages}:
+            raise ValueError('unexpected access cache inventory')
     result = {}
     for lane in LANES:
         result[lane] = {}
@@ -897,7 +905,7 @@ def verify_cache(work, report):
                 raw = file.read(16385)
             if len(raw) > 16384 or hashlib.sha256(raw).hexdigest() != report['cache'][name]:
                 raise ValueError('cache export changed or oversized')
-            current = cache_entry(raw, stage == 'cold', signature, report.get('mode') == 'privacy')
+            current = cache_entry(raw, stage in ACCESS_COLD.values(), signature, report.get('mode') == 'privacy')
             if stage == 'vpn' and min(current) < report['replay']['minimum_opening_ttl_s']:
                 raise ValueError('insufficient VPN cache lifetime')
             if previous and any(a < b for a, b in zip(previous, current)):
@@ -1232,6 +1240,52 @@ def check_status_console(lines, pins):
         raise ValueError('resolver status receipts disagree')
 
 
+def check_resolver_sequence(lines, report):
+    # Status contents are checked separately. Keep their positions relative
+    # to the cache samples and the resolver's own clock readings.
+    expected = []
+
+    def interval(row):
+        expected.extend([('clock', row['start_us']), ('clock', row['end_us'])])
+
+    for row in report['plaintext'][:4]:
+        interval(row)
+    for row in report['observations']:
+        lane, name = row['lane'], row['case']
+        if name in ('vpn', 'fault', 'after'):
+            stage = 'cold' if name == 'vpn' else ACCESS_COLD[name]
+            expected.extend([('status', None), ('cache', report['cache'][f'{lane}-{stage}.cache'])])
+        interval(row)
+        if name in ACCESS_WARM:
+            expected.append(('cache', report['cache'][f'{lane}-{name}.cache']))
+    for row in report['plaintext'][4:]:
+        interval(row)
+
+    events = iter(expected)
+    for i, line in enumerate(lines):
+        if line.startswith(b'unbound (pid'):
+            event = ('status', None)
+        elif line == b'CACHE_BEGIN':
+            try:
+                end = lines.index(b'EOF', i+1)
+            except ValueError:
+                raise ValueError('incomplete console cache dump') from None
+            raw = b'\n'.join(lines[i+1:end+1])
+            if len(raw) > 16384 or lines[end+1:end+2] != [b'NV80_STATUS:0']:
+                raise ValueError('invalid console cache dump')
+            event = ('cache', hashlib.sha256(raw).hexdigest())
+        elif line.startswith(b'BARRIER'):
+            if not re.fullmatch(rb'BARRIER [1-9][0-9]{0,18}', line) or lines[i+1:i+2] != [b'NV80_STATUS:0']:
+                raise ValueError('invalid resolver clock reading')
+            event = ('clock', int(line.split()[1]))
+        else:
+            continue
+        if event != next(events, None):
+            raise ValueError('resolver evidence out of order')
+    if next(events, None) is not None:
+        raise ValueError('incomplete resolver evidence')
+
+
 def check_client_console(lines, role, rows, cases, messages):
     # Reconstruct the serial transcript from the matrix and captured bytes.
     schedule = {case['case']: (i, case['client']) for i, case in enumerate(cases, 1)}
@@ -1270,6 +1324,7 @@ def check_access_consoles(work, report, cases, messages):
         lines = access_console(work / role / 'console.log', pins[role])
         if role == 'resolver':
             check_status_console(lines, report.get('control_status'))
+            check_resolver_sequence(lines, report)
         else:
             check_client_console(lines, role, report['observations'], cases, messages)
 
@@ -1306,8 +1361,7 @@ def exercise_access(work, guests, report):
                            'pid=$!; sleep 2; kill -0 "$pid" && unbound-control -c /var/scope.conf status || '
                            '(cat /var/start; false)')
             report['control_status'].append(access_status(status.splitlines()[-8:]))
-            if indexes[0] == 0:
-                snapshot(work, resolver, report, lane, 'cold')
+            snapshot(work, resolver, report, lane, ACCESS_COLD[stage['case']])
             for i in indexes:
                 case = cases[i]
                 name, client = case['case'], case['client']
@@ -1325,7 +1379,7 @@ def exercise_access(work, guests, report):
                 row['drained_ns'] = time.monotonic_ns()
                 row['end_us'], row['peer_end'] = clock_sample(upstream, resolver)
                 row['after'] = barriers(work)
-                if name in ('vpn', 'guest', 'wan'):
+                if name in ACCESS_WARM:
                     snapshot(work, resolver, report, lane, name)
             shell(resolver, 'kill -TERM "$pid" && wait "$pid"')
             stage['after'] = resolver_files(resolver, report)
