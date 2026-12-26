@@ -141,6 +141,13 @@ command interval across all four lanes. It cannot be combined with
 `--observations` and produces no calibrated timing receipt. For
 synchronized qualification use the observation procedure below.
 
+The [access matrix](../../../tools/fixtures/m1-scope/access.csv) uses
+`vpn` and `guest` for the opening and warm refusal. Apply the same lifetime
+rule to both TTLs with `scope-access`. The separate access matrix has
+six rows per transport, 24 total. The [access lab](../../testing/openbsd80-scope.md#vpn-cache-and-guest-refusal)
+supplies the host span and samples the cache over the Unix control socket.
+Its host span cannot substitute for a synchronized observation table.
+
 Add `--observations "$observations_csv" "$observations_sha256" "$clock_error_us"`
 after the message directory to check the same 48 exchanges against an independently
 retained observation export. Supply the SHA-256 from the handoff. Use the following

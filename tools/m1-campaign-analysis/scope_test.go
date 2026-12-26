@@ -15,9 +15,17 @@ import (
 const scopeTable = "../fixtures/m1-scope/cases.csv"
 
 func TestScopeClientReplay(t *testing.T) {
+	testScopeReplay(t, "scope-clients", scopeTable, scopeMatrixDigest, 48)
+}
+
+func TestScopeAccessReplay(t *testing.T) {
+	testScopeReplay(t, "scope-access", "../fixtures/m1-scope/access.csv", transportMatrixDigest, 24)
+}
+
+func testScopeReplay(t *testing.T, mode, table, pin string, count int) {
 	dir := t.TempDir()
 	trust, key, anchor := signingFixture(t)
-	cases, err := loadScopeCases(scopeTable)
+	cases, err := loadMatrix(table, pin)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,6 +51,8 @@ func TestScopeClientReplay(t *testing.T) {
 			var answers, authority [][]byte
 			owner := []byte{0xc0, 12}
 			switch {
+			case c.outcome == "TLSFAIL":
+				flags = 0x8182
 			case row.refused:
 				flags = 0x8105
 			case row.negative:
@@ -58,7 +68,10 @@ func TestScopeClientReplay(t *testing.T) {
 				answers = append(answers, a)
 				if row.authenticated {
 					flags |= 0x20
-					name := map[string]string{"open": "load01.secure.test.", "allow-cold": "load02.secure.test.", "close": "load03.secure.test."}[c.id]
+					name := map[string]string{
+						"open": "load01.secure.test.", "allow-cold": "load02.secure.test.", "close": "load03.secure.test.",
+						"vpn": "load01.secure.test.", "before": "load03.secure.test.", "after": "load05.secure.test.",
+					}[c.id]
 					sig := answerRR(owner, 46, fixtureSig(trust, key, name, 1, []byte(row.data)))
 					answers = append(answers, sig)
 					for _, rr := range answers {
@@ -67,6 +80,15 @@ func TestScopeClientReplay(t *testing.T) {
 				}
 			}
 			r := answerPacket(q, tcp, flags, answers, authority)
+			if c.outcome == "TLSFAIL" {
+				// Echo the OPT on the pinned SERVFAIL response.
+				r = bytes.Clone(q)
+				header := r
+				if tcp {
+					header = r[2:]
+				}
+				binary.BigEndian.PutUint16(header[2:], flags)
+			}
 			stem := lane + "-" + c.id
 			for _, f := range []struct {
 				suffix string
@@ -80,7 +102,7 @@ func TestScopeClientReplay(t *testing.T) {
 		}
 		expected[lane] = fmt.Sprintf("%x", hash.Sum(nil))
 	}
-	args := []string{"scope-clients", scopeTable, anchor, trust.digest, startText, endText, dir}
+	args := []string{mode, table, anchor, trust.digest, startText, endText, dir}
 	var out bytes.Buffer
 	if err := run(args, &out); err != nil {
 		t.Fatal(err)
@@ -89,7 +111,7 @@ func TestScopeClientReplay(t *testing.T) {
 		Count  int               `json:"exchanges_checked"`
 		Hashes map[string]string `json:"wire_sha256"`
 	}
-	if err := json.Unmarshal(out.Bytes(), &result); err != nil || result.Count != 48 || len(result.Hashes) != 4 {
+	if err := json.Unmarshal(out.Bytes(), &result); err != nil || result.Count != count || len(result.Hashes) != 4 {
 		t.Fatal("invalid completion", out.String(), err)
 	}
 	for lane, h := range expected {
@@ -119,6 +141,15 @@ func TestScopeClientReplay(t *testing.T) {
 		store(file, mutate(bytes.Clone(files[file])))
 		reject()
 		store(file, files[file])
+	}
+	if mode == "scope-access" {
+		for _, offset := range []int{0, 16} {
+			test("udp4-vpn.reply", func(b []byte) []byte {
+				binary.BigEndian.PutUint32(b[12+len(cases[0].want.question)+6+offset:], 0)
+				return b
+			})
+		}
+		return
 	}
 	test("udp4-open.reply", func(b []byte) []byte { b[len(b)-1] ^= 1; return b })
 	test("udp4-open.reply", func(b []byte) []byte { binary.BigEndian.PutUint32(b[12+len(cases[0].want.question)+6:], 0); return b })
