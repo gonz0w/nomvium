@@ -887,3 +887,24 @@ second on any lane failed replay. The pilot lacks access cache exports.
 Synthetic dumps using the retained zone and an intercepted command
 sequence exercise the checks. Native collection and continuous cache
 residency remain unverified.
+
+### Cold fault and recovery controls
+
+For each lane, also save `fault-cold` and `recovery-cold` dumps after
+the corresponding local status check and before the first query clock
+reading. Both RRset and message caches must be empty. These eight
+additional dumps bring the access inventory to exactly 24 entries.
+Keep the same 16 KiB limit and preserve failures.
+
+Replay the resolver console in order. Match all 12 process status
+blocks, the 24 dump digests and the 64 resolver clock readings around
+the eight plaintext controls and 24 access queries. Hash the output
+after `CACHE_BEGIN` through `EOF` with LF separators and no final LF.
+Check successful command completion. Each warm sample follows its
+closing clock reading and precedes the next query. A matching file
+digest alone cannot establish that order.
+
+Offline comparison reproduced all 16 saved dumps from a separate
+non-access console. The combined sequence has synthetic coverage only.
+Empty samples establish cache state at those readings. They cannot
+establish uninterrupted process identity or exclude intervening traffic.

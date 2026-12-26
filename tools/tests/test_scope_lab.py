@@ -504,6 +504,48 @@ class ScopeLab(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check(bad)
 
+    def test_resolver_sequence(self):
+        lines, cache, controls, rows = [], {}, [], []
+        ok = b'NV80_STATUS:0'
+        status = b'unbound (pid 123) is running...'
+
+        def interval(dest, **fields):
+            start = len(lines)+1
+            dest.append(dict(fields, start_us=start, end_us=start+1))
+            for stamp in (start, start+1):
+                lines.extend([f'BARRIER {stamp}'.encode(), ok])
+
+        def dump(stage):
+            value = stage.encode()
+            lines.extend([b'# echo CACHE_BEGIN', b'CACHE_BEGIN', value, b'EOF', ok])
+            cache[f'{lane}-{stage}.cache'] = LAB.hashlib.sha256(value+b'\nEOF').hexdigest()
+
+        for _ in range(4):
+            interval(controls)
+        for lane in LAB.LANES:
+            lines.extend([status, ok])
+            dump('cold')
+            for name in ('vpn', 'guest', 'wan'):
+                interval(rows, lane=lane, case=name)
+                dump(name)
+            interval(rows, lane=lane, case='before')
+            for name, stage in [('fault', 'fault-cold'), ('after', 'recovery-cold')]:
+                lines.extend([status, ok])
+                dump(stage)
+                interval(rows, lane=lane, case=name)
+        for _ in range(4):
+            interval(controls)
+        report = dict(cache=cache, observations=rows, plaintext=controls)
+        LAB.check_resolver_sequence(lines, report)
+        i = lines.index(b'fault-cold')
+        for bad in (lines[:-2], lines+lines[-2:], [b'BARRIER 9']+lines[1:],
+                    lines[:i]+[b'vpn']+lines[i+1:], lines[:i+2]+[b'NV80_STATUS:1']+lines[i+3:],
+                    lines[:i-4]+lines[i-2:i+3]+lines[i-4:i-2]+lines[i+3:],
+                    lines[:i-2]+lines[i+3:i+7]+lines[i-2:i+3]+lines[i+7:],
+                    lines[:i+1], lines[:i]+[bytes(16385)]+lines[i+1:]):
+            with self.assertRaises(ValueError):
+                LAB.check_resolver_sequence(bad, report)
+
     def test_access_console_limits(self):
         with self.assertRaises(ValueError):
             LAB.check_access_consoles(Path('/synthetic'), {}, [], {})
@@ -807,9 +849,10 @@ class ScopeLab(unittest.TestCase):
             report = {}
             LAB.exercise_access(work, guests, report)
             self.assertEqual(events, ['snapshot', 'vpn', 'snapshot', 'guest', 'snapshot',
-                                      'wan', 'snapshot', 'lan', 'lan', 'lan']*4)
+                                      'wan', 'snapshot', 'lan', 'snapshot', 'lan', 'snapshot', 'lan']*4)
             self.assertEqual(set(report['cache']), {f'{lane}-{stage}.cache' for lane in LAB.LANES
-                                                    for stage in ('cold', 'vpn', 'guest', 'wan')})
+                                                    for stage in ('cold', 'vpn', 'guest', 'wan',
+                                                                  'fault-cold', 'recovery-cold')})
             with mock.patch.object(LAB, 'shell', return_value=b'echo\nCACHE_BEGIN\n'+bytes(16385)):
                 with self.assertRaisesRegex(ValueError, 'export size'):
                     LAB.snapshot(work, 'resolver', report, 'udp4', 'extra')
@@ -853,11 +896,21 @@ class ScopeLab(unittest.TestCase):
 
             report.update(mode='access', cache={}, replay={'minimum_opening_ttl_s': 90})
             for lane in LAB.LANES:
-                for stage in ('cold', 'vpn', 'guest', 'wan'):
+                for stage in ('cold', 'fault-cold', 'recovery-cold', 'vpn', 'guest', 'wan'):
                     path = work / 'resolver' / f'{lane}-{stage}.cache'
-                    path.write_bytes(empty if stage == 'cold' else warm)
+                    path.write_bytes(empty if stage.endswith('cold') else warm)
                     report['cache'][path.name] = LAB.digest(path)
             LAB.verify_cache(work, report)
+            for stage in ('fault-cold', 'recovery-cold'):
+                sample = work / 'resolver' / f'udp6-{stage}.cache'
+                sample.write_bytes(warm)
+                report['cache'][sample.name] = LAB.digest(sample)
+                with self.assertRaisesRegex(ValueError, 'nonempty cold'):
+                    LAB.verify_cache(work, report)
+                sample.write_bytes(empty)
+                report['cache'][sample.name] = LAB.digest(sample)
+            with self.assertRaisesRegex(ValueError, 'inventory'):
+                LAB.verify_cache(work, dict(report, cache=dict(report['cache'], extra='')))
             self.assertEqual(report['cache_min_ttl_s']['tcp6'], dict(vpn=90, guest=90, wan=90))
             report['replay']['minimum_opening_ttl_s'] = 91
             with self.assertRaisesRegex(ValueError, 'lifetime'):
