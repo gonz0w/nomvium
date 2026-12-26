@@ -1273,15 +1273,19 @@ def check_plain_files(work):
                     raise ValueError('plaintext message drift')
 
 
+PLAIN_BARRIER = b'# /root/client barrier; echo NV80_STATUS:$?'
+
+
 def plain_console_block(row):
     lane, number, port = row['lane'], row['number'], row['client_port']
     endpoints = (f'10.58.3.1:{port} 10.58.3.2:53' if lane.endswith('4')
                  else f'[fd58:3::1]:{port} [fd58:3::2]:53')
     query, reply = plain_messages(lane, number)
-    return [f'# /root/client {lane} plain {number}; echo NV80_STATUS:$?'.encode(),
+    return [PLAIN_BARRIER, f"BARRIER {row['start_us']}".encode(), b'NV80_STATUS:0',
+            f'# /root/client {lane} plain {number}; echo NV80_STATUS:$?'.encode(),
             f'ENDPOINT {endpoints} {lane} {number}'.encode(),
             b'QUESTION '+base64.b64encode(query), b'REPLY '+base64.b64encode(reply),
-            b'NV80_STATUS:0']
+            b'NV80_STATUS:0', PLAIN_BARRIER, f"BARRIER {row['end_us']}".encode(), b'NV80_STATUS:0']
 
 
 def check_stage_sequence(lines, report, role, logs):
@@ -1293,11 +1297,12 @@ def check_stage_sequence(lines, report, role, logs):
         files = ('files', [pin.encode('ascii') for pin in resolver_pins(report)])
 
     def interval(row, plain=False):
+        if resolver and plain:
+            expected.append(('probe', plain_console_block(row)))
+            return
         for edge in ('start', 'end'):
             stamps = [row[edge+'_us']] if resolver else row['peer_'+edge]
             expected.extend(('clock', stamp) for stamp in stamps)
-            if resolver and plain and edge == 'start':
-                expected.append(('probe', plain_console_block(row)))
 
     for row in report['plaintext'][:4]:
         interval(row, plain=True)
@@ -1324,10 +1329,12 @@ def check_stage_sequence(lines, report, role, logs):
             continue
         if line.startswith(b'unbound (pid'):
             event = ('status', None)
-        elif line.startswith(b'# /root/client ') and b' plain ' in line:
-            probe_end = i+5
+        elif resolver and line == PLAIN_BARRIER:
+            # Two three-line clock commands enclosing one five-line client exchange.
+            probe_end = i+11
             event = ('probe', lines[i:probe_end])
-        elif line.startswith((b'ENDPOINT ', b'QUESTION ', b'REPLY ')):
+        elif (line.startswith(b'# /root/client ') and b' plain ' in line or
+              line.startswith((b'ENDPOINT ', b'QUESTION ', b'REPLY '))):
             raise ValueError('unexpected plaintext client output')
         elif line == b'FILES':
             if lines[i+4:i+5] != [b'NV80_STATUS:0']:

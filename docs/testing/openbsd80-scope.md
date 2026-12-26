@@ -948,8 +948,9 @@ the same fixed message checks to the paired captures and guest frames.
 Derive the source port from the resolver link capture on replay. Between
 each pair of resolver clock readings, match the direct command, source
 and destination endpoints, transport and control number, base64 question
-and answer, and successful exit as one contiguous console block. Reject
-extra client output and commands moved outside their assigned intervals.
+and answer, and successful exit. Include both clock commands, their readings and
+their successful shell statuses in one contiguous 11-line block. Reject
+intervening output and commands moved outside their assigned intervals.
 
 The retained access pilot lacks these direct probes. Synthetic tests
 cover both address families and transports, including changed ports,

@@ -543,6 +543,8 @@ class ScopeLab(unittest.TestCase):
             for stamp in range(first, first+4):
                 peer.extend([f'BARRIER {stamp}'.encode(), ok])
             for stamp in (start, start+1):
+                if dest is controls:
+                    lines.append(b'# /root/client barrier; echo NV80_STATUS:$?')
                 lines.extend([f'BARRIER {stamp}'.encode(), ok])
                 if dest is controls and stamp == start:
                     number = len(controls)+8
@@ -582,9 +584,13 @@ class ScopeLab(unittest.TestCase):
         LAB.check_stage_sequence(lines, report, 'resolver', logs)
         LAB.check_stage_sequence(peer, report, 'upstream', peer_logs)
         for pos, line in enumerate(lines):
-            if not line.startswith(b'# /root/client '):
+            if not line.startswith(b'# /root/client ') or b' plain ' not in line:
                 continue
             block = lines[pos:pos+5]
+            for extra in (b'client: unexpected error', b'CONTROL REFUSED 10.58.3.1', b'NV80_STATUS:1'):
+                for gap in (pos, pos+5, pos+6):
+                    with self.subTest(pos=pos, gap=gap, extra=extra), self.assertRaises(ValueError):
+                        LAB.check_stage_sequence(lines[:gap]+[extra]+lines[gap:], report, 'resolver', logs)
             for n in range(5):
                 with self.subTest(pos=pos, n=n), self.assertRaises(ValueError):
                     LAB.check_stage_sequence(lines[:pos+n]+[block[n]+b'x']+lines[pos+n+1:],
