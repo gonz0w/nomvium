@@ -38,6 +38,10 @@ pilot lacks these eight controls.
 [Plaintext console replay](../testing/openbsd80-scope.md#plaintext-control-files-and-console)
 compares all 16 saved messages and eight timed command blocks with the
 fixture and captured endpoints. This has synthetic coverage only.
+[Direct TCP replay](../testing/openbsd80-scope.md#tcp-completeness-for-plaintext-controls)
+also requires a complete connection at each guest and link endpoint.
+All 108 single-frame mutations failed on synthetic controls. The pinned
+nine-frame layout still needs native confirmation against NSD.
 [Guest capture checks](../testing/openbsd80-scope.md#guest-captures-for-plaintext-controls)
 also require port 53 evidence from both guests, zero reported kernel
 drops and agreement with each link window. These have synthetic coverage

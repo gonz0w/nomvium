@@ -175,20 +175,29 @@ class ScopeLab(unittest.TestCase):
             check([first, second, reply])
 
     @staticmethod
-    def plain_pair(lane, number, port=32000):
+    def plain_exchange(lane, number, port=32000):
         query, reply = LAB.plain_messages(lane, number)
         row = dict(lane=lane, number=number, start_ns=number*10, end_ns=number*10+1,
                    query_sha256=LAB.hashlib.sha256(query).hexdigest(),
                    reply_sha256=LAB.hashlib.sha256(reply).hexdigest())
         frames = []
-        for answer, wire in enumerate((query, reply)):
+        if lane.startswith('tcp'):
+            # Client SYN wraps to zero. The peer starts at 99.
+            q, a = len(query), 100+len(reply)
+            segments = [(0, 2, 0xffffffff, 0, b''), (1, 18, 99, 0, b''), (0, 16, 0, 100, b''),
+                        (0, 24, 0, 100, query), (1, 24, 100, q, reply),
+                        (0, 17, q, a, b''), (1, 16, a, q+1, b''), (1, 17, a, q+1, b''),
+                        (0, 16, q+1, a+1, b'')]
+        else:
+            segments = [(0, 0, 0, 0, query), (1, 0, 0, 0, reply)]
+        for answer, flags, seq, ack, wire in segments:
             ports = (53, port) if answer else (port, 53)
             if lane.startswith('udp'):
                 proto = 17
                 data = struct.pack('!HHHH', *ports, 8+len(wire), 0) + wire
             else:
                 proto = 6
-                data = struct.pack('!HH8xBB6x', *ports, 80, 24) + wire
+                data = struct.pack('!HHIIBB6x', *ports, seq, ack, 80, flags) + wire
             hosts = (2, 1) if answer else (1, 2)
             if lane.endswith('4'):
                 ip = (b'\x08\x00\x45\0' + struct.pack('!H5xB2x', 20+len(data), proto)
@@ -316,16 +325,16 @@ class ScopeLab(unittest.TestCase):
         rows, expected = [], []
         packets = {role: [] for role in LAB.SENSORS}
         for number, lane in enumerate(LAB.LANES*2, 9):
-            row, pair = self.plain_pair(lane, number)
+            row, frames = self.plain_exchange(lane, number)
             rows.append(row)
-            expected.append([[pair[0]], [pair[1]]])
+            expected.append(self.plain_directions(frames))
             for i, role in enumerate(LAB.SENSORS):
                 start = (i+1)*1000000 + number*100
                 if role == 'resolver':
                     row.update(start_us=start, end_us=start+80)
                 else:
                     row.update(peer_start=[start-8, start], peer_end=[start+80, start+88])
-                for index, raw in enumerate(pair):
+                for index, raw in enumerate(frames):
                     frame = bytearray(raw)
                     if lane.endswith('4'):
                         frame[24:26] = b'ip'
@@ -351,14 +360,18 @@ class ScopeLab(unittest.TestCase):
                 write(role, packets[role])
             LAB.check_plain_sensors(root, report, expected)
             for role, records in packets.items():
-                self.assertEqual(report['sensors'][role]['frames'], 16)
+                self.assertEqual(report['sensors'][role]['frames'], 44)
+                # Recompute the export pins around a corrupt TCP reply ACK.
+                write(role, self.bad_plain_ack(records))
+                with self.assertRaisesRegex(ValueError, 'client TCP sequence'):
+                    LAB.check_plain_sensors(root, report, expected)
                 stamp, first = records[0]
                 last, reply = records[-1]
                 close = rows[-1]['end_us'] if role == 'resolver' else rows[-1]['peer_end'][0]
                 for bad in [records[1:], records[:-1], records+[records[-1]],
                             [(stamp-10, first)]+records[1:], [(stamp-8, first)]+records[1:], records+[(last+100, reply)],
                             records[:-1]+[(close-2, reply)],
-                            records[:8]+[(records[7][0]+80, first)]+records[8:],
+                            records[:22]+[(records[21][0]+80, first)]+records[22:],
                             [(stamp, b'X'+first[1:])]+records[1:]]:
                     write(role, bad)
                     with self.assertRaises(ValueError):
@@ -382,28 +395,61 @@ class ScopeLab(unittest.TestCase):
                     LAB.check_plain_sensors(root, report, expected)
                 rows[1][key] = saved
 
+    @staticmethod
+    def plain_directions(frames):
+        if len(frames) == 2:
+            return [[frames[0]], [frames[1]]]
+        return [[frames[i] for i in indexes] for indexes in ((0, 2, 3, 5, 8), (1, 4, 6, 7))]
+
+    @staticmethod
+    def bad_plain_ack(records):
+        # The opening UDP pair precedes the first TCP/IPv4 exchange.
+        index = 2+4
+        position, frame = records[index]
+        changed = bytearray(frame)
+        changed[34+11] ^= 1
+        return records[:index]+[(position, bytes(changed))]+records[index+1:]
+
     def test_plain_controls(self):
         for number, lane in enumerate(LAB.LANES*2, 9):
-            row, pair = self.plain_pair(lane, number)
-            q, a = pair
-            self.assertEqual(LAB.check_plain_window(pair, row), [[q], [a]])
+            row, frames = self.plain_exchange(lane, number)
+            self.assertEqual(LAB.check_plain_window(frames, row), self.plain_directions(frames))
+            q, a = (3, 4) if lane.startswith('tcp') else (0, 1)
             with self.assertRaises(ValueError):
-                LAB.tls_packet(q)
-            for bad in ([], [q], [a, q], pair+pair, [q, a[:-1]+b'x'], [q[:-1], a],
-                        [q[:30]+b'X'+q[31:], a], [q, self.tls_frame(31000, 1, 2)]):
+                LAB.tls_packet(frames[q])
+            for bad in ([], frames[:-1], frames[::-1], frames+frames,
+                        frames[:a]+[frames[a][:-1]+b'x']+frames[a+1:],
+                        frames[:q]+[frames[q][:-1]]+frames[q+1:],
+                        frames[:q]+[frames[q][:30]+b'X'+frames[q][31:]]+frames[q+1:],
+                        frames[:a]+[self.tls_frame(31000, 1, 2)]+frames[a+1:]):
                 with self.subTest(lane=lane, number=number), self.assertRaises(ValueError):
                     LAB.check_plain_window(bad, row)
             with self.assertRaises(ValueError):
-                LAB.check_plain_window(pair, dict(row, reply_sha256='wrong'))
+                LAB.check_plain_window(frames, dict(row, reply_sha256='wrong'))
+
+    def test_plain_tcp_sequence(self):
+        for number, lane in [(10, 'tcp4'), (12, 'tcp6'), (14, 'tcp4'), (16, 'tcp6')]:
+            row, frames = self.plain_exchange(lane, number)
+            start = 34 if lane == 'tcp4' else 54
+            for bad in (frames[3:5], frames[:2]+frames[3:], frames[:5], frames+frames[-1:],
+                        frames[:6]+frames[6:8][::-1]+frames[8:]):
+                with self.subTest(number=number, count=len(bad)), self.assertRaises(ValueError):
+                    LAB.check_plain_window(bad, row)
+            for i, frame in enumerate(frames):
+                for field in (7, 11, 13):
+                    changed = bytearray(frame)
+                    changed[start+field] ^= 1
+                    with self.subTest(number=number, i=i, field=field), self.assertRaises(ValueError):
+                        LAB.check_plain_window(frames[:i]+[bytes(changed)]+frames[i+1:], row)
 
     def test_plain_schedule_and_observers(self):
         rows, records = [], []
         offset = 24
         for number, lane in enumerate(LAB.LANES*2, 9):
-            row, pair = self.plain_pair(lane, number, 32000+number)
+            row, frames = self.plain_exchange(lane, number, 32000+number)
             row['client_port'] = 31000  # Discard an unverified port on replay.
             row['before'] = dict.fromkeys(LAB.SENSORS, offset)
-            for frame in pair:
+            for frame in frames:
                 records.append((offset, frame))
                 offset += 16+len(frame)
             row['after'] = dict.fromkeys(LAB.SENSORS, offset)
@@ -413,13 +459,17 @@ class ScopeLab(unittest.TestCase):
         report = dict(plaintext=rows, observations=[denied],
                       captures={'upstream': dict(resolver_sha256='r', peer_sha256='p')})
 
-        def replay(peer):
+        def replay(peer, local=records):
             with mock.patch.object(LAB, 'packet_records', side_effect=[
-                    (records, 'r', offset), (peer, 'p', offset)]):
+                    (local, 'r', offset), (peer, 'p', offset)]):
                 return LAB.access_windows(Path('/synthetic'), report, *LAB.control_schedule(report))[0]
 
         self.assertEqual(replay(records), [[]])
         self.assertEqual([r['client_port'] for r in rows], list(range(32009, 32017)))
+        changed = self.bad_plain_ack(records)
+        for local, peer in [(records, changed), (changed, records), (changed, changed)]:
+            with self.assertRaisesRegex(ValueError, 'client TCP sequence'):
+                replay(peer, local)
         # Same DNS payload but different link evidence at the second endpoint.
         with self.assertRaisesRegex(ValueError, 'plaintext observations disagree'):
             replay([(24, b'X'+records[0][1][1:])]+records[1:])
