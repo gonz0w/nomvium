@@ -205,6 +205,32 @@ This is a DNS answer test. It does not exercise browser behavior,
 HTTPS/SVCB address hints, dynamic DHCP publication or lease expiry.
 Do not infer filtering of address hints from A/AAAA outcomes.
 
+### Private authority reply checks
+
+In the private profile, pair each upstream UDP request with the next
+reply in the same case on both QEMU link captures. Match the reversed
+ports, transaction ID, response flags and exact question. Compare the
+ordered pairs across the link. A reply in a quiet window, an incomplete
+retry or a different order requires review. Native packet sensors still
+check outbound and ingress questions separately.
+
+For unsigned public and lease names, compare the entire NSD reply with
+the fixed zero-TTL fixture, including compression, NS, glue and empty
+OPT. Require the CNAME and address together first, then two direct
+target answers with the same private address. Keep the existing
+client checks and 20 primary authority files. The signed zone uses
+the existing signature checks and does not use the unsigned wire
+template. Standalone message replay lacks the link-level retry evidence.
+
+Offline replay of the successful private pilot matched 64 client
+exchanges and 124 request/reply pairs per capture. The 56 unsigned
+pairs per side include eight direct target answers. Removing all eight
+from a replay copy left the earlier question counts and primary reply
+selection unchanged. The paired check rejected missing replies. Across
+both captures it rejected 2,320 individual omissions, duplicates and
+field changes. This replay leaves the earlier failed run and the
+original pilot identities unchanged. Fresh native collection remains open.
+
 ## Recursive privacy and trust recovery
 
 Use the [privacy matrix](../../tools/fixtures/m1-scope/privacy.csv) on

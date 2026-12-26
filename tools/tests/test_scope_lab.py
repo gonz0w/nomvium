@@ -1122,6 +1122,90 @@ class ScopeLab(unittest.TestCase):
             with self.assertRaises(ValueError):
                 LAB.authority_answers(bad, rows, [case])
 
+    def test_unsigned_private_ipv6(self):
+        path = LAB.scope_profile({'mode': 'private'})[0]
+        cases = {c['case']: c for c in LAB.csv.DictReader(path.read_text().splitlines())}
+        for key, flags, suffix, glue, address in (
+                ('split6', '8500', 'c018', 'c051', 'c0000235'),
+                ('lease6', '8400', 'c012', 'c049', 'c6336435')):
+            case = cases[key]
+            name = case['qname']
+            expected = bytes.fromhex(flags+'0001000100010002') + LAB.upstream_question(name, 28)
+            expected += bytes.fromhex('c00c001c0001000000000010fd580004000000000000000000000009'
+                                      +suffix+'00020001000000000005026e73'+suffix
+                                      +glue+'00010001000000000004'+address+'00002904d0000080000000')
+            self.assertEqual(LAB.unsigned_private_reply(case, name), expected)
+
+    def test_private_alias_replies(self):
+        path = LAB.scope_profile({'mode': 'private'})[0]
+        case, = [c for c in LAB.csv.DictReader(path.read_text().splitlines()) if c['case'] == 'alias']
+        # The primary CNAME includes an A. Two more direct target replies
+        # must independently supply the same address before filtering.
+        primary = bytes.fromhex('85000001000200010002') + LAB.upstream_question(case['qname'], 1)
+        primary += bytes.fromhex('c00c0005000100000000000906746172676574c012c02f000100010000000000040a3a0409'
+                                 'c01200020001000000000005026e73c012c05400010001000000000004c0000235')
+        target = bytes.fromhex('85000001000100010002') + LAB.upstream_question('target.public.test.', 1)
+        target += bytes.fromhex('c00c000100010000000000040a3a0409c01300020001000000000005026e73c013'
+                                'c04000010001000000000004c0000235')
+        queries, _, _ = self.upstream_records([case])
+        frames = []
+        for i, answer in enumerate((primary, target, target)):
+            request = bytearray(queries[i][1])
+            request[42:44] = struct.pack('!H', i)
+            wire = request[42:44]+answer+bytes.fromhex('00002904d0000080000000')
+            response = request[:26]+LAB.AUTHORITY+LAB.SOURCE+request[36:38]+request[34:36]
+            response += struct.pack('!HH', len(wire)+8, 0)+wire
+            struct.pack_into('!H', response, 16, len(response)-14)
+            frames.extend([bytes(request), bytes(response)])
+
+        def sample(packets, cut=0):
+            records, rows, offset = [], [], 24
+            for lane in LAB.LANES:
+                start = offset
+                for frame in packets:
+                    records.append((offset, frame))
+                    offset += 16+len(frame)
+                rows.append(dict(lane=lane, case='alias', role='allowed',
+                                 before={'resolver': start}, after={'resolver': offset-cut}))
+            return records, rows, offset
+
+        def check(packets, cut=0):
+            records, rows, offset = sample(packets, cut)
+            LAB.attribute(records, offset, rows, [case], 'resolver')
+            return LAB.private_exchanges(records, rows, [case], 'resolver')
+
+        self.assertEqual(len(check(frames)), 12)
+        for bad in (frames[:-1], frames+[frames[-1]], frames[2:]+frames[:2],
+                    frames[:3]+frames[5:]+frames[4:5]+frames[3:4], frames[1:2]+frames[:1]+frames[2:]):
+            with self.assertRaises(ValueError):
+                check(bad)
+        with self.assertRaises(ValueError):
+            check(frames, 1)
+        for i in (1, 3, 5):
+            for index in (34, 36, 42, 44, 47, 54, -49, -12, -1):
+                changed = bytearray(frames[i])
+                changed[index] ^= 1
+                with self.subTest(reply=i, offset=index), self.assertRaises(ValueError):
+                    check(frames[:i]+[bytes(changed)]+frames[i+1:])
+
+        # Each capture still has the same packet multiset when the two
+        # complete retries change places. Compare order at the caller.
+        records, rows, size = sample(frames)
+        swapped, _, _ = sample(frames[:2]+frames[4:]+frames[2:4])
+        for row in rows:
+            for edge in ('before', 'after'):
+                row[edge]['upstream'] = row[edge]['resolver']
+        report = dict(mode='private', observations=rows, exports=dict.fromkeys(LAB.SENSORS),
+                      captures={'upstream': {'resolver_sha256': 'a', 'peer_sha256': 'b'}})
+        for other in (records, swapped):
+            with mock.patch.object(LAB, 'read_sensor', return_value=(records[::2], 'pin', 'log')), \
+                    mock.patch.object(LAB, 'packet_records', side_effect=[(records, 'a', size), (other, 'b', size)]):
+                if other is records:
+                    LAB.check_sensors(Path('.'), report, [case])
+                else:
+                    with self.assertRaisesRegex(ValueError, 'exchanges disagree'):
+                        LAB.check_sensors(Path('.'), report, [case])
+
     def test_access_clock_order(self):
         for live in (True, False):
             with mock.patch.object(LAB, 'barrier', side_effect=[10, 2, 20]) as read:

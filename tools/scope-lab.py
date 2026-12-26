@@ -8,6 +8,7 @@ import calendar
 import csv
 import hashlib
 import importlib.util
+import ipaddress
 import json
 import os
 from pathlib import Path
@@ -741,6 +742,72 @@ def expected_questions(case):
     return Counter(requests)
 
 
+def unsigned_private_reply(case, name):
+    # Pinned zero-TTL NSD fixture. Check the full response except the
+    # transaction ID, including compression, NS and glue records and empty OPT.
+    lease = name.endswith('.home.arpa.')
+    zone = 'home.arpa.' if lease else 'public.test.'
+    alias = case['rcode'] == 'CNAME' and name == case['qname']
+    kind = {'A': 1, 'AAAA': 28}[case['qtype']]
+    question = upstream_question(name, kind)
+
+    def pointer(offset):
+        return struct.pack('!H', 0xc000 | offset)
+
+    suffix = pointer(12+question.index(upstream_question(zone, kind)))
+    header = struct.pack('!5H', 0x8400 if lease else 0x8500, 1, 2 if alias else 1, 1, 2)
+    wire = b'\0\0' + header + question  # include ID space for compression offsets
+
+    def rr(owner, rrtype, data):
+        return owner + struct.pack('!HHIH', rrtype, 1, 0, len(data)) + data
+
+    owner = pointer(12)
+    if alias:
+        target = b'\x06target'+suffix
+        wire += rr(owner, 5, target)
+        owner = pointer(len(wire)-len(target))
+    wire += rr(owner, kind, ipaddress.ip_address(case['rdata']).packed)
+    server = b'\x02ns'+suffix
+    wire += rr(suffix, 2, server)
+    ns = pointer(len(wire)-len(server))
+    wire += rr(ns, 1, ipaddress.ip_address('198.51.100.53' if lease else '192.0.2.53').packed)
+    return wire[2:] + bytes.fromhex('00002904d0000080000000')
+
+
+def private_exchanges(records, rows, cases, role):
+    # attribute() already checked every outgoing question and its OPT.
+    # This profile sends serial requests, including each retry. No reply
+    # may cross a case boundary or appear in a quiet window.
+    packets = [(pos, f) for pos, f in records if f[12:14] == b'\x08\x00']
+    cursor = 0
+    pairs = []
+    for row, case in zip(rows, cases * len(LANES), strict=True):
+        low, high = row['before'][role], row['after'][role]
+        count = expected_questions(case).total()
+        for attempt in range(count):
+            if cursor+2 > len(packets):
+                raise ValueError('missing private authority exchange')
+            (start, query), (end, reply) = packets[cursor:cursor+2]
+            cursor += 2
+            if not low <= start < end or end+16+len(reply) > high:
+                raise ValueError('private authority exchange outside case')
+            question = query[54:-11]
+            flags = b'\x84\x00' if query[36:38] == struct.pack('!H', 15455) else b'\x85\x00'
+            if (query[26:30] != SOURCE or reply[26:30] != AUTHORITY or
+                    reply[34:38] != query[36:38]+query[34:36] or reply[42:44] != query[42:44] or
+                    reply[44:48] != flags+b'\x00\x01' or not reply[54:].startswith(question)):
+                raise ValueError('unmatched private authority reply')
+            name = case['qname']
+            if case['rcode'] == 'CNAME' and attempt:
+                name = 'target.public.test.'
+            if name.endswith(('.public.test.', '.home.arpa.')) and reply[44:] != unsigned_private_reply(case, name):
+                raise ValueError('unexpected unsigned private authority reply')
+            pairs.append((query, reply))
+    if cursor != len(packets):
+        raise ValueError('extra private authority traffic')
+    return pairs
+
+
 def authority_answers(records, rows, cases):
     # Keep the actual NSD response that supplied the filtered RRset.
     # Match the reverse UDP tuple, ID and question on the same link.
@@ -823,6 +890,7 @@ def read_sensor(root, stem, expected):
 
 def check_sensors(work, report, cases):
     views = []
+    exchanges = []
     for role in SENSORS:
         root = work / role
         native, pin, log_pin = read_sensor(root, 'native', report['exports'][role])
@@ -835,6 +903,8 @@ def check_sensors(work, report, cases):
         if report['captures']['upstream'][field] != link:
             raise ValueError('link capture changed')
         traffic = attribute(records, size, report['observations'], cases, role)
+        if report.get('mode') == 'private':
+            exchanges.append(private_exchanges(records, report['observations'], cases, role))
         assigned = sum(traffic.values(), Counter())
         if assigned != Counter(datagram(f, True) for _, f in native):
             raise ValueError('unmatched native upstream traffic')
@@ -842,6 +912,8 @@ def check_sensors(work, report, cases):
         report.setdefault('sensors', {})[role] = {
             'pcap_sha256': pin, 'log_sha256': log_pin,
             'kernel_drops': 0, 'datagrams': len(native)}
+    if exchanges and exchanges[0] != exchanges[1]:
+        raise ValueError('private authority exchanges disagree')
     if views[0] != views[1]:
         raise ValueError('per-case observations differ across link')
     return views[0], outbound, ingress
