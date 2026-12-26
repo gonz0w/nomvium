@@ -130,14 +130,45 @@ class ScopeLab(unittest.TestCase):
         with self.assertRaises(ValueError):
             LAB.check_tls_transport(windows[:3], rows[:3])
 
+    @staticmethod
+    def client_hello(names=None):
+        if names is None:
+            names = [b'upstream.test']
+        prefix = (b'\x16\x03\x03\x05\xf2\x01\x00\x05\xee\x03\x03' + bytes(32)
+                  + b'\x00\x00\x02\x13\x01\x01\x00')
+        extensions = b''
+        for name in names:
+            entry = b'\0' + struct.pack('!H', len(name)) + name
+            extensions += struct.pack('!HHH', 0, len(entry)+2, len(entry)) + entry
+        pad = 1527-len(prefix)-2-len(extensions)-4
+        extensions += struct.pack('!HH', 21, pad) + bytes(pad)
+        return prefix + struct.pack('!H', len(extensions)) + extensions
+
+    def test_client_hello_name(self):
+        hello = self.client_hello()
+        LAB.check_client_hello(hello)
+        for names in ([], [b'upstream.test']*2, [b'upstream.TEST'], [b'other.test'], [b'']):
+            with self.assertRaises(ValueError):
+                LAB.check_client_hello(self.client_hello(names))
+        # Keep the literal in the padding, outside any server_name extension.
+        with self.assertRaises(ValueError):
+            LAB.check_client_hello(self.client_hello([])[:-13]+b'upstream.test')
+        for i in range(len(hello)):
+            with self.assertRaises(ValueError):
+                LAB.check_client_hello(hello[:i])
+        for i in [0, 4, 5, 8, 10, 43, 44, 45, 48, 49, *range(50, 61), 76, 77]:
+            with self.subTest(offset=i), self.assertRaises(ValueError):
+                LAB.check_client_hello(hello[:i]+bytes([hello[i] ^ 255])+hello[i+1:])
+
     def test_tls_windows(self):
-        hello = b'\x16\x03\x03\x05\xf2' + bytes(1522)
+        hello = self.client_hello()
+        wrong = hello.replace(b'upstream.test', b'upstream.TEST')
         alert = b'\x17\x03\x03\0\x13' + bytes(19)
         query = b'\x17\x03\x03\0\x93' + bytes(147)
         healthy = hello + b'\x14\x03\x03\0\1\1\x17\x03\x03\0\x35' + bytes(53) + query*2
         frame = self.tls_frame
         syn = frame(30001, 99, 2)
-        vpn = [syn, frame(30001, 100, 16, healthy[:700]), frame(30001, 800, 24, healthy[700:])]
+        vpn = [syn, frame(30001, 100, 16, healthy[:66]), frame(30001, 166, 24, healthy[66:])]
         control = [frame(30001, 100+len(healthy), 24, query+alert)]
         after = [syn, frame(30001, 100, 24, healthy+alert)]
         fault = [[frame(port, 99, 2), frame(port, 100, 24, hello+alert)] for port in range(30001, 30011)]
@@ -148,8 +179,10 @@ class ScopeLab(unittest.TestCase):
             mode = 'expired' if name == 'fault' else 'valid'
             self.assertEqual(LAB.check_tls_window(packets, name, mode, active), count)
 
-        # Swapping a failed stream with recovery preserves whole-run counts.
-        for name, packets in [('fault', after+failures[2:]), ('after', fault[0]),
+        # Change the name without changing record lengths, then swap whole streams.
+        for name, packets in [('after', [syn, frame(30001, 100, 24, wrong+healthy[len(hello):]+alert)]),
+                              ('fault', [syn, frame(30001, 100, 24, wrong+alert)]+failures[2:]),
+                              ('fault', after+failures[2:]), ('after', fault[0]),
                               ('fault', failures[:-2]), ('fault', failures+fault[0]),
                               ('vpn', vpn[:1]+vpn[2:]), ('before', []), ('before', control*2),
                               ('guest', control), ('wan', [syn]), ('after', after+after)]:
@@ -959,11 +992,12 @@ class ScopeLab(unittest.TestCase):
 
     def test_tls_peer_evidence(self):
         accepted = b'ACCEPT 10.58.3.1:31000 10.58.3.2:18530'
-        lines = [b'READY pin', accepted, b'SELECT pin', b'END remote error: tls: unknown certificate']
+        lines = [b'READY pin', accepted, b'SELECT pin sni=expected', b'END remote error: tls: unknown certificate']
         LAB.check_peer(lines, 'wrong-name', 'pin', 'fault', (31000,))
         repeated = lines + [accepted.replace(b'31000', b'31001')]+lines[2:]
         LAB.check_peer(repeated, 'wrong-name', 'pin', 'fault', (31000, 31001))
-        for event in (b'SELECT other', b'HANDSHAKE 0304 resumed=false', b'ACCEPT'):
+        for event in (b'SELECT other sni=expected', b'SELECT pin', b'SELECT pin sni=absent',
+                      b'SELECT pin sni=other', b'HANDSHAKE 0304 resumed=false', b'ACCEPT'):
             with self.assertRaises(ValueError):
                 LAB.check_peer(repeated[:-2]+[event, repeated[-1]], 'wrong-name', 'pin', 'fault', (31000, 31001))
         for bad in (lines[:-1], lines[:2]+lines[3:], lines + [b'FRAME 128'], lines + [b'DNS AAAA'], [b'READY other'] + lines[1:]):
@@ -985,7 +1019,7 @@ class ScopeLab(unittest.TestCase):
             for bad in (end+b' extra', b'END remote error: tls: unrelated', end[:-1]):
                 with self.assertRaises(ValueError):
                     LAB.check_peer(transcript[:-1]+[bad], mode, 'pin', 'fault', ports)
-        healthy = [b'READY pin', accepted, b'SELECT pin', b'HANDSHAKE 0304 resumed=false']
+        healthy = [b'READY pin', accepted, b'SELECT pin sni=expected', b'HANDSHAKE 0304 resumed=false']
         for name, kind in [('load05.secure.test.', 1), ('secure.test.', 48)]:
             data = b'ID' + LAB.padded_question(name, kind)
             self.assertEqual(len(data), 128)
@@ -998,7 +1032,8 @@ class ScopeLab(unittest.TestCase):
         for bad in (healthy + [b'FRAME 12'], healthy + [b'END invalid question size'],
                     healthy[:3] + [b'HANDSHAKE 0304 resumed=true'] + healthy[4:],
                     healthy[:3] + [b'HANDSHAKE 0303 resumed=false'] + healthy[4:],
-                    healthy[:2] + [b'SELECT other'] + healthy[3:], healthy[:2] + healthy[3:],
+                    healthy[:2] + [b'SELECT pin sni=other'] + healthy[3:],
+                    healthy[:2] + [b'SELECT other sni=expected'] + healthy[3:], healthy[:2] + healthy[3:],
                     healthy[:4] + healthy[6:] + healthy[4:6],
                     healthy[:1] + healthy[2:3] + healthy[1:2] + healthy[3:],
                     healthy[:4] + healthy[5:6] + healthy[4:5] + healthy[6:]):

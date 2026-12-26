@@ -27,6 +27,9 @@ closes. It rejected all 5,440 single-frame mutations in offline replay.
 matched the TCP opening order at both endpoints for all 38 online
 connections. The historical peer log lacks socket addresses. New accept
 records have in-memory and synthetic coverage only.
+[Server name replay](../testing/openbsd80-scope.md#requested-tls-server-name)
+found the fixed name in all 38 ClientHellos at each endpoint. Peer
+callback classifications have in-memory and simulated coverage only.
 [Client link replay](../testing/openbsd80-scope.md#paired-access-client-links)
 matched 24 control refusals and 12 UDP and 12 TCP exchanges at both
 ends of the client links. [Console replay](../testing/openbsd80-scope.md#access-console-and-local-control-evidence)

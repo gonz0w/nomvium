@@ -131,8 +131,16 @@ func peerConfig(der []byte, key *ecdsa.PrivateKey, log io.Writer) *tls.Config {
 		MinVersion:             tls.VersionTLS12,
 		SessionTicketsDisabled: true,
 		// Leave Certificates empty so selection is recorded even without SNI.
-		GetCertificate: func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
-			if _, err := fmt.Fprintf(log, "SELECT %x\n", sha256.Sum256(leaf.Certificate[0])); err != nil {
+		GetCertificate: func(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
+			// Never print arbitrary client-supplied names into the console.
+			sni := "other"
+			switch hello.ServerName {
+			case "upstream.test":
+				sni = "expected"
+			case "":
+				sni = "absent"
+			}
+			if _, err := fmt.Fprintf(log, "SELECT %x sni=%s\n", sha256.Sum256(leaf.Certificate[0]), sni); err != nil {
 				return nil, err
 			}
 			return leaf, nil
