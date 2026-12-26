@@ -528,6 +528,69 @@ def check_control_pair(probe, reset, lane, prefix):
         raise ValueError('wrong control path')
 
 
+def check_client_tcp(frames, lane):
+    # Pinned client uses a fresh connection, one write and one reply.
+    # client_payload already validated the IP and transport header lengths.
+    if len(frames) != 9:
+        raise ValueError('incomplete client TCP exchange')
+    if lane == 'tcp4':
+        family, protocol, start, endpoints = b'\x08\x00', 23, 34, '!4s4sHH'
+    else:
+        family, protocol, start, endpoints = b'\x86\xdd', 20, 54, '!16s16sHH'
+    if any(frame[12:14] != family or frame[protocol] != 6 for frame in frames):
+        raise ValueError('wrong client TCP transport')
+    address = start+4-struct.calcsize(endpoints)
+    client, resolver, port, service = struct.unpack_from(endpoints, frames[0], address)
+    paths = [(client, resolver, port, service), (resolver, client, service, port)]
+    seq = [0, 0]
+    # SYN, SYN-ACK, ACK, question, answer, then each FIN and its ACK.
+    schedule = [(0, 2), (1, 18), (0, 16), (0, 24), (1, 24), (0, 17), (1, 16), (1, 17), (0, 16)]
+    for frame, (side, flags) in zip(frames, schedule, strict=True):
+        if struct.unpack_from(endpoints, frame, address) != paths[side]:
+            raise ValueError('wrong client TCP endpoint')
+        data = frame[start:]
+        number, ack, offset, observed = struct.unpack_from('!IIBB', data, 4)
+        length = len(data)-(offset >> 4)*4
+        if flags & 2:
+            seq[side] = number
+        if (observed != flags or number != seq[side] or ack != seq[1-side] or
+                (length > 0) != (flags == 24)):
+            raise ValueError('unexpected client TCP sequence')
+        seq[side] = (number+length+bool(flags & 3)) % 2**32
+
+
+def check_access_link(work, report, role, records, size):
+    peer, pin, _ = packet_records(work / role / (role+'.pcap'), 65536)
+    if pin != report['captures'][role]['peer_sha256']:
+        raise ValueError('client peer capture drift')
+    traffic = [(pos, frame) for pos, frame in records if not link_setup(frame)]
+    if [f for _, f in traffic] != [f for _, f in peer if not link_setup(f)]:
+        raise ValueError('client link order mismatch')
+    boundaries = {pos for pos, _ in records} | {size}
+    cursor = 0
+    for row in report['observations']:
+        start, end = row['before'][role], row['after'][role]
+        if type(start) is not int or type(end) is not int or start not in boundaries or end not in boundaries:
+            raise ValueError('partial client record')
+        if row['role'] != role:
+            continue
+        window = []
+        while cursor < len(traffic) and traffic[cursor][0] < end:
+            pos, frame = traffic[cursor]
+            if pos < start:
+                raise ValueError('client traffic outside window')
+            window.append(frame)
+            cursor += 1
+        # The first two frames must be the control SYN and reset, validated
+        # separately against the expected prefix and acknowledgement.
+        if row['lane'].startswith('tcp'):
+            check_client_tcp(window[2:], row['lane'])
+        elif len(window) != 4:
+            raise ValueError('unexpected UDP client window')
+    if cursor != len(traffic):
+        raise ValueError('trailing client traffic')
+
+
 def check_client_paths(work, report):
     messages = {}
     for role in ('allowed', 'denied'):
@@ -536,6 +599,8 @@ def check_client_paths(work, report):
             raise ValueError('client capture drift')
         packets = [(offset, offset+16+len(f), p) for offset, f in records
                    if (p := client_payload(f, role, report.get('mode') == 'access')) is not None]
+        if report.get('mode') == 'access':
+            check_access_link(work, report, role, records, size)
         cursor, previous = 0, 24
         for row in report['observations']:
             start, end = row['before'][role], row['after'][role]

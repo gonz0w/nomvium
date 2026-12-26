@@ -16,6 +16,9 @@ control reset acknowledgement checks and host command deadlines.
 [Server reply replay](../testing/openbsd80-scope.md#tls-server-reply-windows)
 also matched all 24 retained windows, including 38 server handshakes
 and the separate offline reset case.
+[Client link replay](../testing/openbsd80-scope.md#paired-access-client-links)
+matched 24 control refusals and 12 UDP and 12 TCP exchanges at both
+ends of the client links. This covers the selected fixture addresses only.
 The [new plaintext controls](../testing/openbsd80-scope.md#plaintext-observation-controls)
 have synthetic coverage for UDP and TCP over both IP families. The retained
 pilot lacks these eight controls. [Guest capture checks](../testing/openbsd80-scope.md#guest-captures-for-plaintext-controls)

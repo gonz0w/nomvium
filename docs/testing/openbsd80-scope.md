@@ -807,3 +807,28 @@ and failed server replay. The first close check rejected duplicate FINs
 in the pilot. The revised check and synthetic tests cover those repeats,
 missing data, wrong acknowledgements, sequence gaps and misplaced replies.
 No additional native run or TLS-01 acceptance follows from this replay.
+
+### Paired access client links
+
+For each allowed and denied link, check the client and resolver capture
+digests and compare the ordered frames after excluding the recognized
+link setup traffic. Use resolver file offsets at complete record boundaries
+to assign those frames to cases. Reject extra traffic in gaps or after
+the final window. Keep each capture's own timestamps. Do not assume that
+guest clocks agree.
+
+Require the port 8953 SYN and matching reset before each DNS exchange.
+UDP has one question and one answer. The pinned TCP client opens a fresh
+connection, writes one question and receives one reply. Require the
+three-way handshake, both payloads and both FINs with their acknowledgements.
+Check endpoint direction, sequence and acknowledgement numbers modulo
+2^32, including the bytes consumed by SYN and FIN. Retransmissions,
+different segment layouts or incomplete observations require review.
+The existing source prefix, message digest and DNS analyzer checks apply.
+
+Both ends of the retained pilot agreed in all 24 windows. In-memory
+mutations reversed each client's control pair or changed an acknowledgement
+at both ends while holding digest checks fixed. All 48 were rejected.
+This establishes the observed refusals on the fixture's selected listener
+addresses. It cannot establish general management isolation, tunnel policy
+or coverage of all interfaces. Fresh OpenBSD qualification remains open.

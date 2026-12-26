@@ -406,6 +406,60 @@ class ScopeLab(unittest.TestCase):
             with self.assertRaises(ValueError):
                 LAB.check_control_pair(first, second, lane, prefix)
 
+    def test_access_client_tcp(self):
+        for lane in ('tcp4', 'tcp6'):
+            start = 34 if lane == 'tcp4' else 54
+
+            def segment(reply, flags, seq, ack, payload=b''):
+                client = bytes([10, 58, 4, 2]) if start == 34 else struct.pack('!HH10xH', 0xfd58, 4, 2)
+                listener = bytes([10, 58, 1, 1]) if start == 34 else struct.pack('!HH10xH', 0xfd58, 1, 1)
+                endpoints = listener+client if reply else client+listener
+                ports = (15353, 31000) if reply else (31000, 15353)
+                tcp = struct.pack('!HHIIBB6x', *ports, seq, ack, 80, flags)+payload
+                if start == 34:
+                    header = b'\x08\x00\x45\0'+struct.pack('!H', 20+len(tcp))+bytes(5)+b'\x06\0\0'
+                else:
+                    header = b'\x86\xdd\x60\0\0\0'+struct.pack('!H', len(tcp))+b'\x06\x40'
+                return bytes(12)+header+endpoints+tcp
+
+            frames = [segment(False, 2, 0xffffffff, 0), segment(True, 18, 100, 0),
+                      segment(False, 16, 0, 101), segment(False, 24, 0, 101, b'query'),
+                      segment(True, 24, 101, 5, b'reply'), segment(False, 17, 5, 106),
+                      segment(True, 16, 106, 6), segment(True, 17, 106, 6), segment(False, 16, 6, 107)]
+            for frame in frames:
+                LAB.client_payload(frame, 'allowed', True)
+            LAB.check_client_tcp(frames, lane)
+            with self.assertRaises(ValueError):
+                LAB.check_client_tcp(frames, 'tcp4' if lane == 'tcp6' else 'tcp6')
+            for i in range(len(frames)):
+                for offset in (-1, 1, 7, 11, 13):
+                    # Initial sequences are arbitrary, but later ACKs must agree.
+                    changed = bytearray(frames[i])
+                    changed[start+offset] ^= 1
+                    with self.subTest(lane=lane, i=i, offset=offset), self.assertRaises(ValueError):
+                        LAB.check_client_tcp(frames[:i]+[changed]+frames[i+1:], lane)
+            for bad in [frames[:-1], frames+frames[:1], frames[:3]+frames[4:5]+frames[3:4]+frames[5:]]:
+                with self.assertRaises(ValueError):
+                    LAB.check_client_tcp(bad, lane)
+
+    def test_access_client_link(self):
+        row = dict(lane='udp4', role='allowed', before={'allowed': 24}, after={'allowed': 152})
+        report = dict(observations=[row], captures={'allowed': dict(peer_sha256='pin')})
+        records = [(24+32*i, bytes([i])*16) for i in range(4)]
+
+        def check(peer, pin='pin'):
+            with mock.patch.object(LAB, 'packet_records', return_value=(peer, pin, 152)):
+                LAB.check_access_link(Path('/synthetic'), report, 'allowed', records, 152)
+
+        check(records)
+        for peer, pin in [(records, 'other'), (records[::-1], 'pin'), (records[:-1], 'pin')]:
+            with self.assertRaises(ValueError):
+                check(peer, pin)
+        for start, end in [(24.0, 152), (25, 152), (24, 151), (56, 152), (24, 120)]:
+            row.update(before={'allowed': start}, after={'allowed': end})
+            with self.assertRaises(ValueError):
+                check(records)
+
     def test_access_config_pin(self):
         script = (LAB.ROOT / 'tools/native/scope80.sh').read_bytes()
         base = script.split(b"cat > /var/scope.conf <<'EOF'\n")[1].split(b'stub-zone:')[0]
