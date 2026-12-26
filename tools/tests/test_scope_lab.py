@@ -1522,6 +1522,101 @@ class ScopeLab(unittest.TestCase):
                 rows.append(row)
         return records, rows, offset
 
+    def test_privacy_trust_replay(self):
+        clock = b'20261231135752'
+        configs = LAB.privacy_configs(clock)
+        self.assertEqual(configs['initial'], 'b57a5c147726532fbf830d52aa36e8336c4891b514bc15accc178e76dc3aeb0b')
+        self.assertEqual(configs['expired'], '95244ca8338b9be05eb3374f5aea53fb56a267a4a12be7c6bb8dd3a41a4046ed')
+        with self.assertRaises(ValueError):
+            LAB.privacy_configs(b'20261231135752\n')
+        ok = b'NV80_STATUS:0'
+        reload = b'# unbound-control -c /var/scope.conf reload && sleep 1; echo NV80_STATUS:$?'
+        failed = b'info: failed to prime trust anchor -- DNSKEY rrset is not secure secure.test. DNSKEY IN'
+        resolver, peer, log, rows = [], [], [], []
+        for option in ('log-queries', 'log-replies', 'val-permissive-mode', 'qname-minimisation'):
+            resolver.extend([f'+ unbound-checkconf -o {option} /var/initial.conf'.encode(),
+                             b'+ [ yes = yes ]' if option == 'qname-minimisation' else b'+ [ no = no ]'])
+        resolver.append(b'+ sha256 /var/initial.conf /var/expired.conf')
+        resolver.extend(f'SHA256 (/var/{name}.conf) = {pin}'.encode() for name, pin in configs.items())
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(LAB, 'LANES', ('udp4',)):
+            work = Path(d)
+            for role in ('resolver', 'upstream', 'data'):
+                (work / role).mkdir()
+            pins = {'secure.zone': 'a'*64, 'next.zone': 'b'*64}
+            zone = b'secure.test. 3600 IN RRSIG DNSKEY 15 2 3600 20261227135752 20261224125752 7 secure.test. sig'
+            for name, data in [('clock', clock), ('anchor', b'first'), ('next-anchor', b'second'), ('next.zone', zone)]:
+                (work / 'data' / name).write_bytes(data)
+                pins[name] = LAB.digest(work / 'data' / name)
+            both = LAB.hashlib.sha256(b'firstsecond').hexdigest()
+            stages = ['open', 'deny-warm', 'deny-cold', 'overlap', 'rotated', 'retired',
+                      'stale', 'restored', 'expired', 'close']
+            anchors = [pins['anchor'], None, None, both, both, pins['next-anchor'], pins['anchor'],
+                       pins['next-anchor'], pins['next-anchor'], pins['next-anchor']]
+            for i, (stage, anchor) in enumerate(zip(stages, anchors, strict=True)):
+                row = dict(lane='udp4', case=stage)
+                rows.append(row)
+                if stage in ('open', 'rotated'):
+                    filename = 'secure.zone' if stage == 'open' else 'next.zone'
+                    peer.extend([b'zone secure.test. is ok', pins[filename].encode(), ok])
+                if anchor:
+                    config = configs['expired' if stage == 'expired' else 'initial']
+                    row['active'] = [anchor, config]
+                    resolver.extend([b'unbound-checkconf: no errors in /var/scope.conf', b'ACTIVE',
+                                     anchor.encode(), config.encode(), ok])
+                    if stage == 'open':
+                        resolver.extend([b'# unbound -d -c /var/scope.conf >/var/start 2>&1 </dev/null & pid=$!', b'[3] 512', ok])
+                    else:
+                        resolver.extend([reload, b'ok', ok])
+                        log.append(b'notice: Restart of unbound 1.26.1.')
+                    log.extend([b'notice: init module 0: validator', b'notice: init module 1: iterator',
+                                b'info: start of service (unbound 1.26.1).'])
+                    if stage in ('expired', 'stale'):
+                        log.extend([failed]*6)
+                    log.append(b'info: service stopped (unbound 1.26.1).')
+                for edge in (['start', 'end'] if stage == 'close' else ['start']):
+                    t = 100+i*10+(5 if edge == 'end' else 0)
+                    row[edge+'_us'] = t
+                    row['peer_'+edge] = [t-1, t+1]
+                    resolver.extend([b'# kill -0 "$pid" && /root/client barrier; echo NV80_STATUS:$?',
+                                     f'BARRIER {t}'.encode(), ok])
+                    for stamp in (t-1, t+1):
+                        peer.extend([b'# /root/client barrier; echo NV80_STATUS:$?', f'BARRIER {stamp}'.encode(), ok])
+            log = [b'[100] unbound[512:0] '+l for l in log]
+            pin = LAB.hashlib.sha256(b'\n'.join(log)+b'\n').hexdigest()
+            resolver.extend([b'# sleep 1; kill -TERM "$pid" && wait "$pid" && cat /var/start', *log, ok,
+                             b"# grep -Ei 'load0[12]|10[.]58[.][12][.]2|fd58:[12]::2' /var/start", pin.encode(), ok])
+            report = dict(inputs=pins, configs=configs, overlap_sha256=both, resolver_logs={'udp4': pin},
+                          observations=rows, console_sha256={})
+
+            def replay(a, b):
+                for role, lines in [('resolver', a), ('upstream', b)]:
+                    path = work / role / 'console.log'
+                    path.write_bytes(b'\r\n'.join(lines))
+                    report['console_sha256'][role] = LAB.digest(path)
+                LAB.check_privacy_trust(work, report)
+
+            replay(resolver, peer)
+            for value in (reload, b'ok', b'ACTIVE', b'[3] 512', b'+ [ no = no ]', both.encode(), pin.encode(),
+                          b'BARRIER 150', log[0], b'[100] unbound[512:0] '+failed):
+                bad = resolver.copy()
+                bad.remove(value)
+                with self.subTest(value=value), self.assertRaises(ValueError):
+                    replay(bad, peer)
+            with self.assertRaises(ValueError):
+                replay(resolver, peer[:1]+[pins['next.zone'].encode()]+peer[2:])
+            for text in (b'LOAD01', b'10.58.1.2', b'fd58:2::2'):
+                with self.assertRaisesRegex(ValueError, 'client data'):
+                    LAB.privacy_log(log+[b'[100] unbound[512:0] info: '+text], b'512')
+            (work / 'data/next.zone').write_bytes(zone.replace(b'20261227135752', clock))
+            pins['next.zone'] = LAB.digest(work / 'data/next.zone')
+            with self.assertRaisesRegex(ValueError, 'does not expire'):
+                replay(resolver, peer)
+            (work / 'data/next.zone').write_bytes(zone)
+            pins['next.zone'] = LAB.digest(work / 'data/next.zone')
+            rows[6]['active'] = rows[5]['active']
+            with self.assertRaisesRegex(ValueError, 'wrong active'):
+                replay(resolver, peer)
+
     def test_privacy_reply_fixtures(self):
         with tempfile.TemporaryDirectory() as d:
             work = Path(d)
