@@ -23,6 +23,10 @@ certificate selections and successful handshake metadata.
 [Upstream TCP replay](../testing/openbsd80-scope.md#upstream-tcp-connection-checks)
 matched 680 transport frames at each endpoint, including simultaneous
 closes. It rejected all 5,440 single-frame mutations in offline replay.
+[Peer endpoint replay](../testing/openbsd80-scope.md#accepted-tls-sockets)
+matched the TCP opening order at both endpoints for all 38 online
+connections. The historical peer log lacks socket addresses. New accept
+records have in-memory and synthetic coverage only.
 [Client link replay](../testing/openbsd80-scope.md#paired-access-client-links)
 matched 24 control refusals and 12 UDP and 12 TCP exchanges at both
 ends of the client links. [Console replay](../testing/openbsd80-scope.md#access-console-and-local-control-evidence)

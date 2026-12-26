@@ -14,6 +14,20 @@ import (
 	"time"
 )
 
+// Keep the TLS exchange in memory while exposing distinct socket endpoints.
+type fixtureConn struct {
+	net.Conn
+	port int
+}
+
+func (fixtureConn) LocalAddr() net.Addr {
+	return &net.TCPAddr{IP: net.IPv4(10, 58, 3, 2), Port: 18530}
+}
+
+func (c fixtureConn) RemoteAddr() net.Addr {
+	return &net.TCPAddr{IP: net.IPv4(10, 58, 3, 1), Port: c.port}
+}
+
 func TestPeerHandshakeEvidence(t *testing.T) {
 	now := time.Now()
 	ders, raw, err := certificates(now)
@@ -35,7 +49,7 @@ func TestPeerHandshakeEvidence(t *testing.T) {
 		ClientSessionCache: tls.NewLRUClientSessionCache(2),
 		Time:               func() time.Time { return now },
 	}
-	for _, mode := range []string{"valid", "valid", "wrong-name", "expired", "wrong-ca", "no-sni", "valid"} {
+	for i, mode := range []string{"valid", "valid", "wrong-name", "expired", "wrong-ca", "no-sni", "valid"} {
 		t.Run(mode, func(t *testing.T) {
 			var log bytes.Buffer
 			der := ders[mode]
@@ -56,11 +70,11 @@ func TestPeerHandshakeEvidence(t *testing.T) {
 				t.Fatal(err)
 			}
 			done := make(chan error, 1)
-			go func() { done <- peerHandshake(tls.Server(a, cfg), &log) }()
+			go func() { done <- peerHandshake(tls.Server(fixtureConn{a, 31000 + i}, cfg), &log) }()
 			c := tls.Client(b, config)
 			clientErr := c.Handshake()
 			serverErr := <-done
-			want := fmt.Sprintf("ACCEPT\nSELECT %x\n", sha256.Sum256(der))
+			want := fmt.Sprintf("ACCEPT 10.58.3.1:%d 10.58.3.2:18530\nSELECT %x\n", 31000+i, sha256.Sum256(der))
 			if mode == "valid" {
 				if clientErr != nil || serverErr != nil {
 					t.Fatalf("client %v server %v", clientErr, serverErr)

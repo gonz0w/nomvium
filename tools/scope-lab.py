@@ -1599,20 +1599,23 @@ def check_resolver_log(log, pid, row, connects):
         raise ValueError('unexpected resolver diagnostics')
 
 
-def check_peer(lines, mode, pin, stage, connects):
-    if not lines or lines[0] != b'READY '+pin.encode() or not connects or lines.count(b'ACCEPT') != connects:
+def check_peer(lines, mode, pin, stage, ports):
+    # Each accepted socket must match a distinct, completed TCP opening.
+    accepts = [f'ACCEPT 10.58.3.1:{port} 10.58.3.2:18530'.encode() for port in ports]
+    if not lines or lines[0] != b'READY '+pin.encode() or not ports or len(set(ports)) != len(ports):
         raise ValueError('missing peer identity or connection')
     selected = b'SELECT '+pin.encode()
     if mode != 'valid':
         _, alert = CERT_FAILURES[mode]
-        if lines[1:] != [b'ACCEPT', selected, b'END remote error: tls: '+alert]*connects:
+        expected = [line for accept in accepts for line in (accept, selected, b'END remote error: tls: '+alert)]
+        if lines[1:] != expected:
             raise ValueError('unexpected session during certificate failure')
         return
     first = 'load01' if stage == 'before' else 'load05'
     expected = [padded_question(first+'.secure.test.', 1), padded_question('secure.test.', 48)]
     if stage == 'before':
         expected.append(padded_question('load03.secure.test.', 1))
-    if (connects != 1 or lines[1:4] != [b'ACCEPT', selected, b'HANDSHAKE 0304 resumed=false'] or
+    if (len(ports) != 1 or lines[1:4] != [accepts[0], selected, b'HANDSHAKE 0304 resumed=false'] or
             lines[4::2] != [b'FRAME 128']*len(expected) or len(lines) != 4+2*len(expected)):
         raise ValueError('unexpected healthy peer transcript')
     questions = []
@@ -1701,6 +1704,8 @@ def check_tls_transport(windows, rows):
     # Reassemble per client port within each resolver lifetime. The VPN
     # connection stays open through both refusals and the LAN control.
     connections = {}
+    completed = []
+    stages = {}
     for frames, row in zip(windows, rows, strict=True):
         name = row['case']
         if row['mode'] == 'offline':
@@ -1711,15 +1716,23 @@ def check_tls_transport(windows, rows):
             src, dst, seq, ack = struct.unpack_from('!HHII', frame, 34)
             size = len(frame)-34-(frame[46] >> 4)*4
             port = src if outbound else dst
-            connections.setdefault(port, []).append((int(not outbound), flags, seq, ack, size))
+            packets = connections.setdefault(port, [])
+            packets.append((int(not outbound), flags, seq, ack, size))
+            # The third segment completes the handshake. Only publish
+            # this order after validating the full connection below.
+            if len(packets) == 3:
+                completed.append(port)
         if name in ('before', 'fault', 'after'):
             if len(connections) != (10 if name == 'fault' else 1) or 0 in connections:
                 raise ValueError('unexpected TLS TCP connection count')
             for packets in connections.values():
                 check_tls_connection(packets, name)
+            stages[row['lane'], name] = tuple(completed)
+            completed.clear()
             connections.clear()
     if connections:
         raise ValueError('unfinished TLS TCP stage')
+    return stages
 
 
 def check_tls_window(frames, name, mode, active):
@@ -2074,14 +2087,15 @@ def replay_access(work, report, cases):
     check_resolver_stages(report.get('resolver_stages'), report)
     report['calibration'] = access_calibration(before + report['observations'] + after, report['interval'])
     windows, controls, peer_windows = access_windows(work, report, before, after)
-    for capture in (windows, peer_windows):
-        check_tls_transport(capture, report['observations'])
+    ports = check_tls_transport(windows, report['observations'])
+    if ports != check_tls_transport(peer_windows, report['observations']):
+        raise ValueError('different TLS opening order')
     check_plain_sensors(work, report, controls)
     logs, pids = check_access_consoles(work, report, cases, messages)
-    check_access_stages(report, cases, windows, logs, pids)
+    check_access_stages(report, cases, windows, logs, pids, ports)
 
 
-def check_access_stages(report, cases, windows, logs, pids):
+def check_access_stages(report, cases, windows, logs, pids, ports):
     active = {}
     replies = {}
     previous = 0
@@ -2107,7 +2121,10 @@ def check_access_stages(report, cases, windows, logs, pids):
         check_resolver_log(logs['resolver'][lane, name], pids[lane, name], first, connects)
         if mode != 'offline':
             lines = logs['upstream'][lane, name].splitlines()
-            check_peer(lines, mode, report['peers']['der_sha256'][mode], name, connects)
+            accepted = ports[lane, name]
+            if len(accepted) != connects:
+                raise ValueError('TLS accept count disagrees with client attempts')
+            check_peer(lines, mode, report['peers']['der_sha256'][mode], name, accepted)
 
 
 def exercise(work, guests, report):
