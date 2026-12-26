@@ -1237,15 +1237,18 @@ def access_status(lines):
 
 
 def check_status_console(lines, pins):
-    observed = []
+    observed, pids = [], []
     for i, line in enumerate(lines):
         if line.startswith(b'unbound (pid'):
             if i < 7 or lines[i+1:i+2] != [b'NV80_STATUS:0']:
                 raise ValueError('incomplete resolver status')
             observed.append(access_status(lines[i-7:i+1]))
+            pids.append(lines[i-7].split()[1])
     if (len(observed) != 3*len(LANES) or observed != pins or
             sum(line.startswith(b'options: control') for line in lines) != len(observed)):
         raise ValueError('resolver status receipts disagree')
+    stages = ((lane, name) for lane in LANES for name in ('before', 'fault', 'after'))
+    return dict(zip(stages, pids, strict=True))
 
 
 def stage_logs(work, role):
@@ -1434,14 +1437,14 @@ def check_access_consoles(work, report, cases, messages):
     for role in ACCESS_CONSOLES:
         lines = access_console(work / role / 'console.log', pins[role])
         if role == 'resolver':
-            check_status_console(lines, report.get('control_status'))
+            pids = check_status_console(lines, report.get('control_status'))
         if role in ('resolver', 'upstream'):
             logs[role] = stage_logs(work, role)
             check_stage_sequence(lines, report, role, logs[role])
             check_sensor_console(lines, role, report['exports'][role])
         else:
             check_client_console(lines, role, report['observations'], cases, messages)
-    return logs
+    return logs, pids
 
 
 def exercise_access(work, guests, report):
@@ -1549,18 +1552,60 @@ def padded_question(name, kind):
     return prefix + struct.pack('!HHH', size+4, 12, size) + bytes(size)
 
 
-def check_peer(lines, log, mode, pin, stage, connects):
+# Exact diagnostics from the pinned Unbound and Go peer fixtures.
+CERT_FAILURES = {
+    'wrong-name': (b'Hostname mismatch', b'unknown certificate'),
+    'wrong-ca': (b'unable to get local issuer certificate', b'unknown certificate authority'),
+    'expired': (b'certificate has expired', b'expired certificate'),
+}
+
+
+def check_resolver_log(log, pid, row, connects):
+    mode = row['mode']
+    expected = [b'notice: init module 0: validator', b'notice: init module 1: iterator']
+    if mode != 'valid':
+        if connects != 10:
+            raise ValueError('unexpected resolver fault attempts')
+        if mode == 'offline':
+            attempt = [b'error: SSL_handshake syscall: Broken pipe']
+        else:
+            reason, _ = CERT_FAILURES[mode]
+            attempt = [b'error: ssl handshake failed crypto error:14FFF086:SSL routines:'
+                       b'(UNKNOWN)SSL_internal:certificate verify failed',
+                       b'error: ssl handshake cert error: '+reason,
+                       b'notice: ssl handshake failed 10.58.3.2 port 18530']
+        attempt.append(b'debug: outnettcp got tcp error -1')
+        # In the retained trace each pair of attempts precedes one address error.
+        expected.extend((attempt*2+[b'debug: tcp error for address 10.58.3.2 port 18530'])*(connects//2))
+        expected.extend([b'debug: configured stub or forward servers failed -- returning SERVFAIL',
+                         b'debug: return error response SERVFAIL'])
+
+    start, end = row['start_us']//1000000, row['end_us']//1000000
+    observed = []
+    previous = 0
+    for line in log.split(b'\n'):
+        match = re.fullmatch(rb'\[([0-9]{1,12})\] unbound\[([1-9][0-9]*):0\] ((?:info|debug|notice|error): .*)', line)
+        if not match or match[2] != pid or int(match[1]) < previous:
+            raise ValueError('invalid resolver log identity or time')
+        previous = int(match[1])
+        message = match[3]
+        if message.startswith((b'error:', b'notice:', b'debug: outnettcp', b'debug: tcp error',
+                               b'debug: configured stub', b'debug: return error')):
+            # Resolver logs have second precision. Startup precedes the query.
+            if (len(observed) < 2 and previous > start) or (len(observed) >= 2 and not start <= previous <= end):
+                raise ValueError('resolver diagnostic outside query interval')
+            observed.append(message)
+    if observed != expected:
+        raise ValueError('unexpected resolver diagnostics')
+
+
+def check_peer(lines, mode, pin, stage, connects):
     if not lines or lines[0] != b'READY '+pin.encode() or not connects or lines.count(b'ACCEPT') != connects:
         raise ValueError('missing peer identity or connection')
     selected = b'SELECT '+pin.encode()
     if mode != 'valid':
-        reason = {'wrong-name': b'Hostname mismatch', 'wrong-ca': b'unable to get local issuer certificate',
-                  'expired': b'certificate has expired'}[mode]
-        if log.count(b'ssl handshake cert error: '+reason) != connects:
-            raise ValueError('unconfirmed certificate failure')
-        if (len(lines) != 1+3*connects or lines[1::3] != [b'ACCEPT']*connects or
-                lines[2::3] != [selected]*connects or
-                not all(line.startswith(b'END remote error: tls: ') for line in lines[3::3])):
+        _, alert = CERT_FAILURES[mode]
+        if lines[1:] != [b'ACCEPT', selected, b'END remote error: tls: '+alert]*connects:
             raise ValueError('unexpected session during certificate failure')
         return
     first = 'load01' if stage == 'before' else 'load05'
@@ -2032,7 +2077,7 @@ def replay_access(work, report, cases):
     for capture in (windows, peer_windows):
         check_tls_transport(capture, report['observations'])
     check_plain_sensors(work, report, controls)
-    logs = check_access_consoles(work, report, cases, messages)
+    logs, pids = check_access_consoles(work, report, cases, messages)
     active = {}
     replies = {}
     previous = 0
@@ -2049,14 +2094,15 @@ def replay_access(work, report, cases):
             check_tls_replies(window, name, replies)
         if name == 'vpn':
             opening = row['connects']
-        if name not in ('before', 'after', 'fault') or mode == 'offline':
+        if name not in ('before', 'after', 'fault'):
             continue
-        lines = logs['upstream'][lane, name].splitlines()
-        log = logs['resolver'][lane, name]
         connects = row['connects']
         if name == 'before':
             connects += opening
-        check_peer(lines, log, mode, report['peers']['der_sha256'][mode], name, connects)
+        check_resolver_log(logs['resolver'][lane, name], pids[lane, name], row, connects)
+        if mode != 'offline':
+            lines = logs['upstream'][lane, name].splitlines()
+            check_peer(lines, mode, report['peers']['der_sha256'][mode], name, connects)
 
 
 def exercise(work, guests, report):

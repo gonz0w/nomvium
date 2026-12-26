@@ -655,7 +655,12 @@ class ScopeLab(unittest.TestCase):
             with self.subTest(i=i), self.assertRaises(ValueError):
                 LAB.access_status(lines[:i]+[bad]+lines[i+1:])
         records = (lines+[b'NV80_STATUS:0'])*12
-        LAB.check_status_console(records, [pin]*12)
+        blocks = [[line.replace(b'123', str(pid).encode()) for line in lines] for pid in range(200, 212)]
+        console = [line for block in blocks for line in block+[b'NV80_STATUS:0']]
+        pids = LAB.check_status_console(console, [LAB.access_status(block) for block in blocks])
+        self.assertEqual(pids['udp4', 'before'], b'200')
+        self.assertEqual(pids['tcp4', 'fault'], b'204')
+        self.assertEqual(pids['tcp6', 'after'], b'211')
         for bad in [records[:-1], records[9:], records+records[:9], records+[b'options: control(ssl)'],
                     records[:-1]+[b'NV80_STATUS:1']]:
             with self.assertRaises(ValueError):
@@ -883,26 +888,76 @@ class ScopeLab(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         LAB.recheck_certificates(public, receipt, bundle)
 
+    def test_resolver_diagnostics(self):
+        start = [b'[98] unbound[512:0] notice: init module 0: validator',
+                 b'[98] unbound[512:0] notice: init module 1: iterator']
+        prefix = b'[100] unbound[512:0] '
+        healthy = start+[prefix+b'info: start of service']
+        row = dict(mode='valid', start_us=100500000, end_us=101100000)
+        LAB.check_resolver_log(b'\n'.join(healthy), b'512', row, 1)
+        for bad in (start[:1], start[::-1], healthy+[prefix+b'error: failure'],
+                    healthy+[prefix+b'debug: return error response SERVFAIL']):
+            with self.assertRaises(ValueError):
+                LAB.check_resolver_log(b'\n'.join(bad), b'512', row, 1)
+
+        for mode, reason in [('wrong-name', b'Hostname mismatch'),
+                             ('wrong-ca', b'unable to get local issuer certificate'),
+                             ('expired', b'certificate has expired'), ('offline', None)]:
+            row['mode'] = mode
+            lines = start.copy()
+            for i in range(10):
+                if reason:
+                    lines.extend([prefix+b'error: ssl handshake failed crypto error:14FFF086:SSL routines:'
+                                  b'(UNKNOWN)SSL_internal:certificate verify failed',
+                                  prefix+b'error: ssl handshake cert error: '+reason,
+                                  prefix+b'notice: ssl handshake failed 10.58.3.2 port 18530'])
+                else:
+                    lines.append(prefix+b'error: SSL_handshake syscall: Broken pipe')
+                lines.append(prefix+b'debug: outnettcp got tcp error -1')
+                if i % 2:
+                    lines.append(prefix+b'debug: tcp error for address 10.58.3.2 port 18530')
+            lines.extend([prefix+b'debug: configured stub or forward servers failed -- returning SERVFAIL',
+                          b'[101] unbound[512:0] debug: return error response SERVFAIL'])
+            raw = b'\n'.join(lines)
+            LAB.check_resolver_log(raw, b'512', row, 10)
+            for bad in (raw.replace(b'512:0', b'513:0', 1), raw.replace(b'512:0', b'512:1'),
+                        raw.replace(b'[100]', b'[99]'), raw.replace(b'[101]', b'[102]'),
+                        raw.replace(b'[101]', b'[99]'), raw.replace(b'18530', b'18531', 1),
+                        raw.replace(reason or b'Broken pipe', b'unexpected', 1),
+                        b'\n'.join(lines[:-1]), b'\n'.join(lines[:3]+lines[2:]),
+                        b'\n'.join(lines[:2]+lines[2:4][::-1]+lines[4:])):
+                with self.subTest(mode=mode), self.assertRaises(ValueError):
+                    LAB.check_resolver_log(bad, b'512', row, 10)
+            with self.assertRaises(ValueError):
+                LAB.check_resolver_log(raw, b'512', row, 9)
+
     def test_tls_peer_evidence(self):
-        log = b'ssl handshake cert error: Hostname mismatch'
         lines = [b'READY pin', b'ACCEPT', b'SELECT pin', b'END remote error: tls: unknown certificate']
-        LAB.check_peer(lines, log, 'wrong-name', 'pin', 'fault', 1)
+        LAB.check_peer(lines, 'wrong-name', 'pin', 'fault', 1)
         repeated = lines + lines[1:]
-        LAB.check_peer(repeated, log*2, 'wrong-name', 'pin', 'fault', 2)
+        LAB.check_peer(repeated, 'wrong-name', 'pin', 'fault', 2)
         for event in (b'SELECT other', b'HANDSHAKE 0304 resumed=false', b'ACCEPT'):
             with self.assertRaises(ValueError):
-                LAB.check_peer(repeated[:-2]+[event, repeated[-1]], log*2, 'wrong-name', 'pin', 'fault', 2)
+                LAB.check_peer(repeated[:-2]+[event, repeated[-1]], 'wrong-name', 'pin', 'fault', 2)
         for bad in (lines[:-1], lines[:2]+lines[3:], lines + [b'FRAME 128'], lines + [b'DNS AAAA'], [b'READY other'] + lines[1:]):
             with self.assertRaises(ValueError):
-                LAB.check_peer(bad, log, 'wrong-name', 'pin', 'fault', 1)
+                LAB.check_peer(bad, 'wrong-name', 'pin', 'fault', 1)
         with self.assertRaises(ValueError):
-            LAB.check_peer(lines, log, 'wrong-ca', 'pin', 'fault', 1)
+            LAB.check_peer(lines, 'wrong-ca', 'pin', 'fault', 1)
+        for mode, alert in [('wrong-name', b'unknown certificate'),
+                            ('wrong-ca', b'unknown certificate authority'), ('expired', b'expired certificate')]:
+            end = b'END remote error: tls: '+alert
+            transcript = lines[:1]+(lines[1:3]+[end])*10
+            LAB.check_peer(transcript, mode, 'pin', 'fault', 10)
+            for bad in (end+b' extra', b'END remote error: tls: unrelated', end[:-1]):
+                with self.assertRaises(ValueError):
+                    LAB.check_peer(transcript[:-1]+[bad], mode, 'pin', 'fault', 10)
         healthy = [b'READY pin', b'ACCEPT', b'SELECT pin', b'HANDSHAKE 0304 resumed=false']
         for name, kind in [('load05.secure.test.', 1), ('secure.test.', 48)]:
             data = b'ID' + LAB.padded_question(name, kind)
             self.assertEqual(len(data), 128)
             healthy.extend([b'FRAME 128', b'DNS '+base64.b64encode(data)])
-        LAB.check_peer(healthy, b'', 'valid', 'pin', 'after', 1)
+        LAB.check_peer(healthy, 'valid', 'pin', 'after', 1)
         for bad in (healthy + [b'FRAME 12'], healthy + [b'END invalid question size'],
                     healthy[:3] + [b'HANDSHAKE 0304 resumed=true'] + healthy[4:],
                     healthy[:3] + [b'HANDSHAKE 0303 resumed=false'] + healthy[4:],
@@ -911,10 +966,10 @@ class ScopeLab(unittest.TestCase):
                     healthy[:1] + healthy[2:3] + healthy[1:2] + healthy[3:],
                     healthy[:4] + healthy[5:6] + healthy[4:5] + healthy[6:]):
             with self.assertRaises(ValueError):
-                LAB.check_peer(bad, b'', 'valid', 'pin', 'after', 1)
+                LAB.check_peer(bad, 'valid', 'pin', 'after', 1)
         healthy[-1] = b'DNS '+base64.b64encode(data[:-1]+b'x')
         with self.assertRaises(ValueError):
-            LAB.check_peer(healthy, b'', 'valid', 'pin', 'after', 1)
+            LAB.check_peer(healthy, 'valid', 'pin', 'after', 1)
 
     def test_private_authority(self):
         path, pin, analyzer, count = LAB.scope_profile({'mode': 'private'})
