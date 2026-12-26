@@ -1,8 +1,12 @@
 # Offline Wasm feed pilot on macOS arm64
 
 [Issue #366](https://github.com/gonz0w/nomvium/issues/366) ·
-[Protocol and reproduction](../../tools/wasm-pilot/README.md) ·
 [Raw observations](wasm-feed-samples.csv)
+
+## Disposition
+
+Research ended without adoption. Only the recorded measurements and reports
+remain on this branch. No runtime or benchmark tool is required to read them.
 
 ## Decision
 

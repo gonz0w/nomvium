@@ -1,9 +1,12 @@
 # Embedded wazero, Node and Go feed comparison
 
 [Issue #366](https://github.com/gonz0w/nomvium/issues/366) ·
-[Reproduction](../../tools/wasm-pilot/README.md) ·
-[Raw observations](wasm-feed-triples.csv) ·
-[Research dependency decision](../adr/0004-wazero-research.md)
+[Raw observations](wasm-feed-triples.csv)
+
+## Disposition
+
+Research ended without adoption. Only the recorded measurements and reports
+remain on this branch. No runtime or benchmark tool is required to read them.
 
 ## Decision
 
