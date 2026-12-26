@@ -319,6 +319,39 @@ of the other generation's signed responses. These are repeat checks of
 existing captures. Preserve changed delegation behavior, timing or wire
 layouts for review. Fresh native qualification remains open.
 
+### Trust transitions on the consoles
+
+Keep the resolver and upstream consoles private. Pin each file after
+guest shutdown and replay the two event sequences in their own clock
+domains. For each transport, check the original child zone before the
+opening query and the next zone before rotation. Match the 88 upstream
+clock readings and 44 resolver readings across the four transports to
+the recorded query boundaries.
+
+Reconstruct the initial and expired configurations from the privacy
+branch of `scope80.sh` and the pinned validator date. Match both guest
+setup digests and the defaults for query logging, reply logging,
+permissive validation and QNAME minimisation. Require the override to
+fall after the rotated DNSKEY signature expires. Recompute the overlap
+digest from the two anchors in installation order. Compare all 32
+active anchor and configuration readings with the intended stages and
+the report. Denied repeats have no separate transition.
+
+Require a fresh job at each opening and seven successful reloads per
+lane. Match the job PID on every process log line. Check validator
+and iterator startup, service stops, restarts and six DNSKEY priming
+failures during each stale and expired stage. Repeat the guest check
+for the fixture client labels and addresses. Reconstruct the log with
+LF endings and compare its digest with the guest reading and report.
+
+Offline replay matched two retained successful runs. Their console
+digests were calculated retrospectively. Across both runs replay
+detected 128 substitutions of active digests and 496 omitted events.
+File readings and reload acknowledgements cannot establish which bytes
+the daemon used. Retain the separate packet and signed client checks.
+This static exercise does not qualify automatic anchor maintenance,
+system clock recovery or production log retention.
+
 ### Visibility and retention
 
 The lab checks the effective defaults for query and reply logging
