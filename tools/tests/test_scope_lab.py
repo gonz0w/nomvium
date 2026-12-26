@@ -131,12 +131,12 @@ class ScopeLab(unittest.TestCase):
             LAB.check_tls_transport(windows[:3], rows[:3])
 
     @staticmethod
-    def client_hello(names=None):
+    def client_hello(names=None, session=bytes(32), extra=b''):
         if names is None:
             names = [b'upstream.test']
         prefix = (b'\x16\x03\x03\x05\xf2\x01\x00\x05\xee\x03\x03' + bytes(32)
-                  + b'\x00\x00\x02\x13\x01\x01\x00')
-        extensions = b''
+                  + b'\x20' + session + b'\x00\x02\x13\x01\x01\x00')
+        extensions = b'\x00\x2b\x00\x05\x04\x03\x04\x03\x03'+extra
         for name in names:
             entry = b'\0' + struct.pack('!H', len(name)) + name
             extensions += struct.pack('!HHH', 0, len(entry)+2, len(entry)) + entry
@@ -156,9 +156,46 @@ class ScopeLab(unittest.TestCase):
         for i in range(len(hello)):
             with self.assertRaises(ValueError):
                 LAB.check_client_hello(hello[:i])
-        for i in [0, 4, 5, 8, 10, 43, 44, 45, 48, 49, *range(50, 61), 76, 77]:
+        for i in [0, 4, 5, 8, 10, 43, *range(76, 102), 117, 118]:
             with self.subTest(offset=i), self.assertRaises(ValueError):
                 LAB.check_client_hello(hello[:i]+bytes([hello[i] ^ 255])+hello[i+1:])
+
+    @staticmethod
+    def server_hello(session=bytes(32)):
+        return (bytes.fromhex('16030304ba020004b60303') + bytes(32) + b'\x20' + session
+                + bytes.fromhex('130100046e002b0002030400330464') + bytes(1124))
+
+    def test_tls_negotiation(self):
+        client, server = self.client_hello(), self.server_hello()
+        self.assertEqual(LAB.check_client_hello(client), bytes(32))
+        self.assertEqual(LAB.check_server_hello(server), bytes(32))
+        for extra in ('00290000', '002a0000', '0023000101'):
+            with self.assertRaises(ValueError):
+                LAB.check_client_hello(self.client_hello(extra=bytes.fromhex(extra)))
+        for i in [0, 4, 5, 8, 10, 43, *range(76, 87), 89, 90]:
+            with self.subTest(offset=i), self.assertRaises(ValueError):
+                LAB.check_server_hello(server[:i]+bytes([server[i] ^ 255])+server[i+1:])
+        for kind in (41, 42, 43):
+            with self.assertRaises(ValueError):
+                LAB.check_server_hello(server[:87]+struct.pack('!H', kind)+server[89:])
+        for i in range(len(server)):
+            with self.assertRaises(ValueError):
+                LAB.check_server_hello(server[:i])
+
+    def test_hello_pairs(self):
+        a, b = bytes(32), bytes(range(32))
+        clients = {30001: a, 30002: b}
+        seen = set()
+        for bad in ({30001: b, 30002: a}, {30001: a}, {30001: a, 30003: b}):
+            with self.assertRaises(ValueError):
+                LAB.check_hello_pairs(clients, bad, seen)
+        repeated = {30001: a, 30002: a}
+        with self.assertRaises(ValueError):
+            LAB.check_hello_pairs(repeated, repeated, seen)
+        LAB.check_hello_pairs(clients, clients, seen)
+        LAB.check_hello_pairs({}, {}, seen)
+        with self.assertRaises(ValueError):
+            LAB.check_hello_pairs({31000: b}, {31000: b}, seen)
 
     def test_tls_windows(self):
         hello = self.client_hello()
@@ -168,7 +205,7 @@ class ScopeLab(unittest.TestCase):
         healthy = hello + b'\x14\x03\x03\0\1\1\x17\x03\x03\0\x35' + bytes(53) + query*2
         frame = self.tls_frame
         syn = frame(30001, 99, 2)
-        vpn = [syn, frame(30001, 100, 16, healthy[:66]), frame(30001, 166, 24, healthy[66:])]
+        vpn = [syn, frame(30001, 100, 16, healthy[:107]), frame(30001, 207, 24, healthy[107:])]
         control = [frame(30001, 100+len(healthy), 24, query+alert)]
         after = [syn, frame(30001, 100, 24, healthy+alert)]
         fault = [[frame(port, 99, 2), frame(port, 100, 24, hello+alert)] for port in range(30001, 30011)]
@@ -177,7 +214,8 @@ class ScopeLab(unittest.TestCase):
         for name, packets, count in [('vpn', vpn, 1), ('guest', [], 0), ('wan', [], 0),
                                      ('before', control, 0), ('fault', failures, 10), ('after', after, 1)]:
             mode = 'expired' if name == 'fault' else 'valid'
-            self.assertEqual(LAB.check_tls_window(packets, name, mode, active), count)
+            observed, offered = LAB.check_tls_window(packets, name, mode, active)
+            self.assertEqual((observed, len(offered)), (count, count))
 
         # Change the name without changing record lengths, then swap whole streams.
         for name, packets in [('after', [syn, frame(30001, 100, 24, wrong+healthy[len(hello):]+alert)]),
@@ -195,7 +233,7 @@ class ScopeLab(unittest.TestCase):
         def record(kind, size, prefix=b''):
             return struct.pack('!BHH', kind, 0x303, size)+prefix+bytes(size-len(prefix))
 
-        handshake = (record(22, 1210, bytes.fromhex('020004b60303'))+record(20, 1, b'\x01')+
+        handshake = (self.server_hello()+record(20, 1, b'\x01')+
                      record(23, 27)+record(23, 361)+record(23, 96)+record(23, 53))
         answer, key = record(23, 436), record(23, 214)
         healthy = handshake+answer+key
@@ -219,8 +257,11 @@ class ScopeLab(unittest.TestCase):
         state = {}
         for name, packets in [('vpn', vpn), ('guest', []), ('wan', []), ('before', control),
                               ('fault', failures), ('after', after)]:
-            LAB.check_tls_replies(packets, name, state)
+            echoes = LAB.check_tls_replies(packets, name, state)
+            count = {'vpn': 1, 'fault': 10, 'after': 1}.get(name, 0)
+            self.assertEqual(echoes, {30001+i: bytes(32) for i in range(count)})
         for name, packets in [
+                ('vpn', start+[inbound(30001, 0, healthy[:86]+bytes([3])+healthy[87:])]),
                 ('vpn', vpn[:1]+vpn[2:]), ('vpn', start+[inbound(30001, 0, healthy[:-1])]),
                 ('vpn', start+[inbound(30001, 0, handshake+key+answer)]),
                 ('vpn', vpn[:1]+[inbound(30001, 0xffffffff, flags=18, ack=101)]+vpn[2:]),
@@ -245,7 +286,7 @@ class ScopeLab(unittest.TestCase):
         frames = []
         for port in range(30001, 30011):
             frames.extend([self.tls_frame(port, 0xffffffff, 2), self.tls_frame(port, 0, 20, reset=True)])
-        self.assertEqual(LAB.check_tls_window(frames, 'fault', 'offline', {}), 10)
+        self.assertEqual(LAB.check_tls_window(frames, 'fault', 'offline', {}), (10, {}))
         LAB.check_tls_transport([frames], [dict(case='fault', mode='offline')])
         for bad in (frames[:-1], frames[:-2], frames+[frames[1]], frames[:1]+[frames[3]]+frames[2:],
                     frames[:2]+frames[:-2],
@@ -938,13 +979,19 @@ class ScopeLab(unittest.TestCase):
         startup = (b'[100] unbound[512:0] notice: init module 0: validator\n'
                    b'[100] unbound[512:0] notice: init module 1: iterator')
         logs = dict(resolver={key: startup}, upstream={key: b'peer'})
-        with mock.patch.object(LAB, 'LANES', ('udp4',)), mock.patch.object(LAB, 'check_tls_replies'), \
-                mock.patch.object(LAB, 'check_tls_window', side_effect=[1, 0, 0, 0]*2), \
+        opening = {31000: bytes(32)}
+        offers = [(1, opening), (0, {}), (0, {}), (0, {})]
+        with mock.patch.object(LAB, 'LANES', ('udp4',)), \
+                mock.patch.object(LAB, 'check_tls_replies', side_effect=[opening, {}, {}, {}]*2+[{}]), \
+                mock.patch.object(LAB, 'check_tls_window', side_effect=offers*2+offers[:1]), \
                 mock.patch.object(LAB, 'check_peer') as peer:
             LAB.check_access_stages(report, cases, [[]]*4, logs, {key: b'512'}, {key: (31000,)})
             peer.assert_called_once_with([b'peer'], 'valid', 'pin', 'before', (31000,))
             logs['resolver'][key] = startup.replace(b'[100]', b'[105]')
             with self.assertRaisesRegex(ValueError, 'diagnostic outside'):
+                LAB.check_access_stages(report, cases, [[]]*4, logs, {key: b'512'}, {key: (31000,)})
+            logs['resolver'][key] = startup
+            with self.assertRaisesRegex(ValueError, 'mismatched'):
                 LAB.check_access_stages(report, cases, [[]]*4, logs, {key: b'512'}, {key: (31000,)})
 
     def test_resolver_diagnostics(self):

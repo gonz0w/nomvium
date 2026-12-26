@@ -30,6 +30,10 @@ records have in-memory and synthetic coverage only.
 [Server name replay](../testing/openbsd80-scope.md#requested-tls-server-name)
 found the fixed name in all 38 ClientHellos at each endpoint. Peer
 callback classifications have in-memory and simulated coverage only.
+[TLS handshake replay](../testing/openbsd80-scope.md#matching-tls-handshakes)
+paired 38 distinct session IDs at both endpoints and rejected 304
+changes to the server response across the two captures. Fresh peer
+observations and native qualification remain open.
 [Client link replay](../testing/openbsd80-scope.md#paired-access-client-links)
 matched 24 control refusals and 12 UDP and 12 TCP exchanges at both
 ends of the client links. [Console replay](../testing/openbsd80-scope.md#access-console-and-local-control-evidence)

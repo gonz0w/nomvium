@@ -1643,42 +1643,67 @@ def tls_records(data, *, limit=7):
     return tuple(pattern)
 
 
-def check_client_hello(record):
-    # Pinned single-record ClientHello, including both length fields and
-    # legacy versions. Walk the vectors since extension order can vary.
-    if len(record) != 1527 or record[:11] != b'\x16\x03\x03\x05\xf2\x01\x00\x05\xee\x03\x03':
-        raise ValueError('unexpected ClientHello header')
+def hello_fields(record, *, server):
+    # Pinned single-record hellos. Check both length fields and the legacy
+    # version, then walk the vectors since extension order can vary.
+    size, header = ((1215, '16030304ba020004b60303') if server else
+                    (1527, '16030305f2010005ee0303'))
+    if len(record) != size or record[:11] != bytes.fromhex(header):
+        raise ValueError('unexpected TLS hello header')
     at = 43  # skip the 32-byte random
 
     def take(size):
         nonlocal at
         if at+size > len(record):
-            raise ValueError('truncated ClientHello field')
+            raise ValueError('truncated TLS hello field')
         at += size
         return record[at-size:at]
 
     def length(width):
         return int.from_bytes(take(width), 'big')
 
-    session = take(length(1))
-    suites = take(length(2))
-    compression = take(length(1))
-    extensions = length(2)
-    if (len(session) > 32 or not suites or len(suites) % 2 or compression != b'\0' or
-            extensions != len(record)-at):
-        raise ValueError('unexpected ClientHello vectors')
-    seen = set()
+    session = bytes(take(length(1)))
+    suites = take(2 if server else length(2))
+    compression = take(1 if server else length(1))
+    total = length(2)
+    if (len(session) != 32 or len(suites) % 2 or compression != b'\0' or total != len(record)-at or
+            not any(suites[i:i+2] == b'\x13\x01' for i in range(0, len(suites), 2))):
+        raise ValueError('unexpected TLS hello vectors or cipher suite')
+    extensions = {}
     while at < len(record):
         kind = length(2)
-        data = take(length(2))
-        if kind in seen:
-            raise ValueError('duplicate ClientHello extension')
-        seen.add(kind)
-        # Exactly one host_name, with the same name during certificate faults.
-        if kind == 0 and data != b'\x00\x10\x00\x00\x0dupstream.test':
-            raise ValueError('unexpected TLS server name')
-    if 0 not in seen:
-        raise ValueError('missing TLS server name')
+        if kind in extensions:
+            raise ValueError('duplicate TLS hello extension')
+        extensions[kind] = take(length(2))
+    # No pre_shared_key, early_data or nonempty legacy session ticket.
+    if 41 in extensions or 42 in extensions or extensions.get(35):
+        raise ValueError('unexpected TLS resumption or early data')
+    return session, extensions
+
+
+def check_client_hello(record):
+    session, extensions = hello_fields(record, server=False)
+    # Exactly one host_name, with the same name during certificate faults.
+    if extensions.get(0) != b'\x00\x10\x00\x00\x0dupstream.test':
+        raise ValueError('unexpected TLS server name')
+    if extensions.get(43) != bytes.fromhex('0403040303'):
+        raise ValueError('unexpected TLS version offer')
+    return session
+
+
+def check_server_hello(record):
+    session, extensions = hello_fields(record, server=True)
+    if set(extensions) != {43, 51} or extensions[43] != b'\x03\x04':
+        raise ValueError('unexpected TLS server negotiation')
+    return session
+
+
+def check_hello_pairs(offered, echoed, seen):
+    # Match by resolver port. The continuing LAN control has no new hello.
+    sessions = set(offered.values())
+    if offered != echoed or len(sessions) != len(offered) or sessions & seen:
+        raise ValueError('mismatched or repeated TLS session ID')
+    seen.update(sessions)
 
 
 def check_tls_connection(packets, stage):
@@ -1778,7 +1803,7 @@ def check_tls_window(frames, name, mode, active):
     # refusals must not send data. Each fault and repair starts cold.
     if name in ('vpn', 'fault', 'after'):
         active.clear()
-    streams = []
+    streams = {}
     pending = None
     refused_ports = set()
     connects = 0
@@ -1807,14 +1832,14 @@ def check_tls_window(frames, name, mode, active):
             if payload:
                 raise ValueError('unexpected SYN data')
             connects += 1
-            streams.append(bytearray())
-            active[src] = (seq+1, streams[-1])
+            streams[src] = bytearray()
+            active[src] = (seq+1, streams[src])
         if payload:
             origin, stream = active.get(src, (0, None))
             if stream is None or (seq-origin) % (1 << 32) != len(stream):
                 raise ValueError('non-contiguous outbound TLS data')
             if name == 'before' and not streams:
-                streams.append(stream)
+                streams[src] = stream
             stream.extend(payload)
 
     hello = ((22, 1522),)
@@ -1826,11 +1851,11 @@ def check_tls_window(frames, name, mode, active):
                 'after': [healthy + alert]}
     attempts = {'vpn': 1, 'guest': 0, 'wan': 0, 'before': 0, 'fault': 10, 'after': 1}
     if (pending is not None or connects != attempts[name] or
-            [tls_records(data) for data in streams] != expected[name]):
+            [tls_records(data) for data in streams.values()] != expected[name]):
         raise ValueError('unexpected outbound TLS window')
-    for stream in streams:
-        check_client_hello(stream[:1527])
-    return connects
+    if not connects:
+        return 0, {}
+    return connects, {port: check_client_hello(stream[:1527]) for port, stream in streams.items()}
 
 
 def check_tls_replies(frames, name, active):
@@ -1881,20 +1906,23 @@ def check_tls_replies(frames, name, active):
         raise ValueError('unexpected TLS reply lifetime')
     if pending or len(streams) != count[name]:
         raise ValueError('missing TLS reply stream')
-    for stream in streams.values():
+    echoed = {}
+    for port, stream in streams.items():
         records = tls_records(stream, limit=8)
         if name != 'before':
             # The pinned ServerHello and compatibility CCS precede four
             # encrypted handshake records. Certificate and signature sizes vary.
             if (len(records) < 6 or records[:3] != ((22, 1210), (20, 1), (23, 27)) or
-                    stream[5:11] != bytes.fromhex('020004b60303') or stream[5+1210+5] != 1 or
+                    stream[5+1210+5] != 1 or
                     any(kind != 23 or not 17 < size <= 16640 for kind, size in records[3:5]) or
                     records[5] != (23, 53)):
                 raise ValueError('unexpected TLS server handshake')
+            echoed[port] = check_server_hello(stream[:1215])
             records = records[6:]
         replies = {'fault': (), 'before': ((23, 436),)}
         if records != replies.get(name, ((23, 436), (23, 214))):
             raise ValueError('unexpected encrypted reply window')
+    return echoed
 
 
 def plain_messages(lane, number):
@@ -2138,6 +2166,7 @@ def replay_access(work, report, cases):
 def check_access_stages(report, cases, windows, logs, pids, ports):
     active = {}
     replies = {}
+    sessions = set()
     previous = 0
     schedule = ((lane, case) for lane in LANES for case in cases)
     for row, (lane, case), window in zip(report['observations'], schedule, windows, strict=True):
@@ -2147,9 +2176,10 @@ def check_access_stages(report, cases, windows, logs, pids, ports):
             raise ValueError('unexpected access schedule')
         check_access_time(row, case['client'], previous)
         previous = row['end_ns']
-        row['connects'] = check_tls_window(window, name, mode, active)
+        row['connects'], offered = check_tls_window(window, name, mode, active)
         if mode != 'offline':
-            check_tls_replies(window, name, replies)
+            echoed = check_tls_replies(window, name, replies)
+            check_hello_pairs(offered, echoed, sessions)
         if name == 'vpn':
             opening = row
         if name not in ('before', 'after', 'fault'):
