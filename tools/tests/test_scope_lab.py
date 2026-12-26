@@ -175,14 +175,14 @@ class ScopeLab(unittest.TestCase):
             check([first, second, reply])
 
     @staticmethod
-    def plain_pair(lane, number):
+    def plain_pair(lane, number, port=32000):
         query, reply = LAB.plain_messages(lane, number)
         row = dict(lane=lane, number=number, start_ns=number*10, end_ns=number*10+1,
                    query_sha256=LAB.hashlib.sha256(query).hexdigest(),
                    reply_sha256=LAB.hashlib.sha256(reply).hexdigest())
         frames = []
         for answer, wire in enumerate((query, reply)):
-            ports = (53, 32000) if answer else (32000, 53)
+            ports = (53, port) if answer else (port, 53)
             if lane.startswith('udp'):
                 proto = 17
                 data = struct.pack('!HHHH', *ports, 8+len(wire), 0) + wire
@@ -220,6 +220,19 @@ class ScopeLab(unittest.TestCase):
             self.assertEqual(report['plaintext'][-1]['end_us'], 46)
             self.assertEqual([r['number'] for r in report['plaintext']], list(range(9, 17)))
             self.assertEqual(len(list((work / 'controls').iterdir())), 16)
+            LAB.check_plain_files(work)
+            for path in (work / 'controls').iterdir():
+                original = path.read_bytes()
+                for bad in (original[:-1], original+b'x', original[:-1]+b'x'):
+                    path.write_bytes(bad)
+                    with self.subTest(name=path.name), self.assertRaises(ValueError):
+                        LAB.check_plain_files(work)
+                path.write_bytes(original)
+            target = work / 'controls/udp4-9.query'
+            target.rename(work / 'copy')
+            target.symlink_to(work / 'copy')
+            with self.assertRaises(ValueError):
+                LAB.check_plain_files(work)
 
     def test_access_sensor_lifecycle(self):
         guests = {'resolver': 'r', 'upstream': 'u'}
@@ -347,7 +360,8 @@ class ScopeLab(unittest.TestCase):
         rows, records = [], []
         offset = 24
         for number, lane in enumerate(LAB.LANES*2, 9):
-            row, pair = self.plain_pair(lane, number)
+            row, pair = self.plain_pair(lane, number, 32000+number)
+            row['client_port'] = 31000  # Discard an unverified port on replay.
             row['before'] = dict.fromkeys(LAB.SENSORS, offset)
             for frame in pair:
                 records.append((offset, frame))
@@ -365,6 +379,7 @@ class ScopeLab(unittest.TestCase):
                 return LAB.access_windows(Path('/synthetic'), report, *LAB.control_schedule(report))[0]
 
         self.assertEqual(replay(records), [[]])
+        self.assertEqual([r['client_port'] for r in rows], list(range(32009, 32017)))
         # Same DNS payload but different link evidence at the second endpoint.
         with self.assertRaisesRegex(ValueError, 'plaintext observations disagree'):
             replay([(24, b'X'+records[0][1][1:])]+records[1:])
@@ -529,6 +544,16 @@ class ScopeLab(unittest.TestCase):
                 peer.extend([f'BARRIER {stamp}'.encode(), ok])
             for stamp in (start, start+1):
                 lines.extend([f'BARRIER {stamp}'.encode(), ok])
+                if dest is controls and stamp == start:
+                    number = len(controls)+8
+                    transport = LAB.LANES[(number-9) % 4]
+                    dest[-1].update(lane=transport, number=number, client_port=32000)
+                    q, a = LAB.plain_messages(transport, number)
+                    endpoints = ('10.58.3.1:32000 10.58.3.2:53' if transport.endswith('4')
+                                 else '[fd58:3::1]:32000 [fd58:3::2]:53')
+                    lines.extend([f'# /root/client {transport} plain {number}; echo NV80_STATUS:$?'.encode(),
+                                  f'ENDPOINT {endpoints} {transport} {number}'.encode(),
+                                  b'QUESTION '+base64.b64encode(q), b'REPLY '+base64.b64encode(a), ok])
 
         def dump(stage):
             value = stage.encode()
@@ -556,6 +581,20 @@ class ScopeLab(unittest.TestCase):
         report.update(inputs={'anchor': 'a'*64}, bundle_sha256='b'*64)
         LAB.check_stage_sequence(lines, report, 'resolver', logs)
         LAB.check_stage_sequence(peer, report, 'upstream', peer_logs)
+        for pos, line in enumerate(lines):
+            if not line.startswith(b'# /root/client '):
+                continue
+            block = lines[pos:pos+5]
+            for n in range(5):
+                with self.subTest(pos=pos, n=n), self.assertRaises(ValueError):
+                    LAB.check_stage_sequence(lines[:pos+n]+[block[n]+b'x']+lines[pos+n+1:],
+                                             report, 'resolver', logs)
+            for bad in (lines[:pos]+lines[pos+5:], lines[:pos]+block+lines[pos:],
+                        lines[:pos]+block[1:4]+lines[pos:],
+                        lines[:pos-2]+block+lines[pos-2:pos]+lines[pos+5:],
+                        lines[:pos]+[block[0], block[1].replace(b'32000', b'31000')]+lines[pos+2:]):
+                with self.assertRaises(ValueError):
+                    LAB.check_stage_sequence(bad, report, 'resolver', logs)
         k = peer.index(b'LOG')
         for bad in (peer[2:], peer+[b'LOG', b'offline', ok], peer[:2]+peer[:2]+peer[4:],
                     peer[:k]+peer[k+3:], peer[:k]+peer[k+3:k+5]+peer[k:k+3]+peer[k+5:],

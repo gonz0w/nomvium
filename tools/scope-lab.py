@@ -1262,6 +1262,28 @@ def stage_logs(work, role):
     return logs
 
 
+def check_plain_files(work):
+    for number, lane in enumerate(LANES*2, 9):
+        for kind, expected in zip(('query', 'reply'), plain_messages(lane, number), strict=True):
+            path = work / 'controls' / f'{lane}-{number}.{kind}'
+            if not stat.S_ISREG(path.lstat().st_mode):
+                raise ValueError('expected regular plaintext message')
+            with path.open('rb') as stream:
+                if stream.read(len(expected)+1) != expected:
+                    raise ValueError('plaintext message drift')
+
+
+def plain_console_block(row):
+    lane, number, port = row['lane'], row['number'], row['client_port']
+    endpoints = (f'10.58.3.1:{port} 10.58.3.2:53' if lane.endswith('4')
+                 else f'[fd58:3::1]:{port} [fd58:3::2]:53')
+    query, reply = plain_messages(lane, number)
+    return [f'# /root/client {lane} plain {number}; echo NV80_STATUS:$?'.encode(),
+            f'ENDPOINT {endpoints} {lane} {number}'.encode(),
+            b'QUESTION '+base64.b64encode(query), b'REPLY '+base64.b64encode(reply),
+            b'NV80_STATUS:0']
+
+
 def check_stage_sequence(lines, report, role, logs):
     # Compare each console in its own clock domain. Status contents and
     # cache semantics are checked separately against the same report.
@@ -1270,13 +1292,15 @@ def check_stage_sequence(lines, report, role, logs):
     if resolver:
         files = ('files', [pin.encode('ascii') for pin in resolver_pins(report)])
 
-    def interval(row):
+    def interval(row, plain=False):
         for edge in ('start', 'end'):
             stamps = [row[edge+'_us']] if resolver else row['peer_'+edge]
             expected.extend(('clock', stamp) for stamp in stamps)
+            if resolver and plain and edge == 'start':
+                expected.append(('probe', plain_console_block(row)))
 
     for row in report['plaintext'][:4]:
-        interval(row)
+        interval(row, plain=True)
     for row in report['observations']:
         lane, name = row['lane'], row['case']
         if resolver and name in ('vpn', 'fault', 'after'):
@@ -1291,12 +1315,20 @@ def check_stage_sequence(lines, report, role, logs):
             if resolver or name != 'fault' or FAULTS[lane] != 'offline':
                 expected.append(('log', logs[lane, name]))
     for row in report['plaintext'][4:]:
-        interval(row)
+        interval(row, plain=True)
 
     events = iter(expected)
+    probe_end = 0
     for i, line in enumerate(lines):
+        if i < probe_end:
+            continue
         if line.startswith(b'unbound (pid'):
             event = ('status', None)
+        elif line.startswith(b'# /root/client ') and b' plain ' in line:
+            probe_end = i+5
+            event = ('probe', lines[i:probe_end])
+        elif line.startswith((b'ENDPOINT ', b'QUESTION ', b'REPLY ')):
+            raise ValueError('unexpected plaintext client output')
         elif line == b'FILES':
             if lines[i+4:i+5] != [b'NV80_STATUS:0']:
                 raise ValueError('incomplete resolver input readings')
@@ -1799,6 +1831,9 @@ def access_windows(work, report, before, after):
             if not 0 <= i < len(report['observations']):
                 directions = check_plain_window(window, row)
                 if side == 'resolver':
+                    # check_plain_window validated a single port and fixed IP headers.
+                    start = 34 if row['lane'].endswith('4') else 54
+                    row['client_port'] = struct.unpack_from('!H', directions[0][0], start)[0]
                     controls[index] = directions
                 elif controls[index] != directions:
                     raise ValueError('plaintext observations disagree')
@@ -1864,13 +1899,14 @@ def replay_access(work, report, cases):
                                          '--host-span-us', str(max(report['host_spans_us'].values()))))
     verify_cache(work, report)
     messages = check_client_paths(work, report)
-    logs = check_access_consoles(work, report, cases, messages)
     before, after = control_schedule(report)
+    check_plain_files(work)
     recheck_certificates(work / 'public', report['peers'], report['bundle_sha256'])
     check_resolver_stages(report.get('resolver_stages'), report)
     report['calibration'] = access_calibration(before + report['observations'] + after, report['interval'])
     windows, controls = access_windows(work, report, before, after)
     check_plain_sensors(work, report, controls)
+    logs = check_access_consoles(work, report, cases, messages)
     active = {}
     replies = {}
     previous = 0

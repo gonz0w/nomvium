@@ -936,3 +936,24 @@ rejected omission of each of 136 resolver and 139 upstream events and
 a one-byte change to each log. These checks establish consistency of
 the supplied records. They cannot authenticate their origin, establish
 clock accuracy or replace fresh native observation.
+
+### Plaintext control files and console
+
+For the [eight direct probes](#plaintext-observation-controls), replay
+each saved query and reply from its numbered path in `controls`. Require
+a regular file with exactly the expected DNS bytes, including the length
+prefix for TCP. Read at most one byte beyond the expected length. Apply
+the same fixed message checks to the paired captures and guest frames.
+
+Derive the source port from the resolver link capture on replay. Between
+each pair of resolver clock readings, match the direct command, source
+and destination endpoints, transport and control number, base64 question
+and answer, and successful exit as one contiguous console block. Reject
+extra client output and commands moved outside their assigned intervals.
+
+The retained access pilot lacks these direct probes. Synthetic tests
+cover both address families and transports, including changed ports,
+missing or repeated blocks and modified message files. Fresh OpenBSD
+collection must still confirm the command echo, response layout, packet
+visibility and timing. The direct probes cannot establish the absence of
+fallback on other paths.
