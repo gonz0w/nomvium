@@ -23,7 +23,9 @@ require 64 serial samples and host drain timings across the 32 exchanges.
 The pilot lacks these measurements. Its six public certificates passed
 [trust replay](../testing/openbsd80-scope.md#resolver-trust-across-restarts).
 Resolver file checks across all 12 stages have synthetic coverage only.
-Fresh native observation is pending.
+[Peer selection and session checks](../testing/openbsd80-scope.md#per-connection-certificate-selection)
+passed in-memory Go and synthetic replay tests. The pilot has no
+per-connection leaf or resumption readings. Fresh native observation is pending.
 Product management reachability, tunnel policy, bootstrap and complete
 plaintext fallback coverage remain unqualified.
 

@@ -103,7 +103,7 @@ func peer(mode string) error {
 	if err != nil {
 		return err
 	}
-	cfg := &tls.Config{MinVersion: tls.VersionTLS12, SessionTicketsDisabled: true, Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}}}
+	cfg := peerConfig(der, key, os.Stdout)
 	listener, err := net.Listen("tcp4", "10.58.3.2:18530")
 	if err != nil {
 		return err
@@ -125,15 +125,45 @@ func peer(mode string) error {
 	return errors.New("connection limit")
 }
 
-func serveTLS(conn *tls.Conn) error {
+func peerConfig(der []byte, key *ecdsa.PrivateKey, log io.Writer) *tls.Config {
+	leaf := &tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}
+	return &tls.Config{
+		MinVersion:             tls.VersionTLS12,
+		SessionTicketsDisabled: true,
+		// Leave Certificates empty so selection is recorded even without SNI.
+		GetCertificate: func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
+			if _, err := fmt.Fprintf(log, "SELECT %x\n", sha256.Sum256(leaf.Certificate[0])); err != nil {
+				return nil, err
+			}
+			return leaf, nil
+		},
+	}
+}
+
+func peerHandshake(conn *tls.Conn, log io.Writer) error {
 	if err := conn.SetDeadline(time.Now().Add(10 * time.Second)); err != nil {
 		return err
 	}
-	fmt.Println("ACCEPT")
+	if _, err := fmt.Fprintln(log, "ACCEPT"); err != nil {
+		return err
+	}
 	if err := conn.Handshake(); err != nil {
 		return err
 	}
-	fmt.Println("HANDSHAKE")
+	state := conn.ConnectionState()
+	if _, err := fmt.Fprintf(log, "HANDSHAKE %04x resumed=%t\n", state.Version, state.DidResume); err != nil {
+		return err
+	}
+	if state.DidResume {
+		return errors.New("unexpected session resumption")
+	}
+	return nil
+}
+
+func serveTLS(conn *tls.Conn) error {
+	if err := peerHandshake(conn, os.Stdout); err != nil {
+		return err
+	}
 	for range 16 {
 		var size uint16
 		if err := binary.Read(conn, binary.BigEndian, &size); err != nil {
