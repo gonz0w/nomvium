@@ -1,0 +1,345 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Test overlay only. build.py appends the preparation loop from feeds.go.
+package filtering
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/binary"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"reflect"
+	"slices"
+	"strconv"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+)
+
+type peer struct {
+	cmd   *exec.Cmd
+	in    io.WriteCloser
+	out   io.Reader
+	batch string
+}
+
+func startPeer(t *testing.T) *peer {
+	cmd := exec.Command("node", "--max-old-space-size=96", "tools/wasm-pilot/bridge.mjs", ".tools/wasm/parser.wasm", os.Getenv("PILOT_HASH"))
+	cmd.Env = []string{"LANG=C"}
+	cmd.Stderr = os.Stderr
+	in, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	p := &peer{cmd: cmd, in: in, out: out}
+	t.Cleanup(func() {
+		in.Close()
+		if err := cmd.Wait(); err != nil {
+			t.Error(err)
+		}
+	})
+	return p
+}
+
+func (p *peer) send(b []byte, hosts bool) error {
+	var h [5]byte
+	binary.LittleEndian.PutUint32(h[:], uint32(len(b)))
+	if hosts {
+		h[4] = 1
+	}
+	if _, err := p.in.Write(h[:]); err != nil {
+		return err
+	}
+	if len(b) > 0 {
+		_, err := p.in.Write(b)
+		return err
+	}
+	return nil
+}
+
+func (p *peer) stats(t *testing.T) (int64, int64) {
+	if p == nil {
+		return 0, 0
+	}
+	if err := p.send(nil, false); err != nil {
+		t.Fatal(err)
+	}
+	var data [2]float64
+	if err := binary.Read(p.out, binary.LittleEndian, &data); err != nil {
+		t.Fatal(err)
+	}
+	return int64(data[0]), int64(data[1])
+}
+
+func response(r io.Reader, lines int) (string, error) {
+	var size int32
+	if err := binary.Read(r, binary.LittleEndian, &size); err != nil {
+		return "", err
+	}
+	if size == -1 {
+		return "", ErrInput
+	}
+	if size <= 0 || size > 131072 {
+		return "", ErrLimit
+	}
+	buf := make([]byte, size)
+	if _, err := io.ReadFull(r, buf); err != nil {
+		return "", err
+	}
+	if buf[len(buf)-1] != '\n' || bytes.Count(buf, []byte{'\n'}) != lines {
+		return "", ErrInput
+	}
+	return string(buf), nil
+}
+
+func (p *peer) next(l *lines, format string) ([]string, bool, error) {
+	if p.batch == "" {
+		var buf bytes.Buffer
+		n := 0
+		for buf.Len()+MaxLine+1 <= 65536 {
+			line, ok, err := l.next()
+			if err != nil {
+				return nil, false, err
+			}
+			if !ok {
+				break
+			}
+			buf.WriteString(line)
+			buf.WriteByte('\n')
+			n++
+		}
+		if n == 0 {
+			return nil, false, nil
+		}
+		if err := p.send(buf.Bytes(), format == "hosts"); err != nil {
+			return nil, false, err
+		}
+		result, err := response(p.out, n)
+		if err != nil {
+			return nil, false, err
+		}
+		p.batch = result
+	}
+	line, rest, _ := strings.Cut(p.batch, "\n")
+	p.batch = rest
+	if line == "" {
+		return nil, true, nil
+	}
+	if len(line) > 2048 {
+		return nil, false, ErrLimit
+	}
+	names := strings.Split(line, " ")
+	if len(names) > 255 || (format == "domains" && len(names) != 1) {
+		return nil, false, ErrInput
+	}
+	for _, name := range names {
+		canonical, err := Name(name)
+		if err != nil || canonical != name || (format == "hosts" && reservedHost(name)) {
+			return nil, false, ErrInput
+		}
+	}
+	return names, true, nil
+}
+
+func TestPilotParity(t *testing.T) {
+	p := startPeer(t)
+	for _, wire := range []string{"\x00\x00\x02\x01", "\x01\x00\x00\x00x", "\x02\x00\x00\x00\n", "\x02\x00\x00\x00\n\n"} {
+		if _, err := response(strings.NewReader(wire), 1); err == nil {
+			t.Fatal("accepted invalid response")
+		}
+	}
+	for _, bad := range []string{"A.test.\n", "a.test\n", "localhost.localdomain.\n", "bad\xff.test.\n"} {
+		p.batch = bad
+		if _, _, err := p.next(nil, "hosts"); err == nil {
+			t.Fatal("accepted invalid name")
+		}
+	}
+	check := func(format string, raws []string, want error) {
+		t.Helper()
+		var inputs []Input
+		var a, b [MaxSources]bytes.Buffer
+		var left, right [MaxSources]io.Writer
+		for i := range left {
+			left[i] = &a[i]
+			right[i] = &b[i]
+		}
+		for i, raw := range raws {
+			inputs = append(inputs, Input{Source{fmt.Sprintf("f%d", i), format}, strings.NewReader(raw)})
+		}
+		ref, err := Prepare(inputs, left)
+		for i := range inputs {
+			inputs[i].Reader = strings.NewReader(raws[i])
+		}
+		p.batch = ""
+		got, e := p.prepare(inputs, right)
+		if err != want || e != err || !reflect.DeepEqual(ref, got) {
+			t.Fatalf("%s: expected %v, native %v, guest %v, receipts equal %v", format, want, err, e, reflect.DeepEqual(ref, got))
+		}
+		if e == nil {
+			for i := range a {
+				if !bytes.Equal(a[i].Bytes(), b[i].Bytes()) {
+					t.Fatalf("run %d mismatch", i)
+				}
+			}
+		}
+	}
+	for _, format := range []string{"hosts", "domains"} {
+		for _, n := range []int{4096, 249999, 250000, 250001} {
+			check(format, []string{feedLineFixture(format, n)}, nil)
+		}
+	}
+	check("hosts", []string{"::1 localhost Z.test. A.TEST\r\n127.0.0.1 a.test"}, nil)
+	check("hosts", []string{"::" + strings.Repeat(" a.b", 255) + "\r\n"}, nil)
+	check("domains", []string{"Z.test.\r\nA.TEST # comment\na.test\n###\n01.2.3.4\n256.0.0.1\n"}, nil)
+	for _, s := range []string{"127.0.0.1", "x.test##.ad", "#@#.ad", "x\xff.test", "bad\r.test", "-bad.test", "a..b", "a.b c.d", strings.Repeat("a", 64) + ".test"} {
+		check("domains", []string{"ok.test\n" + s + "\n"}, ErrInput)
+	}
+	check("hosts", []string{"::1 a.b\n::1 a.b bad-\n"}, ErrInput)
+	check("domains", []string{"a.b\n#" + strings.Repeat("x", 1023) + "\n"}, ErrLimit)
+	// Comment padding reaches byte limits without consuming chunk slots.
+	full := "a.b\n" + strings.Repeat("#"+strings.Repeat("x", 1022)+"\n", 16383) + "#" + strings.Repeat("x", 1018) + "\n"
+	if len(full) != 16<<20 {
+		t.Fatal("fixture size")
+	}
+	check("domains", []string{full[:len(full)-1]}, nil)
+	check("domains", []string{full}, nil)
+	check("domains", []string{full + "\n"}, ErrLimit)
+	check("domains", []string{full, full, full, full}, nil)
+	check("domains", []string{full, full, full, full[:len(full)-3], "a.b\n"}, ErrLimit)
+	check("domains", []string{strings.Repeat("a.b\n", 1000001)}, nil)
+}
+
+// A million raw duplicates need only one catalog row. Distinct names
+// exercise the separate catalog cap after compaction.
+func TestPilotCatalog(t *testing.T) {
+	p := startPeer(t)
+	var data strings.Builder
+	for i := range 1000001 {
+		fmt.Fprintf(&data, "%07d.t\n", i)
+	}
+	src := Source{"pilot", "domains"}
+	for _, count := range []int{999999, 1000000, 1000001} {
+		raw := data.String()[:count*10]
+		var reference Candidate
+		for i, prepare := range []func([]Input, [MaxSources]io.Writer) (Manifest, error){Prepare, p.prepare} {
+			var outputs [MaxSources]io.Writer
+			for j := range outputs {
+				outputs[j] = new(bytes.Buffer)
+			}
+			m, err := prepare([]Input{{src, strings.NewReader(raw)}}, outputs)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var runs []io.Reader
+			for _, out := range outputs[:len(m.Runs)] {
+				runs = append(runs, out.(*bytes.Buffer))
+			}
+			got, err := Compile(Policy{Sources: []Source{src}}, m, runs, strings.NewReader(""), io.Discard, io.Discard, 1)
+			if count > 1000000 {
+				if err != ErrLimit || got != (Candidate{}) {
+					t.Fatal("expected catalog refusal", err)
+				}
+			} else if err != nil || int(got.Records) != count {
+				t.Fatal("catalog count", got.Records, err)
+			}
+			if i == 0 {
+				reference = got
+			} else if got != reference {
+				t.Fatal("catalog or RPZ receipt mismatch")
+			}
+		}
+	}
+}
+
+func usage() (int64, int64) {
+	var u syscall.Rusage
+	if err := syscall.Getrusage(syscall.RUSAGE_SELF, &u); err != nil {
+		panic(err)
+	}
+	return (u.Utime.Nano() + u.Stime.Nano()) / 1000, u.Maxrss
+}
+
+// Each NEXT request measures one operation. A cold process handles one
+// request. Warm processes reuse the instance for one synthetic corpus only.
+func TestPilotSample(t *testing.T) {
+	format := os.Getenv("PILOT_FORMAT")
+	n, _ := strconv.Atoi(os.Getenv("PILOT_ROWS"))
+	if (n != 4096 && n != 250001) || (format != "domains" && format != "hosts") {
+		t.Fatal("bad case")
+	}
+	raw := feedLineFixture(format, n)
+	src := Source{"pilot", format}
+	want := retainedReceipt(src, raw, uint64(n))
+	var p *peer
+	var childCPU int64
+	scan := bufio.NewScanner(os.Stdin)
+	for scan.Scan() {
+		if scan.Text() != "NEXT" {
+			t.Fatal("bad request")
+		}
+		cpu, _ := usage()
+		start := time.Now()
+		if os.Getenv("PILOT_PATH") == "wasm" && p == nil {
+			p = startPeer(t)
+		}
+		if os.Getenv("PILOT_STAGE") == "parse" {
+			l := newLines(strings.NewReader(raw), MaxSourceBytes, MaxLine+2)
+			var names []string
+			var count int
+			for {
+				var ok bool
+				var err error
+				if p != nil {
+					names, ok, err = p.next(l, format)
+				} else {
+					var line string
+					line, ok, err = l.next()
+					if ok && err == nil {
+						names, err = feedNames(line, format, names)
+					}
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !ok {
+					break
+				}
+				count += len(names)
+				clear(names)
+			}
+			if count != n || l.digest() != want.SHA256 {
+				t.Fatal("parse mismatch")
+			}
+		} else {
+			prepare := Prepare
+			if p != nil {
+				prepare = p.prepare
+			}
+			m, err := prepare([]Input{{src, strings.NewReader(raw)}}, [MaxSources]io.Writer{io.Discard, io.Discard})
+			if err != nil || len(m.Sources) != 1 || m.Sources[0] != want || len(m.Runs) != (n+249999)/250000 {
+				t.Fatal("prepare mismatch", err)
+			}
+		}
+		elapsed := time.Since(start).Nanoseconds()
+		after, rss := usage()
+		child, peak := p.stats(t)
+		if rss+peak > 512<<20 || elapsed > int64(10*time.Second) {
+			t.Fatal("budget exceeded")
+		}
+		fmt.Println(elapsed, after-cpu+child-childCPU, rss, peak)
+		childCPU = child
+	}
+	if err := scan.Err(); err != nil {
+		t.Fatal(err)
+	}
+}
