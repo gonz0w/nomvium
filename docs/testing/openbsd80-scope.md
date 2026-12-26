@@ -1113,3 +1113,27 @@ memory and rejected all 114 missing, absent or different classifications.
 SNI shows what name the client sent. Resolver authentication still needs
 the separate trust, certificate failure and recovery observations.
 Fresh native collection remains open.
+
+### Matching TLS handshakes
+
+For each new online connection, match the 32-byte legacy session ID in
+the ClientHello to the ServerHello echo on the same resolver port.
+Require distinct IDs across retries, lanes and restarts. The LAN control
+continues the VPN connection without another handshake. An offline
+attempt ends with a reset and supplies no hello pair.
+
+This fixture offers TLS 1.3 then 1.2 and includes suite 0x1301. Require
+the server to select TLS 1.3 and that suite, with supported_versions
+and key_share as its only extensions. Reject duplicate extensions,
+pre_shared_key, early_data and nonempty legacy session tickets. Preserve
+a different negotiation for review. The session ID correlates records.
+It cannot establish authentication or rule out resumption by itself.
+Keep the separate checks on disabled tickets, peer handshake state,
+certificate rejection and signed answers. Replay does not validate the
+key material or decrypt the handshake.
+
+Both retained captures matched all 38 distinct pairs, including the 30
+certificate failures. Changing the echo, suite, version or replacing the
+server key_share extension type with pre_shared_key failed replay on
+each connection at each endpoint (304 trials). These are offline checks
+of the pilot. Fresh native observation remains open.
