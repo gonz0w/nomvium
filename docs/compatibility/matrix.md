@@ -27,6 +27,10 @@ confirmed the signed VPN answer lifetime through each guest refusal.
 require empty caches on all 12 starts and correlate status, dumps and
 query boundaries. The access pilot has no cache dumps. The full sampling
 sequence has synthetic coverage only.
+[Stage log replay](../testing/openbsd80-scope.md#tls-stage-logs-and-upstream-clocks)
+matched 12 resolver and 11 peer logs to the pilot consoles. Ordering
+against upstream clock brackets and resolver file readings has only
+synthetic coverage.
 This covers the selected fixture addresses only.
 The [new plaintext controls](../testing/openbsd80-scope.md#plaintext-observation-controls)
 have synthetic coverage for UDP and TCP over both IP families. The retained

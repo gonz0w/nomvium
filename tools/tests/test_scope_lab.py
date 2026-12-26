@@ -504,14 +504,29 @@ class ScopeLab(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check(bad)
 
-    def test_resolver_sequence(self):
+    def test_stage_sequence(self):
         lines, cache, controls, rows = [], {}, [], []
         ok = b'NV80_STATUS:0'
         status = b'unbound (pid 123) is running...'
 
+        peer, logs, peer_logs = [], {}, {}
+        files = [b'FILES', LAB.RESOLVER_CONFIG_SHA.encode(), b'a'*64, b'b'*64, ok]
+
+        def finish(name):
+            lines.extend(files)
+            logs[lane, name] = f'resolver {lane} {name}\ndone'.encode()
+            lines.extend([b'LOG', *logs[lane, name].splitlines(), ok])
+            if (lane, name) != ('tcp6', 'fault'):
+                peer_logs[lane, name] = f'peer {lane} {name}'.encode()
+                peer.extend([b'LOG', peer_logs[lane, name], ok])
+
         def interval(dest, **fields):
             start = len(lines)+1
-            dest.append(dict(fields, start_us=start, end_us=start+1))
+            first = 1000+len(peer)
+            dest.append(dict(fields, start_us=start, end_us=start+1,
+                             peer_start=[first, first+1], peer_end=[first+2, first+3]))
+            for stamp in range(first, first+4):
+                peer.extend([f'BARRIER {stamp}'.encode(), ok])
             for stamp in (start, start+1):
                 lines.extend([f'BARRIER {stamp}'.encode(), ok])
 
@@ -523,32 +538,74 @@ class ScopeLab(unittest.TestCase):
         for _ in range(4):
             interval(controls)
         for lane in LAB.LANES:
-            lines.extend([status, ok])
+            lines.extend(files+[status, ok])
             dump('cold')
             for name in ('vpn', 'guest', 'wan'):
                 interval(rows, lane=lane, case=name)
                 dump(name)
             interval(rows, lane=lane, case='before')
+            finish('before')
             for name, stage in [('fault', 'fault-cold'), ('after', 'recovery-cold')]:
-                lines.extend([status, ok])
+                lines.extend(files+[status, ok])
                 dump(stage)
                 interval(rows, lane=lane, case=name)
+                finish(name)
         for _ in range(4):
             interval(controls)
         report = dict(cache=cache, observations=rows, plaintext=controls)
-        LAB.check_resolver_sequence(lines, report)
+        report.update(inputs={'anchor': 'a'*64}, bundle_sha256='b'*64)
+        LAB.check_stage_sequence(lines, report, 'resolver', logs)
+        LAB.check_stage_sequence(peer, report, 'upstream', peer_logs)
+        k = peer.index(b'LOG')
+        for bad in (peer[2:], peer+[b'LOG', b'offline', ok], peer[:2]+peer[:2]+peer[4:],
+                    peer[:k]+peer[k+3:], peer[:k]+peer[k+3:k+5]+peer[k:k+3]+peer[k+5:],
+                    peer[:k+2]+[b'NV80_STATUS:1']+peer[k+3:], peer[:k+2],
+                    peer[:k+1]+[b'wrong peer']+peer[k+2:]):
+            with self.assertRaises(ValueError):
+                LAB.check_stage_sequence(bad, report, 'upstream', peer_logs)
+        j = lines.index(b'FILES')
+        k = lines.index(b'LOG')
         i = lines.index(b'fault-cold')
-        for bad in (lines[:-2], lines+lines[-2:], [b'BARRIER 9']+lines[1:],
+        for bad in (lines[:j]+lines[j+5:], lines[:j+2]+[b'c'*64]+lines[j+3:],
+                    lines[:j+4]+[b'NV80_STATUS:1']+lines[j+5:],
+                    lines[:k+1]+[b'changed resolver']+lines[k+2:], lines[:-2], lines+lines[-2:], [b'BARRIER 9']+lines[1:],
                     lines[:i]+[b'vpn']+lines[i+1:], lines[:i+2]+[b'NV80_STATUS:1']+lines[i+3:],
                     lines[:i-4]+lines[i-2:i+3]+lines[i-4:i-2]+lines[i+3:],
                     lines[:i-2]+lines[i+3:i+7]+lines[i-2:i+3]+lines[i+7:],
                     lines[:i+1], lines[:i]+[bytes(16385)]+lines[i+1:]):
             with self.assertRaises(ValueError):
-                LAB.check_resolver_sequence(bad, report)
+                LAB.check_stage_sequence(bad, report, 'resolver', logs)
+
+    def test_stage_logs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            root = work / 'upstream'
+            root.mkdir()
+            offline = root / 'tcp6-fault.log'
+            for lane in LAB.LANES:
+                for stage in ('before', 'fault', 'after'):
+                    path = root / f'{lane}-{stage}.log'
+                    if path != offline:
+                        path.write_bytes(b'log')
+            self.assertEqual(len(LAB.stage_logs(work, 'upstream')), 11)
+            path.write_bytes(bytes(1 << 20))
+            with self.assertRaisesRegex(ValueError, 'exceed console'):
+                LAB.stage_logs(work, 'upstream')
+            path.write_bytes(b'log')
+            offline.write_bytes(b'log')
+            with self.assertRaisesRegex(ValueError, 'offline peer'):
+                LAB.stage_logs(work, 'upstream')
+            path.unlink()
+            path.symlink_to(offline)
+            with self.assertRaisesRegex(ValueError, 'regular access'):
+                LAB.access_evidence_bytes(path)
 
     def test_access_console_limits(self):
         with self.assertRaises(ValueError):
             LAB.check_access_consoles(Path('/synthetic'), {}, [], {})
+        old = dict(console_sha256=dict.fromkeys(('allowed', 'denied', 'resolver'), 'a'*64))
+        with self.assertRaisesRegex(ValueError, 'missing access consoles'):
+            LAB.check_access_consoles(Path('/synthetic'), old, [], {})
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'console.log'
             path.write_bytes(b'one\r\r\ntwo\r\nthree\rfour\n')
