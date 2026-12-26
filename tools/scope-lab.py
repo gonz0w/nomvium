@@ -1595,6 +1595,88 @@ def tls_records(data, *, limit=7):
     return tuple(pattern)
 
 
+def check_tls_connection(packets, stage):
+    # This fixture completes the handshake before sending a ClientHello.
+    # Each tuple holds direction (0 client, 1 server), flags, seq, ack, size.
+    if len(packets) < 3:
+        raise ValueError('short TLS connection')
+    client, server = packets[0][2], packets[1][2]
+    next_seq = [(client+1) % 2**32, (server+1) % 2**32]
+    if packets[:3] != [(0, 2, client, 0, 0), (1, 18, server, next_seq[0], 0),
+                       (0, 16, next_seq[0], next_seq[1], 0)]:
+        raise ValueError('invalid TLS TCP opening')
+
+    # Every ACK in this isolated trace covers all observed peer bytes.
+    # Allow segmentation, but no pure ACK without progress or data after FIN.
+    transfers = []
+    close = []
+    for side, flags, seq, ack, size in packets[3:]:
+        other = 1-side
+        if close or flags == 17:
+            if size or len(close) >= 6:
+                raise ValueError('unexpected TLS TCP teardown')
+            close.append((side, flags, (seq-next_seq[side]) % 2**32, (ack-next_seq[other]) % 2**32))
+            continue
+        if (flags not in (16, 24) or seq != next_seq[side] or ack != next_seq[other] or
+                (not size and flags != 16)):
+            raise ValueError('unexpected TLS TCP sequence or acknowledgement')
+        sender = 'client' if side == 0 else 'server'
+        if not size:
+            transfers.append(sender+' ACK')
+        elif not transfers or transfers[-1] != sender:
+            transfers.append(sender)
+        next_seq[side] = (seq+size) % 2**32
+
+    # Count each run of same-direction payload once, independent of segmentation.
+    # Pure ACKs are observable too, even if the next packet repeats the ACK.
+    expected = ['client', 'server ACK', 'server', 'client ACK', 'client']
+    if stage != 'fault':
+        expected.extend(['server ACK', 'client', 'server', 'client', 'server', 'client ACK'])
+        if stage == 'before':
+            expected.extend(['client', 'server', 'client ACK'])
+        expected.append('client')
+    if transfers != expected:
+        raise ValueError('unexpected TLS TCP data or ACK order')
+
+    # Offsets are relative to the end of data on each side. Either side
+    # may close first. Crossed FINs repeat once with an updated ACK.
+    if len(close) == 4:
+        first = close[0][0]
+        second = 1-first
+        if close == [(first, 17, 0, 0), (second, 16, 0, 1),
+                     (second, 17, 0, 1), (first, 16, 1, 1)]:
+            return
+    if len(close) == 6 and all(sorted(close[i:i+2]) == [(0, *fields), (1, *fields)]
+                               for i, fields in [(0, (17, 0, 0)), (2, (17, 0, 1)), (4, (16, 1, 1))]):
+        return
+    raise ValueError('incomplete or inconsistent TLS TCP close')
+
+
+def check_tls_transport(windows, rows):
+    # Reassemble per client port within each resolver lifetime. The VPN
+    # connection stays open through both refusals and the LAN control.
+    connections = {}
+    for frames, row in zip(windows, rows, strict=True):
+        name = row['case']
+        if row['mode'] == 'offline':
+            check_tls_window(frames, name, 'offline', {})
+            continue
+        for frame in frames:
+            outbound, flags = tls_packet(frame)
+            src, dst, seq, ack = struct.unpack_from('!HHII', frame, 34)
+            size = len(frame)-34-(frame[46] >> 4)*4
+            port = src if outbound else dst
+            connections.setdefault(port, []).append((int(not outbound), flags, seq, ack, size))
+        if name in ('before', 'fault', 'after'):
+            if len(connections) != (10 if name == 'fault' else 1) or 0 in connections:
+                raise ValueError('unexpected TLS TCP connection count')
+            for packets in connections.values():
+                check_tls_connection(packets, name)
+            connections.clear()
+    if connections:
+        raise ValueError('unfinished TLS TCP stage')
+
+
 def check_tls_window(frames, name, mode, active):
     # VPN opens the connection used by the LAN control. The intervening
     # refusals must not send data. Each fault and repair starts cold.
@@ -1602,6 +1684,7 @@ def check_tls_window(frames, name, mode, active):
         active.clear()
     streams = []
     pending = None
+    refused_ports = set()
     connects = 0
     for frame in frames:
         outbound, flags = tls_packet(frame)
@@ -1611,10 +1694,11 @@ def check_tls_window(frames, name, mode, active):
             # This peer refuses each serial attempt with RST+ACK.
             if payload:
                 raise ValueError('unexpected offline payload')
-            if outbound and flags == 2 and pending is None:
+            if outbound and src and src not in refused_ports and flags == 2 and ack == 0 and pending is None:
+                refused_ports.add(src)
                 pending = (src, (seq+1) % (1 << 32))
                 connects += 1
-            elif not outbound and flags == 20 and pending == (dst, ack):
+            elif not outbound and flags == 20 and seq == 0 and pending == (dst, ack):
                 pending = None
             else:
                 raise ValueError('unmatched offline reset')
@@ -1844,7 +1928,7 @@ def control_schedule(report):
 def access_windows(work, report, before, after):
     # QEMU can interleave opposite directions differently at the two
     # ends of the link. Compare the ordered bytes in each direction within each case.
-    windows = []
+    windows, peer_windows = [], []
     controls = {}
     rows = [*before, *report['observations'], *after]
     for side, key in [('resolver', 'resolver_sha256'), ('upstream', 'peer_sha256')]:
@@ -1882,13 +1966,14 @@ def access_windows(work, report, before, after):
             if side == 'resolver':
                 windows.append(window)
             else:
+                peer_windows.append(window)
                 for source in (SOURCE, AUTHORITY):
                     if ([f for f in window if f[26:30] == source] !=
                             [f for f in windows[i] if f[26:30] == source]):
                         raise ValueError('upstream observations disagree')
         if cursor != len(packets):
             raise ValueError('unattributed upstream traffic')
-    return windows, [controls[i] for i in sorted(controls)]
+    return windows, [controls[i] for i in sorted(controls)], peer_windows
 
 
 def check_access_time(row, client, previous):
@@ -1943,7 +2028,9 @@ def replay_access(work, report, cases):
     recheck_certificates(work / 'public', report['peers'], report['bundle_sha256'])
     check_resolver_stages(report.get('resolver_stages'), report)
     report['calibration'] = access_calibration(before + report['observations'] + after, report['interval'])
-    windows, controls = access_windows(work, report, before, after)
+    windows, controls, peer_windows = access_windows(work, report, before, after)
+    for capture in (windows, peer_windows):
+        check_tls_transport(capture, report['observations'])
     check_plain_sensors(work, report, controls)
     logs = check_access_consoles(work, report, cases, messages)
     active = {}

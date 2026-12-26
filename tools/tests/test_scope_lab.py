@@ -51,6 +51,79 @@ class ScopeLab(unittest.TestCase):
                 + bytes(5) + b'\x06\0\0' + endpoints
                 + struct.pack('!HHIIBB', *ports, *numbers, 80, flags) + bytes(6) + payload)
 
+    def tls_connection(self, stage, port=31000, crossed=False):
+        # Both initial sequence numbers wrap during the exchange.
+        frames = []
+        seq = [0xffffffff, 0xfffffffe]
+
+        def send(side, flags, payload=b'', repeat=False):
+            ack = 0 if flags == 2 else seq[1-side]
+            number = (seq[side]-repeat) % 2**32
+            frame = bytearray(self.tls_frame(port, 0, flags, payload, reset=bool(side)))
+            struct.pack_into('!II', frame, 38, number, ack)
+            frames.append(bytes(frame))
+            seq[side] = (number+len(payload)+bool(flags & 3)) % 2**32
+
+        send(0, 2)
+        send(1, 18)
+        send(0, 16)
+        send(0, 16, b'part one')
+        send(0, 24, b'part two')
+        send(1, 16)
+        send(1, 24, b'handshake')
+        send(0, 16)
+        if stage != 'fault':
+            send(0, 24, b'finished')
+            send(1, 16)
+            for i in range(3 if stage == 'before' else 2):
+                send(0, 24, b'query')
+                send(1, 24, b'answer')
+                if i >= 1:
+                    send(0, 16)
+        send(0, 24, b'alert')
+        if crossed:
+            send(0, 17)
+            send(1, 17)
+            # Neither side saw the other FIN before sending its own.
+            frames[-1] = frames[-1][:42]+frames[-2][38:42]+frames[-1][46:]
+            send(1, 17, repeat=True)
+            send(0, 17, repeat=True)
+            send(0, 16)
+            send(1, 16)
+        else:
+            send(1, 17)
+            send(0, 16)
+            send(0, 17)
+            send(1, 16)
+        return frames
+
+    def test_tls_transport(self):
+        rows = [dict(case=name, mode='expired' if name == 'fault' else 'valid')
+                for name in ('vpn', 'guest', 'wan', 'before', 'fault', 'after')]
+        opening = self.tls_connection('before')
+        failures = [self.tls_connection('fault', 32000+i, crossed=i%2) for i in range(10)]
+        recovery = self.tls_connection('after')
+        windows = [opening[:-8], [], [], opening[-8:], sum(failures, []), recovery]
+        LAB.check_tls_transport(windows, rows)
+        # Opposite directions of simultaneous closes can interleave differently.
+        other = failures[1]
+        alternate = other[:-6]+other[-6:-4][::-1]+other[-4:-2][::-1]+other[-2:][::-1]
+        LAB.check_tls_transport(windows[:4]+[failures[0]+alternate+sum(failures[2:], []), recovery], rows)
+        for i in (0, 3, 4, 5):
+            frames = windows[i]
+            for j, original in enumerate(frames):
+                altered = [[], [original, original]]
+                for offset in (35, 41, 45, 47):
+                    bad = bytearray(original)
+                    bad[offset] ^= 1
+                    altered.append([bytes(bad)])
+                for replacement in altered:
+                    changed = frames[:j]+replacement+frames[j+1:]
+                    with self.subTest(i=i, j=j), self.assertRaises(ValueError):
+                        LAB.check_tls_transport(windows[:i]+[changed]+windows[i+1:], rows)
+        with self.assertRaises(ValueError):
+            LAB.check_tls_transport(windows[:3], rows[:3])
+
     def test_tls_windows(self):
         hello = b'\x16\x03\x03\x05\xf2' + bytes(1522)
         alert = b'\x17\x03\x03\0\x13' + bytes(19)
@@ -134,7 +207,12 @@ class ScopeLab(unittest.TestCase):
         for port in range(30001, 30011):
             frames.extend([self.tls_frame(port, 0xffffffff, 2), self.tls_frame(port, 0, 20, reset=True)])
         self.assertEqual(LAB.check_tls_window(frames, 'fault', 'offline', {}), 10)
+        LAB.check_tls_transport([frames], [dict(case='fault', mode='offline')])
         for bad in (frames[:-1], frames[:-2], frames+[frames[1]], frames[:1]+[frames[3]]+frames[2:],
+                    frames[:2]+frames[:-2],
+                    [self.tls_frame(0, 0xffffffff, 2), self.tls_frame(0, 0, 20, reset=True)]+frames[2:],
+                    [frames[0][:45]+b'X'+frames[0][46:]]+frames[1:],
+                    [frames[0], frames[1][:41]+b'X'+frames[1][42:]]+frames[2:],
                     frames[:1]+[self.tls_frame(30001, 1, 20, reset=True)]+frames[2:],
                     [frames[1], frames[0]]+frames[2:]):
             with self.assertRaises(ValueError):
@@ -152,10 +230,10 @@ class ScopeLab(unittest.TestCase):
                 return ([(24+i*70, frame) for i, frame in enumerate(frames)], digest, 24+70*len(frames))
             with mock.patch.object(LAB, 'packet_records', side_effect=[
                     capture([first, reply, second], 'left'), capture(peer, pin)]):
-                return LAB.access_windows(Path('/synthetic'), report, [], [])[0]
+                return LAB.access_windows(Path('/synthetic'), report, [], [])
 
         # The two directions can interleave differently at the other endpoint.
-        self.assertEqual(check([first, second, reply]), [[first, reply, second]])
+        self.assertEqual(check([first, second, reply]), ([[first, reply, second]], [], [[first, second, reply]]))
         for peer in ([second, first, reply], [first, first, reply], [first, second], [first, second, reply, first]):
             with self.assertRaises(ValueError):
                 check(peer)
