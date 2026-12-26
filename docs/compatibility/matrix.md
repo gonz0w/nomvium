@@ -34,7 +34,11 @@ synthetic coverage.
 This covers the selected fixture addresses only.
 The [new plaintext controls](../testing/openbsd80-scope.md#plaintext-observation-controls)
 have synthetic coverage for UDP and TCP over both IP families. The retained
-pilot lacks these eight controls. [Guest capture checks](../testing/openbsd80-scope.md#guest-captures-for-plaintext-controls)
+pilot lacks these eight controls.
+[Plaintext console replay](../testing/openbsd80-scope.md#plaintext-control-files-and-console)
+compares all 16 saved messages and eight timed command blocks with the
+fixture and captured endpoints. This has synthetic coverage only.
+[Guest capture checks](../testing/openbsd80-scope.md#guest-captures-for-plaintext-controls)
 also require port 53 evidence from both guests, zero reported kernel
 drops and agreement with each link window. These have synthetic coverage
 only. [Clock and drain checks](../testing/openbsd80-scope.md#access-clock-brackets-and-drains)
