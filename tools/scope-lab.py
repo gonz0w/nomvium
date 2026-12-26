@@ -411,10 +411,12 @@ def start_sensors(guests, *, access=False):
               '>/var/client.log 2>&1 </dev/null & listener=$!; sleep 1; '
               'kill -0 "$listener" || (cat /var/client.log; false)')
     for role, interface in SENSORS.items():
-        shell(guests[role], f'tcpdump -n -s 1600 -i {interface} -w /var/path.pcap '
-              f"'{path_filter}' "
-              '>/var/path.log 2>&1 </dev/null & sensor=$!; sleep 1; '
-              'kill -0 "$sensor" || (cat /var/path.log; false)')
+        command = (f"tcpdump -n -s 1600 -i {interface} -w /var/path.pcap '{path_filter}' "
+                   '>/var/path.log 2>&1 </dev/null & sensor=$!; sleep 1; '
+                   'kill -0 "$sensor" || (cat /var/path.log; false)')
+        if access:
+            command += f" && echo SENSOR_READY \"$sensor\" {interface} '{path_filter}'"
+        shell(guests[role], command)
 
 
 def sensor_export(output):
@@ -441,7 +443,10 @@ def stop_sensors(work, guests, report):
         guest_role, path, pid, stem = (('resolver', 'client', 'listener', 'listener')
                                        if role == 'listener' else (role, 'path', 'sensor', 'native'))
         tty = guests[guest_role]
-        shell(tty, f'kill -INT "${pid}" && wait "${pid}"')
+        stop = f'kill -INT "${pid}" && wait "${pid}"'
+        if report['mode'] == 'access':
+            stop += ' && echo SENSOR_STOPPED "$sensor"'
+        shell(tty, stop)
         output = shell(tty, f'echo EXPORT_BEGIN && cat /var/{path}.log && echo EXPORT_DATA && '
                        f'sha256 -q /var/{path}.pcap && od -An -tx1 -v /var/{path}.pcap && echo EXPORT_END', 90)
         log, raw = sensor_export(output)
@@ -1397,6 +1402,30 @@ def check_client_console(lines, role, rows, cases, messages):
         raise ValueError('client console does not match captured exchange')
 
 
+def check_sensor_console(lines, role, pins):
+    # The stage sequence separately verifies all clock values and their order.
+    markers = [i for i, line in enumerate(lines)
+               if line.startswith((b'SENSOR_READY', b'SENSOR_STOPPED')) or line in (b'EXPORT_BEGIN', b'EXPORT_END')]
+    if len(markers) != 4:
+        raise ValueError('missing or duplicate capture markers')
+    ready, stopped, begin, end = markers
+    clocks = [i for i, line in enumerate(lines) if line.startswith(b'BARRIER ')]
+    if (len(clocks) < 2 or ready == 0 or ready+1 >= clocks[0] or clocks[-1]+1 >= stopped
+            or stopped+1 >= begin or lines[begin] != b'EXPORT_BEGIN' or lines[end] != b'EXPORT_END'):
+        raise ValueError('capture outside clock boundaries')
+    job = re.fullmatch(rb'\[[1-9][0-9]*\] ([1-9][0-9]*)', lines[ready-1])
+    interface = SENSORS[role]
+    if (not job or lines[ready] != b'SENSOR_READY '+job[1]+f' {interface} {PLAIN_FILTER}'.encode()
+            or lines[stopped] != b'SENSOR_STOPPED '+job[1]
+            or any(lines[i+1:i+2] != [b'NV80_STATUS:0'] for i in (ready, stopped, end))):
+        raise ValueError('unexpected capture job or exit')
+    log, raw = sensor_export(b'\n'+b'\n'.join(lines[begin:end+1]))
+    banner = f'tcpdump: listening on {interface}, link-type EN10MB\n'.encode()
+    if (not log.startswith(banner) or log.count(b'tcpdump: listening on ') != 1 or
+            pins != {'log': hashlib.sha256(log).hexdigest(), 'pcap': hashlib.sha256(raw).hexdigest()}):
+        raise ValueError('capture console and guest export disagree')
+
+
 def check_access_consoles(work, report, cases, messages):
     logs = {}
     pins = report.get('console_sha256')
@@ -1409,6 +1438,7 @@ def check_access_consoles(work, report, cases, messages):
         if role in ('resolver', 'upstream'):
             logs[role] = stage_logs(work, role)
             check_stage_sequence(lines, report, role, logs[role])
+            check_sensor_console(lines, role, report['exports'][role])
         else:
             check_client_console(lines, role, report['observations'], cases, messages)
     return logs

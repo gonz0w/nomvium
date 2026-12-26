@@ -41,7 +41,10 @@ fixture and captured endpoints. This has synthetic coverage only.
 [Guest capture checks](../testing/openbsd80-scope.md#guest-captures-for-plaintext-controls)
 also require port 53 evidence from both guests, zero reported kernel
 drops and agreement with each link window. These have synthetic coverage
-only. [Clock and drain checks](../testing/openbsd80-scope.md#access-clock-brackets-and-drains)
+only. [Capture job and export checks](../testing/openbsd80-scope.md#capture-jobs-and-serial-exports)
+matched two saved exports from a separate run with synthetic job markers.
+Access collection still needs fresh native evidence.
+[Clock and drain checks](../testing/openbsd80-scope.md#access-clock-brackets-and-drains)
 require 64 serial samples and host drain timings across the 32 exchanges.
 The pilot lacks these measurements. Its six public certificates passed
 [trust replay](../testing/openbsd80-scope.md#resolver-trust-across-restarts).
