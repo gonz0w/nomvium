@@ -1030,3 +1030,36 @@ duplicating each frame in turn, or changing its sequence number or
 acknowledgement by one bit, failed all 5,440 trials. These checks describe
 this fixture. They cannot prove TLS authentication, continuous capture
 or absence of plaintext traffic on other links.
+
+### Resolver and peer fault diagnostics
+
+Match every resolver log line to the job PID confirmed by local status
+for that stage. Require worker zero, nondecreasing whole-second timestamps
+and validator then iterator startup notices no later than the first query
+second. The opening log is named for the final LAN control, but the VPN
+query supplies its startup bound. Match the fault diagnostics
+to the seconds overlapping the resolver query and drain interval. This
+cannot establish ordering within a second. Reject unexpected errors on
+healthy starts and recovery.
+
+For this build each certificate fault must show ten verification failures
+at the fixed endpoint. Compare the exact resolver reason and peer alert
+after each [certificate selection](#per-connection-certificate-selection).
+The offline fault instead requires ten broken pipes alongside the ten
+matched resets. For all four faults, expect a TCP error after each
+attempt, one address error per pair and both final SERVFAIL diagnostics.
+
+| Fault | Resolver reason | Peer TLS alert |
+| --- | --- | --- |
+| Wrong name | Hostname mismatch | unknown certificate |
+| Wrong CA | unable to get local issuer certificate | unknown certificate authority |
+| Expired leaf | certificate has expired | expired certificate |
+
+Offline replay matched all 1,108 resolver lines to their stage PIDs and
+all 30 peer alerts to their expected faults. The pilot has no query clock
+brackets, selection records or detailed success metadata. For this check
+only, derive synthetic bounds from each log and supply simulated selection
+and successful handshake fields in memory. Changing each PID or replacing
+each alert in turn failed replay. Fresh OpenBSD observation must confirm
+the timing and event sequence. Preserve other versions or retry patterns
+for review.
