@@ -888,15 +888,71 @@ ACCESS_COLD = {'before': 'cold', 'fault': 'fault-cold', 'after': 'recovery-cold'
 ACCESS_WARM = ('vpn', 'guest', 'wan')
 
 
+def access_cache_records(work, report, zone_lines, signature):
+    # The only upstream questions before the LAN control are the VPN A
+    # and the DNSKEY needed to authenticate it. Pin both to the same zone.
+    anchor = work / 'data/anchor'
+    with anchor.open('rb') as stream:
+        raw = stream.read(513)
+    key, = [line.split() for line in zone_lines if line.startswith('secure.test. 3600 IN DNSKEY ')]
+    key_sig, = [line.split()[2:] for line in zone_lines if line.startswith('secure.test. 3600 IN RRSIG DNSKEY ')]
+    if (len(raw) > 512 or hashlib.sha256(raw).hexdigest() != report['inputs']['anchor'] or
+            raw.decode('ascii').split() != key or
+            len(key) != 8 or key[4:7] != ['257', '3', '15'] or len(key_sig) != 11 or
+            len(signature) != 11 or key_sig[8] != signature[8]):
+        raise ValueError('unexpected access cache trust inputs')
+    return {
+        'load01.secure.test.': (['IN', 'A', '192.0.2.1'], signature, '11', '5'),
+        'secure.test.': (key[2:], key_sig, '8', '0'),
+    }
+
+
+def access_warm_cache(raw, records):
+    # Unbound may enumerate RRsets and messages in different orders.
+    lines = raw.decode('ascii').splitlines()
+    if (len(lines) != 15 or lines[0] != 'START_RRSET_CACHE' or
+            lines[7:9] != ['END_RRSET_CACHE', 'START_MSG_CACHE'] or lines[13:] != ['END_MSG_CACHE', 'EOF']):
+        raise ValueError('unexpected warm cache layout')
+    rr = [line.split() for line in lines[1:7]]
+    msg = [line.split() for line in lines[9:13]]
+    if any(not fields for fields in rr+msg):
+        raise ValueError('empty warm cache record')
+    rrsets = {rr[i+1][0]: rr[i:i+3] for i in (0, 3)}
+    messages = {msg[i+1][0]: msg[i:i+2] for i in (0, 2)}
+    if rrsets.keys() != records.keys() or messages.keys() != records.keys():
+        raise ValueError('unexpected warm cache inventory')
+    ttls = []
+    for name, (data, signature, trust, security) in records.items():
+        header, answer, sig = rrsets[name]
+        entry, ref = messages[name]
+        tag = signature[8]
+        # The dump can append a key ID comment to DNSKEY and RRSIG.
+        annotated = data + [';{id', '=', tag, '(ksk),', 'size', '=', '256b}']
+        if (header[:1] != [';rrset'] or header[2:] != ['1', '1', trust, security] or
+                (answer[2:] != data and not (data[1] == 'DNSKEY' and answer[2:] == annotated)) or
+                sig[0] != name or sig[2:] not in (signature, signature+[';{id', '=', tag+'}']) or
+                entry[:6] != ['msg', name, 'IN', data[1], '33152', '1'] or
+                entry[7:] != [security, '1', '0', '0', '-1'] or ref != [name, 'IN', data[1], '0']):
+            raise ValueError('unexpected warm cache record')
+        for value in (header[1], answer[1], sig[1], entry[6]):
+            if not re.fullmatch(r'[1-9][0-9]{0,3}', value) or int(value) > 3600:
+                raise ValueError('invalid warm cache TTL')
+            ttls.append(int(value))
+    return tuple(ttls)
+
+
 def verify_cache(work, report):
     zone = work / 'data/secure.zone'
-    if digest(zone) != report['inputs']['secure.zone']:
+    zone_bytes = access_evidence_bytes(zone) if report.get('mode') == 'access' else zone.read_bytes()
+    if hashlib.sha256(zone_bytes).hexdigest() != report['inputs']['secure.zone']:
         raise ValueError('signed zone changed')
-    signature, = [line.split()[2:] for line in zone.read_text('ascii').splitlines()
+    zone_lines = zone_bytes.decode('ascii').splitlines()
+    signature, = [line.split()[2:] for line in zone_lines
                   if line.startswith('load01.secure.test. 3600 IN RRSIG A ')]
     access = report.get('mode') == 'access'
     stages = ('cold', 'open', 'deny-warm', 'deny-cold')
     if access:
+        records = access_cache_records(work, report, zone_lines, signature)
         stages = (*ACCESS_COLD.values(), *ACCESS_WARM)
         if set(report['cache']) != {f'{lane}-{stage}.cache' for lane in LANES for stage in stages}:
             raise ValueError('unexpected access cache inventory')
@@ -910,11 +966,14 @@ def verify_cache(work, report):
                 raw = file.read(16385)
             if len(raw) > 16384 or hashlib.sha256(raw).hexdigest() != report['cache'][name]:
                 raise ValueError('cache export changed or oversized')
-            current = cache_entry(raw, stage in ACCESS_COLD.values(), signature, report.get('mode') == 'privacy')
+            if access and stage in ACCESS_WARM:
+                current = access_warm_cache(raw, records)
+            else:
+                current = cache_entry(raw, stage in ACCESS_COLD.values(), signature, report.get('mode') == 'privacy')
             if stage == 'vpn' and min(current) < report['replay']['minimum_opening_ttl_s']:
                 raise ValueError('insufficient VPN cache lifetime')
             if previous and any(a < b for a, b in zip(previous, current)):
-                raise ValueError('opening refreshed')
+                raise ValueError('cached record refreshed')
             if current:
                 result[lane][stage] = min(current)
             previous = current

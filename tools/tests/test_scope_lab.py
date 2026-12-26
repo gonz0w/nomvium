@@ -1302,13 +1302,18 @@ class ScopeLab(unittest.TestCase):
                     LAB.snapshot(work, 'resolver', report, 'udp4', 'extra')
             self.assertFalse((work / 'resolver/udp4-extra.cache').exists())
 
-    def test_cache_snapshots(self):
+    @staticmethod
+    def opening_cache():
         empty = b'START_RRSET_CACHE\nEND_RRSET_CACHE\nSTART_MSG_CACHE\nEND_MSG_CACHE\nEOF'
         sig = 'IN RRSIG A 15 3 3600 20270101 20260101 7 secure.test. fixture'
         name = 'load01.secure.test.'
         warm = (f'START_RRSET_CACHE\n;rrset 90 1 1 11 5\n{name} 90 IN A 192.0.2.1\n'
                 f'{name} 90 {sig}\nEND_RRSET_CACHE\nSTART_MSG_CACHE\n'
                 f'msg {name} IN A 33152 1 90 5 1 0 0 -1\n{name} IN A 0\nEND_MSG_CACHE\nEOF').encode()
+        return empty, sig, name, warm
+
+    def test_cache_snapshots(self):
+        empty, sig, name, warm = self.opening_cache()
         self.assertIsNone(LAB.cache_entry(empty, True, sig.split()))
         self.assertEqual(LAB.cache_entry(warm, False, sig.split()), (90,)*4)
         with self.assertRaises(ValueError):
@@ -1338,6 +1343,23 @@ class ScopeLab(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'refreshed'):
                 LAB.verify_cache(work, report)
 
+    def test_access_cache_inventory(self):
+        empty, sig, name, opening = self.opening_cache()
+        with tempfile.TemporaryDirectory() as d:
+            work = Path(d)
+            (work / 'data').mkdir()
+            (work / 'resolver').mkdir()
+            zone = work / 'data/secure.zone'
+            key = 'secure.test. 3600 IN DNSKEY 257 3 15 public'
+            key_sig = sig.replace('A 15 3', 'DNSKEY 15 2').replace('fixture', 'key-signature')
+            anchor = work / 'data/anchor'
+            anchor.write_text(key+'\n')
+            zone.write_text(f'{name} 3600 {sig}\n{key}\nsecure.test. 3600 {key_sig}\n')
+            report = {'inputs': {'secure.zone': LAB.digest(zone), 'anchor': LAB.digest(anchor)}}
+            key_rr = (f';rrset 92 1 1 8 0\nsecure.test. 92 IN DNSKEY 257 3 15 public'
+                      f' ;{{id = 7 (ksk), size = 256b}}\nsecure.test. 92 {key_sig} ;{{id = 7}}\n').encode()
+            key_msg = b'msg secure.test. IN DNSKEY 33152 1 92 0 1 0 0 -1\nsecure.test. IN DNSKEY 0\n'
+            warm = opening.replace(b'END_RRSET', key_rr+b'END_RRSET').replace(b'msg ', key_msg+b'msg ')
             report.update(mode='access', cache={}, replay={'minimum_opening_ttl_s': 90})
             for lane in LAB.LANES:
                 for stage in ('cold', 'fault-cold', 'recovery-cold', 'vpn', 'guest', 'wan'):
@@ -1345,6 +1367,29 @@ class ScopeLab(unittest.TestCase):
                     path.write_bytes(empty if stage.endswith('cold') else warm)
                     report['cache'][path.name] = LAB.digest(path)
             LAB.verify_cache(work, report)
+            sample = work / 'resolver/udp4-guest.cache'
+            reordered = opening.replace(b';rrset', key_rr+b';rrset').replace(b'END_MSG', key_msg+b'END_MSG')
+            sample.write_bytes(reordered)
+            report['cache'][sample.name] = LAB.digest(sample)
+            LAB.verify_cache(work, report)
+            for bad in (opening, warm.replace(key_msg, b''), warm.replace(key_rr, key_rr*2),
+                        warm.replace(b'public', b'other'), warm.replace(b'key-signature', b'wrong'),
+                        warm.replace(b'fixture', b'fixture extra'), warm.replace(b'id = 7', b'id = 8'),
+                        warm.replace(b'92 1 1 8', b'93 1 1 8'), warm.replace(b'92 0', b'0 0'),
+                        warm.replace(b'END_RRSET', b'load03.secure.test. 90 IN A 192.0.2.3\nEND_RRSET'),
+                        warm.replace(b'END_MSG', b'msg load05.secure.test. IN A\nEND_MSG')):
+                sample.write_bytes(bad)
+                report['cache'][sample.name] = LAB.digest(sample)
+                with self.subTest(change=bad), self.assertRaises(ValueError):
+                    LAB.verify_cache(work, report)
+            sample.write_bytes(warm)
+            report['cache'][sample.name] = LAB.digest(sample)
+            anchor.write_text(key.replace('public', 'different')+'\n')
+            report['inputs']['anchor'] = LAB.digest(anchor)
+            with self.assertRaises(ValueError):
+                LAB.verify_cache(work, report)
+            anchor.write_text(key+'\n')
+            report['inputs']['anchor'] = LAB.digest(anchor)
             for stage in ('fault-cold', 'recovery-cold'):
                 sample = work / 'resolver' / f'udp6-{stage}.cache'
                 sample.write_bytes(warm)
