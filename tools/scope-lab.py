@@ -1328,13 +1328,17 @@ def child_zone(tty, name, report):
           'pid53=$!; sleep 2; kill -0 "$pid53" || (cat /var/start53; false)')
 
 
+TRUST_ANCHORS = {
+    'open': 'anchor', 'overlap': 'both', 'rotated': 'both', 'retired': 'next-anchor',
+    'stale': 'anchor', 'restored': 'next-anchor', 'expired': 'next-anchor', 'close': 'next-anchor',
+}
+
+
 def trust_step(resolver, upstream, stage, report):
     if stage == 'rotated':
         shell(upstream, 'kill -TERM "$pid53" && wait "$pid53"')
         child_zone(upstream, 'next', report)
-    anchors = {'open': 'anchor', 'overlap': 'both', 'rotated': 'both', 'retired': 'next-anchor',
-               'stale': 'anchor', 'restored': 'next-anchor', 'expired': 'next-anchor', 'close': 'next-anchor'}
-    name = anchors[stage]
+    name = TRUST_ANCHORS[stage]
     source = '/mnt2/anchor /mnt2/next-anchor' if name == 'both' else '/mnt2/'+name
     config = 'expired' if stage == 'expired' else 'initial'
     output = shell(resolver, f'(set -e; cat {source} > /var/unbound/scope/anchor; '
@@ -1350,6 +1354,142 @@ def trust_step(resolver, upstream, stage, report):
     if stage != 'open':
         shell(resolver, 'unbound-control -c /var/scope.conf reload && sleep 1')
     return pins
+
+
+def privacy_configs(clock):
+    # Reproduce the privacy branch of scope80.sh without running it.
+    if not re.fullmatch(rb'[0-9]{14}', clock):
+        raise ValueError('invalid validator date')
+    time.strptime(clock.decode('ascii'), '%Y%m%d%H%M%S')
+    script = (ROOT / 'tools/native/scope80.sh').read_bytes()
+    base = script.split(b"cat > /var/scope.conf <<'EOF'\n")[1].split(b'stub-zone:')[0]
+    extra = script.split(b"cat >> /var/initial.conf <<'EOF'\n")[1].split(b'EOF\n')[0]
+    initial = b''.join(line for line in base.splitlines(True)
+                       if not line.startswith((b'    log-queries:', b'    qname-minimisation:'))) + extra
+    expired = initial + b'    val-override-date: '+clock+b'\n'
+    return {'initial': hashlib.sha256(initial).hexdigest(), 'expired': hashlib.sha256(expired).hexdigest()}
+
+
+def privacy_log(lines, pid):
+    raw = b'\n'.join(lines)+b'\n'
+    if re.search(rb'load0[12]|10\.58\.[12]\.2|fd58:[12]::2', raw, re.I):
+        raise ValueError('unexpected client data in resolver log')
+    events = []
+    for line in lines:
+        match = re.fullmatch(rb'\[[0-9]+\] unbound\[([0-9]+):0\] (.+)', line)
+        if not match or match[1] != pid:
+            raise ValueError('unexpected privacy log process')
+        text = match[2]
+        if text.startswith((b'notice:', b'info: start', b'info: service', b'info: failed')):
+            events.append(text)
+    expected = []
+    for stage in TRUST_ANCHORS:
+        if stage != 'open':
+            expected.append(b'notice: Restart of unbound 1.26.1.')
+        expected.extend([b'notice: init module 0: validator', b'notice: init module 1: iterator',
+                         b'info: start of service (unbound 1.26.1).'])
+        if stage in ('stale', 'expired'):
+            expected.extend([b'info: failed to prime trust anchor -- DNSKEY rrset is not secure secure.test. DNSKEY IN']*6)
+        expected.append(b'info: service stopped (unbound 1.26.1).')
+    if events != expected:
+        raise ValueError('unexpected trust reload or fault diagnostics')
+    return hashlib.sha256(raw).hexdigest()
+
+
+def privacy_events(lines, resolver):
+    ok = b'NV80_STATUS:0'
+    pid = None
+    for i, line in enumerate(lines):
+        if line.startswith(b'BARRIER'):
+            command = b'# '+(b'kill -0 "$pid" && ' if resolver else b'')+b'/root/client barrier; echo NV80_STATUS:$?'
+            if not i or lines[i-1] != command or lines[i+1:i+2] != [ok]:
+                raise ValueError('invalid privacy barrier')
+            yield ('clock', line)
+        elif not resolver:
+            if line == b'zone secure.test. is ok':
+                if lines[i+2:i+3] != [ok]:
+                    raise ValueError('missing child zone digest')
+                yield ('zone', lines[i+1].decode('ascii'))
+        elif line == b'+ sha256 /var/initial.conf /var/expired.conf':
+            defaults = []
+            for option, value in [('log-queries', 'no'), ('log-replies', 'no'),
+                                  ('val-permissive-mode', 'no'), ('qname-minimisation', 'yes')]:
+                defaults.extend([f'+ unbound-checkconf -o {option} /var/initial.conf'.encode(),
+                                 f'+ [ {value} = {value} ]'.encode()])
+            if lines[i-8:i] != defaults:
+                raise ValueError('unexpected privacy defaults')
+            yield ('setup', lines[i+1:i+3])
+        elif line == b'ACTIVE':
+            if (not i or lines[i-1] != b'unbound-checkconf: no errors in /var/scope.conf' or
+                    lines[i+3:i+4] != [ok]):
+                raise ValueError('incomplete active trust reading')
+            yield ('active', [v.decode('ascii') for v in lines[i+1:i+3]])
+        elif line.startswith(b'# unbound -d '):
+            if (pid or not line.startswith(b'# unbound -d -c /var/scope.conf >/var/start 2>&1 </dev/null & ') or
+                    lines[i+2:i+3] != [ok]):
+                raise ValueError('unexpected resolver start')
+            job = re.fullmatch(rb'\[[0-9]+\] ([1-9][0-9]*)', lines[i+1])
+            if not job:
+                raise ValueError('missing resolver job')
+            pid = job[1]
+            yield ('start', None)
+        elif line.startswith(b'# unbound-control -c /var/scope.conf reload'):
+            if (not pid or line != b'# unbound-control -c /var/scope.conf reload && sleep 1; echo NV80_STATUS:$?' or
+                    lines[i+1:i+3] != [b'ok', ok]):
+                raise ValueError('incomplete resolver reload')
+            yield ('reload', None)
+        elif line.startswith(b'# sleep 1; kill -TERM "$pid"'):
+            end = lines.index(ok, i+1)
+            pin = privacy_log(lines[i+1:end], pid)
+            if (lines[end+3:end+4] != [ok] or not lines[end+1].startswith(
+                    b"# grep -Ei 'load0[12]|10[.]58[.][12][.]2|fd58:[12]::2' /var/start") or
+                    lines[end+2] != pin.encode()):
+                raise ValueError('resolver log digest mismatch')
+            yield ('log', pin)
+            pid = None
+
+
+def check_privacy_trust(work, report):
+    inputs = report['inputs']
+    data = {}
+    for name in ('anchor', 'next-anchor', 'clock', 'next.zone'):
+        data[name] = access_evidence_bytes(work / 'data' / name)
+        if hashlib.sha256(data[name]).hexdigest() != inputs[name]:
+            raise ValueError('changed trust input')
+    both = hashlib.sha256(data['anchor']+data['next-anchor']).hexdigest()
+    configs = privacy_configs(data['clock'])
+    # The simulated date must actually be beyond the rotated DNSKEY
+    # signature, not merely different from the normal configuration.
+    expiry, = [line.split()[8] for line in data['next.zone'].splitlines()
+               if line.startswith(b'secure.test. 3600 IN RRSIG DNSKEY 15 ')]
+    if not re.fullmatch(rb'[0-9]{14}', expiry) or data['clock'] <= expiry:
+        raise ValueError('validator date does not expire rotated DNSKEY')
+    if (report['overlap_sha256'] != both or report['configs'] != configs or
+            set(report['resolver_logs']) != set(LANES)):
+        raise ValueError('unexpected privacy configuration or log inventory')
+    setup = [f'SHA256 (/var/{name}.conf) = {pin}'.encode() for name, pin in configs.items()]
+    resolver, upstream = [('setup', setup)], []
+    for row in report['observations']:
+        stage = row['case']
+        if stage in ('open', 'rotated'):
+            upstream.append(('zone', inputs['secure.zone' if stage == 'open' else 'next.zone']))
+        if stage in TRUST_ANCHORS:
+            name = TRUST_ANCHORS[stage]
+            active = [both if name == 'both' else inputs[name], configs['expired' if stage == 'expired' else 'initial']]
+            if row.get('active') != active:
+                raise ValueError('wrong active trust inputs')
+            resolver.extend([('active', active), ('start' if stage == 'open' else 'reload', None)])
+        elif 'active' in row:
+            raise ValueError('unexpected trust transition on refusal')
+        for edge in (('start', 'end') if stage == 'close' else ('start',)):
+            resolver.append(('clock', f"BARRIER {row[edge+'_us']}".encode()))
+            upstream.extend(('clock', f'BARRIER {t}'.encode()) for t in row['peer_'+edge])
+        if stage == 'close':
+            resolver.append(('log', report['resolver_logs'][row['lane']]))
+    for role, expected in [('resolver', resolver), ('upstream', upstream)]:
+        lines = access_console(work / role / 'console.log', report['console_sha256'][role])
+        if list(privacy_events(lines, role == 'resolver')) != expected:
+            raise ValueError('unexpected privacy console sequence')
 
 
 FAULTS = dict(zip(LANES, ('wrong-name', 'wrong-ca', 'expired', 'offline'), strict=True))
@@ -2604,6 +2744,10 @@ def scope(work, sockets, report, deadline, patched=False):
         replay_access(work, report, cases)
         return
     traffic, outbound, peer = check_sensors(work, report, cases)
+    if report['mode'] == 'privacy':
+        report['console_sha256'] = {role: hashlib.sha256(access_evidence_bytes(work / role / 'console.log')).hexdigest()
+                                    for role in SENSORS}
+        check_privacy_trust(work, report)
     replay_clients(work, report, cases)
     check_client_paths(work, report)
     verify_cache(work, report)
