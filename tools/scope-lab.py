@@ -1244,8 +1244,8 @@ def check_peer(lines, log, mode, pin, stage, connects):
         raise ValueError('wrong encrypted questions')
 
 
-def tls_records(data):
-    # Pinned guest pair, client to server. Require whole TLS records even
+def tls_records(data, *, limit=7):
+    # Pinned guest pair, one direction at a time. Require whole TLS records even
     # when the ClientHello spans segments. No decryption or key export.
     pattern = []
     at = 0
@@ -1254,7 +1254,7 @@ def tls_records(data):
             raise ValueError('short TLS record header')
         kind, version, size = struct.unpack_from('!BHH', data, at)
         at += 5 + size
-        if version != 0x0303 or at > len(data) or not size or len(pattern) >= 7:
+        if version != 0x0303 or at > len(data) or not size or len(pattern) >= limit:
             raise ValueError('unexpected TLS record framing')
         pattern.append((kind, size))
     return tuple(pattern)
@@ -1314,6 +1314,70 @@ def check_tls_window(frames, name, mode, active):
             [tls_records(data) for data in streams] != expected[name]):
         raise ValueError('unexpected outbound TLS window')
     return connects
+
+
+def check_tls_replies(frames, name, active):
+    # The client stream check fixes the SYN count. Match each server
+    # opening to that SYN and track the next sequence and FIN across cases.
+    if name in ('vpn', 'fault', 'after'):
+        active.clear()
+    pending = {}
+    streams = {}
+    for frame in frames:
+        outbound, flags = tls_packet(frame)
+        src, dst, seq, ack = struct.unpack_from('!HHII', frame, 34)
+        if outbound:
+            if flags == 2:
+                if not src or src in pending or src in active:
+                    raise ValueError('ambiguous TLS connection')
+                pending[src] = (seq+1) % 2**32
+            continue
+        payload = frame[34+(frame[46] >> 4)*4:]
+        if flags == 18:
+            if payload or pending.pop(dst, None) != ack:
+                raise ValueError('unmatched TLS SYN acknowledgement')
+            active[dst] = ((seq+1) % 2**32, False)
+            streams[dst] = bytearray()
+            continue
+        if dst not in active or flags not in (16, 17, 24):
+            raise ValueError('unexpected TLS reply endpoint or flags')
+        expected, closed = active[dst]
+        if flags == 17:
+            # Some failed handshakes repeat the same payload-free FIN.
+            if payload or seq != expected:
+                raise ValueError('unexpected TLS reply close')
+            active[dst] = (seq, True)
+            continue
+        if not payload:
+            continue
+        if closed or seq != expected or name in ('guest', 'wan'):
+            raise ValueError('unexpected TLS reply data')
+        active[dst] = ((seq+len(payload)) % 2**32, False)
+        stream = streams.setdefault(dst, bytearray())
+        if len(stream)+len(payload) > 8*(5+16640):
+            raise ValueError('oversized TLS reply stream')
+        stream.extend(payload)
+
+    count = {'vpn': 1, 'guest': 0, 'wan': 0, 'before': 1, 'fault': 10, 'after': 1}
+    terminal = name in ('before', 'fault', 'after')
+    if any(closed != terminal for _, closed in active.values()):
+        raise ValueError('unexpected TLS reply lifetime')
+    if pending or len(streams) != count[name]:
+        raise ValueError('missing TLS reply stream')
+    for stream in streams.values():
+        records = tls_records(stream, limit=8)
+        if name != 'before':
+            # The pinned ServerHello and compatibility CCS precede four
+            # encrypted handshake records. Certificate and signature sizes vary.
+            if (len(records) < 6 or records[:3] != ((22, 1210), (20, 1), (23, 27)) or
+                    stream[5:11] != bytes.fromhex('020004b60303') or stream[5+1210+5] != 1 or
+                    any(kind != 23 or not 17 < size <= 16640 for kind, size in records[3:5]) or
+                    records[5] != (23, 53)):
+                raise ValueError('unexpected TLS server handshake')
+            records = records[6:]
+        replies = {'fault': (), 'before': ((23, 436),)}
+        if records != replies.get(name, ((23, 436), (23, 214))):
+            raise ValueError('unexpected encrypted reply window')
 
 
 def plain_messages(lane, number):
@@ -1538,6 +1602,7 @@ def replay_access(work, report, cases):
     windows, controls = access_windows(work, report, before, after)
     check_plain_sensors(work, report, controls)
     active = {}
+    replies = {}
     previous = 0
     schedule = ((lane, case) for lane in LANES for case in cases)
     for row, (lane, case), window in zip(report['observations'], schedule, windows, strict=True):
@@ -1548,6 +1613,8 @@ def replay_access(work, report, cases):
         check_access_time(row, case['client'], previous)
         previous = row['end_ns']
         row['connects'] = check_tls_window(window, name, mode, active)
+        if mode != 'offline':
+            check_tls_replies(window, name, replies)
         if name == 'vpn':
             opening = row['connects']
         if name not in ('before', 'after', 'fault') or mode == 'offline':

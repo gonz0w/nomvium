@@ -778,3 +778,32 @@ for 30 failed attempts and eight healthy connections. Use the original
 source for historical replay. Selection alone cannot establish delivery
 or resolver verification. Fresh guest logs and paired observations are
 still required for TLS-01.
+
+### TLS server reply windows
+
+Use the paired directional check first. For each online attempt, match
+the server's SYN acknowledgement to the resolver port and initial
+sequence number. Track contiguous payload bytes in the reverse direction
+across TCP segments and the VPN to LAN connection. A guest or WAN refusal
+must carry no server data. Require a server FIN at the end of each stage.
+Allow a repeated payload-free FIN at the same sequence number. Reject
+data after a FIN, ambiguous port reuse within a stage and missing closes.
+The stopped peer still requires ten matched resets.
+
+For this fixture, require the observed ServerHello and compatibility
+change-cipher-spec framing followed by four encrypted handshake records.
+Allow the two middle encrypted lengths to vary with the certificate and
+signature. Require two subsequent encrypted records of 436 and 214 bytes
+for VPN and recovery, one of 436 bytes for the continuing LAN request,
+and none for certificate failures. These are pinned observations of record
+types and lengths. They cannot identify encrypted contents, prove DNS
+answers or replace peer logs, client checks or certificate verification.
+A changed resolver or peer record layout requires fresh review.
+
+Offline replay of the retained paired captures matched all 24 windows.
+Removing the last server payload segment in each of the eleven online
+opening, fault and recovery windows left the client stream unchanged
+and failed server replay. The first close check rejected duplicate FINs
+in the pilot. The revised check and synthetic tests cover those repeats,
+missing data, wrong acknowledgements, sequence gaps and misplaced replies.
+No additional native run or TLS-01 acceptance follows from this replay.
