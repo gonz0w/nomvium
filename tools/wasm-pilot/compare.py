@@ -3,6 +3,7 @@
 import contextlib
 import csv
 import hashlib
+from itertools import permutations
 import os
 from pathlib import Path
 import platform
@@ -63,11 +64,12 @@ def measure(output):
                 for mode in ("cold", "warm"):
                     print(fmt, rows, stage, mode, file=sys.stderr, flush=True)
                     with contextlib.ExitStack() as stack:
-                        paths = ["go", "wasm"]
+                        paths = ("go", "node", "wazero")
+                        orders = list(permutations(paths))
                         if mode == "warm":
                             peers = {p: stack.enter_context(worker(fmt, rows, stage, p)) for p in paths}
                         for index in (range(30) if mode == "cold" else range(-5, 100)):
-                            for path in paths:
+                            for path in orders[index % len(orders)]:
                                 if mode == "cold":
                                     with worker(fmt, rows, stage, path) as proc:
                                         values = sample(proc)
@@ -75,7 +77,6 @@ def measure(output):
                                     values = sample(peers[path])
                                 if index >= 0:
                                     writer.writerow([fmt, rows, stage, mode, index, path, *values])
-                            paths.reverse()
                             output.flush()
 
 
@@ -84,5 +85,5 @@ if __name__ == "__main__":
         raise SystemExit("review CPU and RSS units on other hosts")
     if hashlib.sha256((ROOT / "parser.wasm").read_bytes()).hexdigest() != GUEST:
         raise SystemExit("unreviewed module")
-    with (ROOT / "samples.csv").open("x") as stream:
+    with (ROOT / "triples.csv").open("x") as stream:
         measure(stream)

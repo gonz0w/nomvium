@@ -27,7 +27,8 @@ body = body[:start] + """var ok bool
 test = out / "pilot_test.go"
 test.write_text((src / "host.go.in").read_text() + "\nfunc (p *peer) prepare(" + body)
 overlay = out / "overlay.json"
-overlay.write_text(json.dumps({"Replace": {str(pkg / "pilot_test.go"): str(test)}}))
+overlay.write_text(json.dumps({"Replace": {str(pkg / "pilot_test.go"): str(test),
+    str(pkg / "embedded_test.go"): str((src / "embedded.go.in").resolve())}}))
 env = dict(os.environ, ZIG_GLOBAL_CACHE_DIR=str(out / "zig"), ZIG_LOCAL_CACHE_DIR=str(out / "local"),
            GOTOOLCHAIN="local", GOENV="off", TMPDIR=str(out))
 subprocess.run(["zig", "cc", "-target", "wasm32-freestanding", "-O2", "-nostdlib",
@@ -36,5 +37,5 @@ subprocess.run(["zig", "cc", "-target", "wasm32-freestanding", "-O2", "-nostdlib
                 "-Wl,--export=parse", "-Wl,--export=input", "-Wl,--export=output",
                 "-Wl,--strip-all", str(src / "parser.c"), "-o", str(out / "parser.wasm")],
                check=True, env=env)
-subprocess.run(["sh", "tools/go.sh", "test", "-c", "-pgo=off", "-overlay", str(overlay),
+subprocess.run(["sh", "tools/go.sh", "test", "-modfile=tools/wasm-pilot/bench.mod", "-c", "-pgo=off", "-overlay", str(overlay),
                 "-o", str(out / "pilot"), "./internal/filtering"], check=True, env=env)

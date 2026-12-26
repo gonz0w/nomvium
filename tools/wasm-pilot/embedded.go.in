@@ -1,0 +1,153 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Only compiled through the research test overlay and alternate module file.
+package filtering
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"os"
+	"testing"
+	"time"
+
+	"github.com/tetratelabs/wazero"
+	"github.com/tetratelabs/wazero/api"
+)
+
+type embedded struct {
+	memory        api.Memory
+	parse         api.Function
+	input, output uint32
+}
+
+func newEngine(t *testing.T) wazero.Runtime {
+	t.Helper()
+	cfg := wazero.NewRuntimeConfigCompiler().WithMemoryLimitPages(16).WithCloseOnContextDone(true)
+	r := wazero.NewRuntimeWithConfig(context.Background(), cfg)
+	t.Cleanup(func() {
+		if err := r.Close(context.Background()); err != nil {
+			t.Error(err)
+		}
+	})
+	return r
+}
+
+func instantiate(ctx context.Context, r wazero.Runtime, code []byte) (api.Module, error) {
+	compiled, err := r.CompileModule(ctx, code)
+	if err != nil {
+		return nil, err
+	}
+	if len(compiled.ImportedFunctions())+len(compiled.ImportedMemories()) != 0 {
+		return nil, fmt.Errorf("imports denied")
+	}
+	// No host modules, WASI, environment or filesystem are registered.
+	return r.InstantiateModule(ctx, compiled, wazero.NewModuleConfig().WithStartFunctions())
+}
+
+func startEmbedded(t *testing.T) *embedded {
+	t.Helper()
+	code, err := os.ReadFile(".tools/wasm/parser.wasm")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fmt.Sprintf("%x", sha256.Sum256(code)) != os.Getenv("PILOT_HASH") {
+		t.Fatal("guest identity")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	mod, err := instantiate(ctx, newEngine(t), code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	offset := func(name string) uint32 {
+		f := mod.ExportedFunction(name)
+		if f == nil {
+			t.Fatal("missing export", name)
+		}
+		v, err := f.Call(ctx)
+		if err != nil || len(v) != 1 {
+			t.Fatal(name, err)
+		}
+		return uint32(v[0])
+	}
+	e := &embedded{mod.ExportedMemory("memory"), mod.ExportedFunction("parse"), offset("input"), offset("output")}
+	if e.memory == nil || e.memory.Size() != 1<<20 || e.parse == nil {
+		t.Fatal("unexpected guest ABI")
+	}
+	return e
+}
+
+func (e *embedded) exchange(b []byte, hosts bool, lines int) (string, error) {
+	if len(b) == 0 || len(b) > 65536 || !e.memory.Write(e.input, b) {
+		return "", ErrLimit
+	}
+	flag := uint64(0)
+	if hosts {
+		flag = 1
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	v, err := e.parse.Call(ctx, uint64(len(b)), flag)
+	if err != nil {
+		return "", err
+	}
+	if len(v) != 1 {
+		return "", ErrInput
+	}
+	size := int32(v[0])
+	if err := responseSize(size); err != nil {
+		return "", err
+	}
+	data, ok := e.memory.Read(e.output, uint32(size))
+	if !ok {
+		return "", ErrLimit
+	}
+	// Copy out of the guest before another call can overwrite the view.
+	return checkedLines(data, lines)
+}
+
+func TestEmbeddedLimits(t *testing.T) {
+	e := startEmbedded(t)
+	if _, ok := e.memory.Grow(1); ok {
+		t.Fatal("memory limit bypassed")
+	}
+	if _, err := e.exchange(make([]byte, 65537), false, 1); err != ErrLimit {
+		t.Fatal("oversized input", err)
+	}
+	// Same import, unreachable and loop fixtures as faults.py.
+	const prefix = "0061736d010000000104016000000302010007050101660000"
+	for _, tc := range []struct{ name, hex string }{
+		{"import", "0061736d01000000010401600000020701017801790000"},
+		{"trap", prefix + "0a05010300000b"},
+		{"loop", prefix + "0a0901070003400c000b0b"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			code, err := hex.DecodeString(tc.hex)
+			if err != nil {
+				t.Fatal(err)
+			}
+			mod, err := instantiate(context.Background(), newEngine(t), code)
+			if tc.name == "import" {
+				if err == nil || err.Error() != "imports denied" {
+					t.Fatal("expected import denial", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+			defer cancel()
+			_, err = mod.ExportedFunction("f").Call(ctx)
+			if tc.name == "trap" {
+				if err == nil || ctx.Err() != nil {
+					t.Fatal("expected trap", err)
+				}
+			} else if !errors.Is(ctx.Err(), context.DeadlineExceeded) || !mod.IsClosed() || err == nil {
+				t.Fatal("expected interrupted guest", err)
+			}
+		})
+	}
+}
