@@ -981,3 +981,23 @@ replay rejected an early stop, a premature export, a different job PID
 and a failed export on both guests. The access pilot lacks these records.
 Fresh OpenBSD collection, loss calibration and wider egress coverage
 remain outstanding.
+
+### TCP completeness for plaintext controls
+
+Apply the [client TCP sequence checks](#paired-access-client-links) to
+each direct TCP control on both sides of the link and in each guest
+capture. For this fixture, require nine frames in order. Check the
+three-way handshake, one question, one reply, the client FIN and its
+acknowledgement, then the server FIN and its acknowledgement. Check both
+directions, ports and sequence and acknowledgement numbers modulo 2^32.
+Keep the existing port 53 endpoint, DNS payload and clock checks. The
+four UDP controls still require one question and one answer each.
+
+The retained access pilot has 12 client TCP exchanges matching this
+layout on the resolver listener. It lacks direct TCP controls to NSD.
+The four synthetic direct exchanges passed replay. Dropping, duplicating
+or changing the acknowledgement of any one frame failed all 108 trials.
+Matching corruption at both link endpoints also failed. These tests do
+not establish NSD segmentation or close behavior on OpenBSD. Preserve
+other layouts and retransmissions for review. An incomplete or unexpected
+exchange leaves observer coverage inconclusive.

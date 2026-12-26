@@ -535,7 +535,7 @@ def check_control_pair(probe, reset, lane, prefix):
 
 def check_client_tcp(frames, lane):
     # Pinned client uses a fresh connection, one write and one reply.
-    # client_payload already validated the IP and transport header lengths.
+    # Each caller has already validated the IP and transport header lengths.
     if len(frames) != 9:
         raise ValueError('incomplete client TCP exchange')
     if lane == 'tcp4':
@@ -1767,6 +1767,8 @@ def check_plain_window(frames, row):
                 raise ValueError('invalid control UDP length')
             payload = data[8:]
         messages.append((reverse, payload))
+    if tcp:
+        check_client_tcp(frames, lane)
     query, reply = plain_messages(lane, number)
     if (messages != [(False, query), (True, reply)] or
             hashlib.sha256(query).hexdigest() != row['query_sha256'] or
