@@ -79,6 +79,56 @@ class ScopeLab(unittest.TestCase):
                 LAB.check_tls_window(vpn, 'vpn', 'valid', state)
                 LAB.check_tls_window(packets, name, 'expired' if name == 'fault' else 'valid', state)
 
+    def test_tls_replies(self):
+        def record(kind, size, prefix=b''):
+            return struct.pack('!BHH', kind, 0x303, size)+prefix+bytes(size-len(prefix))
+
+        handshake = (record(22, 1210, bytes.fromhex('020004b60303'))+record(20, 1, b'\x01')+
+                     record(23, 27)+record(23, 361)+record(23, 96)+record(23, 53))
+        answer, key = record(23, 436), record(23, 214)
+        healthy = handshake+answer+key
+
+        def inbound(port, seq, payload=b'', flags=24, ack=100):
+            raw = bytearray(self.tls_frame(port, ack, flags, payload, reset=True))
+            struct.pack_into('!I', raw, 38, seq % 2**32)
+            return bytes(raw)
+
+        def opening(port):
+            return [self.tls_frame(port, 99, 2), inbound(port, 0xffffffff, flags=18)]
+
+        start = opening(30001)
+        vpn = start+[inbound(30001, 0, healthy[:700]), inbound(30001, 700, healthy[700:])]
+        control = [inbound(30001, len(healthy), answer), inbound(30001, len(healthy+answer), flags=17)]
+        after = vpn+[inbound(30001, len(healthy), flags=17)]
+        failures = []
+        for port in range(30001, 30011):
+            close = inbound(port, len(handshake), flags=17)
+            failures.extend(opening(port)+[inbound(port, 0, handshake), close, close])
+        state = {}
+        for name, packets in [('vpn', vpn), ('guest', []), ('wan', []), ('before', control),
+                              ('fault', failures), ('after', after)]:
+            LAB.check_tls_replies(packets, name, state)
+        for name, packets in [
+                ('vpn', vpn[:1]+vpn[2:]), ('vpn', start+[inbound(30001, 0, healthy[:-1])]),
+                ('vpn', start+[inbound(30001, 0, handshake+key+answer)]),
+                ('vpn', vpn[:1]+[inbound(30001, 0xffffffff, flags=18, ack=101)]+vpn[2:]),
+                ('vpn', vpn[:3]+[inbound(30001, 701, healthy[700:])]),
+                ('vpn', start+[inbound(30002, 0, healthy)]),
+                ('vpn', start+[inbound(30001, 0, flags=17), inbound(30001, 0, healthy)]),
+                ('vpn', vpn+[inbound(30001, len(healthy)+1, flags=17)]),
+                ('after', vpn), ('vpn', after),
+                ('after', start+[inbound(30001, 0, healthy.replace(b'\x02\x00\x04', b'\x01\x00\x04', 1)), after[-1]]),
+                ('after', start+[inbound(30001, 0, healthy+answer), control[-1]]),
+                ('fault', failures[:-2]), ('fault', failures+[inbound(30010, len(handshake), answer)]),
+                ('fault', failures[:-2]+[inbound(30010, len(handshake), answer),
+                                         inbound(30010, len(handshake+answer), flags=17)]),
+                ('fault', failures[:5]*10), ('guest', control), ('wan', control), ('before', []),
+                ('before', [inbound(30001, 0, answer)]), ('before', control*2)]:
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                state = {}
+                LAB.check_tls_replies(vpn, 'vpn', state)
+                LAB.check_tls_replies(packets, name, state)
+
     def test_offline_resets(self):
         frames = []
         for port in range(30001, 30011):
