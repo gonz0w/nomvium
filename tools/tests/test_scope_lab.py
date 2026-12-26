@@ -1427,23 +1427,61 @@ class ScopeLab(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'refreshed'):
                 LAB.verify_cache(work, report)
 
-    def test_access_cache_inventory(self):
+    def signed_cache_fixture(self, work):
         empty, sig, name, opening = self.opening_cache()
+        (work / 'data').mkdir()
+        (work / 'resolver').mkdir()
+        zone = work / 'data/secure.zone'
+        key = 'secure.test. 3600 IN DNSKEY 257 3 15 public'
+        key_sig = sig.replace('A 15 3', 'DNSKEY 15 2').replace('fixture', 'key-signature')
+        anchor = work / 'data/anchor'
+        anchor.write_text(key+'\n')
+        zone.write_text(f'{name} 3600 {sig}\n{key}\nsecure.test. 3600 {key_sig}\n')
+        report = {'inputs': {'secure.zone': LAB.digest(zone), 'anchor': LAB.digest(anchor)}}
+        key_rr = (f';rrset 92 1 1 8 0\nsecure.test. 92 IN DNSKEY 257 3 15 public'
+                  f' ;{{id = 7 (ksk), size = 256b}}\nsecure.test. 92 {key_sig} ;{{id = 7}}\n').encode()
+        key_msg = b'msg secure.test. IN DNSKEY 33152 1 92 0 1 0 0 -1\nsecure.test. IN DNSKEY 0\n'
+        warm = opening.replace(b'END_RRSET', key_rr+b'END_RRSET').replace(b'msg ', key_msg+b'msg ')
+        return report, empty, opening, warm, key_rr, key_msg
+
+    def test_recursive_cache_inventory(self):
         with tempfile.TemporaryDirectory() as d:
             work = Path(d)
-            (work / 'data').mkdir()
-            (work / 'resolver').mkdir()
-            zone = work / 'data/secure.zone'
-            key = 'secure.test. 3600 IN DNSKEY 257 3 15 public'
-            key_sig = sig.replace('A 15 3', 'DNSKEY 15 2').replace('fixture', 'key-signature')
+            report, empty, _, signed, _, _ = self.signed_cache_fixture(work)
+            parent = (b';rrset 298 1 0 2 0\nsecure.test. 298 IN NS child.test.\n'
+                      b';rrset 298 1 0 8 0\nchild.test. 298 IN A 10.58.3.2\n'
+                      b';rrset 58 1 0 7 0\ntest. 58 IN SOA ns.test. hostmaster.test. 1 300 300 600 60\n')
+            negative = b'msg child.test. IN AAAA 32896 1 58 0 0 1 0 -1\ntest. IN SOA 4\n'
+            warm = signed.replace(b'33152', b'32896').replace(b'END_RRSET', parent+b'END_RRSET')
+            warm = warm.replace(b'END_MSG', negative+b'END_MSG')
+            report.update(mode='privacy', cache={})
+            for lane in LAB.LANES:
+                for stage in ('cold', 'open', 'deny-warm', 'deny-cold'):
+                    path = work / 'resolver' / f'{lane}-{stage}.cache'
+                    path.write_bytes(empty if stage == 'cold' else warm)
+                    report['cache'][path.name] = LAB.digest(path)
+            LAB.verify_cache(work, report)
+            self.assertEqual(report['cache_min_ttl_s']['tcp6']['deny-cold'], 90)
+            with self.assertRaisesRegex(ValueError, 'inventory'):
+                LAB.verify_cache(work, dict(report, cache=dict(report['cache'], extra='')))
+            for bad in (warm.replace(parent, b''), warm.replace(negative, negative*2),
+                        warm.replace(b'IN NS child', b'IN NS other'), warm.replace(b'10.58.3.2', b'10.58.3.3'),
+                        warm.replace(b'public', b'rotated'), warm.replace(b'key-signature', b'other'),
+                        warm.replace(b'IN SOA 4', b'IN SOA 0'), warm.replace(b'58 0 0', b'59 0 0'),
+                        warm.replace(b'298 1 0 8', b'299 1 0 8'), warm.replace(b'58 IN SOA', b'0 IN SOA'),
+                        warm.replace(b'7 0\n', b'7 5\n'), warm.replace(b'AAAA', b'A'),
+                        warm.replace(b'32896', b'33152'), warm.replace(b'child.test.', b'load02.secure.test.')):
+                path.write_bytes(bad)
+                report['cache'][path.name] = LAB.digest(path)
+                with self.subTest(change=bad), self.assertRaises(ValueError):
+                    LAB.verify_cache(work, report)
+
+    def test_access_cache_inventory(self):
+        with tempfile.TemporaryDirectory() as d:
+            work = Path(d)
+            report, empty, opening, warm, key_rr, key_msg = self.signed_cache_fixture(work)
             anchor = work / 'data/anchor'
-            anchor.write_text(key+'\n')
-            zone.write_text(f'{name} 3600 {sig}\n{key}\nsecure.test. 3600 {key_sig}\n')
-            report = {'inputs': {'secure.zone': LAB.digest(zone), 'anchor': LAB.digest(anchor)}}
-            key_rr = (f';rrset 92 1 1 8 0\nsecure.test. 92 IN DNSKEY 257 3 15 public'
-                      f' ;{{id = 7 (ksk), size = 256b}}\nsecure.test. 92 {key_sig} ;{{id = 7}}\n').encode()
-            key_msg = b'msg secure.test. IN DNSKEY 33152 1 92 0 1 0 0 -1\nsecure.test. IN DNSKEY 0\n'
-            warm = opening.replace(b'END_RRSET', key_rr+b'END_RRSET').replace(b'msg ', key_msg+b'msg ')
+            key = anchor.read_text().strip()
             report.update(mode='access', cache={}, replay={'minimum_opening_ttl_s': 90})
             for lane in LAB.LANES:
                 for stage in ('cold', 'fault-cold', 'recovery-cold', 'vpn', 'guest', 'wan'):
@@ -1552,6 +1590,13 @@ class ScopeLab(unittest.TestCase):
                       'stale', 'restored', 'expired', 'close']
             anchors = [pins['anchor'], None, None, both, both, pins['next-anchor'], pins['anchor'],
                        pins['next-anchor'], pins['next-anchor'], pins['next-anchor']]
+            cache = {}
+
+            def snapshot(stage):
+                raw = stage.encode()+b'\nEOF'
+                resolver.extend([b'CACHE_BEGIN', *raw.splitlines(), ok])
+                cache[f'udp4-{stage}.cache'] = LAB.hashlib.sha256(raw).hexdigest()
+
             for i, (stage, anchor) in enumerate(zip(stages, anchors, strict=True)):
                 row = dict(lane='udp4', case=stage)
                 rows.append(row)
@@ -1573,6 +1618,8 @@ class ScopeLab(unittest.TestCase):
                     if stage in ('expired', 'stale'):
                         log.extend([failed]*6)
                     log.append(b'info: service stopped (unbound 1.26.1).')
+                if stage == 'open':
+                    snapshot('cold')
                 for edge in (['start', 'end'] if stage == 'close' else ['start']):
                     t = 100+i*10+(5 if edge == 'end' else 0)
                     row[edge+'_us'] = t
@@ -1581,12 +1628,14 @@ class ScopeLab(unittest.TestCase):
                                      f'BARRIER {t}'.encode(), ok])
                     for stamp in (t-1, t+1):
                         peer.extend([b'# /root/client barrier; echo NV80_STATUS:$?', f'BARRIER {stamp}'.encode(), ok])
+                if stage in ('open', 'deny-warm', 'deny-cold'):
+                    snapshot(stage)
             log = [b'[100] unbound[512:0] '+l for l in log]
             pin = LAB.hashlib.sha256(b'\n'.join(log)+b'\n').hexdigest()
             resolver.extend([b'# sleep 1; kill -TERM "$pid" && wait "$pid" && cat /var/start', *log, ok,
                              b"# grep -Ei 'load0[12]|10[.]58[.][12][.]2|fd58:[12]::2' /var/start", pin.encode(), ok])
             report = dict(inputs=pins, configs=configs, overlap_sha256=both, resolver_logs={'udp4': pin},
-                          observations=rows, console_sha256={})
+                          observations=rows, console_sha256={}, cache=cache)
 
             def replay(a, b):
                 for role, lines in [('resolver', a), ('upstream', b)]:
@@ -1596,7 +1645,12 @@ class ScopeLab(unittest.TestCase):
                 LAB.check_privacy_trust(work, report)
 
             replay(resolver, peer)
-            for value in (reload, b'ok', b'ACTIVE', b'[3] 512', b'+ [ no = no ]', both.encode(), pin.encode(),
+            swapped = resolver.copy()
+            a, b = swapped.index(b'open'), swapped.index(b'deny-warm')
+            swapped[a], swapped[b] = swapped[b], swapped[a]
+            with self.assertRaisesRegex(ValueError, 'sequence'):
+                replay(swapped, peer)
+            for value in (b'CACHE_BEGIN', b'EOF', b'cold', reload, b'ok', b'ACTIVE', b'[3] 512', b'+ [ no = no ]', both.encode(), pin.encode(),
                           b'BARRIER 150', log[0], b'[100] unbound[512:0] '+failed):
                 bad = resolver.copy()
                 bad.remove(value)
