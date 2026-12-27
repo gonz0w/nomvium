@@ -106,3 +106,10 @@ base was unchanged and the two clones were retired. Failure report SHA-256
 values were `1fc87c3fcceef13ad272f687336c4bb56c4f49307cb95d74a1ea57b2dc2dad18`
 and `fa55708e22f7ca4fb3ae2600b9271455177c96844d4e4729f1cf54fed0fb4af0`.
 Wait eight seconds before the first measurement. Reject extra lines as before.
+
+Signed `6fcb441` passed full verification. Its separate silent sleep command
+let the kernel's LF-CR diagnostic immediately precede the shell status
+instead of the required CR-LF. The controller timed out before installation.
+Teardown passed with the base unchanged. Retired that clone and kept report
+`dd7313f62addedcf5e75e767f1a40718ef4e350946efb622d996f7671dad955f`.
+Run the delay within the measured command before its output begins.
