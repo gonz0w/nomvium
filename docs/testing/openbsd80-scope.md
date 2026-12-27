@@ -232,6 +232,33 @@ This is a DNS answer test. It does not exercise browser behavior,
 HTTPS/SVCB address hints, dynamic DHCP publication or lease expiry.
 Do not infer filtering of address hints from A/AAAA outcomes.
 
+### Signed upstream answers
+
+After matching both upstream captures and checking the DNSKEY replies,
+verify each distinct signed A or DS response with the anchor for that
+generation. Require four observations per forwarding question except
+the filtered local.secure.test. A, which has 48 including retries.
+Require eight initial and 24 rotated recursive A responses. Check the
+counts by question before grouping identical replies.
+
+Pass one DNS message with a zero transaction ID on standard input to
+`scope-signed` with the mode, anchor path and SHA-256, and actual UTC
+start and end. Limit this fixture input to 512 bytes. For each address
+require signatures on the A, zone NS and glue. The private DS lookup
+must have no answers. Verify the apex SOA and the NSEC for
+local.secure.test. pointing to ns.secure.test. with only A, RRSIG
+and NSEC present. Require the exact bitmap even if a different one
+has a valid signature. Compare the returned digest with the normalized
+message and retain the counts by digest and anchor in `signed_answers`.
+
+Offline replay matched 164 responses at each link end across six
+pilots. All 18 groups verified, covering 17 address responses and one
+DS denial after grouping. Two older fixed runs used the interval in
+their client replay receipts. All 656 individual changes to headers,
+questions, records, signatures and OPT failed without a digest.
+The checks apply to the synthetic zone only. They cannot establish
+the daemon's active anchor or fresh native qualification.
+
 ### DNSKEY signature replay
 
 After matching the upstream exchanges at both ends, zero the two
@@ -295,8 +322,8 @@ For the signed private-address failure require the original A, one
 checking-disabled A retry, the DS lookup and ten further A retries.
 Check the DS denial's signed SOA and NSEC, including the next owner
 and type bitmap. These comparisons check the synthetic NSD wire format.
-Keep the separate Go signature and client checks. Do not infer fresh
-validation of every signature from a byte match.
+Keep the separate [signature replay](#signed-upstream-answers) and
+client checks. A byte match alone cannot verify a signature.
 
 Offline replay matched 36 pairs per end of three patched fixed runs
 and 124 per end of one private-address run. Across the eight captures

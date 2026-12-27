@@ -19,29 +19,33 @@ func (c scopeCase) authority(w []byte, trust *referenceTrust) error {
 	if c.outcome == "STALE" || c.outcome == "EXPIRED" {
 		flags = 0x8400
 	}
+	if c.outcome != "SERVFAIL" && c.outcome != "STALE" && c.outcome != "EXPIRED" {
+		trust = nil
+	} else if trust == nil {
+		return errors.New("missing authority trust anchor")
+	}
+	return addressAuthority(w, trust, c.want, flags, c.outcome == "CNAME")
+}
+
+func addressAuthority(w []byte, trust *referenceTrust, want corpusRow, flags uint16, alias bool) error {
 	zone := "public.test."
 	answers, nameservers, additional := uint16(1), uint16(1), uint16(2)
-	if c.outcome == "CNAME" {
+	if alias {
 		answers++
 	}
-	if c.outcome == "SERVFAIL" || c.outcome == "STALE" || c.outcome == "EXPIRED" {
-		if trust == nil {
-			return errors.New("missing authority trust anchor")
-		}
+	if trust != nil {
 		zone = "secure.test."
 		answers, nameservers, additional = 2, 2, 3
-	} else {
-		trust = nil // public.test. is the unsigned zero-TTL zone.
 	}
 	be := binary.BigEndian
-	at := 12 + len(c.want.question)
+	at := 12 + len(want.question)
 	if len(w) < at || be.Uint16(w[2:]) != flags || be.Uint16(w[4:]) != 1 ||
 		be.Uint16(w[6:]) != answers || be.Uint16(w[8:]) != nameservers || be.Uint16(w[10:]) != additional ||
-		!bytes.Equal(w[12:at], c.want.question) {
+		!bytes.Equal(w[12:at], want.question) {
 		return errors.New("wrong authority header or question")
 	}
-	owner := c.want.name
-	if c.outcome == "CNAME" {
+	owner := want.name
+	if alias {
 		target := wireName("target.public.test.")
 		end, err := authoritySet(w, at, owner, 5, target, nil)
 		if err != nil {
@@ -49,7 +53,7 @@ func (c scopeCase) authority(w []byte, trust *referenceTrust) error {
 		}
 		owner, at = target, end
 	}
-	at, err := authoritySet(w, at, owner, c.want.qtype, c.want.data, trust)
+	at, err := authoritySet(w, at, owner, want.qtype, want.data, trust)
 	if err != nil {
 		return err
 	}
@@ -84,8 +88,17 @@ func authoritySet(w []byte, at int, owner string, kind uint16, data string, trus
 		if err != nil || end != rr.end || name != data {
 			return 0, errors.New("wrong authority target")
 		}
+	} else if kind == 6 {
+		primary, pos, err := replyName(w, rr.start)
+		if err != nil || pos >= rr.end {
+			return 0, errors.New("invalid authority SOA primary")
+		}
+		mailbox, pos, err := replyName(w, pos)
+		if err != nil || pos+20 != rr.end || primary+mailbox+string(w[pos:rr.end]) != data {
+			return 0, errors.New("unexpected authority SOA")
+		}
 	} else if string(w[rr.start:rr.end]) != data {
-		return 0, errors.New("wrong authority address")
+		return 0, errors.New("wrong authority record data")
 	}
 	if trust == nil {
 		return rr.end, nil

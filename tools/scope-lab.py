@@ -1128,13 +1128,52 @@ def verify_dnskeys(work, report, exchanges):
     return receipts
 
 
+def verify_signed_answers(work, report, exchanges, generations):
+    # Each template already matched the exact response on both links.
+    # Count repetitions before verifying each distinct signed message.
+    mode = report['mode']
+    if mode == 'privacy':
+        replies = (frame for _, window in exchanges for frame in window)
+        expected = [{HOST_A: 8}, {HOST_A: 24}]
+    else:
+        replies = (frame for _, frame in exchanges)
+        inventory = {HOST_A: 4, upstream_question('load03.secure.test.', 1): 4}
+        if mode == 'private':
+            inventory[upstream_question('local.secure.test.', 1)] = 48
+            inventory[upstream_question('local.secure.test.', 43)] = 4
+            inventory[upstream_question('office.secure.test.', 1)] = 4
+        else:
+            inventory[upstream_question('load02.secure.test.', 1)] = 4
+        expected = [inventory]
+    counts = Counter(frame[44:] for frame in replies)
+    start, end = report['interval']
+    receipts = {}
+    for i, (templates, inventory) in enumerate(zip(generations, expected, strict=True)):
+        anchor = 'next-anchor' if i else 'anchor'
+        answers = {q: wire for q, wire in templates.items() if q != ZONE_KEY and q not in PARENT_REPLIES}
+        if {q: counts[wire] for q, wire in answers.items()} != inventory:
+            raise ValueError('unexpected signed answer inventory')
+        pin = report['inputs'][anchor]
+        verified = {}
+        for wire in answers.values():
+            normalized = b'\0\0'+wire
+            digest = hashlib.sha256(normalized).hexdigest()
+            result = command('sh', 'tools/go.sh', 'run', './tools/m1-campaign-analysis',
+                             'scope-signed', mode, str(work / 'data' / anchor), pin, start, end, data=normalized)
+            if result != digest.encode()+b'\n':
+                raise ValueError('signed answer verification receipt mismatch')
+            verified[digest] = counts[wire]
+        receipts[anchor] = {'anchor_sha256': pin, 'replies_by_sha256': verified}
+    return receipts
+
+
 def check_sensors(work, report, cases):
     views = []
     exchanges = []
     if report.get('mode') == 'privacy':
         generations = [signed_replies(work, report, rotated) for rotated in (False, True)]
     elif report.get('mode') in ('patched', 'private'):
-        signed = signed_replies(work, report, forwarding=True)
+        generations = [signed_replies(work, report, forwarding=True)]
     for role in SENSORS:
         root = work / role
         native, pin, log_pin = read_sensor(root, 'native', report['exports'][role])
@@ -1150,7 +1189,7 @@ def check_sensors(work, report, cases):
             check_upstream_frames(records, size, native, report['observations'], role)
         traffic = attribute(records, size, report['observations'], cases, role)
         if report.get('mode') in ('patched', 'private'):
-            exchanges.append(forward_exchanges(records, report['observations'], cases, role, signed))
+            exchanges.append(forward_exchanges(records, report['observations'], cases, role, generations[0]))
         elif report.get('mode') == 'privacy':
             exchanges.append(privacy_exchanges(records, report['observations'], role, generations))
         assigned = sum(traffic.values(), Counter())
@@ -1166,6 +1205,7 @@ def check_sensors(work, report, cases):
         raise ValueError('per-case observations differ across link')
     if exchanges:
         report['dnskeys'] = verify_dnskeys(work, report, exchanges[0])
+        report['signed_answers'] = verify_signed_answers(work, report, exchanges[0], generations)
     return views[0], outbound, ingress
 
 
