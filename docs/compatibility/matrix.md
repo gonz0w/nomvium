@@ -1,5 +1,17 @@
 # Compatibility and evidence
 
+## Foreground filtered resolver
+
+The [serve command](../../tools/filter-preview/README.md#serve-dns) ran on
+macOS arm64 with a private Unbound 1.26.3 build. Loopback UDP and TCP
+returned NXDOMAIN for blocked names, an AAAA address for an allowed name
+and an A address for an exception. Public recursion returned an authenticated
+example.org answer and NXDOMAIN without AD for an explicit example.net block.
+A bundled CNAME and address passed through when only the target was blocked.
+Blocking the alias itself returned NXDOMAIN. OpenBSD cross-builds of the Go
+launcher establish compilation only. Native serving, complete alias coverage,
+installed activation, updates and household use remain unqualified.
+
 ## Offline filter preview
 
 The [terminal preview](../../tools/filter-preview/README.md) uses the feed
