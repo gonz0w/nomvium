@@ -164,3 +164,12 @@ one additional media-free normal boot on this same disk, within a total
 1700 seconds and the same aggregate storage bounds. Require the exact
 kernel digest from the prior verified relink, unchanged tools and patch
 inventory, a new relink and both original ledger digests on each restart.
+
+Signed `9bfdaf9` passed full verification and review. During the first
+native binding attempt the test consumer exhausted its memory allowance
+reading /bsd with io.ReadAll. It stopped before sending the challenge.
+The host deadline expired, teardown passed and the sealed disk matched.
+Retired only the diagnosed clone. Failure report SHA-256
+`ddd2930a082405355cd72488d01f0c67d6768108fa456d0fe120d810add332dc`.
+Stream the kernel and executable digests through a 32 KiB buffer. Keep
+only the two bounded synthetic seed files in memory for placement.

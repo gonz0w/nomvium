@@ -33,7 +33,7 @@ func readPublic(n int) []byte {
 	return out
 }
 
-func measuredBytes(t *testing.T, path string, limit int64) []byte {
+func measure(t *testing.T, path string, limit int64, dst io.Writer) {
 	t.Helper()
 	f, e := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if e != nil {
@@ -44,11 +44,24 @@ func measuredBytes(t *testing.T, path string, limit int64) []byte {
 		_ = f.Close()
 		t.Fatal("input bounds")
 	}
-	b, e := io.ReadAll(io.LimitReader(f, limit+1))
-	if f.Close() != nil || e != nil || int64(len(b)) != info.Size() {
+	n, e := io.CopyBuffer(dst, io.LimitReader(f, limit+1), make([]byte, 32<<10))
+	if f.Close() != nil || e != nil || n != info.Size() {
 		t.Fatal("input changed")
 	}
-	return b
+}
+
+func artifactDigest(t *testing.T, path string, limit int64) installbinding.Digest {
+	t.Helper()
+	h := sha256.New()
+	measure(t, path, limit, h)
+	return installbinding.Digest(h.Sum(nil))
+}
+
+func seedBytes(t *testing.T, path string) []byte {
+	t.Helper()
+	var b bytes.Buffer
+	measure(t, path, 1<<20, &b)
+	return b.Bytes()
 }
 
 // Fixed paths in this clone only. An incomplete attempt is never repaired.
@@ -104,13 +117,13 @@ func TestNativeBoundInstall(t *testing.T) {
 		t.Fatal(e)
 	}
 	st := info.Sys().(*syscall.Stat_t)
-	catalog := measuredBytes(t, "/mnt4/filter.catalog", 1<<20)
-	rpz := measuredBytes(t, "/mnt4/filter-a.rpz", 1<<20)
+	catalog := seedBytes(t, "/mnt4/filter.catalog")
+	rpz := seedBytes(t, "/mnt4/filter-a.rpz")
 	a := installbinding.Assignment{
-		Instance: sha256.Sum256(measuredBytes(t, "/mnt3/companion", 128)),
-		Kernel:   sha256.Sum256(measuredBytes(t, "/bsd", 128<<20)),
-		Setup:    sha256.Sum256(measuredBytes(t, "/usr/local/libexec/nomvium-setup", 32<<20)),
-		Launcher: sha256.Sum256(measuredBytes(t, "/root/channel-test", 32<<20)),
+		Instance: artifactDigest(t, "/mnt3/companion", 128),
+		Kernel:   artifactDigest(t, "/bsd", 128<<20),
+		Setup:    artifactDigest(t, "/usr/local/libexec/nomvium-setup", 32<<20),
+		Launcher: artifactDigest(t, "/root/channel-test", 32<<20),
 		Catalog:  sha256.Sum256(catalog), RPZ: sha256.Sum256(rpz), Device: uint64(st.Dev), Inode: uint64(st.Ino)}
 	pair, e := syscall.Socketpair(syscall.AF_UNIX, syscall.SOCK_STREAM, 0)
 	if e != nil {
