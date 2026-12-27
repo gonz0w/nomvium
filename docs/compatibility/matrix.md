@@ -1,5 +1,13 @@
 # Compatibility and evidence
 
+## Offline filter preview
+
+The [terminal preview](../../tools/filter-preview/README.md) uses the feed
+compiler on supplied local files. Focused tests cover overlapping sources,
+protection, manual edits, alias paths and rejection of invalid input.
+Results describe an in-memory candidate. Installed policy, cache behavior,
+native resource limits and live DNS remain unqualified.
+
 ## Private client access and TLS forwarding
 
 The [patched OpenBSD 8.0 lab](../testing/openbsd80-scope.md#client-prefixes-and-encrypted-forwarding)

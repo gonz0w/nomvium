@@ -94,6 +94,20 @@ network/native boundaries. The installed filter publisher refuses; production F
 launch/FD limits, actual resolver installation/cache settlement, scheduled service
 and native full-feed resource/continuity qualification remain incomplete.
 
+## Try the filter preview
+
+With the pinned Go toolchain, start an offline session from the checkout.
+
+```sh
+sh tools/go.sh run ./tools/filter-preview
+```
+
+Enter `pixel.example` to see which lists block it. Try `except pixel.example`,
+then `check pixel.example ads.example` to see whether the supplied alias path
+still has a block. Enter `remove pixel.example` to undo the exception.
+[Load local lists and try other commands](tools/filter-preview/README.md).
+No DNS requests, service changes or saved edits occur.
+
 ## Current status
 
 The [M1 native qualification work](docs/milestones/M1/README.md) determines
