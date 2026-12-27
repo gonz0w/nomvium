@@ -48,6 +48,15 @@ rpz:
 }
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "issue" {
+		if !issue(os.Stdin, os.Stdout) {
+			os.Exit(1)
+		}
+		return
+	}
+	if len(os.Args) != 1 {
+		os.Exit(64)
+	}
 	data, err := fixture()
 	if err != nil || json.NewEncoder(os.Stdout).Encode(data) != nil {
 		os.Exit(1)

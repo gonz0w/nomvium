@@ -20,6 +20,7 @@ type observer struct {
 	fault string
 }
 
+func (*observer) admit(*os.File, *net.UnixConn, time.Time) bool { return true }
 func (o *observer) current(*net.UnixConn) bool {
 	return o.fault != "peer" && !(o.fault == "lost" && o.calls > 0)
 }

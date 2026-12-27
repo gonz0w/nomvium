@@ -133,3 +133,33 @@ staged readback and lost status output. They do not exercise an installer
 channel, the actual role transition or target custody. Exact native limits,
 the stock integration, authority for a privileged setup entry and all installed
 observations remain outstanding.
+
+## Consumer binding experiment for #71
+
+Keep Bootweave's G/T/C bytes unchanged. The consumer requires two
+independent inputs before requesting the target. First, a trusted launch
+owner must retain the original supervisor endpoint and the expected
+root identity for this attempt. Second, the private controller that owns
+the fresh disk must authorize this specific live launch. Never infer the
+first premise from a valid signature, descriptor number or self-report.
+
+For the [bounded experiment](../../testing/filter80.md), use a fresh
+in-memory Ed25519 signer in the host producer. Pin its public key once
+over the original private VM console, outside all media. Bind one
+unpredictable consumer challenge to the run's companion, boot kernel,
+setup image, launch image, guest root device and inode, ordered catalog
+and RPZ. Use a purpose-specific digest over fixed-width fields. Refuse
+empty identities, malformed grants, substitution or reuse. The producer
+recompiles the exact synthetic inputs, signs once, exits and cannot
+authorize another attempt. Spend the host attempt before responding.
+Use the original supervised clone only, without snapshots or retries.
+
+An independently measured lab entry creates the private socket pair and
+retains the peer and root through completion. It supplies the exact
+consumer endpoint in memory. Check both target identities and place
+only the already verified bytes, exclusively, with sync and readback.
+Test wrong channel, replay, changed inputs and loss of acknowledgement.
+The lab entry can write to its private serial console. Production setup
+stdout is discarded by the stock hook. This experiment cannot establish
+a return path or original launch custody inside the installer ramdisk.
+No installed approval, package key, verifier or service is issued.

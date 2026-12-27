@@ -10,7 +10,11 @@ signature or native package installation. The [unattended lab](../testing/filter
 uses test-only media and separate chroots for interrupted and acknowledged
 state. Its host pin applies only to the synthetic run. The installed kernel
 and virtio disk differ from Bootweave's installer ramdisk and wd0.
-No private issuer is available. The fixed test helper sequence checks real
+The [binding experiment](../milestones/M2/bootweave-commissioning.md#consumer-binding-experiment-for-71)
+uses a one-attempt host signer and an independently measured test launcher.
+The stock hook redirects setup output. Its channel and original installer
+lineage still lack a qualified consumer bridge. Production admission stays
+closed. The fixed test helper sequence checks real
 control replies without qualifying installed child ownership or resources.
 
 ## OpenBSD 8.0 filter component

@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: BSD-3-Clause
+//go:build openbsd || darwin
+
+package main
+
+import (
+	"crypto/ed25519"
+	"crypto/sha256"
+	"errors"
+	"net"
+	"os"
+	"sync/atomic"
+	"syscall"
+	"time"
+
+	"github.com/gonz0w/nomvium/internal/installbinding"
+)
+
+// Only the trusted launch owner can supply the original endpoint, a live
+// custody check and independently pinned controller. None is recoverable
+// by parsing the guest disk or accepting a descriptor from an arbitrary CLI.
+type boundInstallation struct {
+	endpoint        *os.File
+	live            func() bool
+	pin             ed25519.PublicKey
+	assignment      installbinding.Assignment
+	catalog, rpz    []byte
+	challenge       func(installbinding.Digest, time.Time) []byte
+	place           func(*os.File, []byte, []byte, time.Time) error
+	claimed, placed atomic.Bool
+	channel         *net.UnixConn
+}
+
+func (b *boundInstallation) target(info os.FileInfo) bool {
+	st, ok := info.Sys().(*syscall.Stat_t)
+	return ok && info.IsDir() && uint64(st.Dev) == b.assignment.Device && uint64(st.Ino) == b.assignment.Inode
+}
+func (b *boundInstallation) intact() bool {
+	root, err := os.Lstat("/")
+	return err == nil && b.target(root) && b.live != nil && b.live() &&
+		len(b.catalog) > 0 && len(b.rpz) > 0 && sha256.Sum256(b.catalog) == b.assignment.Catalog && sha256.Sum256(b.rpz) == b.assignment.RPZ
+}
+func (b *boundInstallation) admit(source *os.File, c *net.UnixConn, until time.Time) bool {
+	if b == nil || !b.claimed.CompareAndSwap(false, true) || source == nil || source != b.endpoint || c == nil || b.challenge == nil || b.place == nil || !time.Now().Before(until) || !b.intact() {
+		return false
+	}
+	nonce, verify := installbinding.Start(b.pin, b.assignment)
+	if verify == nil || !verify(b.challenge(nonce, until)) || !time.Now().Before(until) || !b.intact() {
+		return false
+	}
+	b.channel = c
+	return true
+}
+func (b *boundInstallation) current(c *net.UnixConn) bool {
+	return c != nil && b.channel == c && b.intact()
+}
+func (b *boundInstallation) placeAndRetire(root *os.File, until time.Time) error {
+	info, err := root.Stat()
+	if err != nil || !b.placed.CompareAndSwap(false, true) || !b.target(info) || !b.current(b.channel) || !time.Now().Before(until) {
+		return errors.New("binding unavailable")
+	}
+	return b.place(root, b.catalog, b.rpz, until)
+}

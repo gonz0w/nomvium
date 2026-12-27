@@ -27,7 +27,6 @@ install)
     swapped=$(sha256 -q /mnt3/companion /mnt4/filter-a.rpz /mnt4/filter.catalog | sha256 -q)
     if check_site "$swapped"; then exit 1; fi
     check_site "$2"
-    mkdir -m 0700 /root/nomvium-attempt
     echo NV_SITE_BOUND
     [ ! -e /mnt3/filter.catalog ] && [ ! -e /mnt2/filter.catalog ]
     mkdir "$dir" /var/nsd/filter-lab
@@ -40,8 +39,6 @@ install)
     install -m 0500 /mnt2/channel-test /root/channel-test
     install -m 0500 /mnt2/recovery-test /root/recovery-test
     install -m 0500 /mnt2/filter80-boot.sh /etc/rc.local
-    install -m 0644 /mnt4/filter-a.rpz "$dir/filter-a.rpz"
-    install -m 0600 /mnt4/filter.catalog /root/filter.catalog
     install -m 0644 /mnt2/guard.conf /root/guard.conf
     cat > /root/lab.conf <<'NSD'
 server:
@@ -73,14 +70,16 @@ private IN A 192.0.2.12
 ZONE
     chown _nsd:_nsd /var/nsd/filter-lab
     sync
+    exit 0
     ;;
+placed) [ -d /root/nomvium-attempt ] ;;
 cold) [ ! -e /mnt2/filter80.sh ] ;;
 *) exit 64 ;;
 esac
 sha256 -c /root/fixture.sha256
 echo NV_FILES_OK
 if "$bin/nomvium-setup"; then exit 1; else [ "$?" = 77 ]; fi
-if [ "$1" = install ]; then
+if [ "$1" = placed ]; then
     /root/channel-test -test.run '^TestSetupChannel$' -test.v -test.timeout 60s
     /root/recovery-test -test.run '^TestNativeSeedInterruption$' -test.v -test.timeout 60s
     sha256 /root/nomvium-recovery-lab/var/db/nomvium-filter/filter.state > /root/interrupted.sha256
@@ -98,7 +97,7 @@ cat /root/owner.err
 grep -qx 'publisher native launch, resource and reload-settlement qualification unavailable' /root/owner.err
 [ ! -e /var/db/nomvium-filter/filter.state ]
 echo NV_REFUSED
-if [ "$1" = install ]; then ifconfig lo0 inet 127.0.0.1/8; fi
+if [ "$1" = placed ]; then ifconfig lo0 inet 127.0.0.1/8; fi
 nsd-checkconf /root/lab.conf
 unbound-checkconf /root/guard.conf
 nsd -d -c /root/lab.conf >/root/auth.log 2>&1 &
@@ -156,7 +155,7 @@ if [ "$1" = cold ]; then
     start_resolver
     guard
 fi
-if [ "$1" = install ]; then
+if [ "$1" = placed ]; then
     /root/recovery-test -test.run '^TestNativeFirstLoad$' -test.v -test.timeout 60s
     sha256 /root/nomvium-clean-lab/var/db/nomvium-filter/filter.state > /root/clean.sha256
 else

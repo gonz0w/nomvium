@@ -15,18 +15,22 @@ import (
 // never-started target and independent, single-use site inputs before G.
 // No installed provider exists. Neither a received root nor uid 0 issues one.
 type installation interface {
+	admit(*os.File, *net.UnixConn, time.Time) bool
 	current(*net.UnixConn) bool
 	placeAndRetire(*os.File, time.Time) error
 }
 
-func originalInstallation() installation { return nil }
+func originalInstallation() *boundInstallation { return nil }
 
 func setup() bool {
 	owner := originalInstallation()
 	if owner == nil || os.Getuid() != 0 || os.Geteuid() != 0 {
 		return false
 	}
-	return consume(os.NewFile(7, "setup"), owner, time.Now().Add(2*time.Minute))
+	if owner.endpoint == nil || owner.endpoint.Fd() != 7 {
+		return false
+	}
+	return consume(owner.endpoint, owner, time.Now().Add(2*time.Minute))
 }
 
 // Take the channel exactly once. No helper inherits the original descriptor.
@@ -45,7 +49,7 @@ func consume(file *os.File, owner installation, until time.Time) (ok bool) {
 		}()
 	}
 	c, stream := raw.(*net.UnixConn)
-	if err != nil || closed != nil || !stream || c.LocalAddr().Network() != "unix" || owner == nil || !time.Now().Before(until) || c.SetDeadline(until) != nil || !owner.current(c) {
+	if err != nil || closed != nil || !stream || c.LocalAddr().Network() != "unix" || owner == nil || !time.Now().Before(until) || c.SetDeadline(until) != nil || !owner.admit(file, c, until) || !owner.current(c) || !time.Now().Before(until) {
 		return false
 	}
 	if n, err := c.Write([]byte{'G'}); err != nil || n != 1 {

@@ -1,11 +1,13 @@
 # SPDX-License-Identifier: BSD-3-Clause
-"""Two cold, NIC-free boots of one private OpenBSD filter research disk."""
+"""Three cold, NIC-free boots of one private OpenBSD filter research disk."""
 import hashlib
 import importlib.util
 import json
 import os
 from pathlib import Path
 import re
+import select
+import struct
 import subprocess
 import sys
 import tempfile
@@ -79,7 +81,7 @@ def media(work, report):
                         *tag, '-o', stage / role, './cmd/' + role], cwd=S.ROOT, check=True,
                        env={**os.environ, 'GOOS': 'openbsd', 'GOARCH': 'amd64',
                             'CGO_ENABLED': '0', 'GOAMD64': 'v1'}, timeout=120)
-    for name, package, tags in [('channel-test', './cmd/nomvium-setup', []),
+    for name, package, tags in [('channel-test', './cmd/nomvium-setup', ['-tags=nomvium_recovery_lab']),
                                 ('recovery-test', './internal/adminauth', ['-tags=nomvium_recovery_lab'])]:
         subprocess.run(['sh', 'tools/go.sh', 'test', '-c', '-trimpath', '-buildvcs=false',
                         *tags, '-o', stage / name, package], cwd=S.ROOT, check=True,
@@ -100,6 +102,7 @@ def media(work, report):
     public = sorted(set(stage.iterdir()) - set(site))
     marker = stage / 'companion'
     marker.write_text(work.name + '\n', encoding='ascii')
+    report['instance'] = S.digest(marker)
     report['site'] = hashlib.sha256(''.join(S.digest(p) + '\n' for p in [marker, *site]).encode()).hexdigest()
     discs = {}
     for name, sources in [('install', public), ('companion', [marker]), ('site', site)]:
@@ -131,8 +134,74 @@ def automatic_frame(after_login):
     return b'\n'.join(lines[begin:end])
 
 
-def exercise(work, sockets, profile, report, deadline, cold):
-    name = 'cold' if cold else 'install'
+def request_nonce(raw):
+    if not re.fullmatch(rb'[0-9a-f]{64}', raw) or raw == b'0' * 64:
+        raise ValueError('invalid setup challenge')
+    return bytes.fromhex(raw.decode('ascii'))
+
+
+def binding_input(report, runtime, root):
+    device, inode = root
+    if not all(0 < n < 2**64 for n in root):
+        raise ValueError('invalid target')
+    hashes = [report['instance'], runtime['kernel'], report['inputs']['nomvium-setup'],
+              report['inputs']['channel-test']]
+    return b''.join(request_nonce(h.encode('ascii')) for h in hashes) + struct.pack('>QQ', device, inode)
+
+
+def bind_install(tty, work, report, runtime):
+    # The controller controls this exact single-user session. Independently
+    # verify the entry before starting it or releasing the one-use key.
+    identities = S.shell(tty, "(set -e; echo BIND_FILES; stat -f '%d %i' /; "
+                         "sha256 -q /root/channel-test /usr/local/libexec/nomvium-setup)")
+    _, records = identities.split(b'\nBIND_FILES\n')
+    root, launcher, setup = records.splitlines()
+    if (launcher.decode() != report['inputs']['channel-test'] or setup.decode() != report['inputs']['nomvium-setup']
+            or not re.fullmatch(rb'[0-9]{1,20} [0-9]{1,20}', root)):
+        raise ValueError('wrong setup or target')
+    assignment = binding_input(report, runtime, tuple(map(int, root.split())))
+    with tempfile.TemporaryDirectory(dir=work) as scratch:
+        binary = Path(scratch) / 'producer'
+        subprocess.run(['sh', 'tools/go.sh', 'build', '-trimpath', '-o', binary, './tools/filter-lab'],
+                       check=True, timeout=120, cwd=S.ROOT)
+        with (work / 'attempt').open('xb') as attempt:
+            attempt.write(hashlib.sha256(assignment).digest())
+            attempt.flush()
+            os.fsync(attempt.fileno())
+        with subprocess.Popen([binary, 'issue'], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as producer:
+            try:
+                producer.stdin.write(assignment)
+                producer.stdin.flush()
+                if not select.select([producer.stdout], [], [], 10)[0]:
+                    raise TimeoutError('issuer startup')
+                pin = os.read(producer.stdout.fileno(), 32)
+                if len(pin) != 32:
+                    raise ValueError('missing issuer')
+                tty.send(b"stty -echo && /root/channel-test -test.run '^TestNativeBoundInstall$' -test.v "
+                         b"-test.timeout 60s; status=$?; stty echo; echo NV_ISSUED:$status\n")
+                tty.expect(b'\r\nNV_PIN_READY\r\n', seconds=20)
+                tty.send(pin.hex().encode() + b'\n')
+                tty.expect(b'NV_CHALLENGE ', seconds=30)
+                nonce = request_nonce(tty.expect(b'\r\n'))
+                signature, _ = producer.communicate(nonce, timeout=10)
+                if producer.returncode != 0 or len(signature) != 64:
+                    raise ValueError('issuer refusal')
+                tty.send(signature.hex().encode() + b'\n')
+            finally:
+                if producer.poll() is None:
+                    producer.kill()
+                    producer.wait(timeout=10)
+    output = tty.expect(b'\r\nNV_ISSUED:', seconds=60).replace(b'\r', b'')
+    if (tty.expect(b'\r\n') != b'0' or output.splitlines().count(b'NV_BOUND_COMPLETE') != 1
+            or output.count(b'--- PASS: TestNativeBoundInstall (') != 1):
+        raise ValueError('bound installation failed')
+    tty.expect(b'# ')
+    report['bound'] = True
+    report['assignment'] = hashlib.sha256(assignment).hexdigest()
+
+
+def exercise(work, sockets, profile, report, deadline, name):
+    cold = name != 'install'
     log = work / name
     log.mkdir()
     owner = report[name] = {}
@@ -171,6 +240,8 @@ def exercise(work, sockets, profile, report, deadline, cold):
                     report['inputs']['filter80.sh'] + '; test "$(sha256 -q /root/fixture.sha256)" = ' +
                     report['manifest'] + ')')
             output = S.shell(tty, '/bin/sh -e /root/filter80.sh install ' + report['site'], 180)
+            bind_install(tty, work, report, owner['runtime'])
+            output += b'\n' + S.shell(tty, '/bin/sh -e /root/filter80.sh placed', 180)
             tty.send(b'halt\n')
             tty.expect(b'The operating system has halted.', seconds=90)
     owner['console'] = S.digest(log / 'console.log')
@@ -212,16 +283,18 @@ def run():
     print(work, flush=True)
     report = dict(identity=start, base=BASE, storage=preflight.decode(), passed=False)
     disk = work / 'disk.raw'
-    deadline = time.monotonic() + 1100
+    deadline = time.monotonic() + 1700
     try:
         discs = media(work, report)
         S.command('cp', '-c', str(base), str(disk))
         if disk.samefile(base) or S.digest(disk) != BASE:
             raise ValueError('clone mismatch')
         disk.chmod(0o600)
-        for cold in (False, True):
+        for name in ('install', 'cold', 'relinked'):
+            if name == 'relinked':
+                profile = dict(profile, kernel=report['cold']['relinked_kernel'])
             with tempfile.TemporaryDirectory(prefix='nvfilter-', dir='/private/tmp') as short:
-                exercise(work, Path(short), profile, report, deadline, cold)
+                exercise(work, Path(short), profile, report, deadline, name)
             if S.digest(base) != BASE or any(S.digest(p) != pin for p, pin in discs.items()) or S.identity() != start:
                 raise ValueError('input drift')
         if time.monotonic() >= deadline:

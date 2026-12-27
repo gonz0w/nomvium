@@ -12,8 +12,8 @@ as a read-only research input. The controller pins its receipt, disk, QEMU
 and firmware, checks patch archives and hashes the actual kernel, NSD and
 Unbound tools before fixture operations. Keep the 30 GB aggregate and 10 GB
 peak clone budget, including retained test logs. One fresh 8 GiB APFS clone,
-three read-only CDs, 2 GiB RAM, two TCG CPUs, 1100 seconds, no NIC or forwarding.
-Use separate supervised QEMU processes with serial and QMP over private
+three read-only CDs, 2 GiB RAM, two TCG CPUs, 1700 seconds, no NIC or forwarding.
+Use three separate supervised QEMU processes with serial and QMP over private
 local sockets. No external accounts, feeds, downloads or changes to host settings.
 The normal second boot may generate standard ephemeral guest host keys
 and run base startup tasks inside the clone. No keys are imported, exported
@@ -147,3 +147,20 @@ clone, retaining report SHA-256
 `dd82605f139a46f73951ebd4e9cbf065539d9fbd121078c61bc515d701128b20`.
 Open tty00 afresh for the worker's result after login. Require a single
 complete success frame between the prompt and the observed system halt.
+
+## Live consumer binding and relinked restart
+
+Use the [consumer experiment](../milestones/M2/bootweave-commissioning.md#consumer-binding-experiment-for-71)
+only in this NIC-free clone. Independently pin the launch image and setup
+before invoking the test. The controller checks the measured boot kernel
+and observes the root from the original single-user shell. It admits
+only a fixed-size challenge, never a command from the guest. A fresh
+one-use host signing process has no key file. The guest receives public
+verification material over the private serial link. Retain no private
+key or credential. The only new guest writes are fixed synthetic seed
+files in place of the former shell copies.
+After each successful boot check teardown and unchanged inputs. Permit
+one additional media-free normal boot on this same disk, within a total
+1700 seconds and the same aggregate storage bounds. Require the exact
+kernel digest from the prior verified relink, unchanged tools and patch
+inventory, a new relink and both original ledger digests on each restart.

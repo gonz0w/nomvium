@@ -68,3 +68,16 @@ class FilterLabTests(unittest.TestCase):
                     good.split(b'NV_AUTOMATIC_END')[0], b'NV_AUTOMATIC_END 0\nNV_AUTOMATIC_BEGIN\n'):
             with self.assertRaises(ValueError):
                 parse(bad)
+
+    def test_binding_uses_host_pins_and_rejects_invalid_challenges(self):
+        report = dict(instance='01' * 32, inputs={'nomvium-setup': '03' * 32, 'channel-test': '04' * 32})
+        runtime = dict(kernel='02' * 32)
+        frame = LAB['binding_input'](report, runtime, (42, 2))
+        self.assertEqual(frame, b''.join(bytes([i]) * 32 for i in range(1, 5))
+                         + bytes.fromhex('000000000000002a0000000000000002'))
+        for root in ((0, 2), (42, 0), (42, 2**64)):
+            with self.assertRaises(ValueError):
+                LAB['binding_input'](report, runtime, root)
+        for raw in (b'1' * 63, b'0' * 64, b'1' * 65, b'1' * 64 + b'\n', b'G' * 64):
+            with self.assertRaises(ValueError):
+                LAB['request_nonce'](raw)
