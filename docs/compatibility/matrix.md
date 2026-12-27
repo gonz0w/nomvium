@@ -1292,3 +1292,9 @@ The [one-use launch experiment](../testing/filter80.md#one-use-launch-proof)
 requires a cooperating test parent and a host key pinned before boot.
 The stock supervisor lacks this preamble. The installed setup, account
 transition, unattended service and recovery gates stay closed.
+
+The [0190160 native experiment](../testing/filter80.md#launch-proof-result-at-0190160)
+passed launch and controller verification, synthetic placement, target
+acknowledgement and the stock hook postcheck under the test parent.
+Two media-free boots preserved both fixture ledgers and passed the
+scheduled DNS checks. No installed commissioning or serving claim follows.

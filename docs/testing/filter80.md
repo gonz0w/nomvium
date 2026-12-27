@@ -496,3 +496,39 @@ Only the test parent and test consumer perform the added exchange. The
 ordinary setup, publication enrollment and owner commands must still
 refuse. The earlier halted installer targets remain detached. No test
 file or grant can commission those disks.
+
+### Launch proof result at 0190160
+
+Signed source `019016094242b1e5cfa8c5bdc9fba2d3e96369ea`, tree
+`0defba4a81fc4ac3e32165d40413da03da702f6e`, passed host verification
+with 552 Python tests. Focused race tests, host vet and OpenBSD amd64
+vet of the tagged consumer passed. Independent review covered the
+source before execution.
+
+A fresh NIC-free OpenBSD 8.0 amd64 syspatch 038 clone ran the measured
+test parent and a disposable signed test package. The stock setup
+functions rejected the incorrect digest. The consumer authenticated
+the original test parent's launch proof before opening the console.
+The second challenge, single target grant, synthetic placement, completion
+reply, stock postcheck and child wait all passed. Native rejection tests
+covered early rights, truncated proof, changed assignment, wrong endpoint,
+untrusted pin and lost confirmation. The installed entries still refused.
+
+The initial lifetime and two unattended media-free boots passed 5 + 7 + 7
+loopback DNS checks with base NSD and Unbound. On each restart the
+interrupted Loading root stayed refused. A rejected standby reload
+remained guarded. The separate Clean root restored blocked NXDOMAIN,
+the exception and the private A answer. Both ledger digests stayed
+unchanged. The final boot matched the previous verified kernel relink.
+All three console hashes and supervised teardowns matched. The sealed
+base was unchanged. The controller retired the clone and staged media.
+
+- Private report SHA-256 `bd0b6cb71a4f35fb9f32ef409d5060075d0e5b629ccf97a2f7e06f13d8498a73`.
+- Assignment header SHA-256 `611603e2d7e6921b8be12d884078f668883d5b920f31d55b5d74326b416abaa0`.
+- Relinked boot `db8b8dff5de28c3155bf5e3f804dfbb5100edc682615b6473106f2579b51b7a1`.
+- Loading `f974f4c216519a97e6edd4daba1a5c346efe188ab8d7c9d845464c4bfa529ea8`.
+- Clean `c9484dd4a1c50f5bc06983e5a100e30af1470acb5a513e3e2f7e6292255e6888`.
+
+This run did not start the Bootweave supervisor, authorize a production
+target, create management credentials, repair an interrupted ledger or
+start a product service. Both earlier installer outcomes remain incomplete.
