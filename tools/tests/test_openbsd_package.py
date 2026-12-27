@@ -72,6 +72,17 @@ class OpenBSDPackageTests(unittest.TestCase):
             "libexec/nomvium-feed-updater": "nomvium_filter_source",
         })
 
+    def test_resolver_owner_role_follows_source_inventory(self):
+        owner = "libexec/nomvium-resolver-owner"
+        for member in ("", owner + ".other", owner):
+            with self.subTest(member=member), mock.patch.object(
+                    Path, "read_text", return_value=member + "\n"):
+                checker = runpy.run_path(str(PACK / "check-go-images.py"))
+                roles = checker["ROLES"]
+                self.assertEqual(owner in roles, member == owner)
+                if owner in roles:
+                    self.assertIsNone(roles[owner])
+
     def test_go_images_match_each_package_slot_before_archive_creation(self):
         checker = runpy.run_path(str(PACK / "check-go-images.py"))
         recipe = (PACK / "Makefile").read_text()
@@ -107,7 +118,7 @@ class OpenBSDPackageTests(unittest.TestCase):
             with mock.patch.object(subprocess, "run", side_effect=inspect) as read:
                 check = checker["main"]
                 check(["amd64", str(prefix)])
-                self.assertEqual(read.call_count, 8)
+                self.assertEqual(read.call_count, len(roles))
                 publisher = prefix / "libexec/nomvium-filter-publisher"
                 updater = prefix / "libexec/nomvium-feed-updater"
                 original = images[publisher]
