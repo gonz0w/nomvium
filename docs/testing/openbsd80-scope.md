@@ -1207,6 +1207,37 @@ non-access console. The combined sequence has synthetic coverage only.
 Empty samples establish cache state at those readings. They cannot
 establish uninterrupted process identity or exclude intervening traffic.
 
+### TLS resolver query paths
+
+For each access process, match the resolver's informational messages
+and selected transport diagnostics in order. Require the configured
+forwarding point, trusted key and local status before the first allowed
+query. Check each logged client address, question, target and reply in
+the corresponding resolver clock window at whole-second resolution.
+The opening VPN and later LAN queries have separate windows even though
+they use the same resolver process. Neither denied control adds a query.
+
+Require DNSKEY priming for the opening and recovery queries, secure
+validation for each successful answer and only the expected peer on
+port 18530. For each fault, match five sends with two transport errors
+apiece, then SERVFAIL. Keep the individual certificate and offline
+diagnostics, peer logs, packet comparisons and client results as separate
+checks. Verify service shutdown after the last reading and reconcile
+query, recursion, reply and histogram totals. When the process logs
+cache commands, require the cold reading before traffic and the three
+opening-process warm readings between VPN and LAN. The separate console
+and cache file checks remain mandatory.
+
+Offline replay matched 12 resolver logs from the retained access pilot.
+The pilot predates cache exports and clock brackets. For the focused
+replay, derive simulated windows from the logged question and fault
+timestamps. These bounds test the parser only. Replay rejected 636 event
+omissions, 636 duplicates, 60 substitutions of port 53 and 16 shifted
+query starts. Another 3,000 seeded log mutations completed without
+unexpected exceptions. Cache command ordering and independent clock
+windows have synthetic coverage. Preserve different diagnostic layouts
+for review. Fresh native qualification remains open.
+
 ### TLS trust handoff
 
 Collect exactly six distinct public certificates from the peer. Accept
