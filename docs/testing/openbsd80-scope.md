@@ -428,6 +428,30 @@ digests and 1,104 individual warm dump line omissions or replacements.
 Preserve unexpected layouts for review. The samples cannot establish
 continuous residency, secure deletion or production retention policy.
 
+### Recursive service logs
+
+Match each resolver command echo between capture startup and shutdown
+to its expected operation. Check the ordered anchor inputs, normal or
+expired configuration, cache dumps, process startup, reloads, clock
+readings, shutdown and guest log check. Reject extra shell commands in
+that interval, even when the reported file digests still agree.
+
+Account for every Unbound log entry in each lane, including shutdown
+statistics. Require nondecreasing timestamps and check every resolver
+barrier against its stage's service start and stop at whole-second
+resolution. Opening includes both denied repeats. Each of the eight
+stages reports one query, one recursion, no cache answers and a histogram
+total of one. Preserve unexpected messages for review even if they omit
+the known client names and addresses.
+
+Offline replay of two retained runs matched 856 lines across 64 stages.
+It detected 856 omissions, 856 inserted query messages, 120 changed
+commands and 128 out-of-window clock substitutions. Another 4,000
+seeded log mutations completed without unexpected exceptions. Historical
+console hashes were calculated during replay. This covers the captured
+service output only. It cannot establish system-wide retention, actual
+anchor use or automatic rollover.
+
 ### Visibility and retention
 
 The lab checks the effective defaults for query and reply logging

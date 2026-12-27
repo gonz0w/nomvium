@@ -81,6 +81,14 @@ per-connection leaf or resumption readings. Fresh native observation is pending.
 Product management reachability, tunnel policy, bootstrap and complete
 plaintext fallback coverage remain unqualified.
 
+## Recursive service log evidence
+
+[Recursive replay](../testing/openbsd80-scope.md#recursive-service-logs)
+matched Unbound 1.26.1 service intervals, command echoes and shutdown
+statistics for 64 trust stages across two retained patched pilots.
+Preserve different log formats and unexpected entries for review. Fresh
+native qualification and production retention remain open.
+
 ## Upstream capture evidence
 
 [Offline replay](../testing/openbsd80-scope.md#upstream-authority-evidence)

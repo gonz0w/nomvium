@@ -1373,18 +1373,46 @@ def analyzer_args(work, report):
     return [analyzer]
 
 
-def check_forward_log(lines, pid, queries, start, end):
-    # The fixed and private-address profiles log allowed questions.
-    # The log clock has whole-second resolution.
+def resolver_log_entries(lines, pid):
     entries = []
     for line in lines:
         match = re.fullmatch(rb'\[([0-9]{1,12})\] unbound\[([1-9][0-9]*):0\] (.+)', line)
         if not match or match[2] != pid:
-            raise ValueError('unexpected forwarding log process')
+            raise ValueError('unexpected resolver log process')
         stamp = int(match[1])
         if entries and stamp < entries[-1][0]:
-            raise ValueError('forwarding log time regression')
+            raise ValueError('resolver log time regression')
         entries.append((stamp, match[3]))
+    return entries
+
+
+def check_shutdown_stats(tail, count):
+    number = rb'[0-9]{1,6}(?:\.[0-9]{1,12})?'
+    if (len(tail) < 8 or tail[:3] != [
+            b'info: service stopped (unbound 1.26.1).',
+            (f'info: server stats for thread 0: {count} queries, 0 answers from cache, {count} recursions, '
+             '0 prefetch, 0 rejected by ip ratelimiting').encode(),
+            b'info: server stats for thread 0: requestlist max 0 avg 0 exceeded 0 jostled 0']
+            or not re.fullmatch(b'info: average recursion processing time '+number+b' sec', tail[3])
+            or tail[4] != b'info: histogram of recursion processing times'
+            or not re.fullmatch(rb'info: \[25%\]='+number+rb' median\[50%\]='+number+
+                                rb' \[75%\]='+number, tail[5])
+            or tail[6] != b'info: lower(secs) upper(secs) recursions'):
+        raise ValueError('unexpected resolver shutdown statistics')
+    total = 0
+    for line in tail[7:]:
+        bucket = re.fullmatch(rb'info: +'+number+rb' +'+number+rb' +([1-9][0-9]{0,2})', line)
+        if not bucket:
+            raise ValueError('unexpected recursion bucket')
+        total += int(bucket[1])
+    if total != count:
+        raise ValueError('incomplete recursion histogram')
+
+
+def check_forward_log(lines, pid, queries, start, end):
+    # The fixed and private-address profiles log allowed questions.
+    # The log clock has whole-second resolution.
+    entries = resolver_log_entries(lines, pid)
     count = len(queries)
     if (len(entries) < count+10 or entries[2][0] > start//1000000 or entries[3+count][0] < end//1000000
             or [text for _, text in entries[:3]] != [
@@ -1395,26 +1423,7 @@ def check_forward_log(lines, pid, queries, start, end):
         if text != expected or not first//1000000 <= stamp <= last//1000000:
             raise ValueError('logged question outside captured exchange')
     tail = [text for _, text in entries[3+count:]]
-    number = rb'[0-9]{1,6}(?:\.[0-9]{1,12})?'
-    if (tail[:3] != [
-            b'info: service stopped (unbound 1.26.1).',
-            (f'info: server stats for thread 0: {count} queries, 0 answers from cache, {count} recursions, '
-             '0 prefetch, 0 rejected by ip ratelimiting').encode(),
-            b'info: server stats for thread 0: requestlist max 0 avg 0 exceeded 0 jostled 0']
-            or not re.fullmatch(b'info: average recursion processing time '+number+b' sec', tail[3])
-            or tail[4] != b'info: histogram of recursion processing times'
-            or not re.fullmatch(rb'info: \[25%\]='+number+rb' median\[50%\]='+number+
-                                rb' \[75%\]='+number, tail[5])
-            or tail[6] != b'info: lower(secs) upper(secs) recursions'):
-        raise ValueError('unexpected forwarding shutdown statistics')
-    total = 0
-    for line in tail[7:]:
-        bucket = re.fullmatch(rb'info: +'+number+rb' +'+number+rb' +([1-9][0-9]{0,2})', line)
-        if not bucket:
-            raise ValueError('unexpected recursion bucket')
-        total += int(bucket[1])
-    if total != count:
-        raise ValueError('incomplete recursion histogram')
+    check_shutdown_stats(tail, count)
 
 
 def check_forward_resolver(lines, report, cases, timeline_bytes):
@@ -1616,29 +1625,31 @@ def privacy_configs(clock):
     return {'initial': hashlib.sha256(initial).hexdigest(), 'expired': hashlib.sha256(expired).hexdigest()}
 
 
-def privacy_log(lines, pid):
+def privacy_log(lines, pid, samples):
     raw = b'\n'.join(lines)+b'\n'
     if re.search(rb'load0[12]|10\.58\.[12]\.2|fd58:[12]::2', raw, re.I):
         raise ValueError('unexpected client data in resolver log')
-    events = []
-    for line in lines:
-        match = re.fullmatch(rb'\[[0-9]+\] unbound\[([0-9]+):0\] (.+)', line)
-        if not match or match[1] != pid:
-            raise ValueError('unexpected privacy log process')
-        text = match[2]
-        if text.startswith((b'notice:', b'info: start', b'info: service', b'info: failed')):
-            events.append(text)
-    expected = []
-    for stage in TRUST_ANCHORS:
+    entries = resolver_log_entries(lines, pid)
+    cursor = 0
+    for stage, stamps in zip(TRUST_ANCHORS, samples, strict=True):
+        expected = []
         if stage != 'open':
             expected.append(b'notice: Restart of unbound 1.26.1.')
         expected.extend([b'notice: init module 0: validator', b'notice: init module 1: iterator',
                          b'info: start of service (unbound 1.26.1).'])
+        start = cursor+len(expected)-1
         if stage in ('stale', 'expired'):
             expected.extend([b'info: failed to prime trust anchor -- DNSKEY rrset is not secure secure.test. DNSKEY IN']*6)
-        expected.append(b'info: service stopped (unbound 1.26.1).')
-    if events != expected:
-        raise ValueError('unexpected trust reload or fault diagnostics')
+        stop = cursor+len(expected)
+        if [text for _, text in entries[cursor:stop]] != expected:
+            raise ValueError('unexpected trust reload or fault diagnostics')
+        # One allowed recursion per stage gives exactly one histogram bucket.
+        cursor = stop+8
+        check_shutdown_stats([text for _, text in entries[stop:cursor]], 1)
+        if not stamps or not all(entries[start][0] <= t <= entries[stop][0] for t in stamps):
+            raise ValueError('privacy barrier outside logged service interval')
+    if cursor != len(entries):
+        raise ValueError('extra privacy log entries')
     return hashlib.sha256(raw).hexdigest()
 
 
@@ -1656,11 +1667,18 @@ def console_cache_digest(lines, i):
 def privacy_events(lines, resolver):
     ok = b'NV80_STATUS:0'
     pid = None
+    commands = set()
+    samples = []
     for i, line in enumerate(lines):
         if line.startswith(b'BARRIER'):
             command = b'# '+(b'kill -0 "$pid" && ' if resolver else b'')+b'/root/client barrier; echo NV80_STATUS:$?'
             if not i or lines[i-1] != command or lines[i+1:i+2] != [ok]:
                 raise ValueError('invalid privacy barrier')
+            if resolver:
+                if not pid or not re.fullmatch(rb'BARRIER [0-9]{1,18}', line):
+                    raise ValueError('unexpected privacy clock')
+                commands.add(i-1)
+                samples[-1].append(int(line[8:])//1000000)
             yield ('clock', line)
         elif not resolver:
             if line == b'zone secure.test. is ok':
@@ -1668,6 +1686,10 @@ def privacy_events(lines, resolver):
                     raise ValueError('missing child zone digest')
                 yield ('zone', lines[i+1].decode('ascii'))
         elif line == b'CACHE_BEGIN':
+            if not i or capture_echo(lines[i-1]) != (
+                    b'# echo CACHE_BEGIN && unbound-control -c /var/scope.conf dump_cache; echo NV80_STATUS:$?'):
+                raise ValueError('unexpected privacy cache command')
+            commands.add(i-1)
             yield ('cache', console_cache_digest(lines, i))
         elif line == b'+ sha256 /var/initial.conf /var/expired.conf':
             defaults = []
@@ -1679,33 +1701,51 @@ def privacy_events(lines, resolver):
                 raise ValueError('unexpected privacy defaults')
             yield ('setup', lines[i+1:i+3])
         elif line == b'ACTIVE':
-            if (not i or lines[i-1] != b'unbound-checkconf: no errors in /var/scope.conf' or
+            if (i < 2 or lines[i-1] != b'unbound-checkconf: no errors in /var/scope.conf' or
                     lines[i+3:i+4] != [ok]):
                 raise ValueError('incomplete active trust reading')
-            yield ('active', [v.decode('ascii') for v in lines[i+1:i+3]])
+            commands.add(i-2)
+            samples.append([])
+            yield ('active', capture_echo(lines[i-2]), [v.decode('ascii') for v in lines[i+1:i+3]])
         elif line.startswith(b'# unbound -d '):
-            if (pid or not line.startswith(b'# unbound -d -c /var/scope.conf >/var/start 2>&1 </dev/null & ') or
-                    lines[i+2:i+3] != [ok]):
+            start = (b'# unbound -d -c /var/scope.conf >/var/start 2>&1 </dev/null & pid=$!; '
+                     b'sleep 2; kill -0 "$pid" || (cat /var/start; false); echo NV80_STATUS:$?')
+            if pid or not samples or capture_echo(line) != start or lines[i+2:i+3] != [ok]:
                 raise ValueError('unexpected resolver start')
             job = re.fullmatch(rb'\[[0-9]+\] ([1-9][0-9]*)', lines[i+1])
             if not job:
                 raise ValueError('missing resolver job')
             pid = job[1]
+            commands.add(i)
             yield ('start', None)
         elif line.startswith(b'# unbound-control -c /var/scope.conf reload'):
             if (not pid or line != b'# unbound-control -c /var/scope.conf reload && sleep 1; echo NV80_STATUS:$?' or
                     lines[i+1:i+3] != [b'ok', ok]):
                 raise ValueError('incomplete resolver reload')
+            commands.add(i)
             yield ('reload', None)
         elif line.startswith(b'# sleep 1; kill -TERM "$pid"'):
+            stop = b'# sleep 1; kill -TERM "$pid" && wait "$pid" && cat /var/start; echo NV80_STATUS:$?'
+            if capture_echo(line) != stop:
+                raise ValueError('unexpected privacy shutdown command')
             end = lines.index(ok, i+1)
-            pin = privacy_log(lines[i+1:end], pid)
-            if (lines[end+3:end+4] != [ok] or not lines[end+1].startswith(
-                    b"# grep -Ei 'load0[12]|10[.]58[.][12][.]2|fd58:[12]::2' /var/start") or
+            pin = privacy_log(lines[i+1:end], pid, samples)
+            check = (b"# grep -Ei 'load0[12]|10[.]58[.][12][.]2|fd58:[12]::2' /var/start >/dev/null; "
+                     b'test "$?" = 1 && test -s /var/start && sha256 -q /var/start; echo NV80_STATUS:$?')
+            if (lines[end+3:end+4] != [ok] or capture_echo(lines[end+1]) != check or
                     lines[end+2] != pin.encode()):
                 raise ValueError('resolver log digest mismatch')
+            commands.add(i)
+            commands.add(end+1)
             yield ('log', pin)
             pid = None
+            samples = []
+    if resolver:
+        # The separate sensor check validates the capture commands and jobs.
+        start = max((i for i, line in enumerate(lines) if line.startswith(b'# tcpdump ')), default=-1)
+        end = next((i for i, line in enumerate(lines) if line.startswith(b'# kill -INT ')), len(lines))
+        if commands != {i for i in range(start+1, end) if lines[i].startswith(b'# ')}:
+            raise ValueError('unexpected privacy resolver command')
 
 
 def check_privacy_trust(work, report):
@@ -1739,7 +1779,12 @@ def check_privacy_trust(work, report):
             active = [both if name == 'both' else inputs[name], configs['expired' if stage == 'expired' else 'initial']]
             if row.get('active') != active:
                 raise ValueError('wrong active trust inputs')
-            resolver.extend([('active', active), ('start' if stage == 'open' else 'reload', None)])
+            source = '/mnt2/anchor /mnt2/next-anchor' if name == 'both' else '/mnt2/'+name
+            config = 'expired' if stage == 'expired' else 'initial'
+            command = (f'# (set -e; cat {source} > /var/unbound/scope/anchor; '
+                       f'cp /var/{config}.conf /var/scope.conf; unbound-checkconf /var/scope.conf; '
+                       'echo ACTIVE; sha256 -q /var/unbound/scope/anchor /var/scope.conf); echo NV80_STATUS:$?')
+            resolver.extend([('active', command.encode(), active), ('start' if stage == 'open' else 'reload', None)])
         elif 'active' in row:
             raise ValueError('unexpected trust transition on refusal')
         lane = row['lane']
