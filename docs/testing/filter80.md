@@ -97,3 +97,12 @@ rejects that reply even with active serial one. Those eleven DNS observations
 therefore do not qualify product recovery. The revised procedure above
 requires a separate resolver lifetime and a clean two-slot observation.
 Keep receipts bound to their executed commit.
+
+Two fresh clones of signed, verified `6783c3b` stopped before fixture
+installation. All three optical devices attached. A delayed floppy probe
+interleaved with the kernel and resolver hash lines in both serial captures.
+The strict runtime check rejected both frames. Teardown passed, the sealed
+base was unchanged and the two clones were retired. Failure report SHA-256
+values were `1fc87c3fcceef13ad272f687336c4bb56c4f49307cb95d74a1ea57b2dc2dad18`
+and `fa55708e22f7ca4fb3ae2600b9271455177c96844d4e4729f1cf54fed0fb4af0`.
+Wait eight seconds before the first measurement. Reject extra lines as before.

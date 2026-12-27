@@ -138,6 +138,9 @@ def exercise(work, sockets, profile, report, deadline, cold):
             tty.send(b'\n')
             tty.expect(b'# ')
             S.shell(tty, '(set -e; fsck -p; mount -uw /; mount -a; ldconfig)', 120)
+            # Late device diagnostics can interleave with the serial hashes.
+            # Keep the measured frame strict, including the exact line count.
+            S.shell(tty, 'sleep 8')
             runtime = S.shell(tty, '(set -e; sha256 -C /var/db/kernel.SHA256 /bsd; echo RUNTIME_BEGIN; '
                               'syspatch -l; echo RUNTIME_FILES; sysctl -n kern.osversion; '
                               'sha256 -q /bsd /usr/sbin/unbound /usr/sbin/unbound-checkconf '
