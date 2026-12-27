@@ -232,6 +232,26 @@ This is a DNS answer test. It does not exercise browser behavior,
 HTTPS/SVCB address hints, dynamic DHCP publication or lease expiry.
 Do not infer filtering of address hints from A/AAAA outcomes.
 
+### Standalone authority records
+
+For each retained private filtering or recursive trust fault response,
+require the scheduled answer, one zone NS pointing to ns in that zone,
+its 192.0.2.53 address and an empty OPT advertising 1,232 bytes with DO set.
+Require the alias before its target address. The unsigned public.test.
+records have zero TTL. In secure.test. require a TTL of 3,600 seconds
+and an RRSIG immediately after each address and NS record. Verify all
+three signatures against the same anchor over the actual run interval.
+Use the rotated anchor for both recursive faults. A valid answer with
+an old NS or glue signature fails replay.
+
+Standalone replay checks expanded DNS names. It cannot establish the
+compression layout, transaction pairing or retry sequence on the link.
+Keep the separate capture comparisons. Replay matched 36 authority
+files across one private and two recursive pilots and preserved all
+312 client exchanges across seven pilots. Temporary changes to counts,
+record fields, signatures and OPT produced 1,004 rejections without
+receipts. Fresh native qualification remains open.
+
 ### Forwarding authority replies
 
 For the patched fixed and private-address matrices, require each

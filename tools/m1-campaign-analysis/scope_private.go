@@ -11,46 +11,94 @@ func (c scopeCase) needsAuthority() bool {
 	return c.outcome == "NODATA" || c.outcome == "CNAME" || c.outcome == "SERVFAIL" || c.outcome == "STALE" || c.outcome == "EXPIRED"
 }
 
-// Verify that the authority supplied the expected address. For trust
-// faults, verify the new signature at actual run time, outside the fault.
+// The retained NSD response has one address, optionally preceded by
+// its alias, then one NS and its glue. Signed fixtures put an RRSIG
+// immediately after each RRset. Verify at run time outside the fault.
 func (c scopeCase) authority(w []byte, trust *referenceTrust) error {
-	want := c.want
-	if c.outcome == "CNAME" {
-		want.alias = wireName("target.public.test.")
-	}
 	flags := uint16(0x8500)
 	if c.outcome == "STALE" || c.outcome == "EXPIRED" {
 		flags = 0x8400
 	}
+	zone := "public.test."
+	answers, nameservers, additional := uint16(1), uint16(1), uint16(2)
+	if c.outcome == "CNAME" {
+		answers++
+	}
 	if c.outcome == "SERVFAIL" || c.outcome == "STALE" || c.outcome == "EXPIRED" {
-		want.authenticated = true
-		want.originalTTL = referenceOriginalTTL
+		if trust == nil {
+			return errors.New("missing authority trust anchor")
+		}
+		zone = "secure.test."
+		answers, nameservers, additional = 2, 2, 3
+	} else {
+		trust = nil // public.test. is the unsigned zero-TTL zone.
 	}
 	be := binary.BigEndian
-	at := 12 + len(want.question)
+	at := 12 + len(c.want.question)
 	if len(w) < at || be.Uint16(w[2:]) != flags || be.Uint16(w[4:]) != 1 ||
-		string(w[12:at]) != string(want.question) {
-		return errors.New("wrong authority question or flags")
+		be.Uint16(w[6:]) != answers || be.Uint16(w[8:]) != nameservers || be.Uint16(w[10:]) != additional ||
+		!bytes.Equal(w[12:at], c.want.question) {
+		return errors.New("wrong authority header or question")
 	}
-	var seen answerSeen
-	for section := 0; section < 3; section++ {
-		for range be.Uint16(w[6+section*2:]) {
-			rr, err := readRR(w, at)
-			if err != nil {
-				return err
-			}
-			at = rr.end
-			if section == 0 {
-				if err := seen.answer(w, rr, &want, trust); err != nil {
-					return err
-				}
-			}
+	owner := c.want.name
+	if c.outcome == "CNAME" {
+		target := wireName("target.public.test.")
+		end, err := authoritySet(w, at, owner, 5, target, nil)
+		if err != nil {
+			return err
 		}
+		owner, at = target, end
 	}
-	if at != len(w) || !seen.data || seen.alias != (want.alias != "") || seen.dataSigned != want.authenticated {
-		return errors.New("incomplete authority answer")
+	at, err := authoritySet(w, at, owner, c.want.qtype, c.want.data, trust)
+	if err != nil {
+		return err
+	}
+	ns := wireName("ns." + zone)
+	at, err = authoritySet(w, at, wireName(zone), 2, ns, trust)
+	if err != nil {
+		return err
+	}
+	at, err = authoritySet(w, at, ns, 1, "\xc0\x00\x02\x35", trust) // 192.0.2.53
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(w[at:], []byte{0, 0, 41, 4, 208, 0, 0, 128, 0, 0, 0}) {
+		return errors.New("unexpected authority OPT or trailing data")
 	}
 	return nil
+}
+
+// Compare canonical data before using it to verify a single-record RRset.
+// Unlike cached client replies, the authority records have unaged TTLs.
+func authoritySet(w []byte, at int, owner string, kind uint16, data string, trust *referenceTrust) (int, error) {
+	ttl := uint32(0)
+	if trust != nil {
+		ttl = referenceOriginalTTL
+	}
+	rr, err := readRR(w, at)
+	if err != nil || rr.name != owner || rr.kind != kind || rr.class != 1 || rr.ttl != ttl {
+		return 0, errors.New("unexpected authority record")
+	}
+	if kind == 2 || kind == 5 {
+		name, end, err := replyName(w, rr.start)
+		if err != nil || end != rr.end || name != data {
+			return 0, errors.New("wrong authority target")
+		}
+	} else if string(w[rr.start:rr.end]) != data {
+		return 0, errors.New("wrong authority address")
+	}
+	if trust == nil {
+		return rr.end, nil
+	}
+	sig, err := readRR(w, rr.end)
+	if err != nil || sig.name != owner || sig.kind != 46 || sig.class != 1 || sig.ttl != ttl {
+		return 0, errors.New("missing authority signature")
+	}
+	raw := w[sig.start:sig.end]
+	if !referenceSignatureEnvelope(raw) || binary.BigEndian.Uint16(raw) != kind {
+		return 0, errors.New("wrong authority signature envelope")
+	}
+	return sig.end, trust.verify(raw, owner, kind, data)
 }
 
 // An empty answer, a single expected alias, or validation failure. No

@@ -81,6 +81,13 @@ per-connection leaf or resumption readings. Fresh native observation is pending.
 Product management reachability, tunnel policy, bootstrap and complete
 plaintext fallback coverage remain unqualified.
 
+## Authority record evidence
+
+[Standalone replay](../testing/openbsd80-scope.md#standalone-authority-records)
+matched 36 authority responses across three retained pilots, including
+20 signed responses. Capture provenance and fresh native qualification
+remain separate requirements.
+
 ## Unsigned client record evidence
 
 [Client record replay](../testing/openbsd80-scope.md#unsigned-client-records)
