@@ -81,6 +81,14 @@ per-connection leaf or resumption readings. Fresh native observation is pending.
 Product management reachability, tunnel policy, bootstrap and complete
 plaintext fallback coverage remain unqualified.
 
+## Patched forwarding resolver evidence
+
+[Resolver replay](../testing/openbsd80-scope.md#patched-forwarding-resolver-replay)
+matched 148 logged questions and 64 cache samples across 16 resolver
+jobs in three retained fixed runs and one private-address run. Logging
+was explicitly enabled. Production defaults, continuous cache residency
+and fresh native qualification remain open.
+
 ## Patched guest identity and setup
 
 [Guest setup replay](../testing/openbsd80-scope.md#patched-guest-setup-replay)

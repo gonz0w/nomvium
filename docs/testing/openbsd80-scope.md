@@ -523,6 +523,32 @@ halt markers caused 2,220 rejections. This checks agreement among
 retained artifacts. It cannot authenticate the original collection,
 prove uninterrupted capture or qualify a fresh native run.
 
+## Patched forwarding resolver replay
+
+For the patched fixed and private-address profiles, match each resolver
+start, job PID, empty cache, query barriers, warm dumps and shutdown in
+console order. Require the opening A and DNSKEY messages, signed records
+and references against the original zone and anchor. Reject extra entries
+and increases in any of the eight TTL fields across the two refusals.
+Continue reporting the minimum of the four opening A readings.
+
+These profiles explicitly enable query logging. Keep the synthetic logs
+private. Require the validator and iterator startup sequence and match
+each allowed question in order by source address, name, type and class.
+Require its whole-second log timestamp to overlap the resolver listener's
+query-to-reply interval. Check the service stop, query and recursion
+counts, zero cache hits and the recursion histogram total for each job.
+The separate packet checks still have to show the denied exchanges.
+Do not apply this log expectation to recursive privacy or encrypted access.
+
+Offline replay matched 148 logged questions, 16 resolver jobs and 64
+cache dumps from three fixed runs and one private-address run using
+retrospective console hashes. Replay rejected 671 individual omissions
+and 64 changed cache digests. These checks cannot distinguish events
+within one second by timestamp alone, prove continuous cache residency
+or establish production logging defaults. Preserve unfamiliar log formats
+for review. Fresh native qualification remains open.
+
 ## Resolver timing and cache checks
 
 Run the same four-guest target above. On the resolver, stock tcpdump on
