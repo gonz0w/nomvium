@@ -1585,6 +1585,78 @@ class ScopeLab(unittest.TestCase):
         warm = opening.replace(b'END_RRSET', key_rr+b'END_RRSET').replace(b'msg ', key_msg+b'msg ')
         return report, empty, opening, warm, key_rr, key_msg
 
+    def test_forward_resolver(self):
+        ok = b'NV80_STATUS:0'
+        lines = [b'# unbound -d -c /var/scope.conf >/var/start 2>&1 </dev/null & pid=$!; '
+                 b'sleep 2; kill -0 "$pid" || (cat /var/start; false); echo NV80_STATUS:$?', b'[3] 91', ok]
+        cache = {}
+
+        def snapshot(stage):
+            lines.extend([b'CACHE_BEGIN', stage.encode(), b'EOF', ok])
+            cache[f'tcp6-{stage}.cache'] = LAB.hashlib.sha256(stage.encode()+b'\nEOF').hexdigest()
+
+        snapshot('cold')
+        cases = []
+        timing = ['transport,case,start_us,query_us,reply_us,end_us']
+        for i, stage in enumerate(('open', 'deny-warm', 'deny-cold', 'close'), 1):
+            cases.append(dict(case=stage, client='allowed' if i in (1, 4) else 'denied',
+                              qname=f'host{i}.test.', qtype='AAAA'))
+            timing.append(f'tcp6,{stage},{i}000000,{i}100000,{i}200000,{i+1}000000')
+            lines.extend([f'BARRIER {i}000000'.encode(), ok])
+            if i < 4:
+                snapshot(stage)
+        lines.extend([b'BARRIER 5000000', ok, b'# sleep 1; kill -TERM "$pid" && wait "$pid" && cat /var/start; echo NV80_STATUS:$?'])
+        log = [b'notice: init module 0: validator', b'notice: init module 1: iterator',
+               b'info: start of service (unbound 1.26.1).', b'info: fd58:1::2 host1.test. AAAA IN',
+               b'info: fd58:1::2 host4.test. AAAA IN', b'info: service stopped (unbound 1.26.1).',
+               b'info: server stats for thread 0: 2 queries, 0 answers from cache, 2 recursions, '
+               b'0 prefetch, 0 rejected by ip ratelimiting',
+               b'info: server stats for thread 0: requestlist max 0 avg 0 exceeded 0 jostled 0',
+               b'info: average recursion processing time 0.02 sec',
+               b'info: histogram of recursion processing times',
+               b'info: [25%]=0.01 median[50%]=0.02 [75%]=0.03',
+               b'info: lower(secs) upper(secs) recursions', b'info:    0.016    0.032 2']
+        for stamp, text in zip([1]*4+[4]+[5]*8, log, strict=True):
+            lines.append(f'[{stamp}] unbound[91:0] '.encode()+text)
+        lines.append(ok)
+
+        def check(data):
+            with mock.patch.object(LAB, 'LANES', ('tcp6',)):
+                LAB.check_forward_resolver(data, dict(cache=cache), cases, '\n'.join(timing).encode())
+
+        check(lines)
+        for old, new in [(b'[3] 91', b'[3] 92'), (b'host4', b'host3'), (b'[4] unbound', b'[3] unbound'),
+                         (b'fd58:1', b'fd58:2'), (b'0 answers', b'1 answers'), (b'0.032 2', b'0.032 1'),
+                         (b'deny-warm', b'deny-cold'), (b'AAAA IN', b'A IN'), (b'validator', b'other')]:
+            with self.subTest(old=old), self.assertRaises(ValueError):
+                check([line.replace(old, new) for line in lines])
+        for bad in [lines+lines, lines[:-1], lines[:3]+lines[7:], lines[:-2]+[lines[-2]]*2+[ok]]:
+            with self.assertRaises(ValueError):
+                check(bad)
+
+    def test_forward_cache_inventory(self):
+        with tempfile.TemporaryDirectory() as d:
+            work = Path(d)
+            report, empty, opening, warm, _, _ = self.signed_cache_fixture(work)
+            report.update(cache={})
+            for lane in LAB.LANES:
+                for stage in ('cold', 'open', 'deny-warm', 'deny-cold'):
+                    path = work / 'resolver' / f'{lane}-{stage}.cache'
+                    path.write_bytes(empty if stage == 'cold' else warm)
+                    report['cache'][path.name] = LAB.digest(path)
+            for mode in ('private', 'patched'):
+                report['mode'] = mode
+                LAB.verify_cache(work, report)
+                self.assertEqual(report['cache_min_ttl_s']['tcp6']['deny-cold'], 90)
+                for bad in (opening, warm.replace(b'public', b'other'), warm.replace(b'92 IN', b'93 IN'),
+                            warm.replace(b'key-signature', b'wrong'), warm.replace(b'33152', b'32896')):
+                    path.write_bytes(bad)
+                    report['cache'][path.name] = LAB.digest(path)
+                    with self.assertRaises(ValueError):
+                        LAB.verify_cache(work, report)
+                path.write_bytes(warm)
+                report['cache'][path.name] = LAB.digest(path)
+
     def test_recursive_cache_inventory(self):
         with tempfile.TemporaryDirectory() as d:
             work = Path(d)

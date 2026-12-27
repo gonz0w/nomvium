@@ -1074,7 +1074,7 @@ def cache_entry(raw, cold, signature):
 
 ACCESS_COLD = {'before': 'cold', 'fault': 'fault-cold', 'after': 'recovery-cold'}
 ACCESS_WARM = ('vpn', 'guest', 'wan')
-PRIVACY_CACHE = ('cold', 'open', 'deny-warm', 'deny-cold')
+SCOPE_CACHE = ('cold', 'open', 'deny-warm', 'deny-cold')
 
 
 def signed_cache_records(work, report, zone_lines, signature):
@@ -1177,14 +1177,15 @@ def verify_cache(work, report):
     zone = work / 'data/secure.zone'
     access = report.get('mode') == 'access'
     privacy = report.get('mode') == 'privacy'
-    zone_bytes = access_evidence_bytes(zone) if access or privacy else zone.read_bytes()
+    strict = report.get('mode') in ('access', 'privacy', 'patched', 'private')
+    zone_bytes = access_evidence_bytes(zone) if strict else zone.read_bytes()
     if hashlib.sha256(zone_bytes).hexdigest() != report['inputs']['secure.zone']:
         raise ValueError('signed zone changed')
     zone_lines = zone_bytes.decode('ascii').splitlines()
     signature, = [line.split()[2:] for line in zone_lines
                   if line.startswith('load01.secure.test. 3600 IN RRSIG A ')]
-    stages = (*ACCESS_COLD.values(), *ACCESS_WARM) if access else PRIVACY_CACHE
-    if access or privacy:
+    stages = (*ACCESS_COLD.values(), *ACCESS_WARM) if access else SCOPE_CACHE
+    if strict:
         records = signed_cache_records(work, report, zone_lines, signature)
         if set(report['cache']) != {f'{lane}-{stage}.cache' for lane in LANES for stage in stages}:
             raise ValueError('unexpected cache inventory')
@@ -1201,7 +1202,7 @@ def verify_cache(work, report):
                 raw = file.read(16385)
             if len(raw) > 16384 or hashlib.sha256(raw).hexdigest() != report['cache'][name]:
                 raise ValueError('cache export changed or oversized')
-            if (access or privacy) and stage not in ACCESS_COLD.values():
+            if strict and stage not in ACCESS_COLD.values():
                 current = warm_cache(raw, records, privacy)
             else:
                 current = cache_entry(raw, stage in ACCESS_COLD.values(), signature)
@@ -1210,7 +1211,7 @@ def verify_cache(work, report):
             if previous and any(a < b for a, b in zip(previous, current)):
                 raise ValueError('cached record refreshed')
             if current:
-                result[lane][stage] = min(current[:4] if privacy else current)
+                result[lane][stage] = min(current if access else current[:4])
             previous = current
     report['cache_min_ttl_s'] = result
 
@@ -1268,6 +1269,99 @@ def analyzer_args(work, report):
     return [analyzer]
 
 
+def check_forward_log(lines, pid, queries, start, end):
+    # The fixed and private-address profiles log allowed questions.
+    # The log clock has whole-second resolution.
+    entries = []
+    for line in lines:
+        match = re.fullmatch(rb'\[([0-9]{1,12})\] unbound\[([1-9][0-9]*):0\] (.+)', line)
+        if not match or match[2] != pid:
+            raise ValueError('unexpected forwarding log process')
+        stamp = int(match[1])
+        if entries and stamp < entries[-1][0]:
+            raise ValueError('forwarding log time regression')
+        entries.append((stamp, match[3]))
+    count = len(queries)
+    if (len(entries) < count+10 or entries[2][0] > start//1000000 or entries[3+count][0] < end//1000000
+            or [text for _, text in entries[:3]] != [
+                b'notice: init module 0: validator', b'notice: init module 1: iterator',
+                b'info: start of service (unbound 1.26.1).']):
+        raise ValueError('unexpected forwarding service boundaries')
+    for (stamp, text), (expected, first, last) in zip(entries[3:3+count], queries, strict=True):
+        if text != expected or not first//1000000 <= stamp <= last//1000000:
+            raise ValueError('logged question outside captured exchange')
+    tail = [text for _, text in entries[3+count:]]
+    number = rb'[0-9]{1,6}(?:\.[0-9]{1,12})?'
+    if (tail[:3] != [
+            b'info: service stopped (unbound 1.26.1).',
+            (f'info: server stats for thread 0: {count} queries, 0 answers from cache, {count} recursions, '
+             '0 prefetch, 0 rejected by ip ratelimiting').encode(),
+            b'info: server stats for thread 0: requestlist max 0 avg 0 exceeded 0 jostled 0']
+            or not re.fullmatch(b'info: average recursion processing time '+number+b' sec', tail[3])
+            or tail[4] != b'info: histogram of recursion processing times'
+            or not re.fullmatch(rb'info: \[25%\]='+number+rb' median\[50%\]='+number+
+                                rb' \[75%\]='+number, tail[5])
+            or tail[6] != b'info: lower(secs) upper(secs) recursions'):
+        raise ValueError('unexpected forwarding shutdown statistics')
+    total = 0
+    for line in tail[7:]:
+        bucket = re.fullmatch(rb'info: +'+number+rb' +'+number+rb' +([1-9][0-9]{0,2})', line)
+        if not bucket:
+            raise ValueError('unexpected recursion bucket')
+        total += int(bucket[1])
+    if total != count:
+        raise ValueError('incomplete recursion histogram')
+
+
+def check_forward_resolver(lines, report, cases, timeline_bytes):
+    if not cases or cases[0]['case'] != 'open' or cases[-1]['case'] != 'close':
+        raise ValueError('missing forwarding controls')
+    times = iter(csv.DictReader(timeline_bytes.decode('ascii').splitlines()))
+    events = iter((i, line) for i, line in enumerate(lines)
+                  if line.startswith((b'# unbound ', b'# unbound-control ', b'BARRIER', b'CACHE_BEGIN',
+                                      b'# sleep 1; kill -TERM "$pid"')))
+    ok = b'NV80_STATUS:0'
+
+    def expect(marker):
+        i, line = next(events, (-1, b''))
+        if capture_echo(line) != marker:
+            raise ValueError('unexpected forwarding resolver sequence')
+        return i
+
+    def cache(lane, stage):
+        pin = console_cache_digest(lines, expect(b'CACHE_BEGIN'))
+        if pin != report['cache'][f'{lane}-{stage}.cache']:
+            raise ValueError('forwarding console cache mismatch')
+
+    for lane in LANES:
+        i = expect(b'# unbound -d -c /var/scope.conf >/var/start 2>&1 </dev/null & pid=$!; '
+                   b'sleep 2; kill -0 "$pid" || (cat /var/start; false); echo NV80_STATUS:$?')
+        job = re.fullmatch(rb'\[[1-9][0-9]*\] ([1-9][0-9]*)', lines[i+1]) if lines[i+2:i+3] == [ok] else None
+        if not job:
+            raise ValueError('missing forwarding resolver job')
+        cache(lane, 'cold')
+        address = '10.58.1.2' if lane.endswith('4') else 'fd58:1::2'
+        queries = []
+        for case in cases:
+            row = next(times, None)
+            if not row or (row['transport'], row['case']) != (lane, case['case']):
+                raise ValueError('wrong forwarding timeline')
+            if case['case'] == 'open':
+                start = int(row['start_us'])
+            expect(b'BARRIER '+row['start_us'].encode())
+            if case['case'] in SCOPE_CACHE[1:]:
+                cache(lane, case['case'])
+            if case['client'] == 'allowed':
+                question = f"info: {address} {case['qname']} {case['qtype']} IN".encode()
+                queries.append((question, int(row['query_us']), int(row['reply_us'])))
+        expect(b'BARRIER '+row['end_us'].encode())
+        stop = expect(b'# sleep 1; kill -TERM "$pid" && wait "$pid" && cat /var/start; echo NV80_STATUS:$?')
+        finish = lines.index(ok, stop+1)
+        check_forward_log(lines[stop+1:finish], job[1], queries, start, int(row['end_us']))
+    if next(times, None) or next(events, None):
+        raise ValueError('extra forwarding evidence')
+
+
 def verify_timing(work, report, traffic, outbound, path):
     listener, _, _ = read_sensor(work / 'resolver', 'listener', report['exports']['listener'])
     raw = timeline(report['observations'], listener, outbound, traffic)
@@ -1284,6 +1378,7 @@ def verify_timing(work, report, traffic, outbound, path):
             or result.get('authority_sha256') != replay.get('authority_sha256')):
         raise ValueError('timing replay differs from host replay')
     report['timing'] = result['timing']
+    return raw
 
 
 def barrier(tty, live=False):
@@ -1529,7 +1624,7 @@ def check_privacy_trust(work, report):
         raise ValueError('unexpected privacy configuration or log inventory')
     setup = [f'SHA256 (/var/{name}.conf) = {pin}'.encode() for name, pin in configs.items()]
     resolver, upstream = [('setup', setup)], []
-    if set(report['cache']) != {f'{lane}-{stage}.cache' for lane in LANES for stage in PRIVACY_CACHE}:
+    if set(report['cache']) != {f'{lane}-{stage}.cache' for lane in LANES for stage in SCOPE_CACHE}:
         raise ValueError('unexpected privacy cache inventory')
     for row in report['observations']:
         stage = row['case']
@@ -1549,7 +1644,7 @@ def check_privacy_trust(work, report):
         for edge in (('start', 'end') if stage == 'close' else ('start',)):
             resolver.append(('clock', f"BARRIER {row[edge+'_us']}".encode()))
             upstream.extend(('clock', f'BARRIER {t}'.encode()) for t in row['peer_'+edge])
-        if stage in PRIVACY_CACHE[1:]:
+        if stage in SCOPE_CACHE[1:]:
             resolver.append(('cache', report['cache'][f'{lane}-{stage}.cache']))
         if stage == 'close':
             resolver.append(('log', report['resolver_logs'][lane]))
@@ -2974,7 +3069,10 @@ def scope(work, sockets, report, deadline, patched=False):
     messages = check_client_paths(work, report)
     check_scope_consoles(work, report, cases, messages)
     verify_cache(work, report)
-    verify_timing(work, report, traffic, outbound, work / 'observations.csv')
+    timing = verify_timing(work, report, traffic, outbound, work / 'observations.csv')
+    if report['mode'] in ('patched', 'private'):
+        lines = access_console(work / 'resolver/console.log', report['console_sha256']['resolver'])
+        check_forward_resolver(lines, report, cases, timing)
     report['calibration'] = peer_windows(report['observations'], peer, traffic, report['timing'])
 
 
