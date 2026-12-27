@@ -1856,17 +1856,158 @@ def check_resolver_stages(stages, report):
         raise ValueError('missing or changed resolver stage')
 
 
+PEER_CERTS = {'trusted-ca', 'alternate-ca', 'valid', 'wrong-name', 'wrong-ca', 'expired'}
+
+
+def peer_certificates(lines):
+    # The peer emits a Go map in unspecified order. Validate the entire
+    # public inventory before deriving any output path or writing any file.
+    certs = {}
+    if len(lines) != len(PEER_CERTS):
+        raise ValueError('unexpected public certificate count')
+    for line in lines:
+        label, name, encoded = line.split(b' ')
+        name = name.decode('ascii')
+        if label != b'DER' or name not in PEER_CERTS or name in certs or len(encoded) > 21848:
+            raise ValueError('unexpected public certificate')
+        raw = base64.b64decode(encoded, validate=True)
+        if not 0 < len(raw) <= 16384 or base64.b64encode(raw) != encoded:
+            raise ValueError('invalid public certificate encoding')
+        certs[name] = raw
+    return certs
+
+
+def check_peer_setup(lines, role, report, public):
+    # check_guest_setup already checked the unique runtime block. Bind
+    # the very next commands to the independently verified public files.
+    start = lines.index(b'NV80_STATUS:0', lines.index(b'RUNTIME_BEGIN'))+1
+    ok = b'NV80_STATUS:0'
+    pins = report['peers']['der_sha256']
+    if role == 'upstream':
+        if (lines[start:start+1] != [b'# /root/client peer prepare; echo NV80_STATUS:$?'] or
+                lines[start+7:start+8] != [ok]):
+            raise ValueError('unexpected peer preparation')
+        certs = peer_certificates(lines[start+1:start+7])
+        if {name: hashlib.sha256(raw).hexdigest() for name, raw in certs.items()} != pins:
+            raise ValueError('peer certificate inventory drift')
+        return start+8
+    pem = trust_bundle(public, pins['trusted-ca'])
+    expected = []
+    for part in pem.splitlines():
+        expected.extend([b"# echo '"+part+b"' >> /var/peer.pem; echo NV80_STATUS:$?", ok])
+    expected.extend([b'# sha256 -q /var/peer.pem; echo NV80_STATUS:$?', report['bundle_sha256'].encode(), ok,
+                     b'# unbound-checkconf /var/scope.conf && sha256 /var/scope.conf; echo NV80_STATUS:$?',
+                     b'unbound-checkconf: no errors in /var/scope.conf',
+                     b'SHA256 (/var/scope.conf) = '+RESOLVER_CONFIG_SHA.encode(), ok])
+    end = start+len(expected)
+    if [capture_echo(l) if l.startswith(b'# ') else l for l in lines[start:end]] != expected:
+        raise ValueError('unexpected resolver trust installation')
+    return end
+
+
+def check_peer_jobs(lines, report, logs):
+    # From signed authority startup through shutdown. Read both clocks
+    # around each access query, including the fault with no peer process.
+    events = iter(lines)
+    ok = b'NV80_STATUS:0'
+
+    def expect(value):
+        if next(events, None) != value:
+            raise ValueError('unexpected TLS peer event')
+
+    def command(value):
+        if capture_echo(next(events, b'')) != b'# '+value.encode()+b'; echo NV80_STATUS:$?':
+            raise ValueError('unexpected TLS peer command')
+
+    def job():
+        match = re.fullmatch(rb'\[([1-9][0-9]*)\] ([1-9][0-9]*)', next(events, b''))
+        if not match:
+            raise ValueError('invalid TLS fixture job')
+        return match.groups()
+
+    command('nsd -d -c /var/scope/15454.conf >/var/nsd-start 2>&1 </dev/null & '
+            'nsd=$!; sleep 2; kill -0 "$nsd"')
+    authority, pid = job()
+    expect(ok)
+    for row in report['observations']:
+        lane, name = row['lane'], row['case']
+        mode = FAULTS[lane] if name == 'fault' else 'valid'
+        if name in ('vpn', 'fault', 'after') and mode != 'offline':
+            command(f'/root/client peer {mode} >/var/tls 2>&1 </dev/null & '
+                    'peer=$!; sleep 1; kill -0 "$peer" && cat /var/tls')
+            slot, peer = job()
+            if slot == authority or peer == pid:
+                raise ValueError('reused authority job')
+            expect(b'READY '+report['peers']['der_sha256'][mode].encode())
+            expect(ok)
+        for stamp in row['peer_start']+row['peer_end']:
+            command('/root/client barrier')
+            expect(f'BARRIER {stamp}'.encode())
+            expect(ok)
+        if name in ACCESS_COLD and mode != 'offline':
+            command('kill -TERM "$peer" && { wait "$peer"; echo LOG; cat /var/tls; }')
+            expect(b'Terminated ')
+            expect(b'LOG')
+            for line in logs[lane, name].split(b'\n'):
+                expect(line)
+            expect(ok)
+    command('kill -TERM "$nsd" && wait "$nsd"')
+    expect(ok)
+    if next(events, None) is not None:
+        raise ValueError('extra TLS peer event')
+
+
+def check_access_trust(lines, role, report, public, logs):
+    end = check_peer_setup(lines, role, report, public)
+    if role == 'resolver':
+        files = (b'# echo FILES && sha256 -q /var/scope.conf /var/unbound/scope/anchor /var/peer.pem; '
+                 b'echo NV80_STATUS:$?')
+        if end >= len(lines) or not lines[end].startswith(b'# tcpdump '):
+            raise ValueError('unexpected command after trust installation')
+        for i in range(end, len(lines)):
+            if lines[i] == b'FILES' and capture_echo(lines[i-1]) != files:
+                raise ValueError('unexpected trust measurement command')
+            if lines[i].startswith(b'# ') and b'/var/peer.pem' in lines[i] and capture_echo(lines[i]) != files:
+                raise ValueError('unexpected trust bundle command')
+        return
+    plain = (b'# nsd -d -c /var/scope/53.conf >/var/plain-start 2>&1 </dev/null & '
+             b'plain=$!; sleep 2; kill -0 "$plain"; echo NV80_STATUS:$?')
+    # Four controls flank each side of the signed authority run. The
+    # separate sensor check validates both capture markers and exports.
+    ok = b'NV80_STATUS:0'
+    if (end+6 >= len(lines) or capture_echo(lines[end]) != plain or
+            not re.fullmatch(rb'\[[1-9][0-9]*\] [1-9][0-9]*', lines[end+1]) or lines[end+2] != ok or
+            not lines[end+3].startswith(b'# tcpdump ') or not lines[end+5].startswith(b'SENSOR_READY ') or
+            lines[end+6] != ok):
+        raise ValueError('missing plaintext authority or sensor start')
+
+    def controls(rows):
+        expected = []
+        for row in rows:
+            for stamp in row['peer_start']+row['peer_end']:
+                expected.extend([PLAIN_BARRIER, f'BARRIER {stamp}'.encode(), ok])
+        return expected
+
+    before = controls(report['plaintext'][:4])
+    after = controls(report['plaintext'][4:])
+    after.extend([b'# kill -TERM "$plain" && wait "$plain"; echo NV80_STATUS:$?', ok])
+    stop = next((i for i, line in enumerate(lines) if line.startswith(b'# kill -INT ')), -1)
+    start = end+7+len(before)
+    if any(line.startswith((b'# /root/client peer ', b'READY ', b'DER ')) for line in lines[stop:]):
+        raise ValueError('unexpected peer after sensor stop')
+    if (stop-len(after) <= start or lines[end+7:start] != before or lines[stop-len(after):stop] != after):
+        raise ValueError('unexpected plaintext control sequence')
+    check_peer_jobs(lines[start:stop-len(after)], report, logs)
+
+
 def prepare_peer(work, upstream, resolver, report):
     public = work / 'public'
     public.mkdir()
     output = shell(upstream, '/root/client peer prepare')
-    for line in output.splitlines():
-        if line.startswith(b'DER '):
-            _, name, encoded = line.decode('ascii').split()
-            if name not in ('trusted-ca', 'alternate-ca', 'valid', 'wrong-name', 'wrong-ca', 'expired'):
-                raise ValueError('unknown public input')
-            with (public / (name+'.der')).open('xb') as file:
-                file.write(base64.b64decode(encoded, validate=True))
+    certs = peer_certificates([line for line in output.splitlines() if line.startswith(b'DER ')])
+    for name, raw in certs.items():
+        with (public / (name+'.der')).open('xb') as file:
+            file.write(raw)
     ca = public / 'trusted-ca.der'
     now = time.time()
     interval = [time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(now+t)) for t in (-60, 1800)]
@@ -2361,6 +2502,7 @@ def check_access_consoles(work, report, cases, messages):
         if role in ('resolver', 'upstream'):
             logs[role] = stage_logs(work, role)
             check_stage_sequence(lines, report, role, logs[role])
+            check_access_trust(lines, role, report, work / 'public', logs[role])
             check_sensor_console(lines, role, report['exports'][role])
         else:
             check_client_console(lines, role, report['observations'], cases, messages)

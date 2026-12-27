@@ -1207,6 +1207,37 @@ non-access console. The combined sequence has synthetic coverage only.
 Empty samples establish cache state at those readings. They cannot
 establish uninterrupted process identity or exclude intervening traffic.
 
+### TLS trust handoff
+
+Collect exactly six distinct public certificates from the peer. Accept
+the Go map's output in any order. Require fixed fixture names, canonical
+base64 and 1 to 16,384 decoded bytes per certificate before writing the
+public files. Keep the separate Go certificate and validity checks.
+
+Immediately after each guest runtime reading, replay the upstream prepare
+command and compare all six DER digests with the verified receipt. Rebuild
+the resolver PEM from the trusted CA alone. Require each append command
+and its successful status in order, followed by the bundle digest and
+checked resolver configuration. Verify the command that measures those
+files and the anchor at each stage.
+
+On the upstream console, check the plaintext authority startup, both
+groups of control clock commands and plaintext shutdown. Between them
+require the signed authority and all 11 online peer launches, including
+the expected fault modes. Check job and PID separation from the signed
+authority, each READY leaf digest, clock brackets, termination output
+and saved log. Reject a launch during the offline fault. Preserve other
+shell layouts for review.
+
+The retained pilot matched 25 resolver and eight upstream setup lines
+and 220 process lines without clock readings. Replay detected each
+single-line omission and each setup line suffix change. It accepted
+100 certificate order permutations and rejected 2,000 seeded changes
+to certificate lines. Console hashes were computed retrospectively.
+The complete sequence with plaintext controls, clocks and file readings
+has synthetic coverage only. These checks cannot establish what a live
+resolver loaded or qualify encrypted forwarding on a fresh target.
+
 ### TLS stage logs and upstream clocks
 
 Include the upstream console in the four file digests. Compare its 128
