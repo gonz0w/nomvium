@@ -11,7 +11,7 @@ import (
 )
 
 func TestPreviewSession(t *testing.T) {
-	p, _, demo, err := load(nil, io.Discard)
+	p, _, demo, err := load(nil, io.Discard, nil)
 	if err != nil || !demo {
 		t.Fatal(err)
 	}

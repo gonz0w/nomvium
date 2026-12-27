@@ -46,6 +46,10 @@ func prepare(inputs []filtering.Input, policy filtering.Policy) (*preview, error
 }
 
 func (p *preview) compile(edits map[string]string) error {
+	return p.compileTo(edits, io.Discard)
+}
+
+func (p *preview) compileTo(edits map[string]string, rpz io.Writer) error {
 	if len(edits) > 1024 {
 		return errors.New("preview supports up to 1024 manual rules")
 	}
@@ -58,7 +62,7 @@ func (p *preview) compile(edits map[string]string) error {
 		runs = append(runs, bytes.NewReader(p.runs[i].Bytes()))
 	}
 	var catalog bytes.Buffer
-	candidate, err := filtering.Compile(p.policy, p.manifest, runs, strings.NewReader(manual.String()), &catalog, io.Discard, p.candidate.Generation+1)
+	candidate, err := filtering.Compile(p.policy, p.manifest, runs, strings.NewReader(manual.String()), &catalog, rpz, p.candidate.Generation+1)
 	if err != nil {
 		return fmt.Errorf("cannot compile preview: %w", err)
 	}

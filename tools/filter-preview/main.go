@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-// Command filter-preview explains local lists without DNS or installed state.
+// Command filter-preview explains local lists or runs an isolated foreground resolver.
 package main
 
 import (
@@ -78,12 +78,15 @@ func (p *preview) command(line string) (string, error) {
 	return b.String(), nil
 }
 
-func load(args []string, stderr io.Writer) (*preview, []string, bool, error) {
+func load(args []string, stderr io.Writer, resolver *resolverOptions) (*preview, []string, bool, error) {
 	fs := flag.NewFlagSet("filter-preview", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.Usage = func() {
 		fmt.Fprintln(stderr, "Usage: filter-preview [options] [NAME [TARGET ...]]\nWithout lists, use the built-in demo. Without names, start a session.")
 		fs.PrintDefaults()
+	}
+	if resolver != nil {
+		resolver.flags(fs)
 	}
 	var inputs []filtering.Input
 	var policy filtering.Policy
@@ -137,7 +140,10 @@ func load(args []string, stderr io.Writer) (*preview, []string, bool, error) {
 }
 
 func run(args []string, in io.Reader, out, stderr io.Writer, interactive bool) error {
-	p, names, demo, err := load(args, stderr)
+	if len(args) > 0 && args[0] == "serve" {
+		return serve(args[1:], out, stderr)
+	}
+	p, names, demo, err := load(args, stderr, nil)
 	if err != nil {
 		return err
 	}

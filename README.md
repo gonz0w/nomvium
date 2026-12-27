@@ -94,6 +94,12 @@ network/native boundaries. The installed filter publisher refuses; production F
 launch/FD limits, actual resolver installation/cache settlement, scheduled service
 and native full-feed resource/continuity qualification remain incomplete.
 
+## Run a filtered DNS resolver
+
+[Start a foreground Unbound resolver](tools/filter-preview/README.md#serve-dns)
+on `127.0.0.1:15553`. Try the isolated example zone first or select public
+recursion with a local blocklist. The command leaves system DNS unchanged.
+
 ## Try the filter preview
 
 With the pinned Go toolchain, start an offline session from the checkout.
