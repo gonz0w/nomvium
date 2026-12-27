@@ -81,6 +81,13 @@ per-connection leaf or resumption readings. Fresh native observation is pending.
 Product management reachability, tunnel policy, bootstrap and complete
 plaintext fallback coverage remain unqualified.
 
+## Unsigned client record evidence
+
+[Client record replay](../testing/openbsd80-scope.md#unsigned-client-records)
+matched the local and filtering controls from three fixed pilots and
+one private-address pilot. The exact compression and SOA fields apply
+only to these fixtures. Fresh native qualification remains open.
+
 ## Client DNS section evidence
 
 [Scope replay](../testing/openbsd80-scope.md#client-dns-sections-and-edns)

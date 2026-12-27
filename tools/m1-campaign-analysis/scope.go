@@ -120,6 +120,40 @@ func (c scopeCase) checkClientOPT(w []byte) error {
 	return nil
 }
 
+// Match the unsigned fixture's client record before name expansion can
+// hide changes in case or compression. All suffixes point into the
+// uncompressed question at byte 12. The matrix pins each name and zone.
+func (c scopeCase) checkUnsignedRecord(w []byte, at int, rr replyRR) error {
+	be := binary.BigEndian
+	pointer := func(suffix string) []byte {
+		return be.AppendUint16(nil, 0xc000|uint16(12+len(c.want.name)-len(suffix)))
+	}
+	owner := pointer(c.want.name)
+	kind, data := c.want.qtype, []byte(c.want.data)
+	switch {
+	case c.want.negative:
+		owner = pointer(c.want.denialZone)
+		kind = 6
+		data = append([]byte("\x02ns"), owner...)
+		data = append(data, "\x0ahostmaster"...)
+		data = append(data, owner...)
+		for _, field := range []uint32{2026100801, 60, 60, 86400, 0} {
+			data = be.AppendUint32(data, field)
+		}
+	case c.outcome == "CNAME":
+		kind = 5
+		data = append([]byte("\x06target"), pointer(wireName("public.test."))...)
+	case kind == 12:
+		data = append([]byte(strings.TrimSuffix(c.want.data, wireName("arpa."))), pointer(wireName("arpa."))...)
+	}
+	// The ten bytes before RDATA hold type, class, TTL and length.
+	if !bytes.Equal(w[at:rr.start-10], owner) || rr.kind != kind || rr.class != 1 ||
+		rr.ttl != 0 || !bytes.Equal(w[rr.start:rr.end], data) {
+		return errors.New("unexpected unsigned scope record")
+	}
+	return nil
+}
+
 // For ordinary replies, constrain sections that the shared answer and
 // signature checker otherwise skips. Filtered replies have their own
 // stricter header and CNAME checks and share the OPT check above.
@@ -155,6 +189,11 @@ func (c scopeCase) checkClientSections(tcp bool, reply []byte) error {
 		rr, err := readRR(w, at)
 		if err != nil {
 			return err
+		}
+		if !c.want.authenticated {
+			if err := c.checkUnsignedRecord(w, at, rr); err != nil {
+				return err
+			}
 		}
 		at = rr.end
 	}
