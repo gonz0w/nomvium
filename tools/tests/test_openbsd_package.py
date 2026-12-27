@@ -88,7 +88,8 @@ class OpenBSDPackageTests(unittest.TestCase):
         checker = runpy.run_path(str(PACK / "check-go-images.py"))
         recipe = (PACK / "Makefile").read_text()
         self.assertLess(recipe.index("check-stage.py"), recipe.index("check-go-images.py"))
-        self.assertLess(recipe.index("check-go-images.py"), recipe.index("pkg_create -B"))
+        self.assertLess(recipe.index("check-go-images.py"), recipe.rindex("check-stage.py"))
+        self.assertLess(recipe.rindex("check-stage.py"), recipe.index("pkg_create -B"))
         roles = re.findall(r"^    build_role (\S+)(?: -tags=(\S+))?$",
                            (PACK / "build-go.sh").read_text(), re.M)
         self.assertEqual(checker["ROLES"], {name: tag or None for name, tag in roles})
