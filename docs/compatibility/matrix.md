@@ -81,6 +81,14 @@ per-connection leaf or resumption readings. Fresh native observation is pending.
 Product management reachability, tunnel policy, bootstrap and complete
 plaintext fallback coverage remain unqualified.
 
+## TLS trust handoff evidence
+
+[Access replay](../testing/openbsd80-scope.md#tls-trust-handoff) matched
+the six public certificates, resolver PEM installation and 11 online
+peer launches in the retained pilot. The combined clock and control
+sequence has synthetic coverage only. Preserve unexpected job output
+and certificate layouts for review. Fresh TLS qualification remains open.
+
 ## Recursive service log evidence
 
 [Recursive replay](../testing/openbsd80-scope.md#recursive-service-logs)

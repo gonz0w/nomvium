@@ -1121,6 +1121,102 @@ class ScopeLab(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     LAB.check_resolver_stages(stages[:-2]+[dict(stages[-2], **{edge: changed}), stages[-1]], report)
 
+    def test_peer_inventory(self):
+        certs = {name: name.encode() for name in LAB.PEER_CERTS}
+        lines = [b'DER '+name.encode()+b' '+base64.b64encode(raw) for name, raw in certs.items()]
+        self.assertEqual(LAB.peer_certificates(lines[::-1]), certs)
+        for bad in [lines[:-1], lines+lines[:1], lines[1:]+lines[1:2]]:
+            with self.assertRaises(ValueError):
+                LAB.peer_certificates(bad)
+        prefix = lines[0].rsplit(b' ', 1)[0]+b' '
+        for bad in (b'DER ../other YQ==', prefix+b'', prefix+b'YQ=!', prefix+b'YR==',
+                    prefix+base64.b64encode(bytes(16385))):
+            with self.assertRaises(ValueError):
+                LAB.peer_certificates([bad]+lines[1:])
+
+    def test_access_trust_handoff(self):
+        ok = b'NV80_STATUS:0'
+        runtime = [b'RUNTIME_BEGIN', ok]
+        certs = {name: name.encode() for name in LAB.PEER_CERTS}
+        pins = {name: LAB.hashlib.sha256(raw).hexdigest() for name, raw in certs.items()}
+        pem = b'-----BEGIN CERTIFICATE-----\ndHJ1c3RlZC1jYQ==\n-----END CERTIFICATE-----\n'
+        report = dict(peers=dict(der_sha256=pins), bundle_sha256=LAB.hashlib.sha256(pem).hexdigest(),
+                      observations=[])
+
+        def echo(cmd):
+            return b'# '+cmd+b'; echo NV80_STATUS:$?'
+
+        resolver = runtime.copy()
+        for part in pem.splitlines():
+            resolver.extend([echo(b"echo '"+part+b"' >> /var/peer.pem"), ok])
+        resolver.extend([echo(b'sha256 -q /var/peer.pem'), report['bundle_sha256'].encode(), ok,
+                         echo(b'unbound-checkconf /var/scope.conf && sha256 /var/scope.conf'),
+                         b'unbound-checkconf: no errors in /var/scope.conf',
+                         b'SHA256 (/var/scope.conf) = '+LAB.RESOLVER_CONFIG_SHA.encode(), ok,
+                         echo(b'tcpdump ...'), echo(b'echo FILES && sha256 -q /var/scope.conf '
+                                                   b'/var/unbound/scope/anchor /var/peer.pem'), b'FILES'])
+        with tempfile.TemporaryDirectory() as d:
+            public = Path(d)
+            (public / 'trusted-ca.der').write_bytes(certs['trusted-ca'])
+            LAB.check_access_trust(resolver, 'resolver', report, public, {})
+            for i in range(2, len(resolver)-1):
+                with self.subTest(resolver=i), self.assertRaises(ValueError):
+                    LAB.check_access_trust(resolver[:i]+resolver[i+1:], 'resolver', report, public, {})
+
+        upstream = runtime+[echo(b'/root/client peer prepare')]
+        upstream.extend(b'DER '+name.encode()+b' '+base64.b64encode(raw) for name, raw in certs.items())
+        upstream.extend([ok, echo(b'nsd -d -c /var/scope/53.conf >/var/plain-start 2>&1 </dev/null & '
+                                  b'plain=$!; sleep 2; kill -0 "$plain"'), b'[1] 10', ok])
+
+        def clocks(values):
+            for stamp in values:
+                upstream.extend([echo(b'/root/client barrier'), f'BARRIER {stamp}'.encode(), ok])
+
+        upstream.extend([echo(b'tcpdump ...'), b'[2] 11', b'SENSOR_READY 11 vio0 (udp or tcp) and port 53', ok])
+        report['plaintext'] = [dict(peer_start=[t, t+1], peer_end=[t+2, t+3])
+                               for t in (*range(0, 16, 4), *range(112, 128, 4))]
+        clocks(range(16))
+        upstream.extend([echo(b'nsd -d -c /var/scope/15454.conf >/var/nsd-start 2>&1 </dev/null & '
+                              b'nsd=$!; sleep 2; kill -0 "$nsd"'), b'[3] 12', ok])
+        logs = {}
+        for lane, fault in LAB.FAULTS.items():
+            for name in ('vpn', 'guest', 'wan', 'before', 'fault', 'after'):
+                mode = fault if name == 'fault' else 'valid'
+                stamp = 16+4*len(report['observations'])
+                row = dict(lane=lane, case=name, peer_start=[stamp, stamp+1], peer_end=[stamp+2, stamp+3])
+                report['observations'].append(row)
+                ready = b'READY '+pins.get(mode, '').encode()
+                if name in ('vpn', 'fault', 'after') and mode != 'offline':
+                    launch = [echo(b'/root/client peer '+mode.encode()+b' >/var/tls 2>&1 </dev/null & '
+                                   b'peer=$!; sleep 1; kill -0 "$peer" && cat /var/tls'), b'[4] 13', ready, ok]
+                    upstream.extend(launch)
+                if mode == 'offline':
+                    offline = len(upstream)
+                clocks(range(stamp, stamp+4))
+                if name in ('before', 'fault', 'after') and mode != 'offline':
+                    logs[lane, name] = ready
+                    upstream.extend([echo(b'kill -TERM "$peer" && { wait "$peer"; echo LOG; cat /var/tls; }'),
+                                     b'Terminated ', b'LOG', ready, ok])
+        upstream.extend([echo(b'kill -TERM "$nsd" && wait "$nsd"'), ok])
+        clocks(range(112, 128))
+        upstream.extend([echo(b'kill -TERM "$plain" && wait "$plain"'), ok, echo(b'kill -INT "$sensor"')])
+
+        def check(lines):
+            LAB.check_access_trust(lines, 'upstream', report, None, logs)
+
+        check(upstream)
+        for i in range(2, len(upstream)):
+            with self.subTest(upstream=i), self.assertRaises(ValueError):
+                check(upstream[:i]+upstream[i+1:])
+        for old, new in [(b'[4] 13', b'[4] 12'), (b'[4] 13', b'[3] 13'), (b'peer wrong-ca', b'peer valid'),
+                         (b'DER valid dmFsaWQ=', b'DER valid YQ=='), (b'READY ', b'READY 0')]:
+            with self.assertRaises(ValueError):
+                check([line.replace(old, new) for line in upstream])
+        with self.assertRaises(ValueError):
+            check(upstream[:offline]+launch+upstream[offline:])
+        with self.assertRaises(ValueError):
+            check(upstream+launch)
+
     def test_recheck_certificates(self):
         with tempfile.TemporaryDirectory() as directory:
             public = Path(directory)
