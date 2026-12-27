@@ -59,3 +59,12 @@ class FilterLabTests(unittest.TestCase):
                 check(data, {}, before)
         with self.assertRaises(ValueError):
             check(interrupted + line('clean', 'a'), {}, None)
+
+    def test_post_login_frame_requires_one_complete_success_before_halt(self):
+        parse = LAB['automatic_frame']
+        good = b' \r\nNV_AUTOMATIC_BEGIN\r\nresult\r\nNV_AUTOMATIC_END 0\r\nsyncing disks... done\n'
+        self.assertEqual(parse(good), b'NV_AUTOMATIC_BEGIN\nresult')
+        for bad in (b'', good * 2, good.replace(b'END 0', b'END 1'), good.replace(b'END 0', b'END 00'),
+                    good.split(b'NV_AUTOMATIC_END')[0], b'NV_AUTOMATIC_END 0\nNV_AUTOMATIC_BEGIN\n'):
+            with self.assertRaises(ValueError):
+                parse(bad)

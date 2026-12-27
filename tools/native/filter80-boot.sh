@@ -50,10 +50,14 @@ measured=$?
         echo "NV_RELINK $(sha256 -q /bsd)"
     ) >> /root/automatic.log 2>&1
     status=$?
-    echo
-    echo NV_AUTOMATIC_BEGIN
-    cat /root/automatic.log
-    echo "NV_AUTOMATIC_END $status"
+    # getty can revoke a console descriptor inherited from rc. Open
+    # the observed serial terminal only after the worker has finished.
+    {
+        echo
+        echo NV_AUTOMATIC_BEGIN
+        cat /root/automatic.log
+        echo "NV_AUTOMATIC_END $status"
+    } >/dev/tty00
     sync
     halt
-) </dev/null >/dev/console 2>&1 &
+) </dev/null >/dev/null 2>&1 &

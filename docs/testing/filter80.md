@@ -137,3 +137,13 @@ during rc, so it did not establish completed startup. The sealed base was
 unchanged and teardown passed. Private report SHA-256
 `dad771c87a0ccf864e7cb9c20a92a5379545dae181851fabe16914a3bf4eee2c`.
 The multiuser and acknowledged-state checks above require a new run.
+
+Signed `5686a94` passed verification and first load, then booted to login.
+The guest halted with no result frame visible on the inherited console.
+The waiting controller was interrupted after the observed halt. Both
+teardowns passed and the sealed base was unchanged. Offline diagnostic
+markers for restart and relink cannot qualify that run. Retired the failed
+clone, retaining report SHA-256
+`dd82605f139a46f73951ebd4e9cbf065539d9fbd121078c61bc515d701128b20`.
+Open tty00 afresh for the worker's result after login. Require a single
+complete success frame between the prompt and the observed system halt.

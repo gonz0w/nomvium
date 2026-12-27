@@ -122,6 +122,15 @@ def arguments(work, sockets, cold):
     return args
 
 
+def automatic_frame(after_login):
+    lines = after_login.replace(b'\r', b'').splitlines()
+    begin, = [i for i, line in enumerate(lines) if line == b'NV_AUTOMATIC_BEGIN']
+    end, = [i for i, line in enumerate(lines) if line.startswith(b'NV_AUTOMATIC_END')]
+    if end <= begin or lines[end] != b'NV_AUTOMATIC_END 0':
+        raise ValueError('unattended operation failed')
+    return b'\n'.join(lines[begin:end])
+
+
 def exercise(work, sockets, profile, report, deadline, cold):
     name = 'cold' if cold else 'install'
     log = work / name
@@ -132,10 +141,8 @@ def exercise(work, sockets, profile, report, deadline, cold):
             # Default boot. No serial input or mounted media for this lifetime.
             qmp.command('cont')
             tty.expect(b'login:', seconds=480)
-            tty.expect(b'NV_AUTOMATIC_BEGIN', seconds=540)
-            raw = tty.expect(b'NV_AUTOMATIC_END ', seconds=240).replace(b'\r', b'')
-            if tty.expect(b'\n').rstrip(b'\r') != b'0':
-                raise ValueError('unattended operation failed')
+            after_login = tty.expect(b'The operating system has halted.', seconds=600)
+            raw = automatic_frame(after_login)
             runtime, output = raw.split(b'\nNV_RUNTIME_END\n')
             owner['runtime'] = S.check_runtime(runtime, profile)
             relink, = re.findall(rb'^NV_RELINK ([a-f0-9]{64})$', output, re.M)
@@ -165,7 +172,7 @@ def exercise(work, sockets, profile, report, deadline, cold):
                     report['manifest'] + ')')
             output = S.shell(tty, '/bin/sh -e /root/filter80.sh install ' + report['site'], 180)
             tty.send(b'halt\n')
-        tty.expect(b'The operating system has halted.', seconds=90)
+            tty.expect(b'The operating system has halted.', seconds=90)
     owner['console'] = S.digest(log / 'console.log')
     owner['queries'] = observations(output, cold)
     check_ledgers(output, owner, report['install'] if cold else None)
