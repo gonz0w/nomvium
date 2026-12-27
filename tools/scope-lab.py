@@ -710,8 +710,12 @@ def upstream_question(name, kind):
 
 
 def expected_questions(case):
+    return Counter(question_sequence(case))
+
+
+def question_sequence(case):
     if case['client'] == 'denied':
-        return Counter()
+        return []
     # Compare the complete fixed Unbound 1.26.1 profile except source
     # port and transaction ID. Keep both in cross-sensor comparisons.
     def question(port, flags, name, kind):
@@ -726,7 +730,7 @@ def expected_questions(case):
                     question(15454, 0x10, 'child.test.', 28),
                     question(53, 0x10, case['qname'], 1)]
         attempts = 6 if case['rcode'] in ('STALE', 'EXPIRED') else 1
-        return Counter(requests + [question(53, 0x10, 'secure.test.', 48)] * attempts)
+        return requests + [question(53, 0x10, 'secure.test.', 48)] * attempts
     kind = {'A': 1, 'AAAA': 28, 'PTR': 12}[case['qtype']]
     requests = [question(15454 if default else 15455, 0x100 if default else 0x10,
                          case['qname'], kind)]
@@ -737,74 +741,88 @@ def expected_questions(case):
     elif case['rcode'] == 'CNAME':
         requests.extend([question(15454, 0x100, 'target.public.test.', 1)] * 2)
     elif case['rcode'] == 'SERVFAIL':
-        requests.extend([question(15454, 0x110, case['qname'], 1)] * 11)
-        requests.append(question(15454, 0x110, case['qname'], 43))
-    return Counter(requests)
+        retry = question(15454, 0x110, case['qname'], 1)
+        requests.extend([retry, question(15454, 0x110, case['qname'], 43)] + [retry]*10)
+    return requests
 
 
 def unsigned_private_reply(case, name):
     # Pinned zero-TTL NSD fixture. Check the full response except the
     # transaction ID, including compression, NS and glue records and empty OPT.
-    lease = name.endswith('.home.arpa.')
-    zone = 'home.arpa.' if lease else 'public.test.'
+    reverse = name.endswith('.100.51.198.in-addr.arpa.')
+    local = reverse or name.endswith('.home.arpa.')
+    zone = '100.51.198.in-addr.arpa.' if reverse else 'home.arpa.' if local else 'public.test.'
     alias = case['rcode'] == 'CNAME' and name == case['qname']
-    kind = {'A': 1, 'AAAA': 28}[case['qtype']]
+    kind = {'A': 1, 'AAAA': 28, 'PTR': 12}[case['qtype']]
     question = upstream_question(name, kind)
 
     def pointer(offset):
         return struct.pack('!H', 0xc000 | offset)
 
     suffix = pointer(12+question.index(upstream_question(zone, kind)))
-    header = struct.pack('!5H', 0x8400 if lease else 0x8500, 1, 2 if alias else 1, 1, 2)
+    header = struct.pack('!5H', 0x8400 if local else 0x8500, 1, 2 if alias else 1, 1, 2)
     wire = b'\0\0' + header + question  # include ID space for compression offsets
 
     def rr(owner, rrtype, data):
         return owner + struct.pack('!HHIH', rrtype, 1, 0, len(data)) + data
+
+    opt = bytes.fromhex('00002904d0000080000000')
+    if case['rcode'] == 'NXDOMAIN':
+        soa = b'\x02ns'+suffix+b'\x0ahostmaster'+suffix+struct.pack('!5I', 2026100801, 60, 60, 86400, 0)
+        return bytes.fromhex('84030001000000010001') + question + rr(suffix, 6, soa) + opt
 
     owner = pointer(12)
     if alias:
         target = b'\x06target'+suffix
         wire += rr(owner, 5, target)
         owner = pointer(len(wire)-len(target))
-    wire += rr(owner, kind, ipaddress.ip_address(case['rdata']).packed)
+    if reverse:
+        # The PTR target shares the arpa suffix with the question.
+        target = b'\x06load01\x04home'+pointer(12+question.index(b'\x04arpa\0'))
+    else:
+        target = ipaddress.ip_address(case['rdata']).packed
+    wire += rr(owner, kind, target)
     server = b'\x02ns'+suffix
     wire += rr(suffix, 2, server)
     ns = pointer(len(wire)-len(server))
-    wire += rr(ns, 1, ipaddress.ip_address('198.51.100.53' if lease else '192.0.2.53').packed)
-    return wire[2:] + bytes.fromhex('00002904d0000080000000')
+    wire += rr(ns, 1, ipaddress.ip_address('198.51.100.53' if local else '192.0.2.53').packed)
+    return wire[2:] + opt
 
 
-def private_exchanges(records, rows, cases, role):
-    # attribute() already checked every outgoing question and its OPT.
-    # This profile sends serial requests, including each retry. No reply
+def forward_exchanges(records, rows, cases, role, signed):
+    # attribute() checked the outgoing multiset. Also require the observed
+    # order of serial attempts, including the DS lookup. No reply
     # may cross a case boundary or appear in a quiet window.
     packets = [(pos, f) for pos, f in records if f[12:14] == b'\x08\x00']
     cursor = 0
     pairs = []
     for row, case in zip(rows, cases * len(LANES), strict=True):
         low, high = row['before'][role], row['after'][role]
-        count = expected_questions(case).total()
-        for attempt in range(count):
+        for attempt, request in enumerate(question_sequence(case)):
             if cursor+2 > len(packets):
-                raise ValueError('missing private authority exchange')
+                raise ValueError('missing forwarding authority exchange')
             (start, query), (end, reply) = packets[cursor:cursor+2]
             cursor += 2
             if not low <= start < end or end+16+len(reply) > high:
-                raise ValueError('private authority exchange outside case')
+                raise ValueError('forwarding authority exchange outside case')
+            if query[36:38]+query[44:] != request:
+                raise ValueError('unexpected forwarding request order')
             question = query[54:-11]
-            flags = b'\x84\x00' if query[36:38] == struct.pack('!H', 15455) else b'\x85\x00'
             if (query[26:30] != SOURCE or reply[26:30] != AUTHORITY or
-                    reply[34:38] != query[36:38]+query[34:36] or reply[42:44] != query[42:44] or
-                    reply[44:48] != flags+b'\x00\x01' or not reply[54:].startswith(question)):
-                raise ValueError('unmatched private authority reply')
+                    reply[34:38] != query[36:38]+query[34:36] or reply[42:44] != query[42:44]):
+                raise ValueError('unmatched forwarding authority reply')
             name = case['qname']
             if case['rcode'] == 'CNAME' and attempt:
                 name = 'target.public.test.'
-            if name.endswith(('.public.test.', '.home.arpa.')) and reply[44:] != unsigned_private_reply(case, name):
-                raise ValueError('unexpected unsigned private authority reply')
+            if name.endswith('.secure.test.'):
+                expected = signed.get(question)
+            else:
+                expected = unsigned_private_reply(case, name)
+            if not expected or not reply[54:].startswith(question) or reply[44:] != expected:
+                raise ValueError('unexpected forwarding authority reply')
             pairs.append((query, reply))
     if cursor != len(packets):
-        raise ValueError('extra private authority traffic')
+        raise ValueError('extra forwarding authority traffic')
     return pairs
 
 
@@ -825,37 +843,37 @@ PARENT_REPLIES = {
 }
 
 
-def privacy_replies(work, report, rotated):
+def signed_replies(work, report, rotated=False, *, forwarding=False):
     # Render only the pinned fixture records. The Go analyzer separately
     # verifies client answers and the child A during both trust faults.
     def read(name):
         raw = access_evidence_bytes(work / 'data' / name)
         if hashlib.sha256(raw).hexdigest() != report['inputs'][name]:
-            raise ValueError('changed privacy fixture')
+            raise ValueError('changed signed fixture')
         return raw.decode('ascii')
 
     zone = read('next.zone' if rotated else 'secure.zone').splitlines()
     anchor = read('next-anchor' if rotated else 'anchor').strip()
     if (len(anchor.split()) != 8 or not anchor.startswith('secure.test. 3600 IN DNSKEY 257 3 15 ') or
             zone.count(anchor) != 1):
-        raise ValueError('privacy DNSKEY differs from anchor')
+        raise ValueError('fixture DNSKEY differs from anchor')
     key = base64.b64decode(anchor.split()[-1], validate=True)
     if len(key) != 32:
-        raise ValueError('invalid privacy DNSKEY')
+        raise ValueError('invalid fixture DNSKEY')
 
     def signed(owner, name, kind, code, data):
         prefix = f'{name} 3600 IN RRSIG {kind} 15 '
         fields, = [line[len(prefix):].split() for line in zone if line.startswith(prefix)]
         labels, ttl, expires, starts, tag, signer, signature = fields
         if signer != 'secure.test.' or ttl != '3600' or labels != str(name.count('.')):
-            raise ValueError('unexpected privacy signature fields')
+            raise ValueError('unexpected fixture signature fields')
         times = [calendar.timegm(time.strptime(t, '%Y%m%d%H%M%S')) for t in (expires, starts)]
         if not all(0 <= t < 2**32 for t in times) or not 0 <= int(tag) < 2**16:
-            raise ValueError('invalid privacy signature time or key tag')
+            raise ValueError('invalid fixture signature time or key tag')
         sig = struct.pack('!HBBIIIH', code, 15, int(labels), 3600, *times, int(tag))
         sig += b'\x06secure\x04test\0' + base64.b64decode(signature, validate=True)
         if len(sig) != 95:
-            raise ValueError('invalid privacy signature length')
+            raise ValueError('invalid fixture signature length')
 
         def rr(number, body):
             return struct.pack('!HHHIH', 0xc000 | owner, number, 1, 3600, len(body)) + body
@@ -863,10 +881,40 @@ def privacy_replies(work, report, rotated):
         return rr(code, data) + rr(46, sig)
 
     opt = bytes.fromhex('00002904d0000080000000')
+    dnskey = ZONE_KEY + signed(12, 'secure.test.', 'DNSKEY', 48, b'\x01\x01\x03\x0f'+key) + opt
+    if forwarding:
+        # The forwarder requests recursion. NSD echoes RD even on
+        # retries with CD. The pinned signed A owners are one label
+        # below secure.test. The NS target follows the A and RRSIG.
+        replies = {ZONE_KEY: bytes.fromhex('85000001000200000001') + dnskey}
+        hosts = {'load01': '192.0.2.1', 'load03': '192.0.2.3'}
+        if report['mode'] == 'private':
+            hosts.update(local='10.58.4.9', office='10.58.4.9')
+            question = upstream_question('local.secure.test.', 43)
+            soa = (b'\x02ns\xc0\x12\x0ahostmaster\xc0\x12' +
+                   struct.pack('!5I', 2026100801, 60, 60, 86400, 3600))
+            nsec = b'\x02ns\x06secure\x04test\0'+bytes.fromhex('0006400000000003')
+            replies[question] = (bytes.fromhex('85000001000000040001') + question +
+                                 signed(18, 'secure.test.', 'SOA', 6, soa) +
+                                 signed(12, 'local.secure.test.', 'NSEC', 47, nsec) + opt)
+        else:
+            hosts['load02'] = '192.0.2.2'
+        for label, address in hosts.items():
+            name = label+'.secure.test.'
+            question = upstream_question(name, 1)
+            if zone.count(f'{name} 3600 IN A {address}') != 1:
+                raise ValueError('unexpected forwarding address')
+            suffix = 13+len(label)
+            wire = bytes.fromhex('85000001000200020003')+question
+            wire += signed(12, name, 'A', 1, ipaddress.ip_address(address).packed)
+            ns_offset = 2+len(wire)+12
+            wire += signed(suffix, 'secure.test.', 'NS', 2, b'\x02ns'+struct.pack('!H', 0xc000 | suffix))
+            wire += signed(ns_offset, 'ns.secure.test.', 'A', 1, bytes([192, 0, 2, 53]))
+            replies[question] = wire+opt
+        return replies
     replies = {q: bytes.fromhex(header)+q+bytes.fromhex(body)+opt
                for q, (header, body) in PARENT_REPLIES.items()}
-    replies[ZONE_KEY] = (bytes.fromhex('84000001000200000001') + ZONE_KEY +
-                         signed(12, 'secure.test.', 'DNSKEY', 48, b'\x01\x01\x03\x0f'+key) + opt)
+    replies[ZONE_KEY] = bytes.fromhex('84000001000200000001') + dnskey
     # Compression pointers refer to the question, its zone suffix and
     # the ns label in the authority section of the fixed A response.
     replies[HOST_A] = (bytes.fromhex('84000001000200020003') + HOST_A +
@@ -1004,7 +1052,9 @@ def check_sensors(work, report, cases):
     views = []
     exchanges = []
     if report.get('mode') == 'privacy':
-        generations = [privacy_replies(work, report, rotated) for rotated in (False, True)]
+        generations = [signed_replies(work, report, rotated) for rotated in (False, True)]
+    elif report.get('mode') in ('patched', 'private'):
+        signed = signed_replies(work, report, forwarding=True)
     for role in SENSORS:
         root = work / role
         native, pin, log_pin = read_sensor(root, 'native', report['exports'][role])
@@ -1017,8 +1067,8 @@ def check_sensors(work, report, cases):
         if report['captures']['upstream'][field] != link:
             raise ValueError('link capture changed')
         traffic = attribute(records, size, report['observations'], cases, role)
-        if report.get('mode') == 'private':
-            exchanges.append(private_exchanges(records, report['observations'], cases, role))
+        if report.get('mode') in ('patched', 'private'):
+            exchanges.append(forward_exchanges(records, report['observations'], cases, role, signed))
         elif report.get('mode') == 'privacy':
             exchanges.append(privacy_exchanges(records, report['observations'], role, generations))
         assigned = sum(traffic.values(), Counter())

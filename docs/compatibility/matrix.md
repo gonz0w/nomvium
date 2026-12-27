@@ -81,6 +81,14 @@ per-connection leaf or resumption readings. Fresh native observation is pending.
 Product management reachability, tunnel policy, bootstrap and complete
 plaintext fallback coverage remain unqualified.
 
+## Forwarding authority responses
+
+[Authority reply replay](../testing/openbsd80-scope.md#forwarding-authority-replies)
+matched 464 pairs across both ends of four retained patched runs,
+including local PTR answers, negative SOAs and signed private-address
+retries. This covers the synthetic NSD format. Fresh native qualification
+and broader containment acceptance remain open.
+
 ## Patched forwarding resolver evidence
 
 [Resolver replay](../testing/openbsd80-scope.md#patched-forwarding-resolver-replay)

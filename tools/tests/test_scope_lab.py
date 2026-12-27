@@ -1193,6 +1193,86 @@ class ScopeLab(unittest.TestCase):
             with self.assertRaises(ValueError):
                 LAB.authority_answers(bad, rows, [case])
 
+    def test_local_forwarding_replies(self):
+        cases = {c['case']: c for c in LAB.csv.DictReader(LAB.MATRIX.read_text().splitlines())}
+        for name, kind, flags, body in [
+                ('private-ptr', 12, '84000001000100010002',
+                 'c00c000c000100000000000e066c6f6164303104686f6d65c021c00e00020001000000000005026e73c00e'
+                 'c05100010001000000000004c6336435'),
+                ('forward-miss', 1, '84030001000000010001',
+                 'c01900060001000000000026026e73c0190a686f73746d6173746572c01978c3d8410000003c0000003c0001518000000000'),
+                ('reverse-miss', 12, '84030001000000010001',
+                 'c01000060001000000000026026e73c0100a686f73746d6173746572c01078c3d8410000003c0000003c0001518000000000')]:
+            case = cases[name]
+            wire = bytes.fromhex(flags)+LAB.upstream_question(case['qname'], kind)
+            wire += bytes.fromhex(body+'00002904d0000080000000')
+            self.assertEqual(LAB.unsigned_private_reply(case, case['qname']), wire)
+
+    def test_forward_signed_replies(self):
+        with tempfile.TemporaryDirectory() as d:
+            work = Path(d)
+            data = work / 'data'
+            data.mkdir()
+            anchor = 'secure.test. 3600 IN DNSKEY 257 3 15 '+base64.b64encode(bytes(32)).decode()
+            (data / 'anchor').write_text(anchor+'\n')
+            lines = [anchor]
+            records = [('secure.test.', 'DNSKEY'), ('secure.test.', 'SOA'), ('secure.test.', 'NS'),
+                       ('ns.secure.test.', 'A'), ('local.secure.test.', 'NSEC')]
+            for label, address in [('load01', '192.0.2.1'), ('load02', '192.0.2.2'), ('load03', '192.0.2.3'),
+                                   ('local', '10.58.4.9'), ('office', '10.58.4.9')]:
+                lines.append(f'{label}.secure.test. 3600 IN A {address}')
+                records.append((label+'.secure.test.', 'A'))
+            for i, (name, kind) in enumerate(records, 1):
+                sig = base64.b64encode(bytes([i])*64).decode()
+                lines.append(f'{name} 3600 IN RRSIG {kind} 15 {name.count(".")} 3600 '
+                             f'20261227000000 20261224000000 7 secure.test. {sig}')
+            (data / 'secure.zone').write_text('\n'.join(lines)+'\n')
+            report = dict(mode='patched', inputs={p.name: LAB.digest(p) for p in data.iterdir()})
+            fixed = LAB.signed_replies(work, report, forwarding=True)
+            self.assertEqual(len(fixed), 4)
+            self.assertEqual(fixed[LAB.ZONE_KEY][:10], bytes.fromhex('85000001000200000001'))
+            self.assertEqual(fixed[LAB.HOST_A][-75:-11], b'\x04'*64)
+            report['mode'] = 'private'
+            signed = LAB.signed_replies(work, report, forwarding=True)
+            self.assertEqual(len(signed), 6)
+            ds = LAB.upstream_question('local.secure.test.', 43)
+            self.assertEqual(signed[ds][:10], bytes.fromhex('85000001000000040001'))
+            self.assertEqual(signed[ds][-75:-11], b'\x05'*64)
+            self.assertIn(bytes.fromhex('0006400000000003'), signed[ds])
+            self.assertNotIn(ds, fixed)
+            self.assertNotIn(LAB.upstream_question('load02.secure.test.', 1), signed)
+
+        path = LAB.scope_profile({'mode': 'private'})[0]
+        case, = [c for c in LAB.csv.DictReader(path.read_text().splitlines()) if c['case'] == 'signed']
+        with mock.patch.object(LAB, 'LANES', ('udp4',)):
+            requests, rows, _ = self.upstream_records([case])
+            requests.insert(2, requests.pop())
+            packets = []
+            for _, request in requests:
+                wire = request[42:44]+signed[request[54:-11]]
+                reply = request[:26]+LAB.AUTHORITY+LAB.SOURCE+request[36:38]+request[34:36]
+                reply += struct.pack('!HH', len(wire)+8, 0)+wire
+                packets.extend([request, reply[:16]+struct.pack('!H', len(reply)-14)+reply[18:]])
+
+            def check(frames):
+                records, offset = [], 24
+                for frame in frames:
+                    records.append((offset, frame))
+                    offset += 16+len(frame)
+                rows[0]['after']['resolver'] = offset
+                LAB.attribute(records, offset, rows, [case], 'resolver')
+                return LAB.forward_exchanges(records, rows, [case], 'resolver', signed)
+
+            self.assertEqual(len(check(packets)), 13)
+            with self.assertRaisesRegex(ValueError, 'request order'):
+                check(packets[:4]+packets[6:]+packets[4:6])
+            for i in range(1, len(packets), 2):
+                for index in (44, 60, -76, -12, -1):
+                    bad = bytearray(packets[i])
+                    bad[index] ^= 1
+                    with self.assertRaises(ValueError):
+                        check(packets[:i]+[bytes(bad)]+packets[i+1:])
+
     def test_unsigned_private_ipv6(self):
         path = LAB.scope_profile({'mode': 'private'})[0]
         cases = {c['case']: c for c in LAB.csv.DictReader(path.read_text().splitlines())}
@@ -1243,7 +1323,7 @@ class ScopeLab(unittest.TestCase):
         def check(packets, cut=0):
             records, rows, offset = sample(packets, cut)
             LAB.attribute(records, offset, rows, [case], 'resolver')
-            return LAB.private_exchanges(records, rows, [case], 'resolver')
+            return LAB.forward_exchanges(records, rows, [case], 'resolver', {})
 
         self.assertEqual(len(check(frames)), 12)
         for bad in (frames[:-1], frames+[frames[-1]], frames[2:]+frames[:2],
@@ -1269,7 +1349,8 @@ class ScopeLab(unittest.TestCase):
         report = dict(mode='private', observations=rows, exports=dict.fromkeys(LAB.SENSORS),
                       captures={'upstream': {'resolver_sha256': 'a', 'peer_sha256': 'b'}})
         for other in (records, swapped):
-            with mock.patch.object(LAB, 'read_sensor', return_value=(records[::2], 'pin', 'log')), \
+            with mock.patch.object(LAB, 'signed_replies', return_value={}), \
+                    mock.patch.object(LAB, 'read_sensor', return_value=(records[::2], 'pin', 'log')), \
                     mock.patch.object(LAB, 'packet_records', side_effect=[(records, 'a', size), (other, 'b', size)]):
                 if other is records:
                     LAB.check_sensors(Path('.'), report, [case])
@@ -1904,7 +1985,7 @@ class ScopeLab(unittest.TestCase):
                                        ('next.zone' if rotated else 'secure.zone', '\n'.join(lines))]:
                     (data / filename).write_text(body+'\n')
                     report['inputs'][filename] = LAB.digest(data / filename)
-                replies = LAB.privacy_replies(work, report, rotated)
+                replies = LAB.signed_replies(work, report, rotated)
                 generations.append(replies)
                 self.assertEqual([len(replies[q])+2 for q in (LAB.REFERRAL, LAB.CHILD_A, LAB.CHILD_AAAA,
                                                               LAB.HOST_A, LAB.ZONE_KEY)], [76, 88, 89, 417, 195])
@@ -1913,11 +1994,11 @@ class ScopeLab(unittest.TestCase):
             for q in generations[0]:
                 self.assertEqual(generations[0][q] == generations[1][q], q in LAB.PARENT_REPLIES)
             (data / 'next-anchor').write_bytes((data / 'anchor').read_bytes())
-            with self.assertRaisesRegex(ValueError, 'changed privacy'):
-                LAB.privacy_replies(work, report, True)
+            with self.assertRaisesRegex(ValueError, 'changed signed'):
+                LAB.signed_replies(work, report, True)
             report['inputs']['next-anchor'] = LAB.digest(data / 'next-anchor')
             with self.assertRaisesRegex(ValueError, 'differs from anchor'):
-                LAB.privacy_replies(work, report, True)
+                LAB.signed_replies(work, report, True)
 
     def test_privacy_exchange_order(self):
         # Use short stand-ins for the separately tested reply templates.
