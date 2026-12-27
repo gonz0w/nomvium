@@ -48,15 +48,16 @@ install)
         install -m 0555 /root/channel-test stage/usr/local/libexec/nomvium-lab-consumer
         printf '%s\n' '@owner root' '@group wheel' '@mode 0555' 'libexec/nomvium-lab-consumer' > PLIST
         echo 'Disposable setup process test' > DESCR
+        archive=nomvium-lab-0.0.0.tgz
         pkg_create -B /root/native-package/stage -p /usr/local -d DESCR -f PLIST \
             -D COMMENT='Disposable setup process test' -D FULLPKGPATH=local/nomvium-lab \
-            -D PORTSDIR=/usr/ports /root/native-package/nomvium-lab-0.0.0
-        echo NV_PACKAGE_CREATED
+            -D PORTSDIR=/usr/ports "/root/native-package/$archive"
+        [ -s "$archive" ]
+        printf '\nNV_PACKAGE_CREATED\n'
         pub=/etc/signify/nomvium-lab-pkg.pub
         [ ! -e "$pub" ] && [ ! -L "$pub" ] || exit 1
         signify -G -n -p "$pub" -s nomvium-lab-pkg.sec
         mkdir signed
-        archive=nomvium-lab-0.0.0.tgz
         signify -zS -s nomvium-lab-pkg.sec -m "$archive" -x "signed/$archive"
         rm nomvium-lab-pkg.sec
         signify -zV -p "$pub" -x "signed/$archive" -m /dev/null
@@ -64,7 +65,7 @@ install)
         pkg_add -I "/root/native-package/signed/$archive"
         rm "$pub"
         cmp -s /root/channel-test /usr/local/libexec/nomvium-lab-consumer
-        echo NV_PACKAGE_INSTALLED
+        printf '\nNV_PACKAGE_INSTALLED\n'
     )
     install -m 0500 /mnt2/recovery-test /root/recovery-test
     install -m 0500 /mnt2/filter80-boot.sh /etc/rc.local

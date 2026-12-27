@@ -194,3 +194,11 @@ with the same package member and root. Require a deliberately incorrect
 setup digest to fail before any grant. Preserve prior media-free boots,
 DNS, recovery, runtime, cleanup and ledger checks. A stock setup function
 test cannot admit production deployment or establish RAMDISK_CD custody.
+
+Signed `b440843` passed full verification and independent source review.
+The native pkg_create completed, then signify could not find the archive
+with the expected .tgz suffix. The OpenBSD 8.0 PkgCreate module uses the
+supplied output name verbatim for a new package. Teardown passed, the
+sealed base was unchanged and the failed clone was retired. Report SHA-256
+`d73a834eec2b233a9419643a7793ac0c3a51b83672976228b23bd2ff51076497`.
+Supply the complete archive filename and check nonempty output before signing.

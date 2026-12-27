@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # Appliance-local completion patch; no maintained Unbound fork is selected.
-PACKAGE= nomvium-nsd-4.15.2p0
+PACKAGE= nomvium-nsd-4.15.2p0.tgz
 ROOT= ${.CURDIR}/../../..
 WORK= ${.CURDIR}/.source-package
 STAGE= ${WORK}/root
@@ -36,3 +36,4 @@ source-package:
 	if ! printf '%s\n' "$$c" | grep -Eq '^c\.[0-9]+\.[0-9]+$$' || ! printf '%s\n' "$$crypto" | grep -Eq '^crypto\.[0-9]+\.[0-9]+$$' || ! printf '%s\n' "$$ssl" | grep -Eq '^ssl\.[0-9]+\.[0-9]+$$'; then exit 77; fi; \
 	python3 '${ROOT}/packaging/openbsd/check-stage.py' PLIST '${STAGE}'; \
 	pkg_create -B '${STAGE}' -p /usr/local -d DESCR -f PLIST -W "$$c" -W "$$crypto" -W "$$ssl" -D COMMENT='Nomvium appliance-local NSD completion source' -D FULLPKGPATH=local/nomvium-nsd -D PORTSDIR=/usr/ports '${WORK}/${PACKAGE}'
+	@test -s '${WORK}/${PACKAGE}'
