@@ -1604,6 +1604,26 @@ class ScopeLab(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'receipt'):
                 LAB.verify_dnskeys(Path('.'), report, pairs)
 
+    def test_scope_signed_answers(self):
+        report = dict(mode='privacy', interval=['start', 'end'], inputs={'anchor': 'first', 'next-anchor': 'next'})
+        generations = [{LAB.HOST_A: value, LAB.ZONE_KEY: b'key', LAB.REFERRAL: b'parent'} for value in (b'a', b'b')]
+        windows = [([], [bytes(44)+value]*n) for value, n in ((b'a', 8), (b'b', 24))]
+
+        def receipt(*args, data):
+            return LAB.hashlib.sha256(data).hexdigest().encode()+b'\n'
+
+        with mock.patch.object(LAB, 'command', side_effect=receipt) as run:
+            result = LAB.verify_signed_answers(Path('.'), report, windows, generations)
+            self.assertEqual([sum(v['replies_by_sha256'].values()) for v in result.values()], [8, 24])
+            self.assertEqual([c.args[-3] for c in run.call_args_list], ['first', 'next'])
+            self.assertEqual([c.kwargs['data'] for c in run.call_args_list], [b'\0\0a', b'\0\0b'])
+            for bad in (windows[:1], windows+windows, windows[1:]*2):
+                with self.assertRaisesRegex(ValueError, 'inventory'):
+                    LAB.verify_signed_answers(Path('.'), report, bad, generations)
+        with mock.patch.object(LAB, 'command', return_value=b'wrong'):
+            with self.assertRaisesRegex(ValueError, 'receipt'):
+                LAB.verify_signed_answers(Path('.'), report, windows, generations)
+
     def test_forward_signed_replies(self):
         with tempfile.TemporaryDirectory() as d:
             work = Path(d)
@@ -1757,7 +1777,8 @@ class ScopeLab(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'record boundary'):
                     LAB.check_upstream_frames(records, size, native, [row], 'resolver')
         for other in (records, swapped):
-            with mock.patch.object(LAB, 'verify_dnskeys', return_value={}) as verify, \
+            with mock.patch.object(LAB, 'verify_signed_answers', return_value={}) as signed_check, \
+                    mock.patch.object(LAB, 'verify_dnskeys', return_value={}) as verify, \
                     mock.patch.object(LAB, 'signed_replies', return_value={}), \
                     mock.patch.object(LAB, 'read_sensor', side_effect=[(v[::2], 'pin', 'log')
                                                                       for v in (records, other)]), \
@@ -1765,6 +1786,7 @@ class ScopeLab(unittest.TestCase):
                 if other is records:
                     LAB.check_sensors(Path('.'), report, [case])
                     verify.assert_called_once()
+                    signed_check.assert_called_once()
                 else:
                     with self.assertRaisesRegex(ValueError, 'exchanges disagree'):
                         LAB.check_sensors(Path('.'), report, [case])
