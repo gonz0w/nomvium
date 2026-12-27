@@ -81,6 +81,13 @@ per-connection leaf or resumption readings. Fresh native observation is pending.
 Product management reachability, tunnel policy, bootstrap and complete
 plaintext fallback coverage remain unqualified.
 
+## Client connection evidence
+
+[Complete connection replay](../testing/openbsd80-scope.md#complete-client-connections)
+matched 1,584 frames at the resolver listener and both ends of the client
+links in six retained patched runs. This covers one TCP layout and one
+UDP exchange per case. Fresh native transport qualification remains open.
+
 ## Forwarding authority responses
 
 [Authority reply replay](../testing/openbsd80-scope.md#forwarding-authority-replies)

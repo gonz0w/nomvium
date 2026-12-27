@@ -613,6 +613,33 @@ Offline replay matched 48 exchanges and 36 outbound queries. All 16
 snapshots passed with at least 3599 seconds remaining on the warm records.
 All four supervisors confirmed teardown.
 
+## Complete client connections
+
+For the patched fixed, private-address and recursive profiles, compare
+ordered client traffic on both ends of the allowed and denied links.
+Exclude recognized link setup traffic. Require resolver file barriers
+on complete record boundaries and assign each DNS frame to one case.
+For UDP require just the question and reply. For TCP check the three-way
+handshake, both payloads, both FINs and their acknowledgements, including
+endpoint direction and sequence arithmetic. Keep the encrypted access
+profile's separate port 8953 controls.
+
+Match every frame in order to the resolver listener capture, including
+the handshake and teardown. Require each timestamp to fall inside its
+case with the same two-tick margin used for message replay. Compare
+incoming frames byte for byte. For resolver transmissions ignore only
+the IPv4 header checksum and UDP or TCP checksum fields because of
+offload. Both virtual link captures must still agree exactly. Retain
+the separate payload, timing, drop and signature checks.
+
+Offline replay matched 1,584 frames across 144 UDP and 144 TCP exchanges
+from six retained runs. Replay rejected 7,200 individual omissions,
+duplicates, timestamp or byte changes, including inbound checksum changes.
+It accepted transport checksum substitutions on all 720 outbound frames.
+These checks cover one connection layout on the fixture. Preserve
+retransmissions or different segmentation for review. Fresh native
+qualification remains open.
+
 ## Client path and TTL checks
 
 At each command barrier the controller records offsets in the resolver's
