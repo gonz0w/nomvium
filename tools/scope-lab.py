@@ -534,10 +534,14 @@ def check_control_pair(probe, reset, lane, prefix):
         raise ValueError('wrong control path')
 
 
+# SYN, SYN-ACK, ACK, question, answer, then each FIN and its ACK.
+CLIENT_TCP = ((0, 2), (1, 18), (0, 16), (0, 24), (1, 24), (0, 17), (1, 16), (1, 17), (0, 16))
+
+
 def check_client_tcp(frames, lane):
     # Pinned client uses a fresh connection, one write and one reply.
     # Each caller has already validated the IP and transport header lengths.
-    if len(frames) != 9:
+    if len(frames) != len(CLIENT_TCP):
         raise ValueError('incomplete client TCP exchange')
     if lane == 'tcp4':
         family, protocol, start, endpoints = b'\x08\x00', 23, 34, '!4s4sHH'
@@ -549,9 +553,7 @@ def check_client_tcp(frames, lane):
     client, resolver, port, service = struct.unpack_from(endpoints, frames[0], address)
     paths = [(client, resolver, port, service), (resolver, client, service, port)]
     seq = [0, 0]
-    # SYN, SYN-ACK, ACK, question, answer, then each FIN and its ACK.
-    schedule = [(0, 2), (1, 18), (0, 16), (0, 24), (1, 24), (0, 17), (1, 16), (1, 17), (0, 16)]
-    for frame, (side, flags) in zip(frames, schedule, strict=True):
+    for frame, (side, flags) in zip(frames, CLIENT_TCP, strict=True):
         if struct.unpack_from(endpoints, frame, address) != paths[side]:
             raise ValueError('wrong client TCP endpoint')
         data = frame[start:]
@@ -565,7 +567,7 @@ def check_client_tcp(frames, lane):
         seq[side] = (number+length+bool(flags & 3)) % 2**32
 
 
-def check_access_link(work, report, role, records, size):
+def check_client_link(work, report, role, records, size, *, access):
     peer, pin, _ = packet_records(work / role / (role+'.pcap'), 65536)
     if pin != report['captures'][role]['peer_sha256']:
         raise ValueError('client peer capture drift')
@@ -573,6 +575,7 @@ def check_access_link(work, report, role, records, size):
     if [f for _, f in traffic] != [f for _, f in peer if not link_setup(f)]:
         raise ValueError('client link order mismatch')
     boundaries = {pos for pos, _ in records} | {size}
+    windows = {}
     cursor = 0
     for row in report['observations']:
         start, end = row['before'][role], row['after'][role]
@@ -587,26 +590,60 @@ def check_access_link(work, report, role, records, size):
                 raise ValueError('client traffic outside window')
             window.append(frame)
             cursor += 1
-        # The first two frames must be the control SYN and reset, validated
-        # separately against the expected prefix and acknowledgement.
+        # Only access cases start with a separate control SYN and reset.
+        if access:
+            window = window[2:]
         if row['lane'].startswith('tcp'):
-            check_client_tcp(window[2:], row['lane'])
-        elif len(window) != 4:
+            check_client_tcp(window, row['lane'])
+        elif len(window) != 2:
             raise ValueError('unexpected UDP client window')
+        windows[row['lane'], row['case']] = window
     if cursor != len(traffic):
         raise ValueError('trailing client traffic')
+    return windows
+
+
+def check_listener_frames(rows, windows, listener):
+    # Each window already passed the link-level endpoint and transport
+    # checks. Only resolver transmissions can differ due to offload.
+    cursor = 0
+    for i, row in enumerate(rows):
+        lane = row['lane']
+        frames = windows[lane, row['case']]
+        end = row['end_us'] if row['case'] == 'close' else rows[i+1]['start_us']
+        directions = [side for side, _ in CLIENT_TCP] if lane.startswith('tcp') else [0, 1]
+        for outbound, frame in zip(directions, frames, strict=True):
+            if cursor == len(listener):
+                raise ValueError('missing listener frame')
+            stamp, observed = listener[cursor]
+            cursor += 1
+            if not row['start_us']+2 < stamp < end-2:
+                raise ValueError('listener frame outside case')
+            if outbound:
+                # Parse before locating checksums, even on ACK-only frames.
+                client_payload(observed, row['role'])
+                if link_setup(observed):
+                    raise ValueError('unexpected listener setup frame')
+                observed = frame_identity(observed)
+                frame = frame_identity(frame)
+            if observed != frame:
+                raise ValueError('listener frame differs from client link')
+    if cursor != len(listener):
+        raise ValueError('trailing listener frames')
 
 
 def check_client_paths(work, report):
-    messages = {}
+    messages, windows = {}, {}
+    access = report.get('mode') == 'access'
+    paired = report.get('mode') in ('patched', 'private', 'privacy')
     for role in ('allowed', 'denied'):
         records, pin, size = packet_records(work / 'resolver' / (role+'.pcap'), 65536)
         if pin != report['captures'][role]['resolver_sha256']:
             raise ValueError('client capture drift')
         packets = [(offset, offset+16+len(f), p) for offset, f in records
-                   if (p := client_payload(f, role, report.get('mode') == 'access')) is not None]
-        if report.get('mode') == 'access':
-            check_access_link(work, report, role, records, size)
+                   if (p := client_payload(f, role, access)) is not None]
+        if access or paired:
+            windows.update(check_client_link(work, report, role, records, size, access=access))
         cursor, previous = 0, 24
         for row in report['observations']:
             start, end = row['before'][role], row['after'][role]
@@ -615,7 +652,6 @@ def check_client_paths(work, report):
             previous = end
             if row['role'] != role:
                 continue
-            access = report.get('mode') == 'access'
             if access:
                 prefix = PREFIX[row['case']] if row['case'] in ('guest', 'wan', 'vpn') else PREFIX['lan']
                 pair = packets[cursor:cursor+2]
@@ -643,6 +679,9 @@ def check_client_paths(work, report):
             row['client_port'] = port
         if cursor != len(packets):
             raise ValueError('extra client message')
+    if paired:
+        listener, _, _ = read_sensor(work / 'resolver', 'listener', report['exports']['listener'])
+        check_listener_frames(report['observations'], windows, listener)
     # Rebuild the analyzer's length-prefixed digest from the actual packets.
     hashes = {lane: hashlib.sha256() for lane in LANES}
     for row in report['observations']:
@@ -2741,8 +2780,8 @@ def check_plain_window(frames, row):
     return directions
 
 
-def plain_frame_identity(frame):
-    # Called only after check_plain_window validates the complete IP and
+def frame_identity(frame):
+    # Called only after the respective parser validates the IP and
     # transport headers. Guest checksum offload can change these fields.
     data = bytearray(frame)
     if frame[12:14] == b'\x08\x00':
@@ -2778,7 +2817,7 @@ def check_plain_sensors(work, report, controls):
                 cursor += 1
             observed = check_plain_window(frames, row)
             for native, link in zip(observed, expected, strict=True):
-                if list(map(plain_frame_identity, native)) != list(map(plain_frame_identity, link)):
+                if list(map(frame_identity, native)) != list(map(frame_identity, link)):
                     raise ValueError('guest and link plaintext observations differ')
         if cursor != len(records):
             raise ValueError('plaintext after final guest control')
