@@ -155,7 +155,7 @@ sha256 -c /root/fixture.sha256
 echo NV_FILES_OK
 if "$bin/nomvium-setup"; then exit 1; else [ "$?" = 77 ]; fi
 if [ "$1" = placed ]; then
-    /root/channel-test -test.run '^TestSetupChannel$' -test.v -test.timeout 60s
+    /root/channel-test -test.run '^Test(SetupChannel|OriginalEndpoint|ConsoleMustMatchLaunch)$' -test.v -test.timeout 60s
     /root/recovery-test -test.run '^TestNativeSeedInterruption$' -test.v -test.timeout 60s
     sha256 /root/nomvium-recovery-lab/var/db/nomvium-filter/filter.state > /root/interrupted.sha256
     cat /root/interrupted.sha256

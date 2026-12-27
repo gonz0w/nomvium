@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Three cold, NIC-free boots of one private OpenBSD filter research disk."""
+from contextlib import contextmanager
 import hashlib
 import importlib.util
 import json
@@ -43,7 +44,8 @@ def observations(output, cold):
     if text.splitlines().count(phase) != 1 or text.index(phase) > text.index('NV_FILES_OK'):
         raise ValueError('missing boot or media proof')
     required = (['TestNativeRecoveryRefusal', 'TestNativeCleanRestart'] if cold else
-                ['TestSetupChannel', 'TestNativeSeedInterruption', 'TestNativeFirstLoad'])
+                ['TestSetupChannel', 'TestOriginalEndpoint', 'TestConsoleMustMatchLaunch',
+                 'TestNativeSeedInterruption', 'TestNativeFirstLoad'])
     for test in required:
         if text.count('--- PASS: ' + test + ' (') != 1:
             raise ValueError('missing native test')
@@ -146,10 +148,15 @@ def media(work, report):
                             'CGO_ENABLED': '0', 'GOAMD64': 'v1'}, timeout=120)
     for name, package, tags in [('channel-test', './cmd/nomvium-setup', ['-tags=nomvium_recovery_lab']),
                                 ('recovery-test', './internal/adminauth', ['-tags=nomvium_recovery_lab'])]:
+        if name == 'channel-test':
+            key = request_nonce(report['launch_anchor'].encode('ascii')).hex()
+            tags += ['-ldflags', '-X github.com/gonz0w/nomvium/cmd/nomvium-setup.labLaunchKey=' + key]
         subprocess.run(['sh', 'tools/go.sh', 'test', '-c', '-trimpath', '-buildvcs=false',
                         *tags, '-o', stage / name, package], cwd=S.ROOT, check=True,
                        env={**os.environ, 'GOOS': 'openbsd', 'GOARCH': 'amd64',
                             'CGO_ENABLED': '0', 'GOAMD64': 'v1'}, timeout=180)
+    if report['launch_anchor'].encode('ascii') not in (stage / 'channel-test').read_bytes():
+        raise ValueError('consumer missing pinned launch key')
     data = json.loads(S.command('sh', 'tools/go.sh', 'run', './tools/filter-lab'))
     for name in ('filter-a.rpz', 'filter.catalog', 'guard.conf'):
         (stage / name).write_text(data[name], encoding='ascii')
@@ -227,7 +234,37 @@ def check_package(output):
         raise ValueError('missing or unordered native package checks')
 
 
-def bind_install(tty, work, report, runtime):
+def issuer_bytes(producer, count):
+    received = bytearray()
+    until = time.monotonic() + 10
+    while len(received) < count:
+        remaining = until - time.monotonic()
+        if remaining <= 0 or not select.select([producer.stdout], [], [], remaining)[0]:
+            raise TimeoutError('issuer response')
+        part = os.read(producer.stdout.fileno(), count - len(received))
+        if not part:
+            raise ValueError('short issuer response')
+        received.extend(part)
+    return bytes(received)
+
+
+@contextmanager
+def launch_issuer(work, report):
+    with tempfile.TemporaryDirectory(dir=work) as scratch:
+        binary = Path(scratch) / 'producer'
+        subprocess.run(['sh', 'tools/go.sh', 'build', '-trimpath', '-o', binary, './tools/filter-lab'],
+                       check=True, timeout=120, cwd=S.ROOT)
+        with subprocess.Popen([binary, 'issue'], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as producer:
+            try:
+                report['launch_anchor'] = issuer_bytes(producer, 32).hex()
+                yield producer
+            finally:
+                if producer.poll() is None:
+                    producer.kill()
+                    producer.wait(timeout=10)
+
+
+def bind_install(tty, work, report, runtime, producer):
     # The controller controls this exact single-user session. Independently
     # verify the entry before starting it or releasing the one-use key.
     identities = S.shell(tty, "(set -e; echo BIND_FILES; stat -f '%d %i' /; "
@@ -239,39 +276,30 @@ def bind_install(tty, work, report, runtime):
             or not re.fullmatch(rb'[0-9]{1,20} [0-9]{1,20}', root)):
         raise ValueError('wrong setup or target')
     assignment = binding_input(report, runtime, tuple(map(int, root.split())))
-    with tempfile.TemporaryDirectory(dir=work) as scratch:
-        binary = Path(scratch) / 'producer'
-        subprocess.run(['sh', 'tools/go.sh', 'build', '-trimpath', '-o', binary, './tools/filter-lab'],
-                       check=True, timeout=120, cwd=S.ROOT)
-        with (work / 'attempt').open('xb') as attempt:
-            attempt.write(hashlib.sha256(assignment).digest())
-            attempt.flush()
-            os.fsync(attempt.fileno())
-        with subprocess.Popen([binary, 'issue'], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as producer:
-            try:
-                producer.stdin.write(assignment)
-                producer.stdin.flush()
-                if not select.select([producer.stdout], [], [], 10)[0]:
-                    raise TimeoutError('issuer startup')
-                pin = os.read(producer.stdout.fileno(), 32)
-                if len(pin) != 32:
-                    raise ValueError('missing issuer')
-                tty.send(b"stty -echo && /root/channel-test -test.run '^TestNativeBoundInstall$' -test.v "
-                         b"-test.timeout 90s; status=$?; stty echo || exit 1; echo NV_ISSUED:$status\n")
-                initial = tty.expect(b'NV_PIN_READY\r\n', seconds=40)
-                if initial.replace(b'\r', b'').splitlines().count(b'NV_STOCK_NEGATIVE') != 1:
-                    raise ValueError('stock setup negative check missing')
-                tty.send(pin.hex().encode() + b'\n')
-                tty.expect(b'NV_CHALLENGE ', seconds=30)
-                nonce = request_nonce(tty.expect(b'\r\n'))
-                signature, _ = producer.communicate(nonce, timeout=10)
-                if producer.returncode != 0 or len(signature) != 64:
-                    raise ValueError('issuer refusal')
-                tty.send(signature.hex().encode() + b'\n')
-            finally:
-                if producer.poll() is None:
-                    producer.kill()
-                    producer.wait(timeout=10)
+    with (work / 'attempt').open('xb') as attempt:
+        attempt.write(hashlib.sha256(assignment).digest())
+        attempt.flush()
+        os.fsync(attempt.fileno())
+    tty.send(b"stty -echo && /root/channel-test -test.run '^TestNativeBoundInstall$' -test.v "
+             b"-test.timeout 90s; status=$?; stty echo || exit 1; echo NV_ISSUED:$status\n")
+    tty.expect(b'NV_LAUNCH_ENDPOINT ', seconds=20)
+    endpoint = request_nonce(tty.expect(b'\r\n'))
+    initial = tty.expect(b'NV_LAUNCH_CHALLENGE ', seconds=40)
+    if initial.replace(b'\r', b'').splitlines().count(b'NV_STOCK_NEGATIVE') != 1:
+        raise ValueError('stock setup negative check missing')
+    challenge = request_nonce(tty.expect(b'\r\n'))
+    producer.stdin.write(assignment + endpoint + challenge)
+    producer.stdin.flush()
+    reply = issuer_bytes(producer, 96)
+    tty.send(reply.hex().encode() + b'\n')
+    tty.expect(b'NV_PIN_READY\r\n', seconds=30)
+    tty.send(reply[64:].hex().encode() + b'\n')
+    tty.expect(b'NV_CHALLENGE ', seconds=30)
+    nonce = request_nonce(tty.expect(b'\r\n'))
+    signature, _ = producer.communicate(nonce, timeout=10)
+    if producer.returncode != 0 or len(signature) != 64:
+        raise ValueError('issuer refusal')
+    tty.send(signature.hex().encode() + b'\n')
     output = tty.expect(b'\r\nNV_ISSUED:', seconds=60).replace(b'\r', b'')
     if (tty.expect(b'\r\n') != b'0' or output.splitlines().count(b'NV_BOUND_COMPLETE') != 1
             or output.splitlines().count(b'NV_STOCK_POSTCHECK') != 1
@@ -279,11 +307,12 @@ def bind_install(tty, work, report, runtime):
             or output.count(b'--- PASS: TestNativeBoundInstall (') != 1):
         raise ValueError('bound installation failed')
     tty.expect(b'# ')
+    report['launch_endpoint'] = endpoint.hex()
     report['bound'] = True
     report['assignment'] = hashlib.sha256(assignment).hexdigest()
 
 
-def exercise(work, sockets, profile, report, deadline, name):
+def exercise(work, sockets, profile, report, deadline, name, producer):
     cold = name != 'install'
     log = work / name
     log.mkdir()
@@ -330,7 +359,7 @@ def exercise(work, sockets, profile, report, deadline, name):
             if output.splitlines().count(b'NV_NATIVE_INSTALLED') != int('native' in report):
                 raise ValueError('native package result mismatch')
             check_package(output)
-            bind_install(tty, work, report, owner['runtime'])
+            bind_install(tty, work, report, owner['runtime'], producer)
             output += b'\n' + S.shell(tty, '/bin/sh -e /root/filter80.sh placed', 180)
             tty.send(b'halt\n')
             tty.expect(b'The operating system has halted.', seconds=90)
@@ -377,20 +406,21 @@ def run():
     try:
         if 'LAB80_NATIVE' in os.environ:
             report['native'] = native_inputs(os.environ['LAB80_NATIVE'])
-        discs = media(work, report)
-        S.command('cp', '-c', str(base), str(disk))
-        if disk.samefile(base) or S.digest(disk) != BASE:
-            raise ValueError('clone mismatch')
-        disk.chmod(0o600)
-        for name in ('install', 'cold', 'relinked'):
-            if name == 'relinked':
-                profile = dict(profile, kernel=report['cold']['relinked_kernel'])
-            with tempfile.TemporaryDirectory(prefix='nvfilter-', dir='/private/tmp') as short:
-                exercise(work, Path(short), profile, report, deadline, name)
-            if S.digest(base) != BASE or any(S.digest(p) != pin for p, pin in discs.items()) or S.identity() != start:
-                raise ValueError('input drift')
-            if 'native' in report and S.digest(NATIVE_DISK) != report['native']['disk']:
-                raise ValueError('native input drift')
+        with launch_issuer(work, report) as producer:
+            discs = media(work, report)
+            S.command('cp', '-c', str(base), str(disk))
+            if disk.samefile(base) or S.digest(disk) != BASE:
+                raise ValueError('clone mismatch')
+            disk.chmod(0o600)
+            for name in ('install', 'cold', 'relinked'):
+                if name == 'relinked':
+                    profile = dict(profile, kernel=report['cold']['relinked_kernel'])
+                with tempfile.TemporaryDirectory(prefix='nvfilter-', dir='/private/tmp') as short:
+                    exercise(work, Path(short), profile, report, deadline, name, producer)
+                if S.digest(base) != BASE or any(S.digest(p) != pin for p, pin in discs.items()) or S.identity() != start:
+                    raise ValueError('input drift')
+                if 'native' in report and S.digest(NATIVE_DISK) != report['native']['disk']:
+                    raise ValueError('native input drift')
         if time.monotonic() >= deadline:
             raise TimeoutError('lab deadline')
         report['passed'] = True

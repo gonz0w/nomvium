@@ -200,3 +200,35 @@ prepared inputs only. The running supervisor must still acquire the
 confirmed blank target itself and retain custody through the original
 stock child, setup and final release. See the
 [component checks](../../testing/filter80.md#stock-package-phase-and-media-admission).
+
+## One-use launch provider experiment
+
+Scope this experiment to the [disposable component VM](../../testing/filter80.md#one-use-launch-proof).
+The trusted host owns the measured base clone, boot lifetime and exclusive
+serial session. It verifies the parent, setup, hook, running kernel and root
+before authorizing synthetic placement. The test parent creates and retains
+the original socket pair and root. The controller starts its issuer before
+building the test member and links only a fresh public verification key
+into that member. Neither a key from the site nor one offered by an arbitrary
+console may replace it.
+
+The measured parent commits a fresh endpoint tag digest on the private
+console before starting the hook. It delivers the tag on the original
+socket and relays one fresh consumer challenge to the host. The host
+signs the independently measured assignment, tag digest, challenge and
+second one-use controller key together. The assignment includes the fresh
+companion identity, setup and hook hashes, kernel, root device and inode
+and both recompiled seed digests. The consumer authenticates that proof on
+the same stream it will use for the target grant. Only then may it open
+the private console and require the same second key for the existing
+assignment challenge. Spend the attempt even on failure. Reject early
+rights, truncation, substituted pins, replay, loss of custody or drift.
+
+This preamble requires a cooperating original parent. Stock Bootweave
+304b6dc starts directly at G and cannot answer it. No preamble is sent to
+that supervisor. The experiment relies on the measured parent owning
+both endpoints before dispatch and on the controller excluding concurrent
+writers, console injection, cloning and rollback. A tag cannot attest an
+unknown parent or detect an arbitrary live relay. Production deployment
+requires a reviewed original launch source at the actual installer entry.
+Do not treat this experiment as management enrollment or daemon authority.

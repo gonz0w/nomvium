@@ -4,7 +4,6 @@
 package main
 
 import (
-	"crypto/ed25519"
 	"io"
 	"net"
 	"os"
@@ -34,34 +33,10 @@ func runSetup(owner *boundInstallation, until time.Time) bool {
 	if owner.endpoint == nil || owner.endpoint.Fd() != 7 {
 		return false
 	}
-	// Launch custody must be established independently before opening the
-	// private console. No setup arguments or hook output carry trust material.
-	if owner.live == nil || !owner.live() || !time.Now().Before(until) || owner.place == nil ||
-		owner.pin != nil || owner.challenge != nil {
+	if owner.provider == nil {
 		return false
 	}
-	console, err := openSetupConsole(until)
-	if err != nil {
-		return false
-	}
-	owner.pin = console.exchange("NV_PIN_READY", ed25519.PublicKeySize)
-	if owner.pin == nil {
-		_ = console.close()
-		return false
-	}
-	owner.challenge = func(n [32]byte, deadline time.Time) []byte {
-		sig := console.challenge(n, deadline)
-		if console.close() != nil {
-			return nil
-		}
-		return sig
-	}
-	ok := consume(owner.endpoint, owner, until)
-	if console.fd >= 0 {
-		_ = console.close()
-		return false
-	}
-	return ok
+	return consume(owner.endpoint, owner, until)
 }
 
 // Take the channel exactly once. No helper inherits the original descriptor.
@@ -126,6 +101,14 @@ func sameRoot(f *os.File) bool {
 // Decode even rejected messages so extra received descriptors are retired.
 func message(c *net.UnixConn) (byte, []int, error) {
 	var data [2]byte
+	n, fds, err := readControl(c, data[:])
+	if n > 1 {
+		return 0, fds, io.ErrUnexpectedEOF
+	}
+	return data[0], fds, err
+}
+
+func readControl(c *net.UnixConn, data []byte) (int, []int, error) {
 	control := make([]byte, syscall.CmsgSpace(4*16))
 	n, size, flags, _, err := c.ReadMsgUnix(data[:], control)
 	var fds []int
@@ -138,13 +121,13 @@ func message(c *net.UnixConn) (byte, []int, error) {
 		}
 		fds = append(fds, rights...)
 	}
-	if parse != nil || flags&(syscall.MSG_TRUNC|syscall.MSG_CTRUNC) != 0 || len(messages) > 1 || n > 1 || n == 0 && size != 0 {
+	if parse != nil || flags&(syscall.MSG_TRUNC|syscall.MSG_CTRUNC) != 0 || len(messages) > 1 || n == 0 && size != 0 {
 		return 0, fds, io.ErrUnexpectedEOF
 	}
 	if n == 0 && err == nil {
 		err = io.EOF
 	}
-	return data[0], fds, err
+	return n, fds, err
 }
 func receive(c *net.UnixConn, want byte, count int) (*os.File, bool) {
 	b, fds, err := message(c)

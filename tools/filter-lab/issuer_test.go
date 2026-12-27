@@ -34,12 +34,27 @@ func TestControllerIssue(t *testing.T) {
 			defer recv.Close()
 			done := make(chan bool, 1)
 			go func() { defer in.Close(); defer out.Close(); done <- issue(in, out) }()
-			if _, e := send.Write(header.Bytes()); e != nil {
+			launch := make([]byte, 32)
+			if _, e := io.ReadFull(recv, launch); e != nil {
+				t.Fatal(e)
+			}
+			endpoint := installbinding.Digest{9}
+			challenge, verifyLaunch := installbinding.LaunchChallenge(launch, a, endpoint)
+			frame := append(bytes.Clone(header.Bytes()), endpoint[:]...)
+			frame = append(frame, challenge[:]...)
+			if _, e := send.Write(frame); e != nil {
+				t.Fatal(e)
+			}
+			proof := make([]byte, 64)
+			if _, e := io.ReadFull(recv, proof); e != nil {
 				t.Fatal(e)
 			}
 			pin := make([]byte, 32)
 			if _, e := io.ReadFull(recv, pin); e != nil {
 				t.Fatal(e)
+			}
+			if !verifyLaunch(pin, proof) {
+				t.Fatal("launch mismatch")
 			}
 			want := a
 			if fault == "wrong-catalog" {

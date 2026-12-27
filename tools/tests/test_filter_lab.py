@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: BSD-3-Clause
+import os
 import runpy
+from types import SimpleNamespace
 import unittest
 from pathlib import Path
 
@@ -7,6 +9,19 @@ LAB = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'filter-lab.py'))
 
 
 class FilterLabTests(unittest.TestCase):
+    def test_launch_issuer_requires_a_complete_response(self):
+        for length in (0, 31, 32, 96):
+            read, write = os.pipe()
+            with os.fdopen(read, 'rb') as stream:
+                with os.fdopen(write, 'wb') as sink:
+                    sink.write(b'x' * length)
+                producer = SimpleNamespace(stdout=stream)
+                if length < 32:
+                    with self.assertRaises(ValueError):
+                        LAB['issuer_bytes'](producer, 32)
+                else:
+                    self.assertEqual(LAB['issuer_bytes'](producer, length), b'x' * length)
+
     def test_only_clone_persists(self):
         root = Path('/private/tmp/fixture')
         for cold in (True, False):

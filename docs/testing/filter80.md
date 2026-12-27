@@ -477,3 +477,22 @@ single-use inputs, qualify the installed owner and recovery path, then
 use freshly reviewed media and a freshly confirmed target. Require
 successful commissioning before media-free boots. Keep #177, #71 and
 #73 open.
+
+## One-use launch proof
+
+Run the [bounded provider experiment](../milestones/M2/bootweave-commissioning.md#one-use-launch-provider-experiment)
+on a fresh sealed-base clone only. Use the three-CD path with no build
+disk. The lab controller builds a private host issuer before preparing
+media. Check that the public launch pin is present in the measured test
+member. Keep the private keys in the host process only. Require the
+verified stock hook functions to reject an incorrect setup digest before
+the measured consumer starts. Require the launch proof, independent console
+challenge, G/T/C exchange, exact hook postcheck and original parent success
+in that order. Stop on any missing reply. Repeat the endpoint and console
+negative tests natively, then require the existing DNS and recovery checks
+and both media-free restarts.
+
+Only the test parent and test consumer perform the added exchange. The
+ordinary setup, publication enrollment and owner commands must still
+refuse. The earlier halted installer targets remain detached. No test
+file or grant can commission those disks.

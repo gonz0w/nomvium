@@ -1287,3 +1287,8 @@ the package registrations, archived package digests and installed setup
 digest. Bootweave reported incomplete installation or commissioning both
 times. Consumer custody, target release and unattended recovery remain
 unqualified.
+
+The [one-use launch experiment](../testing/filter80.md#one-use-launch-proof)
+requires a cooperating test parent and a host key pinned before boot.
+The stock supervisor lacks this preamble. The installed setup, account
+transition, unattended service and recovery gates stay closed.

@@ -6,15 +6,15 @@ package main
 import (
 	"bytes"
 	"context"
-
+	"crypto/rand"
 	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
-
 	"syscall"
 	"testing"
 	"time"
@@ -90,6 +90,8 @@ func installLabFile(dir, name string, data []byte, mode os.FileMode) (err error)
 
 // In the disposable lab the package owns this exact no-argument member.
 // Normal test invocations and product builds cannot select this role.
+var labLaunchKey string
+
 const labMember = "/usr/local/libexec/nomvium-lab-consumer"
 
 func TestMain(m *testing.M) {
@@ -138,7 +140,11 @@ func TestStockConsumer(t *testing.T) {
 		Setup:    artifactDigest(t, labMember, 32<<20),
 		Launcher: artifactDigest(t, "/root/stock-setup.sh", 1<<20),
 		Catalog:  sha256.Sum256(catalog), RPZ: sha256.Sum256(rpz), Device: uint64(st.Dev), Inode: uint64(st.Ino)}
-	owner := &boundInstallation{endpoint: endpoint, assignment: a, catalog: catalog, rpz: rpz}
+	anchor, e := hex.DecodeString(labLaunchKey)
+	if e != nil || len(anchor) != 32 {
+		t.Fatal("missing launch pin")
+	}
+	owner := &boundInstallation{provider: &launchProvider{anchor: anchor}, endpoint: endpoint, assignment: a, catalog: catalog, rpz: rpz}
 	// The verified lab parent holds the other endpoint. Check for a lost
 	// peer or unsolicited data without consuming any grant or acknowledgement.
 	owner.live = func() bool {
@@ -203,13 +209,47 @@ func TestNativeBoundInstall(t *testing.T) {
 	child.Stdin, child.Stdout, child.Stderr = os.Stdin, os.Stdout, os.Stderr
 	child.Env = []string{"PATH=/bin:/sbin:/usr/bin:/usr/sbin", "LC_ALL=C"}
 	child.ExtraFiles = []*os.File{root, nil, nil, nil, client}
+	var tag installbinding.Digest
+	rand.Read(tag[:])
+	fmt.Printf("NV_LAUNCH_ENDPOINT %x\n", sha256.Sum256(tag[:]))
+	if n, e := peer.Write(tag[:]); e != nil || n != len(tag) {
+		t.Fatal("endpoint tag")
+	}
 	if e := child.Start(); e != nil {
 		t.Fatal(e)
 	}
+	defer func() {
+		if child.ProcessState == nil {
+			_ = peer.Close()
+			cancel()
+			_ = child.Wait()
+			_ = root.Close()
+		}
+	}()
 	closed := client.Close()
 	var ch [1]byte
 	read := func(want byte) bool { n, e := peer.Read(ch[:]); return n == 1 && e == nil && ch[0] == want }
-	ok := closed == nil && read('G') && sameRoot(root) && syscall.Sendmsg(int(peer.Fd()), []byte("T"), syscall.UnixRights(int(root.Fd())), nil, 0) == nil && read('C') && sameRoot(root)
+	// This experimental preamble belongs only to the original test parent.
+	var challenge installbinding.Digest
+	if closed != nil || !sameRoot(root) {
+		t.Fatal("endpoint close")
+	}
+	if _, e := io.ReadFull(peer, challenge[:]); e != nil {
+		t.Fatal("no launch challenge")
+	}
+	fmt.Printf("NV_LAUNCH_CHALLENGE %x\n", challenge)
+	var line [193]byte
+	var reply [96]byte
+	if _, e := io.ReadFull(os.Stdin, line[:]); e != nil || line[192] != '\n' {
+		t.Fatal("bad launch frame")
+	}
+	if _, e := hex.Decode(reply[:], line[:192]); e != nil || !sameRoot(root) {
+		t.Fatal("bad launch proof")
+	}
+	if n, e := peer.Write(reply[:]); e != nil || n != len(reply) {
+		t.Fatal("proof delivery")
+	}
+	ok := read('G') && sameRoot(root) && syscall.Sendmsg(int(peer.Fd()), []byte("T"), syscall.UnixRights(int(root.Fd())), nil, 0) == nil && read('C') && sameRoot(root)
 	if ok {
 		n, e := peer.Write([]byte("C"))
 		ok = n == 1 && e == nil

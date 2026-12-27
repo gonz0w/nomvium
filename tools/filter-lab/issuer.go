@@ -12,6 +12,13 @@ import (
 // The host supplies measurements of its own run over private pipes. Derive
 // the two site digests from successful compiler output, never guest claims.
 func issue(in io.Reader, out io.Writer) bool {
+	launch, authorize := installbinding.LaunchIssuer()
+	if authorize == nil {
+		return false
+	}
+	if n, err := out.Write(launch); err != nil || n != len(launch) {
+		return false
+	}
 	var a installbinding.Assignment
 	for _, p := range []*installbinding.Digest{&a.Instance, &a.Kernel, &a.Setup, &a.Launcher} {
 		if _, err := io.ReadFull(in, p[:]); err != nil {
@@ -29,6 +36,19 @@ func issue(in io.Reader, out io.Writer) bool {
 	a.RPZ = sha256.Sum256([]byte(data["filter-a.rpz"]))
 	key, sign := installbinding.Issuer(a)
 	if sign == nil {
+		return false
+	}
+	var endpoint, challenge installbinding.Digest
+	for _, v := range []*installbinding.Digest{&endpoint, &challenge} {
+		if _, err := io.ReadFull(in, v[:]); err != nil {
+			return false
+		}
+	}
+	proof := authorize(a, endpoint, challenge, key)
+	if proof == nil {
+		return false
+	}
+	if n, err := out.Write(proof); err != nil || n != len(proof) {
 		return false
 	}
 	if n, err := out.Write(key); err != nil || n != len(key) {
