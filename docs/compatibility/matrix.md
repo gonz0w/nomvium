@@ -1,5 +1,15 @@
 # Compatibility and evidence
 
+## macOS development LaunchAgent
+
+The [per-user profile](../../tools/filter-preview/mac-agent.md) ran the
+merged resolver and Unbound 1.26.3 from private copies on macOS arm64.
+The initial HTTPS fetch of HaGeZi Multi LIGHT compiled 100,899 exact
+blocks. Loopback UDP and TCP returned NXDOMAIN without AD for a listed
+name and authenticated answers for example.org. The process reported
+the next check 24 hours later. This check did not span a full day or a
+logout. The Mac agent does not qualify OpenBSD service management.
+
 ## Foreground filtered resolver
 
 The [serve command](../../tools/filter-preview/README.md#serve-dns) ran on

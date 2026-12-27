@@ -99,7 +99,8 @@ and native full-feed resource/continuity qualification remain incomplete.
 [Start a foreground Unbound resolver](tools/filter-preview/README.md#serve-dns)
 on `127.0.0.1:15553`. Try the isolated example zone first or select public
 recursion with [automatically refreshed blocklists](tools/filter-preview/README.md#automatic-blocklist-updates).
-The command leaves system DNS unchanged.
+The command leaves system DNS unchanged. You can also
+[run it at Mac login](tools/filter-preview/mac-agent.md) for local development.
 
 ## Try the filter preview
 

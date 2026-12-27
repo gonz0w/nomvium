@@ -74,6 +74,10 @@ sh tools/go.sh run ./tools/filter-preview -domains sample=tools/home-protection/
 
 ## Serve DNS
 
+For a persistent per-user development instance, see
+[Run the resolver at Mac login](mac-agent.md). The LaunchAgent uses
+the same port as the foreground command. Run one at a time.
+
 Use an ordinary account and a trusted Unbound executable built with RPZ
 support and `iter-scrub-cname` (tested with 1.26.3). Supply its
 absolute path. From the checkout, run the following in one terminal. The
