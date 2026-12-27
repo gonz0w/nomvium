@@ -421,6 +421,43 @@ diagnosis. Never reuse the disk for another installation.
 - Attempt report SHA-256 `7f34ba7dc2ecb8d25c1a89cbe392b494f8a7539835f120f6ad21219493db7eb1`.
 - Partial disk SHA-256 `ac7f475fcdb66e10077c1a64709d5383605cb06e7363bb677cb019f3fba65188`.
 
+### Fresh target with a larger /usr
+
+A separate confirmation covered a second blank 16 GiB raw disk and the
+same read-only ISO on both drives. The controller ran at `4b5c7d6`,
+a documentation-only change since the first run. The first disk stayed
+detached and its digest was unchanged afterward. The same live hardware,
+media and confirmation checks passed. Logging again paused for the
+disposable password exchange. The controller recognized the sshd prompt
+before resuming logging and answering no.
+
+For this BIOS VM, choose whole-disk MBR and edit the automatic layout.
+Check partition sizes before assigning mount points. In this run the
+operator exchanged the mount points of f and j without resizing either,
+reviewed the label before writing and checked the resulting mounts.
+wd0j supplied 8,263.3 MiB for /usr and wd0f supplied 1,678.2 MiB for
+/usr/obj. Do not assume these letters or sizes on another disk.
+
+Stock extraction and kernel relinking completed. The target's /bsd
+passed `sha256 -C /var/db/kernel.SHA256 /bsd` and /usr had 5.8 GiB
+available at inspection. Bootweave again reported incomplete installation
+or commissioning. Relink failure therefore cannot explain both outcomes.
+
+The ramdisk shell showed the one-attempt marker and local FFS root
+without the asynchronous flag. Both pkg_info registrations, both staged
+package hashes, install.site, the publisher checksum list and the installed
+setup file matched the first attempt. The main package listed the setup
+path. An initial diagnostic used the wrong enrollment filename. After
+checking the package inventory, the installed nomvium-publication-enroll,
+nomvium-commission and nomvium-resolver-owner hashes matched the exact
+archive members. No product entry was manually invoked. The guest synced
+and halted, teardown passed and the ISO was unchanged. Retain this second
+partial disk separately with its marker intact.
+
+- Relinked /bsd SHA-256 `e4f56b2350d8c41e9bd8080b2892cbc056ce0003a6c5b4e7f2a8828aa9f569ca`.
+- Second report SHA-256 `2e20d39b7b54e3ea508a473a0d04e16452ec2985a71a9485969a5b35dd68e964`.
+- Second partial disk SHA-256 `d06d98eb136a55963a026cc0a1b152ddb36c676cfd49857a25d3c5653dd0f0af`.
+
 ### What the installer established
 
 The supervisor's incomplete message is observable. The menu did not
@@ -433,7 +470,7 @@ Keep the media and package observations separate from successful
 consumer custody, completion acknowledgement and target release.
 
 No partial target was booted, adopted or retried. Neither the earlier
-base-daemon checks nor this installation qualify unattended product
+base-daemon checks nor these installations qualify unattended product
 startup, guarded DNS or end-to-end recovery. Before a positive run,
 bind the original live installer to the authorized instance and
 single-use inputs, qualify the installed owner and recovery path, then
