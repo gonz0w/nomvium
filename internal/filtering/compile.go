@@ -315,6 +315,12 @@ func (p Policy) ValidateManifest(m Manifest) error {
 // override revision. Outputs are unpublished staging on failure. No native call,
 // process admission, freshness/HTTPS or durable publication is implied.
 func Compile(p Policy, m Manifest, runs []io.Reader, manual io.Reader, catalog, rpz io.Writer, generation uint32) (Candidate, error) {
+	return compileRuns(p, m, runs, manual, catalog, rpz, generation, legacyOrigin)
+}
+
+const legacyOrigin = "nomvium-rpz."
+
+func compileRuns(p Policy, m Manifest, runs []io.Reader, manual io.Reader, catalog, rpz io.Writer, generation uint32, origin string) (Candidate, error) {
 	var empty Candidate
 	if generation == 0 || manual == nil || catalog == nil || rpz == nil || len(m.Runs) != len(runs) {
 		return empty, ErrInput
@@ -341,7 +347,7 @@ func Compile(p Policy, m Manifest, runs []io.Reader, manual io.Reader, catalog, 
 		}
 		heap.Push(&feeds.heap, rr)
 	}
-	return compile(p, &feeds, manual, catalog, rpz, generation)
+	return compile(p, &feeds, manual, catalog, rpz, generation, origin)
 }
 
 type feedStream interface{ next() (string, uint8, error) }
@@ -605,10 +611,10 @@ func CompileRetained(p Policy, receipts []Receipt, expected Artifact, current, m
 	if !ok || !f.lines.canonicalLine || header+"\n" != CatalogHeader {
 		return Candidate{}, ErrInput
 	}
-	return compile(p, f, manual, catalog, rpz, generation)
+	return compile(p, f, manual, catalog, rpz, generation, legacyOrigin)
 }
 
-func compile(p Policy, feeds feedStream, manual io.Reader, catalog, rpz io.Writer, generation uint32) (Candidate, error) {
+func compile(p Policy, feeds feedStream, manual io.Reader, catalog, rpz io.Writer, generation uint32, origin string) (Candidate, error) {
 	var empty Candidate
 	mr := &manualReader{lines: newLines(manual, MaxArtifactBytes, fileBlockBytes)}
 	if _, err := mr.next(); err != nil {
@@ -618,7 +624,7 @@ func compile(p Policy, feeds feedStream, manual io.Reader, catalog, rpz io.Write
 	if err := cw.header(CatalogHeader); err != nil {
 		return empty, err
 	}
-	if err := rw.header(fmt.Sprintf("$ORIGIN nomvium-rpz.\n$TTL 60\n@ IN SOA localhost. hostmaster.localhost. ( %d 60 60 86400 60 )\n@ IN NS localhost.\n", generation)); err != nil {
+	if err := rw.header(fmt.Sprintf("$ORIGIN %s\n$TTL 60\n@ IN SOA localhost. hostmaster.localhost. ( %d 60 60 86400 60 )\n@ IN NS localhost.\n", origin, generation)); err != nil {
 		return empty, err
 	}
 	protections := p.protections()
@@ -671,7 +677,7 @@ func compile(p Policy, feeds feedStream, manual io.Reader, catalog, rpz io.Write
 		// A relative QNAME trigger is suffixed by the RPZ zone. Reject a
 		// domain that cannot fit DNS's owner limit; never emit an invalid zone
 		// or silently drop an otherwise accepted block.
-		if len(name)+len("nomvium-rpz.") > 254 {
+		if len(name)+len(origin) > 254 {
 			return empty, ErrInput
 		}
 		owner := strings.TrimSuffix(name, ".")

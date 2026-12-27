@@ -1,5 +1,14 @@
 # Compatibility and evidence
 
+## Offline VM filter seed
+
+The [OpenBSD updater data mode](../milestones/M3/OFFLINE-SEED.md) cross-builds
+for amd64 and arm64. A macOS fixture exercised the shared file handling with
+local synthetic lists, exact manual bytes, protected names, bad inputs,
+readback mismatch and refusal of a replaced file or existing destination.
+Only the tagged OpenBSD updater exposes the command. Native operation, trusted
+placement, package installation and guarded resolver startup remain unverified.
+
 ## Foreground filtered resolver
 
 The [serve command](../../tools/filter-preview/README.md#serve-dns) ran on

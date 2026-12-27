@@ -86,6 +86,13 @@ produced/verified. No package tool, native configure/build/probe or role image h
 been executed. A future native build effects packet must cover actual compiler/
 configure probes, owned process cleanup and library/package observation.
 
+## First filter data for the VM
+
+The existing source-tagged updater can [prepare an offline seed](../../docs/milestones/M3/OFFLINE-SEED.md)
+as a nonroot user. Keep the per-instance plan, feeds, manual rules and resulting
+files outside the public package. The installer still needs a trusted placement
+and guarded startup path. Management enrollment alone cannot load this data.
+
 ## Production commissioning ABI1, bounded initial stage
 
 The exact [contract](commissioning.json) is

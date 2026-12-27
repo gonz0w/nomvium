@@ -13,6 +13,10 @@ trusted merged policy and deterministic RPZ. Publication uses a separate resolve
 owner and enrollment, never the private-zone NSD grant. Installed activation
 remains refused until exact native resource, cache and settlement gates qualify.
 
+The [offline seed producer](OFFLINE-SEED.md) prepares the generation-one
+catalog, manual rules and local provenance for a stock OpenBSD VM using the
+existing nonroot updater. Trusted setup and guarded first load remain separate.
+
 The [fixed updater composition](UPDATER-OWNERSHIP.md) now connects the actual
 non-setuid entry role, private framed P/F channel, inherited write-only run files,
 original-child wait/release, protected manual read, streamed compilation/readback
