@@ -304,15 +304,7 @@ func runInitialFilterLoad(ctx context.Context, s *filterStore, control *filterSt
 	if err != nil || proof == ([32]byte{}) || seed.guard() != nil || seed.close() != nil || control.known() != nil {
 		return ErrUnavailable
 	}
-	next = *s.state
-	next.Phase, next.Slot = "Clean", seed.initial.Candidate.Slot
-	next.AckGeneration = 1
-	next.Catalog, next.RPZ = seed.initial.Candidate.Catalog, seed.initial.Candidate.RPZ
-	next.Sources = append([]filtering.Receipt(nil), seed.initial.Sources...)
-	next.AckManual = seed.initial.Manual
-	next.Settlement = hex.EncodeToString(proof[:])
-	// A local seed is not a successful HTTPS refresh. Leave both timestamps zero.
-	next.Initial = nil
+	next = initialFilterAcknowledgement(*s.state, proof)
 	if ctx.Err() != nil || s.put(next) != nil {
 		return ErrUnavailable // Guard removed, but no claimed durable ack on failure.
 	}
@@ -331,4 +323,19 @@ func RunInitialFilterPublisher(context.Context, io.Writer) error {
 		return ErrNativeQualification
 	}
 	return ErrNativeQualification
+}
+
+// This only constructs the proposed replacement. The original Loading writer
+// must still commit it after confirmed control and seed retirement.
+func initialFilterAcknowledgement(next filterState, proof [32]byte) filterState {
+	seed := next.Initial
+	next.Phase, next.Slot = "Clean", seed.Candidate.Slot
+	next.AckGeneration = 1
+	next.Catalog, next.RPZ = seed.Candidate.Catalog, seed.Candidate.RPZ
+	next.Sources = append([]filtering.Receipt(nil), seed.Sources...)
+	next.AckManual = seed.Manual
+	next.Settlement = hex.EncodeToString(proof[:])
+	// A local seed is not a successful HTTPS refresh. Leave both timestamps zero.
+	next.Initial = nil
+	return next
 }

@@ -23,7 +23,8 @@ class FilterLabTests(unittest.TestCase):
     def test_cold_requires_rejection_guard_and_exact_answers(self):
         def row(port, name, status, answer=''):
             return f'NV_QUERY {port} {name}\n;; status: {status},\n{answer}\nNV_END\n'
-        data = ('--- PASS: TestNativeRecoveryRefusal (0.01s)\nNV_RECOVERY_REFUSED\nNV_FILES_OK\nNV_REFUSED\n' +
+        data = ('NV_MULTIUSER\n--- PASS: TestNativeCleanRestart (0.02s)\n'
+                '--- PASS: TestNativeRecoveryRefusal (0.01s)\nNV_RECOVERY_REFUSED\nNV_FILES_OK\nNV_REFUSED\n' +
                 row(15455, 'ads', 'NOERROR', 'ads.lab.example. 60 IN A 192.0.2.10') +
                 row(15353, 'ads', 'REFUSED') + 'error failed to read nomvium-rpz-b.\nNV_RELOAD_REFUSED\n' +
                 row(15353, 'except', 'REFUSED') + 'NV_RETIRED\n' +
@@ -33,10 +34,28 @@ class FilterLabTests(unittest.TestCase):
                 'NV_STOPPED\n')
         check = LAB['observations']
         self.assertEqual(len(check(data.encode(), True)), 7)
-        for before, after in [('TestNativeRecoveryRefusal', 'TestOther'), ('NV_RETIRED', ''), ('NV_SLOTS_OK', ''),
+        for before, after in [('NV_MULTIUSER', ''), ('TestNativeCleanRestart', 'TestOther'),
+                              ('TestNativeRecoveryRefusal', 'TestOther'), ('NV_RETIRED', ''), ('NV_SLOTS_OK', ''),
                               ('failed to read', 'connection failed'), ('NV_RELOAD_REFUSED', ''), ('NV_STOPPED', ''),
                               ('REFUSED', 'SERVFAIL'), ('NXDOMAIN', 'NOERROR'),
                               ('192.0.2.11', '192.0.2.12'), ('15455', '15353'),
                               ('NV_END', 'NV_END\nNV_END')]:
             with self.subTest(before=before), self.assertRaises(ValueError):
                 check(data.replace(before, after, 1).encode(), True)
+
+    def test_both_ledgers_are_distinct_and_preserved(self):
+        check = LAB['check_ledgers']
+        def line(root, digit):
+            return (f'SHA256 (/root/nomvium-{root}-lab/var/db/nomvium-filter/filter.state) = '
+                    + digit * 64 + '\n').encode()
+        interrupted = line('recovery', 'a')
+        clean = line('clean', 'b')
+        before = {}
+        check(interrupted + clean, before, None)
+        check(interrupted + clean, {}, before)
+        for data in (interrupted, clean, interrupted + clean * 2, interrupted + line('clean', 'c'),
+                     line('recovery', 'd') + clean, line('recovery', 'b') + clean):
+            with self.assertRaises(ValueError):
+                check(data, {}, before)
+        with self.assertRaises(ValueError):
+            check(interrupted + line('clean', 'a'), {}, None)

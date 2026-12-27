@@ -7,7 +7,11 @@ with the pinned 304b6dc builder, an OpenBSD amd64 setup command in a
 synthetic archive and a synthetic public key. The builder accepted the
 measured member and rejected a different digest. This establishes no
 signature or native package installation. The [unattended lab](../testing/filter80.md)
-uses test-only media and a separate chroot. No private issuer is available.
+uses test-only media and separate chroots for interrupted and acknowledged
+state. Its host pin applies only to the synthetic run. The installed kernel
+and virtio disk differ from Bootweave's installer ramdisk and wd0.
+No private issuer is available. The fixed test helper sequence checks real
+control replies without qualifying installed child ownership or resources.
 
 ## OpenBSD 8.0 filter component
 

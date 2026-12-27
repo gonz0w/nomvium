@@ -19,10 +19,19 @@ install)
     mkdir /mnt3 /mnt4
     mount -t cd9660 -o ro /dev/cd1c /mnt3
     mount -t cd9660 -o ro /dev/cd2c /mnt4
-    [ "$(cat /mnt3/companion)" = 'nomvium optical control' ]
+    # A fresh controller supplies the measurement outside all three CDs.
+    # Bind both site files and this run's companion before placement.
+    check_site() {
+        [ "$(sha256 -q /mnt3/companion /mnt4/filter.catalog /mnt4/filter-a.rpz | sha256 -q)" = "$1" ]
+    }
+    swapped=$(sha256 -q /mnt3/companion /mnt4/filter-a.rpz /mnt4/filter.catalog | sha256 -q)
+    if check_site "$swapped"; then exit 1; fi
+    check_site "$2"
+    mkdir -m 0700 /root/nomvium-attempt
+    echo NV_SITE_BOUND
     [ ! -e /mnt3/filter.catalog ] && [ ! -e /mnt2/filter.catalog ]
     mkdir "$dir" /var/nsd/filter-lab
-    mkdir -m 0700 /root/nomvium-recovery-lab
+    mkdir -m 0700 /root/nomvium-recovery-lab /root/nomvium-clean-lab
     mkdir -p "$bin"
     for file in nomvium-publication-enroll nomvium-resolver-owner nomvium-setup; do
         [ ! -e "$bin/$file" ]
@@ -147,17 +156,15 @@ if [ "$1" = cold ]; then
     start_resolver
     guard
 fi
-control auth_zone_reload nomvium-rpz-a.
-control list_auth_zones > /root/zones
-cat /root/zones
-grep -Eq '^nomvium-rpz-a\.[[:space:]]serial 1([[:space:]]|$)' /root/zones
-grep -Eq '^nomvium-rpz-b\.[[:space:]]no serial$' /root/zones
-[ "$(wc -l < /root/zones)" -eq 2 ]
-echo NV_SLOTS_OK
-control rpz_enable nomvium-rpz-a.
-control flush_requestlist
-control flush_zone .
-control local_zone_remove .
+if [ "$1" = install ]; then
+    /root/recovery-test -test.run '^TestNativeFirstLoad$' -test.v -test.timeout 60s
+    sha256 /root/nomvium-clean-lab/var/db/nomvium-filter/filter.state > /root/clean.sha256
+else
+    sha256 -c /root/clean.sha256
+    /root/recovery-test -test.run '^TestNativeCleanRestart$' -test.v -test.timeout 60s
+fi
+sha256 -c /root/clean.sha256
+cat /root/clean.sha256
 query 15353 ads
 query 15353 except
 query 15353 private

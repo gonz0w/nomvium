@@ -18,9 +18,11 @@ import (
 // Each test runs alone in a new test process, never in the installed commands.
 // The lab creates an empty private directory on its disposable clone. Keep every
 // product path inside that synthetic root, even on failure.
-func enterLabRoot(t *testing.T) {
+const interruptedRoot = "/root/nomvium-recovery-lab"
+const cleanRoot = "/root/nomvium-clean-lab"
+
+func enterLabRoot(t *testing.T, root string) {
 	t.Helper()
-	const root = "/root/nomvium-recovery-lab"
 	info, err := os.Lstat(root)
 	if err != nil || info.Mode() != os.ModeDir|0700 || info.Sys().(*syscall.Stat_t).Uid != 0 || os.Geteuid() != 0 || syscall.Chroot(root) != nil || os.Chdir("/") != nil {
 		t.Fatal("private lab root")
@@ -31,7 +33,7 @@ func enterLabRoot(t *testing.T) {
 	}
 }
 
-func TestNativeSeedInterruption(t *testing.T) {
+func prepareLabSeed(t *testing.T, root string) *resolverStartupStore {
 	p, pp, owner, network := stockConfigFixture(t)
 	encode := func(v any) []byte {
 		b, err := json.Marshal(v)
@@ -41,6 +43,8 @@ func TestNativeSeedInterruption(t *testing.T) {
 		return b
 	}
 	netData := encode(network)
+	p.Sources[0].Source.ID = "local"
+	p.Private = append(p.Private, "private.lab.example.")
 	p.ClientScope = publisherDigest(netData)
 	conf, err := stockFilterConfiguration(p, pp, owner, network)
 	if err != nil {
@@ -54,18 +58,19 @@ func TestNativeSeedInterruption(t *testing.T) {
 	}
 	compiler.RPZSlot = "a"
 	var run, catalog, rpz bytes.Buffer
-	m, err := filtering.Prepare([]filtering.Input{{Source: compiler.Sources[0], Reader: strings.NewReader("ads.example.\nhome.arpa.\n")}}, [filtering.MaxSources]io.Writer{&run})
+	m, err := filtering.Prepare([]filtering.Input{{Source: compiler.Sources[0], Reader: strings.NewReader("ads.lab.example.\nexcept.lab.example.\nprivate.lab.example.\n")}}, [filtering.MaxSources]io.Writer{&run})
 	if err != nil {
 		t.Fatal(err)
 	}
-	c, err := filtering.Compile(compiler, m, []io.Reader{&run}, strings.NewReader(""), &catalog, &rpz, 1)
+	manual := []byte("except.lab.example.\texcept\n")
+	c, err := filtering.Compile(compiler, m, []io.Reader{&run}, bytes.NewReader(manual), &catalog, &rpz, 1)
 	if err != nil || c.Records != 1 {
 		t.Fatal("fixture compiler", err)
 	}
-	declaration := encode(filterSeedDeclaration{1, publisherDigest(policy), c.Catalog, publisherDigest(nil), m.Sources})
+	declaration := encode(filterSeedDeclaration{1, publisherDigest(policy), c.Catalog, publisherDigest(manual), m.Sources})
 	raw := []byte("nomvium-owner-policy-v1\nprincipal=admin\nreference=filter-admin\nincarnation=instance-a\nzone=lan\thome.arpa.\tforward\n")
 	setup := newFilterSetup()
-	enterLabRoot(t)
+	enterLabRoot(t, root)
 	syscall.Umask(0022)
 	for _, name := range []string{"/etc", "/etc/nomvium", "/var", "/var/db", "/var/db/nomvium-filter", "/var/unbound", "/var/unbound/nomvium", "/var/unbound/etc"} {
 		mode := os.FileMode(0755)
@@ -87,7 +92,7 @@ func TestNativeSeedInterruption(t *testing.T) {
 	}
 	create(filterNames()[3], policy, 0600)
 	create(filterNames()[7], nil, 0600)
-	for i, b := range [][]byte{netData, declaration, catalog.Bytes(), nil, encode(pp), raw} {
+	for i, b := range [][]byte{netData, declaration, catalog.Bytes(), manual, encode(pp), raw} {
 		mode := os.FileMode(0600)
 		if i >= 4 {
 			mode = 0644
@@ -110,6 +115,11 @@ func TestNativeSeedInterruption(t *testing.T) {
 	if err := opened.store.put(state); err != nil || !opened.store.writerCurrent() || !opened.guarded() {
 		t.Fatal("durable Loading", err)
 	}
+	return opened
+}
+
+func TestNativeSeedInterruption(t *testing.T) {
+	opened := prepareLabSeed(t, interruptedRoot)
 	// End this process with no acknowledgement. No daemon or credential is issued.
 	if !opened.reject() {
 		t.Fatal("retirement")
@@ -117,7 +127,7 @@ func TestNativeSeedInterruption(t *testing.T) {
 }
 
 func TestNativeRecoveryRefusal(t *testing.T) {
-	enterLabRoot(t)
+	enterLabRoot(t, interruptedRoot)
 	before, err := os.ReadFile(filterNames()[8])
 	if err != nil {
 		t.Fatal(err)

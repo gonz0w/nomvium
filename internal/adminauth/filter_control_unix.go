@@ -8,6 +8,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"hash"
 	"io"
 	"os"
 	"strconv"
@@ -292,12 +293,10 @@ func (o *filterStockControl) sequence(ctx context.Context, candidate filtering.C
 	if len(commands) == 0 || candidate.Generation == 0 {
 		return [32]byte{}, ErrInput
 	}
-	transcript := sha256.New()
-	data, err := json.Marshal(candidate)
+	transcript, err := stockTranscript(candidate)
 	if err != nil {
-		return [32]byte{}, ErrInput
+		return [32]byte{}, err
 	}
-	_, _ = transcript.Write(data)
 	for _, command := range commands {
 		if ctx.Err() != nil || o.admission(o.root) != nil {
 			return [32]byte{}, ErrUnavailable
@@ -311,8 +310,7 @@ func (o *filterStockControl) sequence(ctx context.Context, candidate filtering.C
 			o.uncertain = true
 			return [32]byte{}, ErrUnavailable
 		}
-		_, _ = transcript.Write([]byte("\n" + command.name + ":" + command.slot + "\n"))
-		_, _ = transcript.Write(reply)
+		recordStockReply(transcript, command, reply)
 	}
 	if ctx.Err() != nil || o.admission(o.root) != nil || o.known() != nil {
 		return [32]byte{}, ErrUnavailable
@@ -500,4 +498,19 @@ func prepareInstalledStockFilterPublisher(entry publisherEntryQualification, q f
 		err = i.bindManual(manual, input)
 	}
 	return i, err
+}
+
+func stockTranscript(candidate filtering.Candidate) (hash.Hash, error) {
+	data, err := json.Marshal(candidate)
+	if err != nil {
+		return nil, ErrInput
+	}
+	transcript := sha256.New()
+	_, _ = transcript.Write(data)
+	return transcript, nil
+}
+
+func recordStockReply(transcript hash.Hash, command filterStockCommand, reply []byte) {
+	_, _ = transcript.Write([]byte("\n" + command.name + ":" + command.slot + "\n"))
+	_, _ = transcript.Write(reply)
 }

@@ -46,9 +46,12 @@ full-scale resource, outage, upgrade or live network claim follows.
 
 The public CD contains the script, Go commands, native tests, configuration
 and manifest verified against an independent host measurement. A second CD
-carries a fixed control marker. A third carries only synthetic catalog and
+carries the fresh run identifier. A third carries only synthetic catalog and
 RPZ bytes. Use the guest's MAKEDEV for cd2 if absent. Mount each read-only.
-Never substitute a writable disk. These are device and integrity tests outside
+Before placement the host sends an independent digest over the three
+ordered hashes of that marker, catalog and RPZ on the private console.
+Reject a swapped binding, check the real binding and exclusively create
+an attempt directory. Never substitute a writable disk. These are device and integrity tests outside
 the installer ramdisk. They do not authenticate real site data.
 
 Exercise the [setup transport](../../cmd/nomvium-setup/channel.go) with
@@ -65,7 +68,21 @@ ledger, reject startup and reject conversion to Clean without the original
 writer. Require unchanged state bytes before and after the test. Keep
 this refusal separate from the stock DNS exercise, which uses other paths.
 Do not install rc.local, test binaries or synthetic inputs in the package.
-The second boot emits its result then halts. Pin all runtime digests again.
+A second private root independently prepares the same seed. The original
+writer must commit Loading before asking a test parent for each of the
+nine fixed startup operations. Check the actual served RPZ and catalog
+against protected files before and after each operation. Require the stock
+reply parser, transcript, confirmed file guards, seed retirement and real
+Clean commit. The test parent uses the loopback configuration and owns
+only the fixed control helpers. It cannot issue an installed profile.
+The cold reader must recompile from Clean, repeat the guarded sequence
+after retiring the failed standby process and preserve that ledger exactly.
+The two state digests must differ. Neither ledger authorizes the other.
+
+The clone-only rc.local captures runtime identity then returns. Require
+getty and a serial login prompt without logging in. Run the cold tests
+from the background worker and check a changed, checksum-verified relinked
+kernel before halt. No host password or guest login is used.
 Do not infer a power-loss or production recovery result from orderly halts.
 
 ## Native diagnostic evidence
@@ -113,3 +130,10 @@ instead of the required CR-LF. The controller timed out before installation.
 Teardown passed with the base unchanged. Retired that clone and kept report
 `dd7313f62addedcf5e75e767f1a40718ef4e350946efb622d996f7671dad955f`.
 Run the delay within the measured command before its output begins.
+
+The earlier signed `bb61b2e` test passed 12 DNS observations, setup
+transport and interrupted Loading refusal. Its rc.local deliberately halted
+during rc, so it did not establish completed startup. The sealed base was
+unchanged and teardown passed. Private report SHA-256
+`dad771c87a0ccf864e7cb9c20a92a5379545dae181851fabe16914a3bf4eee2c`.
+The multiuser and acknowledged-state checks above require a new run.

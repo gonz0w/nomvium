@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Two cold, NIC-free boots of one private OpenBSD filter research disk."""
+import hashlib
 import importlib.util
 import json
 import os
@@ -35,8 +36,11 @@ def observations(output, cold):
             or text.splitlines().count('NV_RELOAD_REFUSED') != int(cold)
             or text.splitlines().count('error failed to read nomvium-rpz-b.') != int(cold)):
         raise ValueError('standby rejection')
-    required = (['TestNativeRecoveryRefusal'] if cold else
-                ['TestSetupChannel', 'TestNativeSeedInterruption'])
+    phase = 'NV_MULTIUSER' if cold else 'NV_SITE_BOUND'
+    if text.splitlines().count(phase) != 1 or text.index(phase) > text.index('NV_FILES_OK'):
+        raise ValueError('missing boot or media proof')
+    required = (['TestNativeRecoveryRefusal', 'TestNativeCleanRestart'] if cold else
+                ['TestSetupChannel', 'TestNativeSeedInterruption', 'TestNativeFirstLoad'])
     for test in required:
         if text.count('--- PASS: ' + test + ' (') != 1:
             raise ValueError('missing native test')
@@ -95,7 +99,8 @@ def media(work, report):
     site = [stage / 'filter.catalog', stage / 'filter-a.rpz']
     public = sorted(set(stage.iterdir()) - set(site))
     marker = stage / 'companion'
-    marker.write_text('nomvium optical control\n', encoding='ascii')
+    marker.write_text(work.name + '\n', encoding='ascii')
+    report['site'] = hashlib.sha256(''.join(S.digest(p) + '\n' for p in [marker, *site]).encode()).hexdigest()
     discs = {}
     for name, sources in [('install', public), ('companion', [marker]), ('site', site)]:
         path = work / 'media' / (name + '.iso')
@@ -126,12 +131,17 @@ def exercise(work, sockets, profile, report, deadline, cold):
         if cold:
             # Default boot. No serial input or mounted media for this lifetime.
             qmp.command('cont')
+            tty.expect(b'login:', seconds=480)
             tty.expect(b'NV_AUTOMATIC_BEGIN', seconds=540)
             raw = tty.expect(b'NV_AUTOMATIC_END ', seconds=240).replace(b'\r', b'')
-            if tty.expect(b'\r\n') != b'0':
+            if tty.expect(b'\n').rstrip(b'\r') != b'0':
                 raise ValueError('unattended operation failed')
             runtime, output = raw.split(b'\nNV_RUNTIME_END\n')
             owner['runtime'] = S.check_runtime(runtime, profile)
+            relink, = re.findall(rb'^NV_RELINK ([a-f0-9]{64})$', output, re.M)
+            owner['relinked_kernel'] = relink.decode()
+            if owner['relinked_kernel'] == profile['kernel']:
+                raise ValueError('missing fresh kernel')
         else:
             S.boot(tty, qmp)
             tty.expect(b'Enter pathname of shell or RETURN for sh:', seconds=240)
@@ -148,20 +158,28 @@ def exercise(work, sockets, profile, report, deadline, cold):
             S.shell(tty, '(set -e; mkdir -p /mnt2; mount -t cd9660 -o ro /dev/cd0c /mnt2; '
                         'cp /mnt2/filter80.sh /mnt2/fixture.sha256 /root/)')
             if not all(re.fullmatch('[0-9a-f]{64}', pin) for pin in
-                       (report['manifest'], report['inputs']['filter80.sh'])):
+                       (report['manifest'], report['inputs']['filter80.sh'], report['site'])):
                 raise ValueError('invalid hash')
             S.shell(tty, '(set -e; test "$(sha256 -q /root/filter80.sh)" = ' +
                     report['inputs']['filter80.sh'] + '; test "$(sha256 -q /root/fixture.sha256)" = ' +
                     report['manifest'] + ')')
-            output = S.shell(tty, '/bin/sh -e /root/filter80.sh ' + name, 180)
+            output = S.shell(tty, '/bin/sh -e /root/filter80.sh install ' + report['site'], 180)
             tty.send(b'halt\n')
         tty.expect(b'The operating system has halted.', seconds=90)
     owner['console'] = S.digest(log / 'console.log')
     owner['queries'] = observations(output, cold)
-    state, = re.findall(rb'^SHA256 \(/root/nomvium-recovery-lab/var/db/nomvium-filter/filter.state\) = ([a-f0-9]{64})$', output, re.M)
-    owner['loading'] = state.decode()
-    if cold and report['install']['loading'] != owner['loading']:
-        raise ValueError('interrupted intent changed')
+    check_ledgers(output, owner, report['install'] if cold else None)
+
+
+def check_ledgers(output, owner, prior):
+    for key, root in [('loading', b'recovery'), ('clean', b'clean')]:
+        path = b'/root/nomvium-' + root + b'-lab/var/db/nomvium-filter/filter.state'
+        state, = re.findall(rb'^SHA256 \(' + re.escape(path) + rb'\) = ([a-f0-9]{64})$', output, re.M)
+        owner[key] = state.decode()
+        if prior is not None and prior[key] != owner[key]:
+            raise ValueError('ledger changed')
+    if owner['loading'] == owner['clean']:
+        raise ValueError('indistinguishable ledgers')
 
 
 def run():
