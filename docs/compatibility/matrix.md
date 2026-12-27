@@ -81,6 +81,14 @@ per-connection leaf or resumption readings. Fresh native observation is pending.
 Product management reachability, tunnel policy, bootstrap and complete
 plaintext fallback coverage remain unqualified.
 
+## Patched guest identity and setup
+
+[Guest setup replay](../testing/openbsd80-scope.md#patched-guest-setup-replay)
+matched the roles, runtime readings and configuration hashes of 24 guests
+in six retained patched runs. Two older encrypted-access runs lack the
+port 53 control reading. Only synthetic additions exercised that check.
+Fresh native validation of the current setup remains open.
+
 ## Scope console evidence
 
 [Offline console replay](../testing/openbsd80-scope.md#client-and-capture-console-replay)

@@ -1336,13 +1336,18 @@ class ScopeLab(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'windows differ'):
                 check()
 
-    def test_patched_runtime(self):
+    @staticmethod
+    def runtime_fixture():
         profile = {'kernel': 'a'*64, 'installed': ['001_ppp', '002_nsd']}
         output = (b'console echo\nRUNTIME_BEGIN\n001_ppp\n002_nsd\nRUNTIME_FILES\nGENERIC.MP#25\n'
                   + b'a'*64 + b'\n5199077c78d1b93453f331bb6f18dcc3d5803fe52847703bfba97caa70290b8f\n'
                   + b'567579d344617da8972748410d1f2e11f8c5c186f318056161f6d5a4490aa421\n'
                   + b'594f732a13ec7e42b06864b23e7e19306ddf56edd3a93b594f1b60c443ed92a9\n'
                   + b'aa66532a0ab201ca55fdd189fdead5647ecd2b6fbf4dc1e8fad809e70df2121f')
+        return profile, output
+
+    def test_patched_runtime(self):
+        profile, output = self.runtime_fixture()
         self.assertEqual(LAB.check_runtime(output, profile)['kernel'], profile['kernel'])
         for bad in (output[:-1], output.replace(b'002_nsd', b'003_other'),
                     output.replace(b'MP#25', b'MP#84'), output.replace(b'a'*64, b'f'*64),
@@ -1350,6 +1355,71 @@ class ScopeLab(unittest.TestCase):
                     output.replace(b'519907', b'519908'), output.replace(b'aa6653', b'aa6654')):
             with self.assertRaises(ValueError):
                 LAB.check_runtime(bad, profile)
+
+    def test_setup_config_pins(self):
+        # Reconstruct only the reviewed here-docs, never execute the guest script.
+        script = (LAB.ROOT / 'tools/native/scope80.sh').read_bytes()
+
+        def block(marker, index=1):
+            return script.split(marker+b'\n')[index].split(b'EOF\n')[0]
+
+        base = block(b"cat > /var/scope.conf <<'EOF'")
+        private = base+block(b"cat >> /var/scope.conf <<'EOF'")
+        access = base.split(b'stub-zone:')[0]+block(b"cat >> /var/access.conf <<'EOF'")
+        for config, pin in [(base, LAB.SCOPE_FIXED), (private, LAB.SCOPE_PRIVATE), (access, LAB.RESOLVER_CONFIG_SHA)]:
+            self.assertEqual(LAB.hashlib.sha256(config).hexdigest(), pin)
+        for port, indexes, pin in [(15454, (1,), LAB.NSD_PARENT), (15454, (2,), LAB.NSD_SIGNED),
+                                   (15454, (2, 3), LAB.NSD_PUBLIC), (15455, (1,), LAB.NSD_LOCAL),
+                                   (53, (1,), LAB.NSD_CHILD), (53, (2,), LAB.NSD_PLAIN)]:
+            config = block(b'cat > "$dir.conf" <<EOF').replace(b'$port', str(port).encode())
+            config = config.replace(b'$dir', f'/var/scope/{port}'.encode())
+            if pin == LAB.NSD_PLAIN:
+                config = config.replace(b'    ip-address: 10.58.3.2\n',
+                                        b'    ip-address: 10.58.3.2\n    ip-address: fd58:3::2\n    minimal-responses: yes\n')
+            for index in indexes:
+                config += block(f"cat >> /var/scope/{port}.conf <<'EOF'".encode(), index)
+            self.assertEqual(LAB.hashlib.sha256(config).hexdigest(), pin)
+
+    def test_guest_setup(self):
+        profile, output = self.runtime_fixture()
+        profile.update(manifest=LAB.PATCH_PIN)
+        runtime = LAB.check_runtime(output, profile)
+        report = dict(patch=profile, runtime=dict.fromkeys(LAB.SCOPE_CONSOLES, runtime),
+                      inputs={'client': 'c'*64}, configs=dict(initial='1'*64, expired='2'*64))
+        common = [b'SHA256 (/bsd) = '+b'a'*64, b'SHA256 (/usr/sbin/unbound) = '+runtime['unbound'].encode(),
+                  b'SHA256 (/usr/sbin/nsd) = '+runtime['nsd'].encode(), b'SHA256 (/mnt2/client) = '+b'c'*64]
+        ok = b'NV80_STATUS:0'
+        for mode, resolver, ports in [
+                ('patched', LAB.SCOPE_FIXED, [(15454, LAB.NSD_SIGNED), (15455, LAB.NSD_LOCAL)]),
+                ('private', LAB.SCOPE_PRIVATE, [(15454, LAB.NSD_PUBLIC), (15455, LAB.NSD_LOCAL)]),
+                ('privacy', '1'*64, [(15454, LAB.NSD_PARENT), (53, LAB.NSD_CHILD)]),
+                ('access', LAB.RESOLVER_CONFIG_SHA, [(15454, LAB.NSD_SIGNED), (15455, LAB.NSD_LOCAL),
+                                                     (53, LAB.NSD_PLAIN)])]:
+            report['mode'] = mode
+            for role in LAB.SCOPE_CONSOLES:
+                with mock.patch.object(LAB, 'shell', side_effect=[b'', output]) as shell:
+                    LAB.configure(mock.Mock(), role, profile)
+                setup, check = [f'# {call.args[1]}; echo NV80_STATUS:$?'.encode() for call in shell.call_args_list]
+                lines = [setup, *common]
+                if role == 'resolver':
+                    if mode == 'privacy':
+                        lines.extend([b'SHA256 (/var/initial.conf) = '+b'1'*64, b'SHA256 (/var/expired.conf) = '+b'2'*64])
+                    lines.append(f'SHA256 (/var/scope.conf) = {resolver}'.encode())
+                if role == 'upstream':
+                    lines.extend(f'SHA256 (/var/scope/{port}.conf) = {pin}'.encode() for port, pin in ports)
+                lines.extend([ok, check, b'(SHA256) /bsd: OK', *output.splitlines()[1:], ok])
+                LAB.check_guest_setup(lines, role, report)
+                for i in range(len(lines)):
+                    with self.subTest(mode=mode, role=role, missing=i), self.assertRaises(ValueError):
+                        LAB.check_guest_setup(lines[:i]+lines[i+1:], role, report)
+                for bad in [lines+lines, lines[:1]+common+lines[1:], [l.replace(b'c'*64, b'd'*64) for l in lines],
+                            [l.replace(b'scope80.sh ', b'scope80.sh other') for l in lines]]:
+                    with self.assertRaises(ValueError):
+                        LAB.check_guest_setup(bad, role, report)
+        with self.assertRaisesRegex(ValueError, 'runtime drift'):
+            LAB.check_guest_setup(lines, role, dict(report, runtime={**report['runtime'], role: {}}))
+        with self.assertRaisesRegex(ValueError, 'inventory'):
+            LAB.check_patched_setup(Path('/synthetic'), dict(report, runtime={}))
 
     def test_host_span(self):
         rows = []

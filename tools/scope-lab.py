@@ -1898,6 +1898,78 @@ def capture_echo(line):
     return command
 
 
+# Expected setup files from the reviewed scope80.sh branches. Keep
+# separate pins for the two different uses of port 53.
+SCOPE_FIXED = '19f96fd72ac83f4e1bc351e0cc3dbcc082928c7ecf349df6c7193419a49c4486'
+SCOPE_PRIVATE = '7ade00f5aa321cbbb617e64399cb7fe828721e1fac4d93848b66551a93cdeb45'
+NSD_SIGNED = '8a2c239c886e1217b539dada20eb307c44ee6331c4ea29fe7ec2c2b0027f2217'
+NSD_PUBLIC = '0caa5b0279e79a8b0bd434de51ceb2a76d25c4bc68449cdb646faa65494b54db'
+NSD_LOCAL = 'b9bba6cd6df71ccd11d39c7ec39af89ecea563ce1fd4ac996a1e6fa26733ede9'
+NSD_PARENT = '57ea9308acf0492e637a980f546469b59fd317ff7494f6afbe996218d9ecdd8e'
+NSD_CHILD = '5f5258a839087690269a043c7a8ab706ee60db8560db17091fead80fa6bcfe67'
+NSD_PLAIN = '0b23c33d9a70d745e4a18716f278cc850c7835bfa489382094a477381019248a'
+
+
+def setup_configs(report):
+    mode = report['mode']
+    if mode == 'privacy':
+        # check_privacy_trust independently reconstructs both configurations.
+        return report['configs']['initial'], {15454: NSD_PARENT, 53: NSD_CHILD}
+    if mode == 'access':
+        return RESOLVER_CONFIG_SHA, {15454: NSD_SIGNED, 15455: NSD_LOCAL, 53: NSD_PLAIN}
+    if mode == 'private':
+        return SCOPE_PRIVATE, {15454: NSD_PUBLIC, 15455: NSD_LOCAL}
+    if mode == 'patched':
+        return SCOPE_FIXED, {15454: NSD_SIGNED, 15455: NSD_LOCAL}
+    raise ValueError('unexpected patched profile')
+
+
+def check_guest_setup(lines, role, report):
+    # Only setup and the first runtime reading belong to this check.
+    # Later access stages have their own configuration measurements.
+    ok = b'NV80_STATUS:0'
+    start = lines.index(b'RUNTIME_BEGIN')
+    end = lines.index(b'NV80_STATUS:0', start)
+    if (start < 4 or lines.count(b'RUNTIME_BEGIN') != 1 or lines.count(b'RUNTIME_FILES') != 1
+            or lines[start-1] != b'(SHA256) /bsd: OK' or lines[start-3] != ok
+            or [line for line in lines[:end] if line.startswith(b'NV80_STATUS:')] != [ok]):
+        raise ValueError('unexpected guest runtime boundaries')
+    setup = (b'# (set -e; fsck -p; mount -uw /; mount -a; mkdir -p /mnt2; mount -t cd9660 -o ro '
+             b'/dev/cd0c /mnt2; /bin/sh /mnt2/scope80.sh '+role.encode()+b'); echo NV80_STATUS:$?')
+    runtime = (b'# (set -e; sha256 -C /var/db/kernel.SHA256 /bsd; echo RUNTIME_BEGIN; syspatch -l; '
+               b'echo RUNTIME_FILES; sysctl -n kern.osversion; sha256 -q /bsd /usr/sbin/unbound '
+               b'/usr/sbin/unbound-checkconf /usr/sbin/unbound-control /usr/sbin/nsd); echo NV80_STATUS:$?')
+    commands = [i for i, line in enumerate(lines[:end]) if line.startswith(b'# ')]
+    if (len(commands) != 2 or commands[1] != start-2 or capture_echo(lines[commands[0]]) != setup
+            or capture_echo(lines[commands[1]]) != runtime):
+        raise ValueError('unexpected guest setup commands')
+    observed = check_runtime(b'\n'+b'\n'.join(lines[start:end]), report['patch'])
+    if observed != report['runtime'][role] or observed != report['runtime']['resolver']:
+        raise ValueError('guest runtime drift')
+    files = {'/bsd': observed['kernel'], '/usr/sbin/unbound': observed['unbound'],
+             '/usr/sbin/nsd': observed['nsd'], '/mnt2/client': report['inputs']['client']}
+    resolver, ports = setup_configs(report)
+    if role == 'resolver':
+        if report['mode'] == 'privacy':
+            files.update({f'/var/{name}.conf': report['configs'][name] for name in ('initial', 'expired')})
+        files['/var/scope.conf'] = resolver
+    elif role == 'upstream':
+        files.update({f'/var/scope/{port}.conf': pin for port, pin in ports.items()})
+    expected = [f'SHA256 ({name}) = {pin}'.encode() for name, pin in files.items()]
+    readings = [i for i, line in enumerate(lines[:end]) if line.startswith(b'SHA256 (')]
+    if [lines[i] for i in readings] != expected or not commands[0] < readings[0] < readings[-1] < start-3:
+        raise ValueError('unexpected guest setup digests')
+
+
+def check_patched_setup(work, report):
+    if (report['patch']['manifest'] != PATCH_PIN or set(report['runtime']) != set(SCOPE_CONSOLES)
+            or set(report['console_sha256']) != set(SCOPE_CONSOLES)):
+        raise ValueError('unexpected patched guest inventory')
+    for role in SCOPE_CONSOLES:
+        lines = access_console(work / role / 'console.log', report['console_sha256'][role])
+        check_guest_setup(lines, role, report)
+
+
 def check_scope_sensor(lines, role, rows, exports):
     resolver = role == 'resolver'
     sensors = [(role, 'sensor', 'path', SENSORS[role], 'ip and src host 10.58.3.1 and dst host 10.58.3.2')]
@@ -2890,6 +2962,8 @@ def scope(work, sockets, report, deadline, patched=False):
     report['console_sha256'] = {
         role: hashlib.sha256(access_evidence_bytes(work / role / 'console.log')).hexdigest()
         for role in SCOPE_CONSOLES}
+    if patched:
+        check_patched_setup(work, report)
     if report['mode'] == 'access':
         replay_access(work, report, cases)
         return

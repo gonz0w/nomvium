@@ -104,6 +104,33 @@ identity, fixed Unbound and patched NSD digests and identical checkconf
 and control binaries across all guests. The release-only target rejects
 a patched disk and vice versa. Neither target changes host networking.
 
+## Patched guest setup replay
+
+After shutdown, check each pinned console against its assigned role and
+the setup and runtime commands. Match the first kernel, Unbound and NSD
+digests to the runtime readings and the client digest to the staged
+input manifest. Require successful setup, kernel checksum verification
+and runtime exit. Replay the installed patch inventory and all five
+runtime digests against the patched image profile, the saved readings
+and the resolver guest. Keep the release-only run separate.
+
+Compare the setup configuration digests in guest order. The fixed
+profile uses the signed and local authorities. The private-address
+profile adds the public zone and resolver filtering rules. Recursion
+uses the synthetic parent and child, with separate validator dates.
+Encrypted access requires the additional dual-stack plaintext control.
+Pin the two different port 53 configurations separately. Recheck the
+reviewed script templates when changing any pin. These startup readings
+cannot establish what a daemon loaded or later used.
+
+Offline checks matched all 24 guest transcripts across six retained
+patched fixed, private-address and recursive runs. Both older access
+runs lacked the plaintext control configuration reading and failed
+that check. Adding the expected reading in memory exercised the current
+layout. Across those eight sets of transcripts, replay rejected 1,694
+individual omissions. Console hashes were calculated retrospectively.
+Keep the original runs unchanged. Fresh native collection remains open.
+
 ## Cross-guest calibration
 
 Use the authority's serial console to read its clock immediately before
