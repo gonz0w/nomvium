@@ -52,7 +52,13 @@ func TestScopePrivacy(t *testing.T) {
 					binary.BigEndian.PutUint32(rr[6:], 3500)
 				}
 				if c.id == "expired" || c.id == "stale" {
-					files[stem+".authority"] = answerPacket(q, false, 0x8400, rrs, nil)
+					// A valid rotated answer cannot vouch for NS and glue
+					// signed by the retired key.
+					mixed := authorityPacket(q, 0x8400, rrs, old, oldKey)
+					if c.authority(mixed, next) == nil {
+						t.Fatal("accepted mixed signing generations")
+					}
+					files[stem+".authority"] = authorityPacket(q, 0x8400, rrs, next, nextKey)
 					flags = 0x8182
 					rrs = nil
 					code := byte(6)
@@ -89,6 +95,9 @@ func TestScopePrivacy(t *testing.T) {
 		w := files[name]
 		bad := append([]byte{}, w...)
 		at := len(bad) - 1
+		if name == "udp6-stale.authority" {
+			at -= 11 // glue signature
+		}
 		if name == "tcp4-restored.reply" || name == "udp4-overlap.reply" {
 			at -= 11
 		}
