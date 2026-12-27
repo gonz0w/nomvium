@@ -80,11 +80,15 @@ same role list, tags and compiler options as the package recipe. The check uses
 the pinned local Go toolchain offline and discards its temporary output. Native
 C compilation, packaging, and installed behavior require separate evidence.
 
-The candidate version names are development inputs, not a released version or
-positive dependency closure. Package bytes and bit reproducibility have not been
-produced/verified. No package tool, native configure/build/probe or role image has
-been executed. A future native build effects packet must cover actual compiler/
-configure probes, owned process cleanup and library/package observation.
+The [native lab build](../../docs/testing/filter80.md#native-build-evidence-at-858dda8)
+produced and installed both amd64 packages. Build NSD first. On an offline
+builder without a ports tree, have the build owner sign, verify and install
+that exact dependency with pkg_add before invoking the main source-package
+target as the unprivileged builder. Verify its installed identity with
+`pkg_info -e nomvium-nsd-4.15.2p0`. Preserve any failed stage and use a
+fresh one after correcting a missing dependency. These steps are external
+to both recipes. The development versions and disposable keys carry no
+release authority. Bit reproducibility and product qualification remain open.
 
 ## First filter data for the VM
 
@@ -119,8 +123,7 @@ private output parent, plus the companion key and signed manifest pins.
 The stock tool verifies the media and matches the regenerated site and
 supervisor before staging the overlay. Only public artifacts enter this
 step. A successful return cannot confirm target identity or permission to
-boot. The two actual release archives and installed qualification remain
-outstanding.
+boot. The signed lab pair is separate from release approval and installed qualification.
 
 The [setup command](../../cmd/nomvium-setup/channel.go) has no arguments.
 Its channel implementation checks an original supervisor admission before

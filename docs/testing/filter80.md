@@ -277,3 +277,73 @@ test process grant exchange and separate recovery roots distinct from
 the packaged setup and owner refusal tests. This run cannot execute the
 stock installer or confer wd0 authority. A real installation needs separate
 approved media, target and live commissioning evidence.
+
+## Native build evidence at 858dda8
+
+Signed Nomvium `858dda83efc6a628a45bd98d08e89270af20efc3`, tree
+`57433fc523a350fcbc6bed2bce2b9933aa12eb75`, and Bootweave
+`304b6dc2c058af43d89306082c9a69433e8d03cd` were exported from verified
+commits. The native 8.0 amd64 build guest used the compiler set from the
+verified ISO, Go 1.27.5, Python 3.14.7, PyYAML 6.0.3, ShellCheck 0.11.0
+and Gitleaks 8.30.1 built offline with the original dependency checksums.
+Nomvium make verify passed with 551 Python tests. Bootweave make verify-stock
+passed with 27 native tests and a clean secrets scan. Separate review matched
+the build and verification receipts. The builder was separate from the
+runtime clone. No production trust material was used.
+
+A 128 MiB single-user data limit interrupted Git package installation.
+The leftover files conflicted with another attempt. The Bootweave source
+check needed Git even outside a checkout. The controller retired that disposable root
+after teardown. A missing mount point stopped another fresh clone before
+building. The scratch hash was unchanged. A new clone with the mount point
+created and a 1 GiB provisioning data limit installed the signed tools.
+The first main archive attempt could not resolve its NSD dependency without
+a ports tree. The failed stage was retained. The builder signed the exact freshly
+built NSD with a separate disposable key, verified and installed it via
+pkg_add, removed the temporary anchor and checked the installed package.
+A fresh main stage succeeded. The later package pair used a new shared
+package key and the companion had its own key.
+
+| Measured artifact | SHA-256 |
+| --- | --- |
+| Native stock supervisor | `6d1347551a073d7ef08446663ef15919c69f300f3c47ac6a8548f1484914de47` |
+| Packaged setup | `c40782e8d0ea2185e74b967a5b2bc5e755ae235b5266c192cb3a6c769f050caa` |
+| Signed nomvium-nsd-4.15.2p0.tgz | `7a651cc782c8d6a31e70eb94b32f9216c1bf1324eacb186c3781f8d590254e5d` |
+| Signed nomvium-0.0.0.tgz | `ecd9760fe6f92b293888adb6bbbddcd9ae31e215cd339b49bb770e8714f8bff6` |
+| Site archive | `bd5ce345c00f633c6a644914413d92d9e8c1f26d60d123abd1b4f0686e7c35d2` |
+| Signed companion manifest | `5cb66e0f52a150a093c9b343b269fd3916d22b55eab14b9138c7499aa424792a` |
+| Public inventory | `d35ecfffb7977dd66d505a7d09076961d912866ff2fc9289e981f76d74b4352d` |
+| Public tar, 72,104,960 bytes | `d41e7ca1e1f8cec7864b68b41f73cbb8d625efeb2f84724511133f25cc2a7ac8` |
+| Final builder report | `2aebf229f897045b5353d5fbb0f661cabc41c28e6e72932aa7e9e594e3876c42` |
+
+The explicitly confirmed 256 MiB export device carried only the tar at a
+1 MiB offset. After clean unmount, halt and verified teardown, host readback
+matched the exact length and hash. Its eight regular members are the inventory,
+two public keys, two packages, native supervisor, site and signed manifest.
+The site contains the same package bytes and setup measurement. These
+digests describe this lab attempt only. They cannot authorize another install.
+
+The fresh NIC-free OpenBSD 8.0 amd64 syspatch 038 runtime verified
+both signature domains and installed the exact two packages through
+pkg_add. It checked the package database, ownership, modes and all three
+role hashes. The setup and enrollment entries refused without their
+original authorizations. The installed resolver owner refused without
+qualified launch, resource and reload settlement. No installed service
+started. The separate lab consumer completed the test grant exchange.
+
+The install lifetime and two unattended multiuser boots passed 5 + 7 + 7
+loopback DNS checks with base NSD and Unbound. Loading stayed refused.
+A rejected standby reload stayed guarded. A separate acknowledged Clean
+root restored blocked NXDOMAIN, exception and private A answers. Both
+ledger digests were preserved. The third boot matched the prior relink.
+The sealed base and build disk were unchanged. All three teardowns passed
+and the runtime clone, media and stage were retired.
+
+- Runtime report SHA-256 `1343cb92b758dab743d4cca54d238b5d30e0badd036bd79bc64660f543816447`.
+- Relinked boot `13c5e09b316a9f7e32046375c61808388b9bafadd81656f591d72fdb957f1a16`.
+- Loading `f974f4c216519a97e6edd4daba1a5c346efe188ab8d7c9d845464c4bfa529ea8`.
+- Clean `db395642b08196b48bbad8b356feb6ffdd07a7e404ac8b76807a3f332f8c5e93`.
+
+The test did not run the new supervisor as the installer, acquire a blank
+wd0, enroll management, repair interrupted state or qualify unattended
+product operation. Keep #177 and #73 open.

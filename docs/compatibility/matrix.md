@@ -2,7 +2,7 @@
 
 ## Installer and recovery boundaries
 
-The [Bootweave adapter](../../packaging/openbsd/bootweave.py) was checked
+An earlier fixture for the [Bootweave adapter](../../packaging/openbsd/bootweave.py) was checked
 with the pinned 304b6dc builder, an OpenBSD amd64 setup command in a
 synthetic archive and a synthetic public key. The builder accepted the
 measured member and rejected a different digest. This establishes no
@@ -1270,3 +1270,9 @@ observations. A successfully verified site measures the setup member and
 supplied default-name closure. The signed supervisor must still run under
 RAMDISK_CD and acquire the authorized target before actual commissioning.
 A guarded refusal from an installed role is a negative check only.
+
+The [858dda8 native result](../testing/filter80.md#native-build-evidence-at-858dda8)
+covers a built static supervisor, two installed amd64 packages and a
+verified lab companion. Both media-free boots exercised the installed
+refusals and separate recovery fixtures. All 19 DNS checks used base
+daemons. Positive installed startup and end-to-end recovery remain open.
