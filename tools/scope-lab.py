@@ -2258,6 +2258,96 @@ def check_sensor_console(lines, role, pins):
             or any(lines[i+1:i+2] != [b'NV80_STATUS:0'] for i in (ready, stopped, end))):
         raise ValueError('unexpected capture job or exit')
     check_export(lines[begin:end+1], interface, pins)
+    return ready, stopped, begin, end
+
+
+def check_resolver_commands(lines, report, sensor):
+    # Stage replay already checks the values and order of each receipt.
+    # Consume every line here so an intervening command cannot be skipped.
+    cursor = 0
+    ok = b'NV80_STATUS:0'
+    sensor_job, sensor_pid = sensor.split()
+
+    def command(program):
+        nonlocal cursor
+        if cursor >= len(lines) or capture_echo(lines[cursor]) != b'# '+program+b'; echo NV80_STATUS:$?':
+            raise ValueError('unexpected access resolver command')
+        cursor += 1
+        end = lines.index(ok, cursor)
+        output = lines[cursor:end]
+        if any(line.startswith((b'# ', b'NV80_STATUS:')) for line in output):
+            raise ValueError('interrupted access resolver command')
+        cursor = end+1
+        return output
+
+    def inputs():
+        output = command(b'echo FILES && sha256 -q /var/scope.conf /var/unbound/scope/anchor /var/peer.pem')
+        if len(output) != 4 or output[0] != b'FILES':
+            raise ValueError('unexpected resolver file receipt')
+
+    def cache():
+        output = command(b'echo CACHE_BEGIN && unbound-control -c /var/scope.conf dump_cache')
+        if len(output) < 2 or output[0] != b'CACHE_BEGIN' or output.index(b'EOF') != len(output)-1:
+            raise ValueError('unexpected resolver cache receipt')
+
+    def controls(rows):
+        nonlocal cursor
+        for row in rows:
+            expected = plain_console_block(row)
+            if lines[cursor:cursor+len(expected)] != expected:
+                raise ValueError('unexpected resolver plaintext commands')
+            cursor += len(expected)
+
+    controls(report['plaintext'][:4])
+    for row in report['observations']:
+        name = row['case']
+        if name in ('vpn', 'fault', 'after'):
+            inputs()
+            status = command(b'unbound -d -c /var/scope.conf >/var/start 2>&1 </dev/null & '
+                             b'pid=$!; sleep 2; kill -0 "$pid" && unbound-control -c /var/scope.conf status || '
+                             b'(cat /var/start; false)')
+            access_status(status)
+            job, pid = status[0].split()
+            if job == sensor_job or pid == sensor_pid:
+                raise ValueError('resolver reused live capture job')
+            cache()
+        for edge in ('start_us', 'end_us'):
+            if command(b'kill -0 "$pid" && /root/client barrier') != [f'BARRIER {row[edge]}'.encode()]:
+                raise ValueError('unexpected live resolver clock')
+        if name in ACCESS_WARM:
+            cache()
+        if name in ACCESS_COLD:
+            if command(b'kill -TERM "$pid" && wait "$pid"'):
+                raise ValueError('unexpected resolver shutdown output')
+            inputs()
+            output = command(b'echo LOG && cat /var/start')
+            if not output or output[0] != b'LOG':
+                raise ValueError('unexpected resolver log receipt')
+    controls(report['plaintext'][4:])
+    if cursor != len(lines):
+        raise ValueError('extra access resolver activity')
+
+
+def check_access_capture(lines, role, report, bounds):
+    # The marker and export checks establish these indexes. Require the
+    # commands that produced them, including the actual interface/filter.
+    ready, stopped, begin, end = bounds
+    interface = SENSORS[role]
+    start = (f"# tcpdump -n -s 1600 -i {interface} -w /var/path.pcap '{PLAIN_FILTER}' "
+             '>/var/path.log 2>&1 </dev/null & sensor=$!; sleep 1; '
+             'kill -0 "$sensor" || (cat /var/path.log; false) '
+             f'&& echo SENSOR_READY "$sensor" {interface} \'{PLAIN_FILTER}\'; echo NV80_STATUS:$?')
+    stop = b'# kill -INT "$sensor" && wait "$sensor" && echo SENSOR_STOPPED "$sensor"; echo NV80_STATUS:$?'
+    export = (b'# echo EXPORT_BEGIN && cat /var/path.log && echo EXPORT_DATA && '
+              b'sha256 -q /var/path.pcap && od -An -tx1 -v /var/path.pcap && echo EXPORT_END; echo NV80_STATUS:$?')
+    indexes = [i for i, line in enumerate(lines)
+               if line.startswith((b'# tcpdump ', b'# kill -INT ', b'# echo EXPORT_BEGIN', b'# halt'))]
+    if (ready < 2 or indexes != [ready-2, stopped-1, begin-1, end+2] or begin != stopped+3 or
+            capture_echo(lines[ready-2]) != start.encode() or capture_echo(lines[stopped-1]) != stop or
+            capture_echo(lines[begin-1]) != export or lines[end+2] != b'# halt'):
+        raise ValueError('unexpected access capture commands')
+    if role == 'resolver':
+        check_resolver_commands(lines[ready+2:stopped-1], report, lines[ready-1])
 
 
 def check_export(lines, interface, pins):
@@ -2503,7 +2593,8 @@ def check_access_consoles(work, report, cases, messages):
             logs[role] = stage_logs(work, role)
             check_stage_sequence(lines, report, role, logs[role])
             check_access_trust(lines, role, report, work / 'public', logs[role])
-            check_sensor_console(lines, role, report['exports'][role])
+            bounds = check_sensor_console(lines, role, report['exports'][role])
+            check_access_capture(lines, role, report, bounds)
         else:
             check_client_console(lines, role, report['observations'], cases, messages)
     return logs, pids
