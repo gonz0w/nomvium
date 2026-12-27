@@ -1239,6 +1239,89 @@ class ScopeLab(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         LAB.recheck_certificates(public, receipt, bundle)
 
+    @staticmethod
+    def access_path(stage):
+        entries = [(98, b'info: DelegationPoint<.>: 0 names (0 missing), 1 addrs (0 result, 1 avail) parentNS'),
+                   (98, b'info: adding trusted key secure.test. DNSKEY IN'),
+                   (98, b'info: start of service (unbound 1.26.1).'), (99, b'info: control cmd:  status')]
+
+        def exchange(question, key=False):
+            validator = b'info: validator operate: query '+question
+            targets = b'info: processQueryTargets: '+question
+            send = [b'info: sending query: '+question, b'debug: sending to target: <.> 10.58.3.2#18530']
+            iterator = b'info: iterator operate: query '+question
+            block = [validator, b'info: resolving '+question, targets]
+            if stage == 'fault':
+                retry = send+[b'debug: outnettcp got tcp error -1']*2+[
+                    b'debug: tcp error for address 10.58.3.2 port 18530', iterator, targets]
+                return block+retry*5+[b'debug: return error response SERVFAIL', validator]
+            block.extend(send+[iterator])
+            if not key:
+                block.extend([b'info: normalize: removing promiscuous RRset: secure.test. NS IN',
+                              b'info: normalize: removing irrelevant RRset: ns.secure.test. A IN'])
+            return block+[b'info: response for '+question, b'info: reply from <.> 10.58.3.2#18530',
+                          b'info: query response was ANSWER', b'info: finishing processing for '+question, validator]
+
+        numbers = [1, 3] if stage == 'before' else [4 if stage == 'fault' else 5]
+        for number in numbers:
+            question = f'load0{number}.secure.test. A IN'.encode()
+            client = b'10.58.4.2' if number == 1 else b'10.58.1.2'
+            block = [b'info: '+client+b' '+question]+exchange(question)
+            if number in (1, 5):
+                block.append(b'info: prime trust anchor')
+                block.extend(exchange(b'secure.test. DNSKEY IN', key=True))
+                block.extend([b'info: validate keys with anchor(DS): sec_status_secure',
+                              b'info: Successfully primed trust anchor secure.test. DNSKEY IN',
+                              b'info: validator operate: query '+question])
+            if stage != 'fault':
+                block.extend([b'info: validate(positive): sec_status_secure', b'info: validation success '+question])
+            entries.extend((106 if number == 3 else 100, line) for line in block)
+        n = len(numbers)
+        tail = [b'info: service stopped (unbound 1.26.1).',
+                (f'info: server stats for thread 0: {n} queries, 0 answers from cache, {n} recursions, '
+                 '0 prefetch, 0 rejected by ip ratelimiting').encode(),
+                b'info: server stats for thread 0: requestlist max 0 avg 0 exceeded 0 jostled 0',
+                (f'info: mesh has 0 recursion states (0 with reply, 0 detached), 0 waiting replies, '
+                 f'{n} recursion replies sent, 0 replies dropped, 0 states jostled out').encode(),
+                b'info: average recursion processing time 0.05 sec', b'info: histogram of recursion processing times',
+                b'info: [25%]=0 median[50%]=0 [75%]=0', b'info: lower(secs) upper(secs) recursions',
+                f'info:    0.032768    0.065536 {n}'.encode()]
+        return entries+[(107, line) for line in tail]
+
+    def test_access_resolver_path(self):
+        for stage in ('before', 'fault', 'after'):
+            entries = self.access_path(stage)
+            first = dict(case='vpn' if stage == 'before' else stage, lane='udp4',
+                         start_us=100000000, end_us=100999999)
+            last = dict(first, case=stage, start_us=106000000, end_us=106999999) if stage == 'before' else first
+
+            def check(data):
+                LAB.check_access_path(data, first, last)
+
+            check(entries)
+            dump = b'info: control cmd:  dump_cache'
+            sampled = entries[:4]+[(99, dump)]+entries[4:]
+            if stage == 'before':
+                start = next(i for i, (t, _) in enumerate(sampled) if t == 106)
+                sampled[start:start] = [(101, dump), (103, dump), (105, dump)]
+                with self.assertRaises(ValueError):
+                    check(sampled[:start]+sampled[start+1:])
+            check(sampled)
+            with self.assertRaises(ValueError):
+                check(sampled[:4]+[(99, dump)]+sampled[4:])
+            for i in range(len(entries)):
+                with self.subTest(stage=stage, missing=i), self.assertRaises(ValueError):
+                    check(entries[:i]+entries[i+1:])
+                with self.subTest(stage=stage, extra=i), self.assertRaises(ValueError):
+                    check(entries[:i]+entries[i:i+1]+entries[i:])
+            for old, new in [(b'#18530', b'#53'), (b'10.58.1.2 ', b'10.58.5.2 '),
+                             (b'0 replies dropped', b'1 replies dropped'), (b'0 answers from cache', b'1 answers from cache')]:
+                with self.assertRaises(ValueError):
+                    check([(stamp, text.replace(old, new)) for stamp, text in entries])
+            for old, new in [(99, 101), (100, 101), (107, 99)]+([(106, 100)] if stage == 'before' else []):
+                with self.assertRaises(ValueError):
+                    check([(new if stamp == old else stamp, text) for stamp, text in entries])
+
     def test_access_startup_precedes_vpn(self):
         path = LAB.scope_profile({'mode': 'access'})[0]
         cases = list(LAB.csv.DictReader(path.read_text().splitlines()))[:4]
@@ -1247,8 +1330,10 @@ class ScopeLab(unittest.TestCase):
                 for case, t in zip(cases, (100, 102, 104, 106), strict=True)]
         report = dict(observations=rows, peers=dict(der_sha256=dict(valid='pin')))
         key = ('udp4', 'before')
-        startup = (b'[100] unbound[512:0] notice: init module 0: validator\n'
-                   b'[100] unbound[512:0] notice: init module 1: iterator')
+        startup = (b'[98] unbound[512:0] notice: init module 0: validator\n'
+                   b'[98] unbound[512:0] notice: init module 1: iterator')
+        startup += b'\n'+b'\n'.join(f'[{stamp}] unbound[512:0] '.encode()+text
+                                    for stamp, text in self.access_path('before'))
         logs = dict(resolver={key: startup}, upstream={key: b'peer'})
         opening = {31000: bytes(32)}
         offers = [(1, opening), (0, {}), (0, {}), (0, {})]
@@ -1258,7 +1343,8 @@ class ScopeLab(unittest.TestCase):
                 mock.patch.object(LAB, 'check_peer') as peer:
             LAB.check_access_stages(report, cases, [[]]*4, logs, {key: b'512'}, {key: (31000,)})
             peer.assert_called_once_with([b'peer'], 'valid', 'pin', 'before', (31000,))
-            logs['resolver'][key] = startup.replace(b'[100]', b'[105]')
+            logs['resolver'][key] = startup.replace(b'[98]', b'[105]').replace(b'[99]', b'[105]').replace(
+                b'[100]', b'[105]')
             with self.assertRaisesRegex(ValueError, 'diagnostic outside'):
                 LAB.check_access_stages(report, cases, [[]]*4, logs, {key: b'512'}, {key: (31000,)})
             logs['resolver'][key] = startup

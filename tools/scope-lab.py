@@ -2644,21 +2644,110 @@ def check_resolver_log(log, pid, row, connects):
 
     start, end = row['start_us']//1000000, row['end_us']//1000000
     observed = []
-    previous = 0
-    for line in log.split(b'\n'):
-        match = re.fullmatch(rb'\[([0-9]{1,12})\] unbound\[([1-9][0-9]*):0\] ((?:info|debug|notice|error): .*)', line)
-        if not match or match[2] != pid or int(match[1]) < previous:
-            raise ValueError('invalid resolver log identity or time')
-        previous = int(match[1])
-        message = match[3]
+    entries = resolver_log_entries(log.split(b'\n'), pid)
+    for stamp, message in entries:
+        if not message.startswith((b'info: ', b'debug: ', b'notice: ', b'error: ')):
+            raise ValueError('unexpected resolver log level')
         if message.startswith((b'error:', b'notice:', b'debug: outnettcp', b'debug: tcp error',
                                b'debug: configured stub', b'debug: return error')):
             # Resolver logs have second precision. Startup precedes the query.
-            if (len(observed) < 2 and previous > start) or (len(observed) >= 2 and not start <= previous <= end):
+            if (len(observed) < 2 and stamp > start) or (len(observed) >= 2 and not start <= stamp <= end):
                 raise ValueError('resolver diagnostic outside query interval')
             observed.append(message)
     if observed != expected:
         raise ValueError('unexpected resolver diagnostics')
+    return entries
+
+
+def check_access_path(entries, first, last):
+    # The diagnostic pass already checks PID, timestamp order, individual
+    # handshake errors and their count. Correlate those attempts with the
+    # resolver's query and reply path, in its own whole-second clock.
+    route = (b'info:', b'debug: sending to target', b'debug: outnettcp',
+             b'debug: tcp error for address', b'debug: return error response')
+    events = iter((stamp, text) for stamp, text in entries if text.startswith(route))
+    # The older pilot had no snapshots. When logged, require the complete
+    # cold/warm sequence, independently of the console and file checks.
+    dump = b'info: control cmd:  dump_cache'
+    snapshots = any(text == dump for _, text in entries)
+
+    def expect(text, row=None):
+        stamp, observed = next(events, (None, None))
+        if observed != text:
+            raise ValueError('unexpected TLS resolver path')
+        if row and not row['start_us']//1000000 <= stamp <= row['end_us']//1000000:
+            raise ValueError('TLS resolver event outside query')
+        return stamp
+
+    def exchange(question, row, *, key=False):
+        expect(b'info: validator operate: query '+question, row)
+        expect(b'info: resolving '+question, row)
+        expect(b'info: processQueryTargets: '+question, row)
+        failed = row['case'] == 'fault'
+        for _ in range(5 if failed else 1):
+            expect(b'info: sending query: '+question, row)
+            expect(b'debug: sending to target: <.> 10.58.3.2#18530', row)
+            if failed:
+                for _ in range(2):
+                    expect(b'debug: outnettcp got tcp error -1', row)
+                expect(b'debug: tcp error for address 10.58.3.2 port 18530', row)
+            expect(b'info: iterator operate: query '+question, row)
+            if failed:
+                expect(b'info: processQueryTargets: '+question, row)
+        if failed:
+            expect(b'debug: return error response SERVFAIL', row)
+        else:
+            if not key:
+                expect(b'info: normalize: removing promiscuous RRset: secure.test. NS IN', row)
+                expect(b'info: normalize: removing irrelevant RRset: ns.secure.test. A IN', row)
+            expect(b'info: response for '+question, row)
+            expect(b'info: reply from <.> 10.58.3.2#18530', row)
+            expect(b'info: query response was ANSWER', row)
+            expect(b'info: finishing processing for '+question, row)
+        expect(b'info: validator operate: query '+question, row)
+
+    expect(b'info: DelegationPoint<.>: 0 names (0 missing), 1 addrs (0 result, 1 avail) parentNS')
+    expect(b'info: adding trusted key secure.test. DNSKEY IN')
+    expect(b'info: start of service (unbound 1.26.1).')
+    if expect(b'info: control cmd:  status') > first['start_us']//1000000:
+        raise ValueError('late TLS resolver status')
+    if snapshots and expect(dump) > first['start_us']//1000000:
+        raise ValueError('late TLS cold cache reading')
+    # Only the first process serves two allowed clients. The intervening
+    # guest and WAN controls must not contribute a recursion.
+    rows = (first, last) if last['case'] == 'before' else (last,)
+    for row in rows:
+        name = row['case']
+        subnet = 4 if name == 'vpn' else 1
+        client = f'10.58.{subnet}.2' if row['lane'].endswith('4') else f'fd58:{subnet}::2'
+        number = {'vpn': 1, 'before': 3, 'fault': 4, 'after': 5}[name]
+        question = f'load{number:02}.secure.test. A IN'.encode()
+        expect(b'info: '+client.encode()+b' '+question, row)
+        exchange(question, row)
+        if name in ('vpn', 'after'):
+            expect(b'info: prime trust anchor', row)
+            exchange(b'secure.test. DNSKEY IN', row, key=True)
+            expect(b'info: validate keys with anchor(DS): sec_status_secure', row)
+            expect(b'info: Successfully primed trust anchor secure.test. DNSKEY IN', row)
+            expect(b'info: validator operate: query '+question, row)
+        if name != 'fault':
+            expect(b'info: validate(positive): sec_status_secure', row)
+            expect(b'info: validation success '+question, row)
+        if snapshots and name == 'vpn':
+            for _ in range(3):
+                if not row['end_us']//1000000 <= expect(dump) <= last['start_us']//1000000:
+                    raise ValueError('misplaced TLS warm cache reading')
+
+    stop = b'info: service stopped (unbound 1.26.1).'
+    if expect(stop) < last['end_us']//1000000:
+        raise ValueError('early TLS resolver stop')
+    count = len(rows)
+    tail = [stop]+[text for _, text in events]
+    mesh = (f'info: mesh has 0 recursion states (0 with reply, 0 detached), 0 waiting replies, '
+            f'{count} recursion replies sent, 0 replies dropped, 0 states jostled out').encode()
+    if tail[3:4] != [mesh]:
+        raise ValueError('unexpected TLS recursion replies')
+    check_shutdown_stats(tail[:3]+tail[4:], count)
 
 
 def check_peer(lines, mode, pin, stage, ports):
@@ -3250,7 +3339,8 @@ def check_access_stages(report, cases, windows, logs, pids, ports):
         # for the final LAN control. Bound startup by the first query.
         first = opening if name == 'before' else row
         connects = row['connects'] + (opening['connects'] if name == 'before' else 0)
-        check_resolver_log(logs['resolver'][lane, name], pids[lane, name], first, connects)
+        entries = check_resolver_log(logs['resolver'][lane, name], pids[lane, name], first, connects)
+        check_access_path(entries, first, row)
         if mode != 'offline':
             lines = logs['upstream'][lane, name].splitlines()
             accepted = ports[lane, name]

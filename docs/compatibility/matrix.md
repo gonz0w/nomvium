@@ -81,6 +81,14 @@ per-connection leaf or resumption readings. Fresh native observation is pending.
 Product management reachability, tunnel policy, bootstrap and complete
 plaintext fallback coverage remain unqualified.
 
+## TLS resolver path evidence
+
+[Offline replay](../testing/openbsd80-scope.md#tls-resolver-query-paths)
+matched all 12 retained Unbound 1.26.1 access logs, including forwarding,
+DNSSEC priming, certificate faults, offline failure and recovery. Timing
+bounds were simulated. Fresh clock, cache and encrypted forwarding
+qualification remain open.
+
 ## TLS trust handoff evidence
 
 [Access replay](../testing/openbsd80-scope.md#tls-trust-handoff) matched
