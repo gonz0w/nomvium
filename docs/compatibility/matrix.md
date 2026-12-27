@@ -81,6 +81,14 @@ per-connection leaf or resumption readings. Fresh native observation is pending.
 Product management reachability, tunnel policy, bootstrap and complete
 plaintext fallback coverage remain unqualified.
 
+## Scope console evidence
+
+[Offline console replay](../testing/openbsd80-scope.md#client-and-capture-console-replay)
+matched 288 client exchanges and 18 capture exports across six retained
+patched OpenBSD 8.0 runs covering the fixed, private-address and recursive
+matrices. Console hashes were calculated retrospectively. Fresh native
+collection and continuous capture assurance remain open.
+
 ## Recursive privacy and trust — 2026-12-24
 
 The [patched OpenBSD 8.0 pilot](../testing/openbsd80-scope.md#recursive-privacy-and-trust-recovery)

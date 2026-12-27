@@ -1656,7 +1656,7 @@ def plain_controls(work, guests, report, first):
         row['after'] = barriers(work)
 
 
-ACCESS_CONSOLES = ('resolver', 'upstream', 'allowed', 'denied')
+SCOPE_CONSOLES = ('resolver', 'upstream', 'allowed', 'denied')
 
 
 def access_evidence_bytes(path):
@@ -1823,7 +1823,7 @@ def check_stage_sequence(lines, report, role, logs):
         raise ValueError('incomplete stage evidence')
 
 
-def check_client_console(lines, role, rows, cases, messages):
+def check_client_console(lines, role, rows, cases, messages, *, access=True):
     # Reconstruct the serial transcript from the matrix and captured bytes.
     schedule = {case['case']: (i, case['client']) for i, case in enumerate(cases, 1)}
     expected = []
@@ -1832,7 +1832,9 @@ def check_client_console(lines, role, rows, cases, messages):
             continue
         lane, name = row['lane'], row['case']
         number, client = schedule[name]
-        prefix = PREFIX[client]
+        if not access and client != role:
+            raise ValueError('unexpected scope client role')
+        prefix = PREFIX[client] if access else {'allowed': 1, 'denied': 2}[role]
         port = row['client_port']
         if lane.endswith('4'):
             src = f'10.58.{prefix}.2'
@@ -1840,9 +1842,10 @@ def check_client_console(lines, role, rows, cases, messages):
         else:
             src = f'fd58:{prefix}::2'
             endpoints = f'[{src}]:{port} [fd58:1::1]:15353'
-        expected.extend([f'# /root/client {lane} {client} {number}; echo NV80_STATUS:$?'.encode(),
-                         f'CONTROL REFUSED {src}'.encode(),
-                         f'ENDPOINT {endpoints} {lane} {number}'.encode(),
+        expected.append(f'# /root/client {lane} {client} {number}; echo NV80_STATUS:$?'.encode())
+        if access:
+            expected.append(f'CONTROL REFUSED {src}'.encode())
+        expected.extend([f'ENDPOINT {endpoints} {lane} {number}'.encode(),
                          b'QUESTION '+base64.b64encode(messages[lane, name, 'query']),
                          b'REPLY '+base64.b64encode(messages[lane, name, 'reply']),
                          b'NV80_STATUS:0'])
@@ -1869,19 +1872,106 @@ def check_sensor_console(lines, role, pins):
             or lines[stopped] != b'SENSOR_STOPPED '+job[1]
             or any(lines[i+1:i+2] != [b'NV80_STATUS:0'] for i in (ready, stopped, end))):
         raise ValueError('unexpected capture job or exit')
-    log, raw = sensor_export(b'\n'+b'\n'.join(lines[begin:end+1]))
+    check_export(lines[begin:end+1], interface, pins)
+
+
+def check_export(lines, interface, pins):
+    log, raw = sensor_export(b'\n'+b'\n'.join(lines))
     banner = f'tcpdump: listening on {interface}, link-type EN10MB\n'.encode()
     if (not log.startswith(banner) or log.count(b'tcpdump: listening on ') != 1 or
             pins != {'log': hashlib.sha256(log).hexdigest(), 'pcap': hashlib.sha256(raw).hexdigest()}):
         raise ValueError('capture console and guest export disagree')
 
 
+def capture_echo(line):
+    # The 80-column guest shell redraws the end of long commands.
+    # Validate the repeated suffix and cursor motion before joining.
+    if len(line) > 1024:
+        raise ValueError('oversized capture command')
+    command, *parts = line.split(b'\r')
+    for part in parts:
+        back = part.count(b'\x08')
+        if (back not in (40, 41) or not command.endswith(part[:79-back]) or
+                part[79-back:79+back] != b' '*(back-1)+b'<'+b'\x08'*back):
+            raise ValueError('unexpected capture command redraw')
+        command += part[79+back:]
+    return command
+
+
+def check_scope_sensor(lines, role, rows, exports):
+    resolver = role == 'resolver'
+    sensors = [(role, 'sensor', 'path', SENSORS[role], 'ip and src host 10.58.3.1 and dst host 10.58.3.2')]
+    if resolver:
+        sensors.append(('listener', 'listener', 'client', 'vport0', 'port 15353'))
+    ok = b'NV80_STATUS:0'
+    markers = [(i, line) for i, line in enumerate(lines)
+               if line.startswith((b'# tcpdump ', b'BARRIER', b'# kill -INT ', b'# echo EXPORT_BEGIN',
+                                   b'EXPORT_', b'# halt'))]
+    events = iter(markers)
+
+    def expect(value):
+        i, line = next(events, (-1, b''))
+        if line != value:
+            raise ValueError('missing or unexpected capture event')
+        return i
+
+    jobs = set()
+    for _, var, path, interface, rule in reversed(sensors):
+        i, line = next(events, (-1, b''))
+        command = (f"# tcpdump -n -s 1600 -i {interface} -w /var/{path}.pcap '{rule}' "
+                   f'>/var/{path}.log 2>&1 </dev/null & {var}=$!; sleep 1; '
+                   f'kill -0 "${var}" || (cat /var/{path}.log; false); echo NV80_STATUS:$?')
+        if capture_echo(line) != command.encode() or lines[i+2:i+3] != [ok]:
+            raise ValueError('unexpected scope capture start')
+        job = re.fullmatch(rb'\[[1-9][0-9]*\] ([1-9][0-9]*)', lines[i+1])
+        if not job or job[1] in jobs:
+            raise ValueError('unexpected scope capture job')
+        jobs.add(job[1])
+    for row in rows:
+        for edge in (('start', 'end') if row['case'] == 'close' else ('start',)):
+            stamps = [row[edge+'_us']] if resolver else row['peer_'+edge]
+            for stamp in stamps:
+                i = expect(f'BARRIER {stamp}'.encode())
+                command = b'# '+(b'kill -0 "$pid" && ' if resolver else b'')+b'/root/client barrier; echo NV80_STATUS:$?'
+                if lines[i-1] != command or lines[i+1:i+2] != [ok]:
+                    raise ValueError('unexpected scope clock status')
+    for name, var, path, interface, _ in sensors:
+        stop = expect(f'# kill -INT "${var}" && wait "${var}"; echo NV80_STATUS:$?'.encode())
+        i, line = next(events, (-1, b''))
+        command = (f'# echo EXPORT_BEGIN && cat /var/{path}.log && echo EXPORT_DATA && '
+                   f'sha256 -q /var/{path}.pcap && od -An -tx1 -v /var/{path}.pcap && echo EXPORT_END; echo NV80_STATUS:$?')
+        begin = expect(b'EXPORT_BEGIN')
+        expect(b'EXPORT_DATA')
+        end = expect(b'EXPORT_END')
+        if (i != stop+2 or begin != i+1 or lines[stop+1] != ok or capture_echo(line) != command.encode()
+                or lines[end+1:end+2] != [ok]):
+            raise ValueError('unexpected scope capture stop or export')
+        check_export(lines[begin:end+1], interface, exports[name])
+    expect(b'# halt')
+    if next(events, None) is not None:
+        raise ValueError('extra scope capture event')
+
+
+def check_scope_consoles(work, report, cases, messages):
+    if set(report['console_sha256']) != set(SCOPE_CONSOLES) or set(report['exports']) != {*SENSORS, 'listener'}:
+        raise ValueError('unexpected scope evidence inventory')
+    expected = [(lane, case['case'], case['client']) for lane in LANES for case in cases]
+    if [(r['lane'], r['case'], r['role']) for r in report['observations']] != expected:
+        raise ValueError('unexpected scope client schedule')
+    for role in SCOPE_CONSOLES:
+        lines = access_console(work / role / 'console.log', report['console_sha256'][role])
+        if role in SENSORS:
+            check_scope_sensor(lines, role, report['observations'], report['exports'])
+        else:
+            check_client_console(lines, role, report['observations'], cases, messages, access=False)
+
+
 def check_access_consoles(work, report, cases, messages):
     logs = {}
     pins = report.get('console_sha256')
-    if not isinstance(pins, dict) or set(pins) != set(ACCESS_CONSOLES):
+    if not isinstance(pins, dict) or set(pins) != set(SCOPE_CONSOLES):
         raise ValueError('missing access consoles')
-    for role in ACCESS_CONSOLES:
+    for role in SCOPE_CONSOLES:
         lines = access_console(work / role / 'console.log', pins[role])
         if role == 'resolver':
             pids = check_status_console(lines, report.get('control_status'))
@@ -2797,19 +2887,18 @@ def scope(work, sockets, report, deadline, patched=False):
     if hashlib.sha256(matrix).hexdigest() != scope_profile(report)[1]:
         raise ValueError('matrix drift on replay')
     cases = list(csv.DictReader(matrix.decode('ascii').splitlines()))
+    report['console_sha256'] = {
+        role: hashlib.sha256(access_evidence_bytes(work / role / 'console.log')).hexdigest()
+        for role in SCOPE_CONSOLES}
     if report['mode'] == 'access':
-        report['console_sha256'] = {
-            role: hashlib.sha256(access_evidence_bytes(work / role / 'console.log')).hexdigest()
-            for role in ACCESS_CONSOLES}
         replay_access(work, report, cases)
         return
     traffic, outbound, peer = check_sensors(work, report, cases)
     if report['mode'] == 'privacy':
-        report['console_sha256'] = {role: hashlib.sha256(access_evidence_bytes(work / role / 'console.log')).hexdigest()
-                                    for role in SENSORS}
         check_privacy_trust(work, report)
     replay_clients(work, report, cases)
-    check_client_paths(work, report)
+    messages = check_client_paths(work, report)
+    check_scope_consoles(work, report, cases, messages)
     verify_cache(work, report)
     verify_timing(work, report, traffic, outbound, work / 'observations.csv')
     report['calibration'] = peer_windows(report['observations'], peer, traffic, report['timing'])
