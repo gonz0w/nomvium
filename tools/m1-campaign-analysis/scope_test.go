@@ -18,6 +18,101 @@ func TestScopeClientReplay(t *testing.T) {
 	testScopeReplay(t, "scope-clients", scopeTable, scopeMatrixDigest, 48)
 }
 
+func TestScopeClientEnvelope(t *testing.T) {
+	cases, err := loadScopeCases(scopeTable)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := cases[4] // private-a
+	query := append([]byte{0x58, 5, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1}, c.want.question...)
+	opt := []byte{0, 0, 41, 4, 208, 0, 0, 128, 0, 0, 0}
+	query = append(query, opt...)
+	rr := answerRR([]byte{0xc0, 12}, 1, []byte(c.want.data))
+	reply := answerPacket(query, false, 0x8180, [][]byte{rr}, nil)
+	reply[11] = 1
+	reply = append(reply, opt...)
+	ecs := []byte{0, 8, 0, 7, 0, 1, 24, 0, 192, 0, 2}
+	for _, tcp := range []bool{false, true} {
+		frame := func(w []byte) []byte {
+			if tcp {
+				return append(binary.BigEndian.AppendUint16(nil, uint16(len(w))), w...)
+			}
+			return w
+		}
+		if c.checkClientQuery(tcp, frame(query), 5) != nil || c.checkClientSections(tcp, frame(reply)) != nil {
+			t.Fatal("rejected scope control")
+		}
+		for i := range query {
+			bad := bytes.Clone(query)
+			bad[i] ^= 1
+			if c.checkClientQuery(tcp, frame(bad), 5) == nil {
+				t.Fatalf("accepted changed scope query byte %d", i)
+			}
+		}
+		for i := len(reply) - len(opt); i < len(reply); i++ {
+			bad := bytes.Clone(reply)
+			bad[i] ^= 1
+			if c.checkClientSections(tcp, frame(bad)) == nil {
+				t.Fatalf("accepted changed reply OPT byte %d", i)
+			}
+		}
+		withECS := func(data []byte) []byte {
+			bad := bytes.Clone(data)
+			bad[len(bad)-1] = byte(len(ecs))
+			return frame(append(bad, ecs...))
+		}
+		if c.checkClientQuery(tcp, withECS(query), 5) == nil || c.checkClientSections(tcp, withECS(reply)) == nil {
+			t.Fatal("accepted unscheduled subnet")
+		}
+	}
+}
+
+func TestScopeRefusalOptions(t *testing.T) {
+	cases, err := loadScopeCases(scopeTable)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := cases[1]
+	w := append([]byte{0x58, 2, 0x81, 5, 0, 1, 0, 0, 0, 0, 0, 0}, c.want.question...)
+	if err := c.checkClientSections(false, w); err != nil {
+		t.Fatal(err)
+	}
+	w[11] = 1
+	w = append(w, 0, 0, 41, 4, 208, 0, 0, 0, 0, 0, 6, 0, 15, 0, 2, 0, 18)
+	if err := c.checkClientSections(false, w); err != nil {
+		t.Fatal(err)
+	}
+	for i := len(w) - 17; i < len(w); i++ {
+		bad := bytes.Clone(w)
+		bad[i] ^= 1
+		if c.checkClientSections(false, bad) == nil {
+			t.Fatalf("accepted changed refusal OPT byte %d", i)
+		}
+	}
+}
+
+func FuzzScopeClientEnvelope(f *testing.F) {
+	cases, err := loadScopeCases(scopeTable)
+	if err != nil {
+		f.Fatal(err)
+	}
+	c := cases[4]
+	q := append([]byte{0x58, 5, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1}, c.want.question...)
+	opt := []byte{0, 0, 41, 4, 208, 0, 0, 128, 0, 0, 0}
+	q = append(q, opt...)
+	r := answerPacket(q, false, 0x8180, [][]byte{answerRR([]byte{0xc0, 12}, 1, []byte(c.want.data))}, nil)
+	r[11] = 1
+	f.Add(append(r, opt...), false)
+	f.Add(q, false)
+	f.Add([]byte{}, true)
+	f.Fuzz(func(t *testing.T, w []byte, tcp bool) {
+		if len(w) <= 65537 {
+			_ = c.checkClientQuery(tcp, w, 5)
+			_ = c.checkClientSections(tcp, w)
+		}
+	})
+}
+
 func TestScopeAccessReplay(t *testing.T) {
 	testScopeReplay(t, "scope-access", "../fixtures/m1-scope/access.csv", transportMatrixDigest, 24)
 }
@@ -42,7 +137,7 @@ func testScopeReplay(t *testing.T, mode, table, pin string, count int) {
 		tcp := lane[:3] == "tcp"
 		for i, c := range cases {
 			row := c.want
-			q := append([]byte{0, byte(i), 1, 0, 0, 1, 0, 0, 0, 0, 0, 1}, row.question...)
+			q := append([]byte{0x58, byte(i + 1), 1, 0, 0, 1, 0, 0, 0, 0, 0, 1}, row.question...)
 			q = append(q, 0, 0, 41, 4, 208, 0, 0, 128, 0, 0, 0)
 			if tcp {
 				q = append(binary.BigEndian.AppendUint16(nil, uint16(len(q))), q...)
@@ -80,14 +175,14 @@ func testScopeReplay(t *testing.T, mode, table, pin string, count int) {
 				}
 			}
 			r := answerPacket(q, tcp, flags, answers, authority)
-			if c.outcome == "TLSFAIL" {
-				// Echo the OPT on the pinned SERVFAIL response.
-				r = bytes.Clone(q)
+			if !row.refused {
 				header := r
 				if tcp {
 					header = r[2:]
+					binary.BigEndian.PutUint16(r, uint16(len(header)+11))
 				}
-				binary.BigEndian.PutUint16(header[2:], flags)
+				header[11] = 1
+				r = append(r, 0, 0, 41, 4, 208, 0, 0, 128, 0, 0, 0)
 			}
 			stem := lane + "-" + c.id
 			for _, f := range []struct {
@@ -142,6 +237,24 @@ func testScopeReplay(t *testing.T, mode, table, pin string, count int) {
 		reject()
 		store(file, files[file])
 	}
+	// A valid signed answer must not hide an unrelated address in
+	// authority or additional data, even with correct section lengths.
+	for _, count := range []int{9, 11} {
+		test("udp4-"+cases[0].id+".reply", func(b []byte) []byte {
+			b[count]++
+			rr := answerRR([]byte{0xc0, 12}, 1, []byte{10, 58, 4, 9})
+			end := len(b) - 11
+			return append(append(b[:end:end], rr...), b[end:]...)
+		})
+	}
+	test("udp4-"+cases[0].id+".reply", func(b []byte) []byte {
+		b[11] = 1
+		return append(b[:len(b)-11], answerRR([]byte{0xc0, 12}, 1, []byte{10, 58, 4, 9})...)
+	})
+	test("udp4-"+cases[0].id+".query", func(b []byte) []byte {
+		b[len(b)-1] = 11
+		return append(b, 0, 8, 0, 7, 0, 1, 24, 0, 192, 0, 2)
+	})
 	if mode == "scope-access" {
 		for _, offset := range []int{0, 16} {
 			test("udp4-vpn.reply", func(b []byte) []byte {
@@ -151,7 +264,7 @@ func testScopeReplay(t *testing.T, mode, table, pin string, count int) {
 		}
 		return
 	}
-	test("udp4-open.reply", func(b []byte) []byte { b[len(b)-1] ^= 1; return b })
+	test("udp4-open.reply", func(b []byte) []byte { b[len(b)-12] ^= 1; return b })
 	test("udp4-open.reply", func(b []byte) []byte { binary.BigEndian.PutUint32(b[12+len(cases[0].want.question)+6:], 0); return b })
 	test("tcp4-deny-warm.reply", func(b []byte) []byte { b[5] |= 0x20; return b })
 	test("tcp6-deny-private-a.reply", func(b []byte) []byte { return b[2:] })

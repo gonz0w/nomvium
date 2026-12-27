@@ -691,6 +691,31 @@ These checks cover one connection layout on the fixture. Preserve
 retransmissions or different segmentation for review. Fresh native
 qualification remains open.
 
+## Client DNS sections and EDNS
+
+For the fixed, private-address, recursive and encrypted access matrices,
+match the complete query from the pinned scope client. The transaction
+ID starts with byte 0x58 and ends with the one-based matrix row. Require
+the exact question, recursion desired, and a single EDNS version 0 OPT
+advertising 1,232 bytes with DO set. Only the recursive rotation query
+carries the synthetic 192.0.2.0/24 client subnet. No reply echoes it.
+
+Check the echoed question and section counts as well as the existing
+answer, signature and denial checks. Only a local NXDOMAIN has an
+authority record, the expected SOA. Reject unrelated addresses even
+when the answer signature verifies. Require a literal root OPT with
+the same size and DO bit on non-refusals. The only extended errors
+are 10 for the signed filtering failure, 6 for stale trust and 7 for
+the expired signature. REFUSED may omit OPT. When present on a refusal,
+require DO clear and extended error 18. The TLS fault has no EDNS options.
+
+Offline replay reproduced all client wire digests for 312 exchanges
+from seven retained patched pilots. In temporary copies, adding an
+address to each reply and a subnet option to each query produced 624
+rejections without completion receipts. These are fixture-specific
+checks. Preserve different layouts for review. Client messages alone
+cannot prove what was sent upstream or qualify a new native run.
+
 ## Client path and TTL checks
 
 At each command barrier the controller records offsets in the resolver's

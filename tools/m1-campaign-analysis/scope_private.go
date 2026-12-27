@@ -2,6 +2,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/binary"
 	"errors"
 )
@@ -75,14 +76,13 @@ func (c scopeCase) filtered(tcp bool, query, reply []byte) error {
 		be.Uint16(w[4:]) != 1 || be.Uint16(w[6:]) != answers || be.Uint16(w[8:]) != 0 || be.Uint16(w[10:]) != 1 {
 		return errors.New("unexpected filtered response header")
 	}
-	name, at, err := replyName(w, 12)
-	if err != nil || name != c.want.name || at+4 > len(w) || be.Uint16(w[at:]) != c.want.qtype || be.Uint16(w[at+2:]) != 1 {
+	at := 12 + len(c.want.question)
+	if len(w) < at || !bytes.Equal(w[12:at], c.want.question) {
 		return errors.New("wrong filtered question")
 	}
-	at += 4
 	if answers == 1 {
 		rr, err := readRR(w, at)
-		if err != nil || rr.name != name || rr.kind != 5 || rr.class != 1 || rr.ttl != 0 {
+		if err != nil || rr.name != c.want.name || rr.kind != 5 || rr.class != 1 || rr.ttl != 0 {
 			return errors.New("wrong filtered alias")
 		}
 		target, end, err := replyName(w, rr.start)
@@ -91,21 +91,5 @@ func (c scopeCase) filtered(tcp bool, query, reply []byte) error {
 		}
 		at = rr.end
 	}
-	opt, err := readRR(w, at)
-	if err != nil || opt.end != len(w) || opt.kind != 41 || opt.name != "\x00" || opt.ttl>>16 != 0 {
-		return errors.New("unexpected data after filtering")
-	}
-	options := ""
-	switch c.outcome {
-	case "SERVFAIL":
-		options = "\x00\x0f\x00\x02\x00\x0a" // RRSIGs Missing
-	case "STALE":
-		options = "\x00\x0f\x00\x02\x00\x06" // DNSSEC Bogus
-	case "EXPIRED":
-		options = "\x00\x0f\x00\x02\x00\x07" // Signature Expired
-	}
-	if string(w[opt.start:opt.end]) != options {
-		return errors.New("unexpected filtered response options")
-	}
-	return nil
+	return c.checkClientOPT(w[at:])
 }
