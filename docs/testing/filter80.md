@@ -286,7 +286,7 @@ Signed Nomvium `858dda83efc6a628a45bd98d08e89270af20efc3`, tree
 commits. The native 8.0 amd64 build guest used the compiler set from the
 verified ISO, Go 1.27.5, Python 3.14.7, PyYAML 6.0.3, ShellCheck 0.11.0
 and Gitleaks 8.30.1 built offline with the original dependency checksums.
-Nomvium make verify passed with 551 Python tests. Bootweave make verify-stock
+Host Nomvium make verify passed with 551 Python tests. Bootweave make verify-stock
 passed with 27 native tests and a clean secrets scan. Separate review matched
 the build and verification receipts. The builder was separate from the
 runtime clone. No production trust material was used.
@@ -347,3 +347,96 @@ and the runtime clone, media and stage were retired.
 The test did not run the new supervisor as the installer, acquire a blank
 wd0, enroll management, repair interrupted state or qualify unattended
 product operation. Keep #177 and #73 open.
+
+## Stock installer custody on OpenBSD 8.0 amd64
+
+The controller used signed Nomvium `0a89ceb` with the unchanged
+[858dda8 lab artifacts](#native-build-evidence-at-858dda8) and Bootweave
+`304b6dc`. This is a separate installation attempt. The signing keys
+belong only to the lab. No production authorization follows from the run.
+
+### Prepare and verify the installer
+
+In a separate offline clone, check the 14 input hashes with
+`sha256 -c tools.sha256`. The first invocation used `-C` without file
+operands and stopped at usage. After installing the signed Python package,
+the single-user guest needed `ldconfig /usr/local/lib` before the loader
+could resolve its dependencies. Bootweave's stock-ramdisk.py then checked
+the OpenBSD signature on all six sets and the independently pinned lab
+signature on the supervisor and site. It checked the original install.sub
+before patching it. The guest verified the staged files after copying,
+the root-owned /install link to bootweave/stock-supervisor, the existing
+rwd0c and wd0a nodes and the cd1c block node made with the ramdisk's MAKEDEV.
+
+After unmount and detach, the re-extracted filesystem and decompressed
+kernel matched byte for byte. The guest wrote the public boot image in
+indexed blocks to a regular file on its clone. After halt and verified
+teardown the host checked all 1,222 blocks, the compressed image and the
+kernel. No transfer disk was attached. The sealed base and input media
+were unchanged. The BIOS ISO used the authenticated cdbr and cdboot,
+selected the custom image on com0 and kept the original signed bsd.rd
+in the set tree. All payloads matched on ISO readback.
+
+| Measurement | SHA-256 |
+| --- | --- |
+| Patched installer | `35e2a5bcfcad22a0ab04f00b37b6daadb8144cfddbf44daadd657da2f287f14e` |
+| Seven media pins | `39690b134e5104483244219a04ac333898bbacf82d082a780808ca26c08e2280` |
+| Prepared boot image | `47336b99618dec7a4d376bc24673353041713fa027a1b944c1a48fafff306759` |
+| Preparation report | `99ef30b494a1d8da2c8dcdc1f1af63a3b2468ca080e22e05f0066909cc745fd7` |
+| Combined ISO | `798e59965c98af24dfaea21c0a9f7fb9e7ff03581d0ecfe0120e00c52957c66b` |
+| Blank target | `07d217ebccc55480b7afa191674ec5da87f2d14efbc04dbc7e40efe345f16776` |
+
+### Interactive installation
+
+The owner explicitly confirmed the measured new 16 GiB raw target and
+exact ISO. The controller rechecked both identities before launch and
+verified the three raw attachments through QMP before continuing. Only
+wd0 was writable. No backing files or network were present. The same
+ISO supplied read-only cd0 and cd1. OpenBSD 8.0 RAMDISK_CD reported
+33,554,432 sectors on wd0 and root on rd0a. After matching that inventory,
+the operator chose interactive installation and confirmed `install wd0`
+at the native supervisor prompt.
+
+SSH and X were disabled. The disposable password exchange was excluded
+from console logging. The installer accepted whole-disk MBR and the
+automatic layout. It passed the stock media and held-root set stages,
+saved configuration, created device nodes and selected bsd.mp. Relinking
+failed with filesystem-full errors on the 1,678.2 MiB /usr partition.
+After the failure df reported 283 MiB available. That later reading does
+not measure the peak.
+
+The supervisor reported incomplete installation or commissioning and
+returned to the installer menu. From the ramdisk shell, wd0a was mounted
+as local FFS without the initial asynchronous flag. The installed checksum
+list matched the verified publisher list. The one-attempt directory existed.
+Both package registrations were present according to pkg_info. The two
+package archives and installed setup matched the native build table. The
+root-owned 0500 install.site matched the signed site member with SHA-256
+`086f076cb270cb9febe0270b83f60474cfdd524524be73c1f8d8f96eaa079c9e`.
+
+The guest synced and halted. The controller verified teardown and unchanged
+ISO bytes. The private stopped target and its marker remain held for
+diagnosis. Never reuse the disk for another installation.
+
+- Attempt report SHA-256 `7f34ba7dc2ecb8d25c1a89cbe392b494f8a7539835f120f6ad21219493db7eb1`.
+- Partial disk SHA-256 `ac7f475fcdb66e10077c1a64709d5383605cb06e7363bb677cb019f3fba65188`.
+
+### What the installer established
+
+The supervisor's incomplete message is observable. The menu did not
+expose the child exit codes or an independent record of the setup
+exchange. The installed [setup entry](../../cmd/nomvium-setup/channel.go)
+has no original installation provider. With that source it refuses
+before requesting a target. A matching package or a mounted root does
+not establish that setup was invoked or that a grant was delivered.
+Keep the media and package observations separate from successful
+consumer custody, completion acknowledgement and target release.
+
+No partial target was booted, adopted or retried. Neither the earlier
+base-daemon checks nor this installation qualify unattended product
+startup, guarded DNS or end-to-end recovery. Before a positive run,
+bind the original live installer to the authorized instance and
+single-use inputs, qualify the installed owner and recovery path, then
+use freshly reviewed media and a freshly confirmed target. Require
+successful commissioning before media-free boots. Keep #177, #71 and
+#73 open.

@@ -1276,3 +1276,11 @@ covers a built static supervisor, two installed amd64 packages and a
 verified lab companion. Both media-free boots exercised the installed
 refusals and separate recovery fixtures. All 19 DNS checks used base
 daemons. Positive installed startup and end-to-end recovery remain open.
+
+The [stock installer attempt](../testing/filter80.md#stock-installer-custody-on-openbsd-80-amd64)
+booted the signed lab supervisor under RAMDISK_CD on a confirmed blank
+wd0. Stock extraction passed. The automatic layout ran out of /usr
+space during kernel relinking. Both package registrations, the archived
+package digests and the installed setup digest matched. Bootweave
+reported incomplete installation or commissioning. Consumer custody,
+target release and unattended recovery remain unqualified.
