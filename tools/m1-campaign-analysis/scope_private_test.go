@@ -35,7 +35,7 @@ func TestScopePrivate(t *testing.T) {
 			switch c.id {
 			case "alias":
 				owner = []byte(wireName("target.public.test."))
-				retained = append(retained, answerRR([]byte{0xc0, 12}, 5, owner))
+				retained = append(retained, answerRR([]byte{0xc0, 12}, 5, []byte("\x06target\xc0\x12")))
 			case "signed":
 				flags |= 2
 				opt[10] = 6
@@ -78,8 +78,12 @@ func TestScopePrivate(t *testing.T) {
 					t.Fatalf("accepted mutation at %d", i)
 				}
 			}
-			if c.id == "alias" && c.filtered(false, q, makeReply([][]byte{answerRR([]byte{0xc0, 12}, 5, []byte(wireName("wrong.public.test.")))})) == nil {
-				t.Fatal("accepted wrong alias")
+			if c.id == "alias" {
+				for _, data := range [][]byte{owner, []byte("\x06Target\xc0\x12"), []byte(wireName("wrong.public.test."))} {
+					if c.filtered(false, q, makeReply([][]byte{answerRR([]byte{0xc0, 12}, 5, data)})) == nil {
+						t.Fatal("accepted changed alias")
+					}
+				}
 			}
 		})
 	}

@@ -82,12 +82,11 @@ func (c scopeCase) filtered(tcp bool, query, reply []byte) error {
 	}
 	if answers == 1 {
 		rr, err := readRR(w, at)
-		if err != nil || rr.name != c.want.name || rr.kind != 5 || rr.class != 1 || rr.ttl != 0 {
-			return errors.New("wrong filtered alias")
+		if err != nil {
+			return err
 		}
-		target, end, err := replyName(w, rr.start)
-		if err != nil || end != rr.end || target != wireName("target.public.test.") {
-			return errors.New("unexpected alias target")
+		if err := c.checkUnsignedRecord(w, at, rr); err != nil {
+			return err
 		}
 		at = rr.end
 	}

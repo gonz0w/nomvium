@@ -103,12 +103,18 @@ func FuzzScopeClientEnvelope(f *testing.F) {
 	r := answerPacket(q, false, 0x8180, [][]byte{answerRR([]byte{0xc0, 12}, 1, []byte(c.want.data))}, nil)
 	r[11] = 1
 	f.Add(append(r, opt...), false)
+	miss := cases[7]
+	denial := append([]byte{0x58, 8, 0x81, 0x83, 0, 1, 0, 0, 0, 1, 0, 1}, miss.want.question...)
+	soa := []byte("\x02ns\xc0\x19\x0ahostmaster\xc0\x19\x78\xc3\xd8\x41\x00\x00\x00\x3c\x00\x00\x00\x3c\x00\x01\x51\x80\x00\x00\x00\x00")
+	denial = append(denial, answerRR([]byte{0xc0, 25}, 6, soa)...)
+	f.Add(append(denial, opt...), false)
 	f.Add(q, false)
 	f.Add([]byte{}, true)
 	f.Fuzz(func(t *testing.T, w []byte, tcp bool) {
 		if len(w) <= 65537 {
 			_ = c.checkClientQuery(tcp, w, 5)
 			_ = c.checkClientSections(tcp, w)
+			_ = miss.checkClientSections(tcp, w)
 		}
 	})
 }
@@ -152,14 +158,23 @@ func testScopeReplay(t *testing.T, mode, table, pin string, count int) {
 				flags = 0x8105
 			case row.negative:
 				flags |= 3
-				zone := "home.arpa."
+				suffix := []byte{0xc0, 25}
 				if c.id == "reverse-miss" {
-					zone = "100.51.198.in-addr.arpa."
+					suffix[1] = 16
 				}
-				soa := []byte(wireName("ns."+zone) + wireName("hostmaster."+zone))
-				authority = append(authority, answerRR([]byte(wireName(zone)), 6, append(soa, make([]byte, 20)...)))
+				soa := append([]byte("\x02ns"), suffix...)
+				soa = append(soa, "\x0ahostmaster"...)
+				soa = append(soa, suffix...)
+				for _, field := range []uint32{2026100801, 60, 60, 86400, 0} {
+					soa = binary.BigEndian.AppendUint32(soa, field)
+				}
+				authority = append(authority, answerRR(suffix, 6, soa))
 			default:
-				a := answerRR(owner, row.qtype, []byte(row.data))
+				data := []byte(row.data)
+				if c.id == "private-ptr" {
+					data = []byte("\x06load01\x04home\xc0\x21")
+				}
+				a := answerRR(owner, row.qtype, data)
 				answers = append(answers, a)
 				if row.authenticated {
 					flags |= 0x20
@@ -272,10 +287,23 @@ func testScopeReplay(t *testing.T, mode, table, pin string, count int) {
 		b[11] = 1
 		return append(b, answerRR([]byte{0xc0, 12}, 1, []byte{192, 0, 2, 1})...)
 	})
-	test("udp4-reverse-miss.reply", func(b []byte) []byte {
-		zone := []byte(wireName("100.51.198.in-addr.arpa."))
-		afterQuestion := 12 + len(cases[8].want.question)
-		return append(b[:afterQuestion:afterQuestion], bytes.Replace(b[afterQuestion:], zone, []byte(wireName("101.51.198.in-addr.arpa.")), 1)...)
+	// Change the owner, both names and each SOA integer independently.
+	for _, file := range []string{"udp4-forward-miss.reply", "tcp6-reverse-miss.reply"} {
+		for _, pos := range []int{1, 13, 18, 33, 37, 41, 45, 49} {
+			test(file, func(b []byte) []byte {
+				start := len(b) - 11 - 50 // OPT and compressed SOA
+				b[start+pos] ^= 1
+				return b
+			})
+		}
+	}
+	test("udp6-private-ptr.reply", func(b []byte) []byte {
+		b[len(b)-11-14+1] = 'L' // same name under case folding
+		return b
+	})
+	test("tcp4-private-aaaa.reply", func(b []byte) []byte {
+		b[2+12+len(cases[5].want.question)+9] = 1 // nonzero TTL
+		return b
 	})
 	test("udp4-private-a.query", func(b []byte) []byte { b[3] |= 0x10; return b })
 	test("tcp4-private-aaaa.reply", func(b []byte) []byte { b[2] ^= 1; return b })

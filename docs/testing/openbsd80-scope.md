@@ -716,6 +716,27 @@ rejections without completion receipts. These are fixture-specific
 checks. Preserve different layouts for review. Client messages alone
 cannot prove what was sent upstream or qualify a new native run.
 
+## Unsigned client records
+
+For fixed and private-address replay, check the wire bytes of each
+unsigned client record against the zero-TTL fixture. A and AAAA records
+must carry the matrix address. The PTR target shares the question's
+arpa suffix. The surviving alias points to target.public.test. using
+the question's public.test. suffix. Match the compressed owner as well.
+
+For forward and reverse misses, require the zone's ns and hostmaster
+names and all five SOA fields. The serial is 2026100801, refresh and
+retry are 60 seconds each, expiry is 86400 seconds and minimum is zero.
+Both names and the owner point to the zone in the question. A changed
+serial or timer requires investigation even if the owner still matches.
+
+Offline replay matched all 312 exchanges across seven retained pilots.
+Temporary edits to SOA names and integers, PTR and alias case, and
+address bytes produced 228 rejections without receipts. Keep different
+encodings for review. These fixture checks complement the separate
+[forwarding capture checks](#forwarding-authority-replies) and cannot
+establish fresh native containment.
+
 ## Client path and TTL checks
 
 At each command barrier the controller records offsets in the resolver's
