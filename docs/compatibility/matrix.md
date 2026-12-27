@@ -7,8 +7,14 @@ macOS arm64 with a private Unbound 1.26.3 build. Loopback UDP and TCP
 returned NXDOMAIN for blocked names, an AAAA address for an allowed name
 and an A address for an exception. Public recursion returned an authenticated
 example.org answer and NXDOMAIN without AD for an explicit example.net block.
-A bundled CNAME and address passed through when only the target was blocked.
-Blocking the alias itself returned NXDOMAIN. OpenBSD cross-builds of the Go
+The original local authority bypassed alias checks for bundled answers.
+With network CNAME scrubbing and a separate loopback demo authority,
+a target-only rule blocked one and two hops over UDP and TCP, including
+an exception on the alias. An allowed alias returned its address.
+Five-second local-file refresh reversed warm answers, rejected a malformed
+list without losing the previous policy, then applied a valid replacement.
+HTTPS checks used intercepted inputs. No third-party feed or elapsed daily
+interval was exercised. OpenBSD cross-builds of the Go
 launcher establish compilation only. Native serving, complete alias coverage,
 installed activation, updates and household use remain unqualified.
 
