@@ -232,6 +232,32 @@ This is a DNS answer test. It does not exercise browser behavior,
 HTTPS/SVCB address hints, dynamic DHCP publication or lease expiry.
 Do not infer filtering of address hints from A/AAAA outcomes.
 
+### Forwarding authority replies
+
+For the patched fixed and private-address matrices, require each
+upstream request and the next reply in the same case on both QEMU
+captures. Match the reversed UDP ports, ID, full question and reply
+bytes. Compare ordered pairs across the link. The fixed profile checks
+local A, AAAA and PTR answers, including the compressed PTR target.
+Require NXDOMAIN and the correct zero-TTL SOA for each forward and
+reverse miss. Denied requests have no upstream exchange.
+
+Reconstruct the signed A and DNSKEY responses from the fixture
+addresses, pinned anchor and zone signatures, including the NS and
+glue signatures for A replies. Require the opening A before DNSKEY.
+For the signed private-address failure require the original A, one
+checking-disabled A retry, the DS lookup and ten further A retries.
+Check the DS denial's signed SOA and NSEC, including the next owner
+and type bitmap. These comparisons check the synthetic NSD wire format.
+Keep the separate Go signature and client checks. Do not infer fresh
+validation of every signature from a byte match.
+
+Offline replay matched 36 pairs per end of three patched fixed runs
+and 124 per end of one private-address run. Across the eight captures
+all 5,568 individual reply omissions, duplicates and field changes
+failed replay. Preserve different retry orders or compression layouts
+for review. Fresh native qualification remains open.
+
 ### Private authority reply checks
 
 In the private profile, pair each upstream UDP request with the next
