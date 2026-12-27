@@ -75,6 +75,92 @@ func loadMatrix(path, pin string) ([]scopeCase, error) {
 	return cases, nil
 }
 
+// The scope client uses a fixed ID per matrix row and advertises 1232
+// bytes with DO set. Only the rotation control carries a synthetic subnet.
+func (c scopeCase) checkClientQuery(tcp bool, query []byte, row int) error {
+	w, err := dnsMessage(tcp, query)
+	if err != nil {
+		return err
+	}
+	expected := append([]byte{0x58, byte(row), 1, 0, 0, 1, 0, 0, 0, 0, 0, 1}, c.want.question...)
+	opt := []byte{0, 0, 41, 4, 208, 0, 0, 128, 0, 0, 0}
+	if c.id == "rotated" {
+		opt[10] = 11
+		opt = append(opt, 0, 8, 0, 7, 0, 1, 24, 0, 192, 0, 2)
+	}
+	if !bytes.Equal(w, append(expected, opt...)) {
+		return errors.New("unexpected scope client query")
+	}
+	return nil
+}
+
+// Match the entire additional section, including the literal root owner.
+// The general campaign parser allows other EDNS settings and options.
+func (c scopeCase) checkClientOPT(w []byte) error {
+	opt := []byte{0, 0, 41, 4, 208, 0, 0, 128, 0, 0, 0}
+	var ede byte
+	switch c.outcome {
+	case "REFUSED":
+		opt[7] = 0
+		ede = 18 // Prohibited
+	case "SERVFAIL":
+		ede = 10 // RRSIGs Missing
+	case "STALE":
+		ede = 6 // DNSSEC Bogus
+	case "EXPIRED":
+		ede = 7 // Signature Expired
+	}
+	if ede != 0 {
+		opt[10] = 6
+		opt = append(opt, 0, 15, 0, 2, 0, ede)
+	}
+	if !bytes.Equal(w, opt) {
+		return errors.New("unexpected scope client OPT or trailing data")
+	}
+	return nil
+}
+
+// For ordinary replies, constrain sections that the shared answer and
+// signature checker otherwise skips. Filtered replies have their own
+// stricter header and CNAME checks and share the OPT check above.
+func (c scopeCase) checkClientSections(tcp bool, reply []byte) error {
+	w, err := dnsMessage(tcp, reply)
+	if err != nil {
+		return err
+	}
+	at := 12 + len(c.want.question)
+	if len(w) < at || !bytes.Equal(w[12:at], c.want.question) {
+		return errors.New("unexpected scope reply question")
+	}
+	answers, authority := 1, 0
+	switch {
+	case c.want.refused:
+		answers = 0
+	case c.want.negative:
+		answers, authority = 0, 1
+	case c.want.authenticated:
+		answers = 2 // Data and its signature.
+	}
+	be := binary.BigEndian
+	if int(be.Uint16(w[6:])) != answers || int(be.Uint16(w[8:])) != authority {
+		return errors.New("unexpected scope answer or authority count")
+	}
+	if c.want.refused && be.Uint16(w[10:]) == 0 && at == len(w) {
+		return nil
+	}
+	if be.Uint16(w[10:]) != 1 {
+		return errors.New("expected a single scope OPT")
+	}
+	for range answers + authority {
+		rr, err := readRR(w, at)
+		if err != nil {
+			return err
+		}
+		at = rr.end
+	}
+	return c.checkClientOPT(w[at:])
+}
+
 func readScopeMessage(root *os.Root, name string, tcp bool) ([]byte, error) {
 	entry, err := root.Lstat(name)
 	if err != nil {
@@ -194,19 +280,8 @@ func scopeClients(args []string, out io.Writer, mode string) error {
 			if err != nil {
 				return fmt.Errorf("%s query: %w", stem, err)
 			}
-			if err := c.want.checkQuestion(tcp, q); err != nil {
+			if err := c.checkClientQuery(tcp, q, i+1); err != nil {
 				return fmt.Errorf("%s query: %w", stem, err)
-			}
-			if next != nil {
-				wire, _ := dnsMessage(tcp, q)
-				options := wire[12+len(c.want.question)+11:]
-				var expected []byte
-				if c.id == "rotated" {
-					expected = []byte{0, 8, 0, 7, 0, 1, 24, 0, 192, 0, 2}
-				}
-				if !bytes.Equal(options, expected) {
-					return fmt.Errorf("%s unexpected client subnet options", stem)
-				}
 			}
 			r, err := readScopeMessage(root, stem+".reply", tcp)
 			if err != nil {
@@ -242,6 +317,9 @@ func scopeClients(args []string, out io.Writer, mode string) error {
 				authority[stem] = fmt.Sprintf("%x", sha256.Sum256(upstream))
 				err = c.filtered(tcp, q, r)
 			} else {
+				if err := c.checkClientSections(tcp, r); err != nil {
+					return fmt.Errorf("%s reply: %w", stem, err)
+				}
 				active := trust
 				if next != nil && c.id != "open" && c.id != "overlap" {
 					active = next

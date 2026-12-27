@@ -43,6 +43,8 @@ func TestScopePrivacy(t *testing.T) {
 			var rrs [][]byte
 			if c.want.refused {
 				flags = 0x8105
+				opt[7], opt[10] = 0, 6
+				opt = append(opt, 0, 15, 0, 2, 0, 18)
 			} else {
 				sig := fixtureSig(signer, key, "load01.secure.test.", 1, []byte(c.want.data))
 				rrs = [][]byte{answerRR(owner, 1, []byte(c.want.data)), answerRR(owner, 46, sig)}

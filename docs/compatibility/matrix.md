@@ -81,6 +81,14 @@ per-connection leaf or resumption readings. Fresh native observation is pending.
 Product management reachability, tunnel policy, bootstrap and complete
 plaintext fallback coverage remain unqualified.
 
+## Client DNS section evidence
+
+[Scope replay](../testing/openbsd80-scope.md#client-dns-sections-and-edns)
+matched 312 exchanges from seven patched pilots across all four matrices.
+The pinned client and resolver layouts constrain the scope analyzer only.
+Preserve other EDNS layouts for review. Fresh native qualification remains
+open.
+
 ## Access command evidence
 
 [Access command replay](../testing/openbsd80-scope.md#access-command-replay)
