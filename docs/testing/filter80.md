@@ -227,3 +227,53 @@ DNS checks and ledger comparisons. Do not run bw_bootstrap on this guest.
 The previous setup-only run at b766fc9 passed 19 DNS observations and
 three teardown checks with unchanged base and ledgers. Report SHA-256
 `e7e6ba5601a428d177bf24aa4317ca7a932e38853e5fd4db545e8114cc1e6ef6`.
+
+## Native packages and lab companion
+
+Use a separate build clone. The controller holds the authenticated OpenBSD
+8.0 amd64 ISO, checks all six sets, the compiler archive and pinned native
+Go SDK, and admits local development packages through normal signed pkg_add.
+Use the verified Bootweave 304b6dc tree and signed Nomvium candidate. Run
+the native [recipes](../../packaging/openbsd/README.md#fixed-package-closure)
+as a nonroot builder. Keep the independently held digests of the supervisor
+from a successful Bootweave `make verify-stock`, the two unsigned archives
+and the packaged setup executable. The Go roles require the native SDK.
+No product or supervisor runs in the builder.
+
+The reviewed local layout uses an isolated 4 GiB, two CPU, no-NIC build
+guest, a sealed-base clone and a separately confirmed new 6 GiB scratch
+disk. Budget 30 GB allocated and 14 GB peak including retained logs.
+Use supervised single-user lifetimes of at most 1,800 seconds each.
+Verify halt, teardown, disk and input digests between lifetimes. Keep
+`/tmp` on the private build root, separate from the scratch filesystem
+mounted at `/build`. Retain `/build/builder/bw` and `/build/builder/nv`
+as the two trusted source exports. No other writer or guest is admitted.
+
+Run [companion80.py](../../tools/native/companion80.py) with native
+python3.14 -I -S -B as the unprivileged builder. Supply SHA-256 values
+in supervisor, backend, product and setup order. The script checks the
+stock sources, signs the packages with a fresh disposable key, verifies
+both through the adapter and asks the stock site builder to check package
+closure and setup ownership. A second temporary key signs an embedded
+manifest over the exact supervisor and site. Keep private files off the
+scratch disk, never pass secrets over serial and preserve any failed output
+for diagnosis. Do not reuse signing keys or publish this lab companion.
+
+Before booting the separate test clone, seal the cleanly unmounted scratch
+disk read-only at `.tools/native-build80/work.raw` after builder teardown.
+In addition to the existing lab inputs, set LAB80_NATIVE to five lowercase
+SHA-256 values separated by colons. Use the controller's disk digest and
+the builder's output inventory, setup, publication-enroll and resolver-owner
+digests in order. The controller attaches this private filesystem read-only
+during installation only. The guest mounts it nodev, nosuid and noexec,
+verifies the inventory and both signature domains, installs the exact pair
+via pkg_add and removes the temporary package trust anchor. Check that the
+installed roles belong to the right package, match the expected modes and
+digests, and continue to refuse without the original installation authority.
+No cross-built replacements may stand in for those package members.
+
+The later boots use neither the scratch disk nor optical media. Keep the
+test process grant exchange and separate recovery roots distinct from
+the packaged setup and owner refusal tests. This run cannot execute the
+stock installer or confer wd0 authority. A real installation needs separate
+approved media, target and live commissioning evidence.

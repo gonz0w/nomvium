@@ -94,3 +94,14 @@ class FilterLabTests(unittest.TestCase):
         for variant in [checks[::-1], checks + checks, *[checks[:i] + checks[i+1:] for i in range(len(checks))]]:
             with self.assertRaises(ValueError):
                 LAB['check_package'](b'\n'.join(variant))
+
+    def test_native_disk_readonly_during_install_only(self):
+        root = Path('/private/tmp/fixture')
+        args = LAB['arguments'](root, root, False, True)
+        drives = [args[i+1] for i, arg in enumerate(args) if arg == '-drive']
+        self.assertEqual(len(drives), 5)
+        self.assertEqual(drives[1], f"file={LAB['NATIVE_DISK']},format=raw,if=none,id=build,readonly=on")
+        self.assertEqual(LAB['arguments'](root, root, True, True), LAB['arguments'](root, root, True))
+        for bad in ('', 'a'*64, ':'.join(['0'*64]*6), ':'.join(['a'*64]*5)+';sh'):
+            with self.assertRaises(ValueError):
+                LAB['native_inputs'](bad)

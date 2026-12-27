@@ -1261,3 +1261,12 @@ transaction/store source and default M behavior. OpenBSD analysis-only artifacts
 retain operational bodies but always abort before product operations; none ran.
 Retained mapped-image accounting still exceeds the unchanged aggregate cap. No
 native memory/resource, publication, cleanup or runtime acceptance is established.
+
+## Native package and companion boundary
+
+The [build and installation packet](../testing/filter80.md#native-packages-and-lab-companion)
+separates native build results, lab-signed artifacts and installed command
+observations. A successfully verified site measures the setup member and
+supplied default-name closure. The signed supervisor must still run under
+RAMDISK_CD and acquire the authorized target before actual commissioning.
+A guarded refusal from an installed role is a negative check only.

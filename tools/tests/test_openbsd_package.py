@@ -143,7 +143,9 @@ class OpenBSDPackageTests(unittest.TestCase):
                 self.assertLess(text.index(guard), text.index("pkg_create -B"))
                 self.assertRegex(text, r"(?m)^PACKAGE= nomvium[-.a-z0-9]+\.tgz$")
                 output = "'${WORK}/${PACKAGE}'"
-                self.assertTrue(text.split("pkg_create -B", 1)[1].splitlines()[0].endswith(output))
+                command = text.split("pkg_create -B", 1)[1].splitlines()[0]
+                self.assertIn(' -A "$$(uname -m)" ', command)
+                self.assertTrue(command.endswith(output))
                 self.assertIn("@test -s " + output, text)
 
     def test_closed_stage_rejects_member_type_mode_and_inventory_drift(self):

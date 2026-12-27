@@ -224,3 +224,12 @@ Each command attempts its fixed success line once. A reported write error or
 short count returns exit 77. A lost reply cannot undo a durable write. Require
 the exact line and successful exit, keep the target offline on any ambiguity
 and never retry enrollment to recover a missing reply.
+
+## Native package measurements
+
+Both recipes pass the native machine to pkg_create with -A. The stock site
+builder requires a matching architecture in each packing list. Record the
+actual unsigned archive hashes and the staged setup digest before signing.
+The [native companion test](../../docs/testing/filter80.md#native-packages-and-lab-companion)
+uses separate, disposable package and companion keys. Its output is for
+the isolated test only. It grants no release or target authority.

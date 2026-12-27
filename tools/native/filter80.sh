@@ -31,11 +31,49 @@ install)
     [ ! -e /mnt3/filter.catalog ] && [ ! -e /mnt2/filter.catalog ]
     mkdir "$dir" /var/nsd/filter-lab
     mkdir -m 0700 /root/nomvium-recovery-lab /root/nomvium-clean-lab
-    mkdir -p "$bin"
-    for file in nomvium-publication-enroll nomvium-resolver-owner nomvium-setup; do
-        [ ! -e "$bin/$file" ]
-        install -m 0555 "/mnt2/$file" "$bin/$file"
-    done
+    if [ "$#" -eq 3 ]; then
+        # Private, independently pinned lab build disk. No signing secrets
+        # are ever created on this disk. No target execution from it.
+        mkdir /mnt5
+        mount -t ffs -o ro,nodev,nosuid,noexec /dev/sd1a /mnt5
+        (
+            set -eu
+            cd /mnt5/builder/lab-artifacts
+            [ "$(sha256 -q SHA256)" = "$3" ]
+            sha256 -c SHA256
+            (cd bootweave && signify -Cq -p ../nomvium-lab-companion.pub -x SHA256.sig stock-supervisor site80.tgz)
+            pub=/etc/signify/nomvium-native-pkg.pub
+            [ ! -e "$pub" ] && [ ! -L "$pub" ] || exit 1
+            install -m 0444 nomvium-native-pkg.pub "$pub"
+            for archive in nomvium-nsd-4.15.2p0.tgz nomvium-0.0.0.tgz; do
+                signify -zV -p "$pub" -x "$archive" -m /dev/null
+            done
+            # pkg_add must also verify the signatures under its own policy.
+            # OpenBSD sh supports the data limit. Apply to pkg_add only.
+            # shellcheck disable=SC3045
+            ulimit -d 524288
+            PKG_PATH=$PWD pkg_add -I "$PWD/nomvium-nsd-4.15.2p0.tgz" "$PWD/nomvium-0.0.0.tgz"
+            rm "$pub"
+            cd /var/empty
+            for package in nomvium-nsd-4.15.2p0 nomvium-0.0.0; do
+                [ "$(pkg_info -e "$package")" = "inst:$package" ]
+            done
+            pkg_info -qL nomvium-0.0.0 > /root/native-members
+            for role in nomvium-publication-enroll nomvium-resolver-owner nomvium-setup; do
+                grep -Fxq "$bin/$role" /root/native-members
+                [ "$(stat -f '%u:%g:%Lp:%l' "$bin/$role")" = 0:0:555:1 ]
+            done
+        )
+        umount /mnt5
+        printf '\nNV_NATIVE_INSTALLED\n'
+    else
+        [ "$#" -eq 2 ]
+        mkdir -p "$bin"
+        for file in nomvium-publication-enroll nomvium-resolver-owner nomvium-setup; do
+            [ ! -e "$bin/$file" ]
+            install -m 0555 "/mnt2/$file" "$bin/$file"
+        done
+    fi
     install -m 0500 /mnt2/channel-test /root/channel-test
     # A single disposable, signed test package. No trust or key is exported.
     install -m 0500 /mnt2/stock-setup.sh /root/stock-setup.sh

@@ -118,10 +118,27 @@ echo NV_STOCK_POSTCHECK
 '''
 
 
+NATIVE_DISK = S.ROOT / '.tools/native-build80/work.raw'
+NATIVE_ROLES = ('nomvium-setup', 'nomvium-publication-enroll', 'nomvium-resolver-owner')
+
+
+def native_inputs(value):
+    # The controller supplies its measurements outside the guest image.
+    if not re.fullmatch(r'[0-9a-f]{64}(:[0-9a-f]{64}){4}', value):
+        raise ValueError('expected build disk, signed output inventory and three role hashes')
+    disk, inventory, *images = value.split(':')
+    if (NATIVE_DISK.parent.is_symlink() or S.checked(NATIVE_DISK, 6 << 30).stat().st_size != 6 << 30
+            or S.digest(NATIVE_DISK) != disk):
+        raise ValueError('unconfirmed native build disk')
+    return dict(disk=disk, inventory=inventory, images=dict(zip(NATIVE_ROLES, images, strict=True)))
+
+
 def media(work, report):
     stage = work / 'stage'
     stage.mkdir()
-    for role in ['nomvium-setup', 'nomvium-publication-enroll', 'nomvium-resolver-owner']:
+    for role in NATIVE_ROLES:
+        if 'native' in report:
+            continue
         tag = ['-tags=nomvium_publisher'] if role.endswith('enroll') else []
         subprocess.run(['sh', 'tools/go.sh', 'build', '-trimpath', '-buildvcs=false',
                         *tag, '-o', stage / role, './cmd/' + role], cwd=S.ROOT, check=True,
@@ -142,7 +159,8 @@ def media(work, report):
                          STOCK_REVISION + ':installer/stock/install.site')
     (stage / 'stock-setup.sh').write_text(setup_unit(template, S.digest(stage / 'channel-test')), encoding='ascii')
     report['stock_template'] = STOCK_TEMPLATE
-    report['inputs'] = {name: S.digest(stage / name) for name in FILES}
+    images = report.get('native', {}).get('images', {})
+    report['inputs'] = {name: images[name] if name in images else S.digest(stage / name) for name in FILES}
     manifest = stage / 'fixture.sha256'
     manifest.write_text(''.join(f'SHA256 ({path}) = {report["inputs"][name]}\n'
                                 for name, path in FILES.items()), encoding='ascii')
@@ -162,11 +180,14 @@ def media(work, report):
     return discs
 
 
-def arguments(work, sockets, cold):
+def arguments(work, sockets, cold, native=False):
     disk = work / 'disk.raw'
     args = S.pc(sockets) + ['-nic', 'none', '-drive', f'file={disk},format=raw,if=none,id=target',
                             '-device', 'virtio-blk-pci,drive=target,bootindex=1']
     if not cold:
+        if native:
+            args += ['-drive', f'file={NATIVE_DISK},format=raw,if=none,id=build,readonly=on',
+                     '-device', 'virtio-blk-pci,drive=build,bootindex=2']
         args += ['-device', 'virtio-scsi-pci,id=media-scsi']
         for index, name in enumerate(('install', 'companion', 'site')):
             path = work / 'media' / (name + '.iso')
@@ -267,7 +288,7 @@ def exercise(work, sockets, profile, report, deadline, name):
     log = work / name
     log.mkdir()
     owner = report[name] = {}
-    with S.guest(log, sockets, arguments(work, sockets, cold), owner, deadline) as (tty, qmp):
+    with S.guest(log, sockets, arguments(work, sockets, cold, 'native' in report), owner, deadline) as (tty, qmp):
         if cold:
             # Default boot. No serial input or mounted media for this lifetime.
             qmp.command('cont')
@@ -302,7 +323,12 @@ def exercise(work, sockets, profile, report, deadline, name):
                     report['inputs']['filter80.sh'] + '; test "$(sha256 -q /root/fixture.sha256)" = ' +
                     report['manifest'] + '; test "$(sha256 -q /mnt2/stock-setup.sh)" = ' +
                     report['inputs']['stock-setup.sh'] + ')')
-            output = S.shell(tty, '/bin/sh -e /root/filter80.sh install ' + report['site'], 180)
+            command = '/bin/sh -e /root/filter80.sh install ' + report['site']
+            if 'native' in report:
+                command += ' ' + report['native']['inventory']
+            output = S.shell(tty, command, 420)
+            if output.splitlines().count(b'NV_NATIVE_INSTALLED') != int('native' in report):
+                raise ValueError('native package result mismatch')
             check_package(output)
             bind_install(tty, work, report, owner['runtime'])
             output += b'\n' + S.shell(tty, '/bin/sh -e /root/filter80.sh placed', 180)
@@ -349,6 +375,8 @@ def run():
     disk = work / 'disk.raw'
     deadline = time.monotonic() + 1700
     try:
+        if 'LAB80_NATIVE' in os.environ:
+            report['native'] = native_inputs(os.environ['LAB80_NATIVE'])
         discs = media(work, report)
         S.command('cp', '-c', str(base), str(disk))
         if disk.samefile(base) or S.digest(disk) != BASE:
@@ -361,6 +389,8 @@ def run():
                 exercise(work, Path(short), profile, report, deadline, name)
             if S.digest(base) != BASE or any(S.digest(p) != pin for p, pin in discs.items()) or S.identity() != start:
                 raise ValueError('input drift')
+            if 'native' in report and S.digest(NATIVE_DISK) != report['native']['disk']:
+                raise ValueError('native input drift')
         if time.monotonic() >= deadline:
             raise TimeoutError('lab deadline')
         report['passed'] = True
@@ -376,7 +406,8 @@ def run():
             for path in discs:
                 path.unlink()
             for name in (*FILES, 'fixture.sha256', 'companion'):
-                (work / 'stage' / name).unlink()
+                if name not in report.get('native', {}).get('images', {}):
+                    (work / 'stage' / name).unlink()
         (work / 'report.json').write_text(json.dumps(report, indent=2) + '\n')
 
 
