@@ -441,6 +441,54 @@ class ScopeLab(unittest.TestCase):
             for _, command in calls[1:]:
                 self.assertIn("'ip and src host 10.58.3.1 and dst host 10.58.3.2'", command)
 
+    def test_authority_lifecycle(self):
+        ok = b'NV80_STATUS:0'
+        inputs = {'secure.zone': 'a'*64, 'next.zone': 'b'*64}
+
+        def echo(command):
+            return f'# {command}; echo NV80_STATUS:$?'.encode()
+
+        def launch(port, job):
+            return [echo(f'nsd -d -c /var/scope/{port}.conf >/var/start{port} 2>&1 </dev/null & '
+                         f'pid{port}=$!; sleep 2; kill -0 "$pid{port}" || (cat /var/start{port}; false)'), job, ok]
+
+        def stop(port):
+            return [echo(f'kill -TERM "$pid{port}" && wait "$pid{port}"'), ok]
+
+        for mode in ('private', 'patched', 'privacy'):
+            rows = []
+            lines = [b'[1] 14', ok]+launch(15454, b'[2] 15')
+            if mode != 'privacy':
+                lines.extend(launch(15455, b'[3] 16'))
+            for i, case in enumerate(('open', 'rotated', 'close')):
+                if mode == 'privacy' and i < 2:
+                    if i:
+                        lines.extend(stop(53))
+                    zone = ('secure.zone', 'next.zone')[i]
+                    lines.extend([echo(f'cp /var/scope/{zone} /var/scope/active.zone && '
+                                       'nsd-checkzone secure.test. /var/scope/active.zone && '
+                                       'sha256 -q /var/scope/active.zone'),
+                                  b'zone secure.test. is ok', inputs[zone].encode(), ok])
+                    lines.extend(launch(53, f'[3] {16+i}'.encode()))
+                rows.append(dict(case=case, peer_start=[10*i, 10*i+1], peer_end=[30, 31]))
+                for stamp in rows[-1]['peer_start']+([30, 31] if case == 'close' else []):
+                    lines.extend([echo('/root/client barrier'), f'BARRIER {stamp}'.encode(), ok])
+            lines.extend(stop(53)+stop(15454) if mode == 'privacy' else stop(15454)+stop(15455))
+            report = dict(mode=mode, observations=rows, inputs=inputs)
+            LAB.check_authorities(lines, report)
+            for i in range(len(lines)):
+                with self.subTest(mode=mode, missing=i), self.assertRaises(ValueError):
+                    LAB.check_authorities(lines[:i]+lines[i+1:], report)
+            for old, new in [(b'[2] 15', b'[2] 14'), (b'[3] 16', b'[2] 16'), (b'15454.conf', b'53.conf'),
+                             (b'BARRIER 10', b'BARRIER 11'), (ok, b'NV80_STATUS:1'),
+                             (b'a'*64, b'b'*64), (b'next.zone', b'secure.zone')]:
+                changed = [line.replace(old, new) for line in lines]
+                if changed != lines:
+                    with self.assertRaises(ValueError):
+                        LAB.check_authorities(changed, report)
+            with self.assertRaises(ValueError):
+                LAB.check_authorities(lines+stop(15454), report)
+
     def test_scope_capture_consoles(self):
         lines = {'resolver': [], 'upstream': []}
         ok = b'NV80_STATUS:0'
@@ -1404,9 +1452,22 @@ class ScopeLab(unittest.TestCase):
                 row[edge]['upstream'] = row[edge]['resolver']
         report = dict(mode='private', observations=rows, exports=dict.fromkeys(LAB.SENSORS),
                       captures={'upstream': {'resolver_sha256': 'a', 'peer_sha256': 'b'}})
+        native = records[::2]
+        first, frame = native[0]
+        changed = [(first, bytes([frame[0] ^ 1])+frame[1:])]+native[1:]
+        for bad in (changed, swapped[::2], native[:-1], native+native[:1]):
+            with self.assertRaisesRegex(ValueError, 'frame sequence'):
+                LAB.check_upstream_frames(records, size, bad, rows, 'resolver')
+        for edge in ('before', 'after'):
+            offset = rows[0][edge]['resolver']
+            for bad in (float(offset), offset+1):
+                row = {**rows[0], edge: {'resolver': bad}}
+                with self.assertRaisesRegex(ValueError, 'record boundary'):
+                    LAB.check_upstream_frames(records, size, native, [row], 'resolver')
         for other in (records, swapped):
             with mock.patch.object(LAB, 'signed_replies', return_value={}), \
-                    mock.patch.object(LAB, 'read_sensor', return_value=(records[::2], 'pin', 'log')), \
+                    mock.patch.object(LAB, 'read_sensor', side_effect=[(v[::2], 'pin', 'log')
+                                                                      for v in (records, other)]), \
                     mock.patch.object(LAB, 'packet_records', side_effect=[(records, 'a', size), (other, 'b', size)]):
                 if other is records:
                     LAB.check_sensors(Path('.'), report, [case])

@@ -613,6 +613,33 @@ Offline replay matched 48 exchanges and 36 outbound queries. All 16
 snapshots passed with at least 3599 seconds remaining on the warm records.
 All four supervisors confirmed teardown.
 
+## Upstream authority evidence
+
+For patched fixed, private-address and recursive runs, require each host
+barrier to fall on a whole PCAP record boundary or the end of the file.
+Match the ordered upstream questions from each QEMU capture byte for byte
+to its guest tcpdump export. The six retained runs preserve Ethernet headers
+and checksums here. Keep different offload layouts for review. Compare
+timestamps only within the existing clock domains. The guest filter records
+requests only, so keep the separate bidirectional link checks for replies.
+
+Read the entire upstream console interval between tcpdump start and stop.
+Require distinct concurrent jobs and PIDs, exact NSD commands, successful
+startup probes and waits, and the scheduled peer clock readings. Forwarding
+keeps ports 15454 and 15455 throughout. Recursion keeps the parent on 15454
+and starts the child on 53 with the initial zone in each lane. Require the
+child to stop before rotation, check both zone validations and digests, and
+require shutdown after the closing readings. These echoes cannot establish
+continuous process health or socket ownership.
+
+Offline replay across three fixed, one private-address and two recursive
+runs matched 632 requests at both ends and 26 NSD launches. It rejected
+1,264 single-frame changes, 12 reversed sequences, 1,152 partial offsets
+and 2,078 single-line omissions. Another 3,000 seeded console mutations
+completed without unexpected exceptions. Historical console digests were
+computed during replay. Keep raw evidence private. Fresh native qualification
+and M1 acceptance remain open.
+
 ## Complete client connections
 
 For the patched fixed, private-address and recursive profiles, compare
