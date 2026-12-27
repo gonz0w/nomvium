@@ -28,7 +28,8 @@ def observations(output, cold):
     if any(text.splitlines().count(marker) != 1 for marker in
            ['NV_FILES_OK', 'NV_REFUSED', 'NV_STOPPED']):
         raise ValueError('missing installed checks')
-    if text.splitlines().count('NV_RELOAD_REFUSED') != int(cold):
+    if (text.splitlines().count('NV_RELOAD_REFUSED') != int(cold)
+            or text.splitlines().count('error failed to read nomvium-rpz-b.') != int(cold)):
         raise ValueError('standby rejection')
     expected = [('15455', 'ads', '192.0.2.10'), ('15353', 'ads', 'REFUSED')]
     if cold:

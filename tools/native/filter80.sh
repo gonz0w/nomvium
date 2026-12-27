@@ -6,8 +6,8 @@ PATH=/bin:/sbin:/usr/bin:/usr/sbin
 export PATH
 [ "$(uname -srm)" = 'OpenBSD 8.0 amd64' ]
 [ "$(id -u)" = 0 ]
-links=$(ifconfig -l)
-for link in $links; do case "$link" in lo0|enc0|pflog0|pfsync0) ;; *) exit 1 ;; esac; done
+ifconfig -a > /root/interfaces
+awk '/^[^[:space:]]/ { if ($1=="lo0:") lo=1; else if ($1 !~ /^(enc0|pflog0|pfsync0):$/) bad=1 } END {exit (!lo || bad)}' /root/interfaces
 umask 022
 dir=/var/unbound/nomvium
 bin=/usr/local/libexec
@@ -62,6 +62,7 @@ echo NV_FILES_OK
 if "$bin/nomvium-publication-enroll" --filter-seed; then exit 1; else [ "$?" = 77 ]; fi
 if "$bin/nomvium-publication-enroll" --filter; then exit 1; else [ "$?" = 77 ]; fi
 if "$bin/nomvium-resolver-owner" 2>/root/owner.err; then exit 1; else [ "$?" = 1 ]; fi
+cat /root/owner.err
 grep -qx 'publisher native launch, resource and reload-settlement qualification unavailable' /root/owner.err
 [ ! -e /var/db/nomvium-filter/filter.state ]
 echo NV_REFUSED
@@ -71,7 +72,7 @@ unbound-checkconf /root/guard.conf
 nsd -d -c /root/lab.conf >/root/auth.log 2>&1 &
 auth=$!
 sleep 2
-kill -0 "$auth"
+kill -0 "$auth" || { tail /root/auth.log; exit 1; }
 unbound -d -p -c /root/guard.conf >/root/resolver.log 2>&1 &
 resolver=$!
 control() {
@@ -102,7 +103,7 @@ if [ "$1" = cold ]; then
     printf 'invalid zone\n' > "$dir/filter-b.rpz"
     if control auth_zone_reload nomvium-rpz-b. > /root/reload.log 2>&1; then exit 1; fi
     cat /root/reload.log
-    grep -Ei 'error|fail' /root/reload.log >/dev/null
+    printf 'error failed to read nomvium-rpz-b.\n' | cmp -s - /root/reload.log
     control status >/dev/null
     echo NV_RELOAD_REFUSED
     query 15353 except
