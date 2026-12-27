@@ -86,3 +86,11 @@ class FilterLabTests(unittest.TestCase):
         for source, digest in [(b'', 'a' * 64), (b'bw_setup() {}', 'a' * 64), (b'x', 'a; exit 0')]:
             with self.assertRaises(ValueError):
                 LAB['setup_unit'](source, digest)
+
+    def test_package_checks_are_complete_unique_and_ordered(self):
+        checks = [b'NV_PACKAGE_CREATED', b'NV_PACKAGE_WRONG_KEY_REFUSED', b'NV_PACKAGE_VERIFIED',
+                  b'NV_STOCK_PIN_REFUSED', b'NV_STOCK_REPLAY_REFUSED', b'NV_PACKAGE_INSTALLED']
+        LAB['check_package'](b'\n'.join(checks))
+        for variant in [checks[::-1], checks + checks, *[checks[:i] + checks[i+1:] for i in range(len(checks))]]:
+            with self.assertRaises(ValueError):
+                LAB['check_package'](b'\n'.join(variant))

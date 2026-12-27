@@ -185,3 +185,18 @@ kernel, forge RAMDISK_CD, or infer supervisor provenance from fd 7. On a
 future actual installation the running ramdisk and the target's /bsd
 are separate measurements. Full commissioning also requires the original
 supervisor, stock child, authorized signed media and confirmed blank wd0.
+
+## Binding the release site to the stock ramdisk
+
+Before the site builder parses either archive, verify the exact two
+[package inputs](../../../packaging/openbsd/README.md#fixed-package-closure)
+against independent pins and native signify with the admitted public key.
+Use the reviewed stock site builder to measure the owning setup member.
+For final preparation, repeat assembly and give the stock ramdisk tool
+that same site and the independently measured native supervisor. Its
+media check must validate the signed stock and companion inputs and match
+both candidate artifacts. Refuse on any discrepancy. This binds the
+prepared inputs only. The running supervisor must still acquire the
+confirmed blank target itself and retain custody through the original
+stock child, setup and final release. See the
+[component checks](../../testing/filter80.md#stock-package-phase-and-media-admission).

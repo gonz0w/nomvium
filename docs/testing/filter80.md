@@ -202,3 +202,28 @@ supplied output name verbatim for a new package. Teardown passed, the
 sealed base was unchanged and the failed clone was retired. Report SHA-256
 `d73a834eec2b233a9419643a7793ac0c3a51b83672976228b23bd2ff51076497`.
 Supply the complete archive filename and check nonempty output before signing.
+
+## Stock package phase and media admission
+
+For the build-host checks, require both Nomvium and its exact packaged
+NSD dependency under consumer trust. Intercept signify at each position.
+Reject absent signatures, failures, timeout, altered bytes, substituted keys,
+incomplete inventories and a changed supervisor before publishing output.
+Pass the same authenticated bytes through site assembly and compare the
+result with the signed companion through the original stock ramdisk tool.
+A build fixture cannot certify a release or grant disk access.
+
+In the disposable clone only, verify the pinned hook before running its
+separate package phase. Require the guest-signed synthetic archive to fail
+with an unrelated public key and pass with its own key. Test the pinned
+bw_prepare and bw_packages functions before setup. A wrong digest must
+refuse without installing the member. A matching digest must install it
+through normal signed pkg_add. Check the consumed attempt refuses a second
+prepare. The archive fingerprint for this check is local to the clone,
+not an independent release pin. Require all six markers exactly once in order.
+Continue with the original host measurements, setup, two media-free boots,
+DNS checks and ledger comparisons. Do not run bw_bootstrap on this guest.
+
+The previous setup-only run at b766fc9 passed 19 DNS observations and
+three teardown checks with unchanged base and ledgers. Report SHA-256
+`e7e6ba5601a428d177bf24aa4317ca7a932e38853e5fd4db545e8114cc1e6ef6`.

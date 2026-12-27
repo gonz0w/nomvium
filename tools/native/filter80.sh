@@ -57,12 +57,19 @@ install)
         pub=/etc/signify/nomvium-lab-pkg.pub
         [ ! -e "$pub" ] && [ ! -L "$pub" ] || exit 1
         signify -G -n -p "$pub" -s nomvium-lab-pkg.sec
-        mkdir signed
-        signify -zS -s nomvium-lab-pkg.sec -m "$archive" -x "signed/$archive"
+        mkdir /var/db/bootweave /var/db/bootweave/packages
+        signed=/var/db/bootweave/packages/$archive
+        signify -zS -s nomvium-lab-pkg.sec -m "$archive" -x "$signed"
         rm nomvium-lab-pkg.sec
-        signify -zV -p "$pub" -x "signed/$archive" -m /dev/null
+        other=/etc/signify/openbsd-80-base.pub
+        [ -s "$other" ]
+        if signify -zV -p "$other" -x "$signed" -m /dev/null >/dev/null 2>&1; then exit 1; fi
+        echo NV_PACKAGE_WRONG_KEY_REFUSED
+        signify -zV -p "$pub" -x "$signed" -m /dev/null
         echo NV_PACKAGE_VERIFIED
-        pkg_add -I "/root/native-package/signed/$archive"
+        checksum=$(sha256 -q "$signed")
+        /bin/sh /root/stock-setup.sh packages "$checksum"
+        [ "$(sha256 -q "$signed")" = "$checksum" ]
         rm "$pub"
         cmp -s /root/channel-test /usr/local/libexec/nomvium-lab-consumer
         printf '\nNV_PACKAGE_INSTALLED\n'

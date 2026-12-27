@@ -102,6 +102,26 @@ measured setup digest to `assemble`. The root package is
 `nomvium-0.0.0.tgz`. Bootweave checks its unique setup member against the
 digest. No private site input belongs in the builder or public arguments.
 
+On the trusted OpenBSD build host, supply exactly the two fixed archives
+above as immutable bytes, both with consumer authority. Obtain the public
+key filename, bytes and SHA-256 pin independently. The adapter runs
+`/usr/bin/signify -zV` on private copies before either archive is parsed.
+Budget private temporary space for both archives. Use the resulting site
+in the separately signed Bootweave companion. Keep signing material off
+the build path.
+
+For final preparation call `prepare_installer` with the same inputs and the
+trusted [stock ramdisk prepare function](https://github.com/gonz0w/bootweave/blob/304b6dc2c058af43d89306082c9a69433e8d03cd/tools/stock-ramdisk.py).
+Use both functions from the reviewed revision in a trusted build process.
+Supply the independently verified native supervisor bytes and SHA-256,
+absolute paths for media, companion public key, stock install.sub and a
+private output parent, plus the companion key and signed manifest pins.
+The stock tool verifies the media and matches the regenerated site and
+supervisor before staging the overlay. Only public artifacts enter this
+step. A successful return cannot confirm target identity or permission to
+boot. The two actual release archives and installed qualification remain
+outstanding.
+
 The [setup command](../../cmd/nomvium-setup/channel.go) has no arguments.
 Its channel implementation checks an original supervisor admission before
 requesting a single held root on descriptor 7. It verifies the chroot,

@@ -82,12 +82,30 @@ def setup_unit(template, member_hash):
     if hashlib.sha256(template).hexdigest() != STOCK_TEMPLATE or not re.fullmatch('[a-f0-9]{64}', member_hash):
         raise ValueError('unreviewed stock setup input')
     source = template.decode('ascii')
-    unit = (source[:source.index('bw_log()')] +
-            source[source.index('bw_info()'):source.index('bw_bootstrap()')])
+    unit = source[:source.index('bw_bootstrap()')]
+    archive = '/var/db/bootweave/packages/nomvium-lab-0.0.0.tgz'
+    unit = (unit.replace('@PACKAGES@', "'" + archive + "'")
+            .replace('@CHECKSUMS@', '"SHA256 (' + archive + ') = $checksum"'))
     unit = (unit.replace('@SETUP_SHA256@', member_hash)
             .replace('@SETUP_PACKAGE@', 'nomvium-lab-0.0.0')
             .replace('@SETUP_ARGUMENTS@', ''))
     return unit + r'''
+if [ "$#" = 2 ] && [ "$1" = packages ]; then
+    # Separate one-shot lab phase before any channel or controller key exists.
+    [ "${#2}" = 64 ] || exit 75
+    case "$2" in *[!0-9a-f]*) exit 75 ;; esac
+    bw_prepare || exit 75
+    checksum=0000000000000000000000000000000000000000000000000000000000000000
+    if bw_packages; then exit 75; fi
+    [ ! -e /usr/local/libexec/nomvium-lab-consumer ] || exit 75
+    echo NV_STOCK_PIN_REFUSED
+    checksum=$2
+    bw_packages || exit 75
+    if bw_prepare; then exit 75; fi
+    echo NV_STOCK_REPLAY_REFUSED
+    exit 0
+fi
+[ "$#" = 0 ] || exit 75
 setup_path=/usr/local/libexec/nomvium-lab-consumer
 setup_package=nomvium-lab-0.0.0
 setup_sha256=0000000000000000000000000000000000000000000000000000000000000000
@@ -181,6 +199,13 @@ def binding_input(report, runtime, root):
     return b''.join(request_nonce(h.encode('ascii')) for h in hashes) + struct.pack('>QQ', device, inode)
 
 
+def check_package(output):
+    expected = [b'NV_PACKAGE_CREATED', b'NV_PACKAGE_WRONG_KEY_REFUSED', b'NV_PACKAGE_VERIFIED',
+                b'NV_STOCK_PIN_REFUSED', b'NV_STOCK_REPLAY_REFUSED', b'NV_PACKAGE_INSTALLED']
+    if [line for line in output.splitlines() if line.startswith((b'NV_PACKAGE_', b'NV_STOCK_'))] != expected:
+        raise ValueError('missing or unordered native package checks')
+
+
 def bind_install(tty, work, report, runtime):
     # The controller controls this exact single-user session. Independently
     # verify the entry before starting it or releasing the one-use key.
@@ -271,15 +296,14 @@ def exercise(work, sockets, profile, report, deadline, name):
             S.shell(tty, '(set -e; mkdir -p /mnt2; mount -t cd9660 -o ro /dev/cd0c /mnt2; '
                         'cp /mnt2/filter80.sh /mnt2/fixture.sha256 /root/)')
             if not all(re.fullmatch('[0-9a-f]{64}', pin) for pin in
-                       (report['manifest'], report['inputs']['filter80.sh'], report['site'])):
+                       (report['manifest'], report['inputs']['filter80.sh'], report['inputs']['stock-setup.sh'], report['site'])):
                 raise ValueError('invalid hash')
             S.shell(tty, '(set -e; test "$(sha256 -q /root/filter80.sh)" = ' +
                     report['inputs']['filter80.sh'] + '; test "$(sha256 -q /root/fixture.sha256)" = ' +
-                    report['manifest'] + ')')
+                    report['manifest'] + '; test "$(sha256 -q /mnt2/stock-setup.sh)" = ' +
+                    report['inputs']['stock-setup.sh'] + ')')
             output = S.shell(tty, '/bin/sh -e /root/filter80.sh install ' + report['site'], 180)
-            for marker in (b'NV_PACKAGE_CREATED', b'NV_PACKAGE_VERIFIED', b'NV_PACKAGE_INSTALLED'):
-                if output.splitlines().count(marker) != 1:
-                    raise ValueError('native package step missing')
+            check_package(output)
             bind_install(tty, work, report, owner['runtime'])
             output += b'\n' + S.shell(tty, '/bin/sh -e /root/filter80.sh placed', 180)
             tty.send(b'halt\n')
