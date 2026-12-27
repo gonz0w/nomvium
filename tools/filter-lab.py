@@ -21,6 +21,7 @@ BASE = '6b84df4499dc59f17fb50b222690bb396c2f1fad98361ffb506c86ac46581650'
 RECEIPT = 'f565e99ce0d264383cdde21a51a04535d144903694e96bb06c3adbeac3817173'
 FILES = {'nomvium-setup': '/usr/local/libexec/nomvium-setup',
          'filter80-boot.sh': '/etc/rc.local',
+         'stock-setup.sh': '/root/stock-setup.sh',
          'channel-test': '/root/channel-test', 'recovery-test': '/root/recovery-test',
          'nomvium-resolver-owner': '/usr/local/libexec/nomvium-resolver-owner',
          'nomvium-publication-enroll': '/usr/local/libexec/nomvium-publication-enroll',
@@ -72,6 +73,33 @@ def observations(output, cold):
     return expected
 
 
+STOCK_REVISION = '304b6dc2c058af43d89306082c9a69433e8d03cd'
+STOCK_TEMPLATE = '9a9aacc2d18b3332f8a52a5d94023ca4c0657cf166348a329da25bb62927096f'
+
+
+def setup_unit(template, member_hash):
+    """Extract only reviewed functions for a component test, never bw_bootstrap."""
+    if hashlib.sha256(template).hexdigest() != STOCK_TEMPLATE or not re.fullmatch('[a-f0-9]{64}', member_hash):
+        raise ValueError('unreviewed stock setup input')
+    source = template.decode('ascii')
+    unit = (source[:source.index('bw_log()')] +
+            source[source.index('bw_info()'):source.index('bw_bootstrap()')])
+    unit = (unit.replace('@SETUP_SHA256@', member_hash)
+            .replace('@SETUP_PACKAGE@', 'nomvium-lab-0.0.0')
+            .replace('@SETUP_ARGUMENTS@', ''))
+    return unit + r'''
+setup_path=/usr/local/libexec/nomvium-lab-consumer
+setup_package=nomvium-lab-0.0.0
+setup_sha256=0000000000000000000000000000000000000000000000000000000000000000
+target=$(/usr/bin/stat -f '%d:%i' <&3 7<&-) && bw_target 7<&- || exit 71
+if bw_setup_identity 7<&- >/dev/null; then exit 72; fi
+echo NV_STOCK_NEGATIVE
+bw_setup || exit 73
+bw_target 7<&- || exit 74
+echo NV_STOCK_POSTCHECK
+'''
+
+
 def media(work, report):
     stage = work / 'stage'
     stage.mkdir()
@@ -92,6 +120,10 @@ def media(work, report):
         (stage / name).write_text(data[name], encoding='ascii')
     (stage / 'filter80.sh').write_bytes((S.ROOT / 'tools/native/filter80.sh').read_bytes())
     (stage / 'filter80-boot.sh').write_bytes((S.ROOT / 'tools/native/filter80-boot.sh').read_bytes())
+    template = S.command('git', '-C', os.environ['BOOTWEAVE_CHECKOUT'], 'show',
+                         STOCK_REVISION + ':installer/stock/install.site')
+    (stage / 'stock-setup.sh').write_text(setup_unit(template, S.digest(stage / 'channel-test')), encoding='ascii')
+    report['stock_template'] = STOCK_TEMPLATE
     report['inputs'] = {name: S.digest(stage / name) for name in FILES}
     manifest = stage / 'fixture.sha256'
     manifest.write_text(''.join(f'SHA256 ({path}) = {report["inputs"][name]}\n'
@@ -144,8 +176,8 @@ def binding_input(report, runtime, root):
     device, inode = root
     if not all(0 < n < 2**64 for n in root):
         raise ValueError('invalid target')
-    hashes = [report['instance'], runtime['kernel'], report['inputs']['nomvium-setup'],
-              report['inputs']['channel-test']]
+    hashes = [report['instance'], runtime['kernel'], report['inputs']['channel-test'],
+              report['inputs']['stock-setup.sh']]
     return b''.join(request_nonce(h.encode('ascii')) for h in hashes) + struct.pack('>QQ', device, inode)
 
 
@@ -153,10 +185,11 @@ def bind_install(tty, work, report, runtime):
     # The controller controls this exact single-user session. Independently
     # verify the entry before starting it or releasing the one-use key.
     identities = S.shell(tty, "(set -e; echo BIND_FILES; stat -f '%d %i' /; "
-                         "sha256 -q /root/channel-test /usr/local/libexec/nomvium-setup)")
+                         "sha256 -q /root/stock-setup.sh /usr/local/libexec/nomvium-lab-consumer /root/channel-test)")
     _, records = identities.split(b'\nBIND_FILES\n')
-    root, launcher, setup = records.splitlines()
-    if (launcher.decode() != report['inputs']['channel-test'] or setup.decode() != report['inputs']['nomvium-setup']
+    root, launcher, setup, parent = records.splitlines()
+    if (launcher.decode() != report['inputs']['stock-setup.sh'] or parent != setup
+            or setup.decode() != report['inputs']['channel-test']
             or not re.fullmatch(rb'[0-9]{1,20} [0-9]{1,20}', root)):
         raise ValueError('wrong setup or target')
     assignment = binding_input(report, runtime, tuple(map(int, root.split())))
@@ -178,8 +211,10 @@ def bind_install(tty, work, report, runtime):
                 if len(pin) != 32:
                     raise ValueError('missing issuer')
                 tty.send(b"stty -echo && /root/channel-test -test.run '^TestNativeBoundInstall$' -test.v "
-                         b"-test.timeout 60s; status=$?; stty echo; echo NV_ISSUED:$status\n")
-                tty.expect(b'\r\nNV_PIN_READY\r\n', seconds=20)
+                         b"-test.timeout 90s; status=$?; stty echo || exit 1; echo NV_ISSUED:$status\n")
+                initial = tty.expect(b'NV_PIN_READY\r\n', seconds=40)
+                if initial.replace(b'\r', b'').splitlines().count(b'NV_STOCK_NEGATIVE') != 1:
+                    raise ValueError('stock setup negative check missing')
                 tty.send(pin.hex().encode() + b'\n')
                 tty.expect(b'NV_CHALLENGE ', seconds=30)
                 nonce = request_nonce(tty.expect(b'\r\n'))
@@ -193,6 +228,8 @@ def bind_install(tty, work, report, runtime):
                     producer.wait(timeout=10)
     output = tty.expect(b'\r\nNV_ISSUED:', seconds=60).replace(b'\r', b'')
     if (tty.expect(b'\r\n') != b'0' or output.splitlines().count(b'NV_BOUND_COMPLETE') != 1
+            or output.splitlines().count(b'NV_STOCK_POSTCHECK') != 1
+            or output.index(b'NV_STOCK_POSTCHECK') > output.index(b'NV_BOUND_COMPLETE')
             or output.count(b'--- PASS: TestNativeBoundInstall (') != 1):
         raise ValueError('bound installation failed')
     tty.expect(b'# ')
@@ -240,6 +277,9 @@ def exercise(work, sockets, profile, report, deadline, name):
                     report['inputs']['filter80.sh'] + '; test "$(sha256 -q /root/fixture.sha256)" = ' +
                     report['manifest'] + ')')
             output = S.shell(tty, '/bin/sh -e /root/filter80.sh install ' + report['site'], 180)
+            for marker in (b'NV_PACKAGE_CREATED', b'NV_PACKAGE_VERIFIED', b'NV_PACKAGE_INSTALLED'):
+                if output.splitlines().count(marker) != 1:
+                    raise ValueError('native package step missing')
             bind_install(tty, work, report, owner['runtime'])
             output += b'\n' + S.shell(tty, '/bin/sh -e /root/filter80.sh placed', 180)
             tty.send(b'halt\n')

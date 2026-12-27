@@ -37,6 +37,35 @@ install)
         install -m 0555 "/mnt2/$file" "$bin/$file"
     done
     install -m 0500 /mnt2/channel-test /root/channel-test
+    # A single disposable, signed test package. No trust or key is exported.
+    install -m 0500 /mnt2/stock-setup.sh /root/stock-setup.sh
+    mkdir -m 0700 /root/native-package
+    (
+        set -eu
+        umask 077
+        cd /root/native-package
+        mkdir -p stage/usr/local/libexec
+        install -m 0555 /root/channel-test stage/usr/local/libexec/nomvium-lab-consumer
+        printf '%s\n' '@owner root' '@group wheel' '@mode 0555' 'libexec/nomvium-lab-consumer' > PLIST
+        echo 'Disposable setup process test' > DESCR
+        pkg_create -B /root/native-package/stage -p /usr/local -d DESCR -f PLIST \
+            -D COMMENT='Disposable setup process test' -D FULLPKGPATH=local/nomvium-lab \
+            -D PORTSDIR=/usr/ports /root/native-package/nomvium-lab-0.0.0
+        echo NV_PACKAGE_CREATED
+        pub=/etc/signify/nomvium-lab-pkg.pub
+        [ ! -e "$pub" ] && [ ! -L "$pub" ] || exit 1
+        signify -G -n -p "$pub" -s nomvium-lab-pkg.sec
+        mkdir signed
+        archive=nomvium-lab-0.0.0.tgz
+        signify -zS -s nomvium-lab-pkg.sec -m "$archive" -x "signed/$archive"
+        rm nomvium-lab-pkg.sec
+        signify -zV -p "$pub" -x "signed/$archive" -m /dev/null
+        echo NV_PACKAGE_VERIFIED
+        pkg_add -I "/root/native-package/signed/$archive"
+        rm "$pub"
+        cmp -s /root/channel-test /usr/local/libexec/nomvium-lab-consumer
+        echo NV_PACKAGE_INSTALLED
+    )
     install -m 0500 /mnt2/recovery-test /root/recovery-test
     install -m 0500 /mnt2/filter80-boot.sh /etc/rc.local
     install -m 0644 /mnt2/guard.conf /root/guard.conf

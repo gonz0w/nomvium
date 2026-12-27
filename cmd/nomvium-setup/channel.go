@@ -4,6 +4,7 @@
 package main
 
 import (
+	"crypto/ed25519"
 	"io"
 	"net"
 	"os"
@@ -23,14 +24,44 @@ type installation interface {
 func originalInstallation() *boundInstallation { return nil }
 
 func setup() bool {
-	owner := originalInstallation()
+	return runSetup(originalInstallation(), time.Now().Add(2*time.Minute))
+}
+
+func runSetup(owner *boundInstallation, until time.Time) bool {
 	if owner == nil || os.Getuid() != 0 || os.Geteuid() != 0 {
 		return false
 	}
 	if owner.endpoint == nil || owner.endpoint.Fd() != 7 {
 		return false
 	}
-	return consume(owner.endpoint, owner, time.Now().Add(2*time.Minute))
+	// Launch custody must be established independently before opening the
+	// private console. No setup arguments or hook output carry trust material.
+	if owner.live == nil || !owner.live() || !time.Now().Before(until) || owner.place == nil ||
+		owner.pin != nil || owner.challenge != nil {
+		return false
+	}
+	console, err := openSetupConsole(until)
+	if err != nil {
+		return false
+	}
+	owner.pin = console.exchange("NV_PIN_READY", ed25519.PublicKeySize)
+	if owner.pin == nil {
+		_ = console.close()
+		return false
+	}
+	owner.challenge = func(n [32]byte, deadline time.Time) []byte {
+		sig := console.challenge(n, deadline)
+		if console.close() != nil {
+			return nil
+		}
+		return sig
+	}
+	ok := consume(owner.endpoint, owner, until)
+	if console.fd >= 0 {
+		_ = console.close()
+		return false
+	}
+	return ok
 }
 
 // Take the channel exactly once. No helper inherits the original descriptor.

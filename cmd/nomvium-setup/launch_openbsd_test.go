@@ -5,33 +5,22 @@ package main
 
 import (
 	"bytes"
-	"crypto/ed25519"
+	"context"
+
 	"crypto/sha256"
-	"encoding/hex"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
-	"net"
 	"os"
-	"sync/atomic"
+	"os/exec"
+
 	"syscall"
 	"testing"
 	"time"
 
 	"github.com/gonz0w/nomvium/internal/installbinding"
 )
-
-func readPublic(n int) []byte {
-	line := make([]byte, 2*n+1)
-	if _, e := io.ReadFull(os.Stdin, line); e != nil || line[len(line)-1] != '\n' {
-		return nil
-	}
-	out := make([]byte, n)
-	if _, e := hex.Decode(out, line[:len(line)-1]); e != nil {
-		return nil
-	}
-	return out
-}
 
 func measure(t *testing.T, path string, limit int64, dst io.Writer) {
 	t.Helper()
@@ -81,7 +70,9 @@ func installLabFile(dir, name string, data []byte, mode os.FileMode) (err error)
 		return e
 	}
 	defer func() { err = errors.Join(err, f.Close()) }()
-	if n, e := f.Write(data); e != nil || n != len(data) || f.Sync() != nil || d.Sync() != nil {
+	// The stock hook runs with umask 077. Set the reviewed final mode on
+	// this exclusive descriptor only after all bytes have been written.
+	if n, e := f.Write(data); e != nil || n != len(data) || f.Chmod(mode) != nil || f.Sync() != nil || d.Sync() != nil {
 		return errors.New("placement")
 	}
 	readback := make([]byte, len(data))
@@ -97,34 +88,106 @@ func installLabFile(dir, name string, data []byte, mode os.FileMode) (err error)
 	return nil
 }
 
-// Run only under the measured private controller. This test owns both
-// endpoints by construction. It never supplies an installed grant.
-func TestNativeBoundInstall(t *testing.T) {
-	if os.Getuid() != 0 || os.Geteuid() != 0 {
-		t.Fatal("wrong identity")
+// In the disposable lab the package owns this exact no-argument member.
+// Normal test invocations and product builds cannot select this role.
+const labMember = "/usr/local/libexec/nomvium-lab-consumer"
+
+func TestMain(m *testing.M) {
+	if os.Args[0] == labMember {
+		if len(os.Args) != 1 || flag.Set("test.run", "^TestStockConsumer$") != nil {
+			os.Exit(77)
+		}
 	}
-	fmt.Println("NV_PIN_READY")
-	key := readPublic(ed25519.PublicKeySize)
-	if key == nil {
-		t.Fatal("missing independent key")
+	os.Exit(m.Run())
+}
+
+func TestStockConsumer(t *testing.T) {
+	if os.Args[0] != labMember || len(os.Args) != 1 {
+		t.Skip("package child only")
 	}
-	root, e := os.Open("/")
-	if e != nil {
-		t.Fatal(e)
+	if os.Getuid() != 0 || os.Geteuid() != 0 || os.Getenv("LC_ALL") != "C" || os.Getenv("TZ") != "UTC" || os.Getenv("LANG") != "C" {
+		t.Fatal("identity")
 	}
-	info, e := root.Stat()
-	if e != nil {
-		t.Fatal(e)
+	for _, f := range []*os.File{os.Stdout, os.Stderr} {
+		info, err := f.Stat()
+		want, e := os.Stat("/dev/null")
+		if err != nil || e != nil || !os.SameFile(info, want) {
+			t.Fatal("unexpected output route")
+		}
 	}
-	st := info.Sys().(*syscall.Stat_t)
+	root, err := os.Lstat("/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := root.Sys().(*syscall.Stat_t)
+	var old syscall.Stat_t
+	if syscall.Fstat(3, &old) == nil && old.Dev == st.Dev && old.Ino == st.Ino {
+		t.Fatal("inherited root")
+	}
+	endpoint := os.NewFile(7, "stock-private")
+	if endpoint == nil {
+		t.Fatal("missing grant channel")
+	}
+	syscall.CloseOnExec(7)
+	until := time.Now().Add(40 * time.Second)
 	catalog := seedBytes(t, "/mnt4/filter.catalog")
 	rpz := seedBytes(t, "/mnt4/filter-a.rpz")
 	a := installbinding.Assignment{
 		Instance: artifactDigest(t, "/mnt3/companion", 128),
 		Kernel:   artifactDigest(t, "/bsd", 128<<20),
-		Setup:    artifactDigest(t, "/usr/local/libexec/nomvium-setup", 32<<20),
-		Launcher: artifactDigest(t, "/root/channel-test", 32<<20),
+		Setup:    artifactDigest(t, labMember, 32<<20),
+		Launcher: artifactDigest(t, "/root/stock-setup.sh", 1<<20),
 		Catalog:  sha256.Sum256(catalog), RPZ: sha256.Sum256(rpz), Device: uint64(st.Dev), Inode: uint64(st.Ino)}
+	owner := &boundInstallation{endpoint: endpoint, assignment: a, catalog: catalog, rpz: rpz}
+	// The verified lab parent holds the other endpoint. Check for a lost
+	// peer or unsolicited data without consuming any grant or acknowledgement.
+	owner.live = func() bool {
+		if owner.channel == nil {
+			return time.Now().Before(until)
+		}
+		raw, e := owner.channel.SyscallConn()
+		if e != nil {
+			return false
+		}
+		pending := false
+		e = raw.Control(func(fd uintptr) {
+			var b [1]byte
+			_, _, err := syscall.Recvfrom(int(fd), b[:], syscall.MSG_PEEK|syscall.MSG_DONTWAIT)
+			pending = err == syscall.EAGAIN
+		})
+		return e == nil && pending
+	}
+	owner.place = func(held *os.File, cat, zone []byte, until time.Time) error {
+		if !sameRoot(held) || !owner.live() || !time.Now().Before(until) {
+			return errors.New("custody")
+		}
+		if err := os.Mkdir("/root/nomvium-attempt", 0700); err != nil {
+			return err
+		}
+		if err := installLabFile("/root", "filter.catalog", cat, 0600); err != nil {
+			return err
+		}
+		if !sameRoot(held) || !owner.live() || !time.Now().Before(until) {
+			return errors.New("custody")
+		}
+		return installLabFile("/var/unbound/nomvium", "filter-a.rpz", zone, 0644)
+	}
+	ok := runSetup(owner, until)
+	if !ok || !owner.placed.Load() {
+		t.Fatal("unconfirmed setup")
+	}
+}
+
+// The test supervises the actual stock setup shell functions across exec.
+// Only the original guest supervisor can supply production installer custody.
+func TestNativeBoundInstall(t *testing.T) {
+	if os.Getuid() != 0 || os.Geteuid() != 0 {
+		t.Fatal("wrong identity")
+	}
+	root, e := os.Open("/")
+	if e != nil {
+		t.Fatal(e)
+	}
 	pair, e := syscall.Socketpair(syscall.AF_UNIX, syscall.SOCK_STREAM, 0)
 	if e != nil {
 		t.Fatal(e)
@@ -134,45 +197,28 @@ func TestNativeBoundInstall(t *testing.T) {
 	}
 	client := os.NewFile(uintptr(pair[0]), "original")
 	peer := os.NewFile(uintptr(pair[1]), "supervisor")
-	var live atomic.Bool
-	live.Store(true)
-	done := make(chan bool, 1)
-	go func() {
-		var ch [1]byte
-		read := func(want byte) bool { n, e := peer.Read(ch[:]); return n == 1 && e == nil && ch[0] == want }
-		ok := read('G') && sameRoot(root) && syscall.Sendmsg(int(peer.Fd()), []byte("T"), syscall.UnixRights(int(root.Fd())), nil, 0) == nil && read('C') && sameRoot(root)
-		live.Store(false)
-		if ok {
-			n, e := peer.Write([]byte("C"))
-			ok = n == 1 && e == nil
-		}
-		done <- peer.Close() == nil && ok
-	}()
-	owner := &boundInstallation{endpoint: client, live: func() bool { return live.Load() && sameRoot(root) }, pin: key, assignment: a, catalog: catalog, rpz: rpz,
-		challenge: func(n installbinding.Digest, _ time.Time) []byte {
-			fmt.Printf("NV_CHALLENGE %x\n", n)
-			return readPublic(ed25519.SignatureSize)
-		},
-		place: func(held *os.File, cat, zone []byte, until time.Time) error {
-			if !sameRoot(held) || !time.Now().Before(until) {
-				return errors.New("custody")
-			}
-			if err := os.Mkdir("/root/nomvium-attempt", 0700); err != nil {
-				return err
-			}
-			if err := installLabFile("/root", "filter.catalog", cat, 0600); err != nil {
-				return err
-			}
-			if !sameRoot(held) || !time.Now().Before(until) {
-				return errors.New("custody")
-			}
-			return installLabFile("/var/unbound/nomvium", "filter-a.rpz", zone, 0644)
-		}}
-	until := time.Now().Add(45 * time.Second)
-	ok := consume(client, owner, until)
-	supervisor := <-done
-	if root.Close() != nil || !supervisor || !ok || !owner.placed.Load() || owner.current(new(net.UnixConn)) {
-		t.Fatal("incomplete bound attempt")
+	ctx, cancel := context.WithTimeout(context.Background(), 75*time.Second)
+	defer cancel()
+	child := exec.CommandContext(ctx, "/bin/sh", "/root/stock-setup.sh")
+	child.Stdin, child.Stdout, child.Stderr = os.Stdin, os.Stdout, os.Stderr
+	child.Env = []string{"PATH=/bin:/sbin:/usr/bin:/usr/sbin", "LC_ALL=C"}
+	child.ExtraFiles = []*os.File{root, nil, nil, nil, client}
+	if e := child.Start(); e != nil {
+		t.Fatal(e)
+	}
+	closed := client.Close()
+	var ch [1]byte
+	read := func(want byte) bool { n, e := peer.Read(ch[:]); return n == 1 && e == nil && ch[0] == want }
+	ok := closed == nil && read('G') && sameRoot(root) && syscall.Sendmsg(int(peer.Fd()), []byte("T"), syscall.UnixRights(int(root.Fd())), nil, 0) == nil && read('C') && sameRoot(root)
+	if ok {
+		n, e := peer.Write([]byte("C"))
+		ok = n == 1 && e == nil
+	}
+	peerErr := peer.Close()
+	exit := child.Wait()
+	current := sameRoot(root)
+	if root.Close() != nil || !current || peerErr != nil || !ok || exit != nil {
+		t.Fatal("stock setup or grant failed", exit)
 	}
 	fmt.Println("NV_BOUND_COMPLETE")
 }

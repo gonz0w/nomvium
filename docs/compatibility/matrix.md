@@ -12,8 +12,10 @@ state. Its host pin applies only to the synthetic run. The installed kernel
 and virtio disk differ from Bootweave's installer ramdisk and wd0.
 The [binding experiment](../milestones/M2/bootweave-commissioning.md#consumer-binding-experiment-for-71)
 uses a one-attempt host signer and an independently measured test launcher.
-The stock hook redirects setup output. Its channel and original installer
-lineage still lack a qualified consumer bridge. Production admission stays
+The [stock setup test](../testing/filter80.md#native-package-and-stock-setup-function-test)
+uses a signed test package and a bounded tty00 exchange across the stock
+hook's output redirections. Testing the pinned functions separately does
+not verify the running installer ramdisk, supervisor or target acquisition. Production admission stays
 closed. The fixed test helper sequence checks real
 control replies without qualifying installed child ownership or resources.
 

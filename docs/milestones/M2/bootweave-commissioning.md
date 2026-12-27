@@ -163,3 +163,25 @@ The lab entry can write to its private serial console. Production setup
 stdout is discarded by the stock hook. This experiment cannot establish
 a return path or original launch custody inside the installer ramdisk.
 No installed approval, package key, verifier or service is issued.
+
+## Stock setup process boundary
+
+For the next [native component check](../../testing/filter80.md), use the
+pinned Bootweave package identity and setup functions unchanged. Verify
+the signed test package, call its zero-argument member with the stock
+environment, root descriptor closed and standard output and error discarded.
+Retain the existing grant exchange on descriptor 7. The consumer uses a
+bounded, nonblocking private tty00 exchange. Only the controller's fresh
+public key, challenge and signature belong there. Restore terminal settings
+on completion. Never accept a key from a package or the third CD.
+
+The host must verify the launcher, hook and installed consumer before
+authorizing a single attempt. Require the original root throughout, exact
+child exit and both package identity checks. A grant acknowledgement alone
+cannot qualify the hook. Missing confirmation preserves partial state.
+A test package and test parent exercise this boundary independently of
+the full installer. Do not invoke the stock bootstrap on an installed
+kernel, forge RAMDISK_CD, or infer supervisor provenance from fd 7. On a
+future actual installation the running ramdisk and the target's /bsd
+are separate measurements. Full commissioning also requires the original
+supervisor, stock child, authorized signed media and confirmed blank wd0.

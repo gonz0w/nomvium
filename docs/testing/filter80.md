@@ -173,3 +173,24 @@ Retired only the diagnosed clone. Failure report SHA-256
 `ddd2930a082405355cd72488d01f0c67d6768108fa456d0fe120d810add332dc`.
 Stream the kernel and executable digests through a 32 KiB buffer. Keep
 only the two bounded synthetic seed files in memory for placement.
+
+## Native package and stock setup function test
+
+Only on the private disposable clone, use base pkg_create, signify and
+pkg_add for one synthetic package with a no-argument lab consumer. Generate
+a fresh disposable signing pair in the clone, never export it, never use
+real trust material and retain no signing key across boots. Check the
+signed package before adding it. Keep its benefit limited to this
+experiment. Preserve the signed archive on failure until verified teardown
+and disposal. No host trust store changes are permitted.
+
+Read Bootweave's stock hook from the separately supplied checkout at the
+pinned source digest. Test its package identity, target and setup functions
+as a unit, without invoking the installer or its bootstrap entry. Require
+the unchanged redirections and clean environment, a separately executed
+consumer inheriting only the intended setup channel, a live serial round
+trip, exclusive placement, acknowledged completion and successful hook exit
+with the same package member and root. Require a deliberately incorrect
+setup digest to fail before any grant. Preserve prior media-free boots,
+DNS, recovery, runtime, cleanup and ledger checks. A stock setup function
+test cannot admit production deployment or establish RAMDISK_CD custody.

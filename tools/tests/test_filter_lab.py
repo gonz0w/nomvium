@@ -70,7 +70,7 @@ class FilterLabTests(unittest.TestCase):
                 parse(bad)
 
     def test_binding_uses_host_pins_and_rejects_invalid_challenges(self):
-        report = dict(instance='01' * 32, inputs={'nomvium-setup': '03' * 32, 'channel-test': '04' * 32})
+        report = dict(instance='01' * 32, inputs={'channel-test': '03' * 32, 'stock-setup.sh': '04' * 32})
         runtime = dict(kernel='02' * 32)
         frame = LAB['binding_input'](report, runtime, (42, 2))
         self.assertEqual(frame, b''.join(bytes([i]) * 32 for i in range(1, 5))
@@ -81,3 +81,8 @@ class FilterLabTests(unittest.TestCase):
         for raw in (b'1' * 63, b'0' * 64, b'1' * 65, b'1' * 64 + b'\n', b'G' * 64):
             with self.assertRaises(ValueError):
                 LAB['request_nonce'](raw)
+
+    def test_stock_unit_rejects_unpinned_source_and_non_digest_arguments(self):
+        for source, digest in [(b'', 'a' * 64), (b'bw_setup() {}', 'a' * 64), (b'x', 'a; exit 0')]:
+            with self.assertRaises(ValueError):
+                LAB['setup_unit'](source, digest)
