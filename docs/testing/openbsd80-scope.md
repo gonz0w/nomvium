@@ -232,6 +232,32 @@ This is a DNS answer test. It does not exercise browser behavior,
 HTTPS/SVCB address hints, dynamic DHCP publication or lease expiry.
 Do not infer filtering of address hints from A/AAAA outcomes.
 
+### DNSKEY signature replay
+
+After matching the upstream exchanges at both ends, zero the two
+transaction ID bytes in each DNSKEY reply. Require four identical
+replies for a fixed or private-address run. In a recursive run require
+eight initial and 64 rotated replies, including retries. Keep the
+per-case generation and ID checks before grouping.
+
+For each group, send one normalized 195-byte DNS message on standard
+input to the analyzer's `scope-dnskey` command. Pass `forward` or
+`recursive`, the anchor path and SHA-256, then the real UTC start and
+end of the run. Check the question, flags, DNSKEY against the pinned
+anchor, signature over the single DNSKEY record, original TTL and
+empty OPT. Require signature coverage throughout the interval even
+for the simulated expiry case. Compare the returned SHA-256 with the
+normalized message and retain it with the anchor digest and count in
+`dnskeys`. A mismatch fails replay.
+
+Offline replay matched 160 DNSKEY replies per link end across three
+fixed, one private-address and two recursive pilots. Two older fixed
+reports supplied the UTC interval from their client replay receipts.
+All eight groups verified. Flipping one bit in each byte separately
+produced 1,560 rejections without a digest. This checks the supplied
+anchor and responses. It cannot establish which anchor the daemon
+loaded, automatic rollover or fresh native qualification.
+
 ### Standalone authority records
 
 For each retained private filtering or recursive trust fault response,

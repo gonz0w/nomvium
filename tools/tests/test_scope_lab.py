@@ -1574,6 +1574,36 @@ class ScopeLab(unittest.TestCase):
             wire += bytes.fromhex(body+'00002904d0000080000000')
             self.assertEqual(LAB.unsigned_private_reply(case, case['qname']), wire)
 
+    def test_scope_dnskey_generations(self):
+        def replies(generation, n):
+            return [bytes(42)+struct.pack('!H', i)+bytes(10)+LAB.ZONE_KEY+generation for i in range(n)]
+
+        report = dict(mode='privacy', interval=['start', 'end'], inputs={'anchor': 'first', 'next-anchor': 'next'})
+        old, new = replies(b'a', 8), replies(b'b', 64)
+        windows = [([], old), ([], new)]
+
+        def receipt(*args, data):
+            self.assertEqual(data[:2], bytes(2))
+            self.assertEqual(args[-2:], ('start', 'end'))
+            return LAB.hashlib.sha256(data).hexdigest().encode()+b'\n'
+
+        with mock.patch.object(LAB, 'command', side_effect=receipt) as run:
+            result = LAB.verify_dnskeys(Path('.'), report, windows)
+            self.assertEqual([v['replies'] for v in result.values()], [8, 64])
+            self.assertEqual([c.args[-4:-2] for c in run.call_args_list],
+                             [('data/anchor', 'first'), ('data/next-anchor', 'next')])
+            self.assertEqual([c.kwargs['data'][-1:] for c in run.call_args_list], [b'a', b'b'])
+            for bad in (windows[::-1], windows[:1], [([], old+new[:-1])], [([], old+old*8)]):
+                with self.assertRaisesRegex(ValueError, 'inventory'):
+                    LAB.verify_dnskeys(Path('.'), report, bad)
+            report['mode'] = 'private'
+            pairs = [(b'', frame) for frame in old[:4]]
+            self.assertEqual(LAB.verify_dnskeys(Path('.'), report, pairs)['anchor']['replies'], 4)
+            self.assertEqual(run.call_args.args[-5], 'forward')
+        with mock.patch.object(LAB, 'command', return_value=b'wrong'):
+            with self.assertRaisesRegex(ValueError, 'receipt'):
+                LAB.verify_dnskeys(Path('.'), report, pairs)
+
     def test_forward_signed_replies(self):
         with tempfile.TemporaryDirectory() as d:
             work = Path(d)
@@ -1727,12 +1757,14 @@ class ScopeLab(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'record boundary'):
                     LAB.check_upstream_frames(records, size, native, [row], 'resolver')
         for other in (records, swapped):
-            with mock.patch.object(LAB, 'signed_replies', return_value={}), \
+            with mock.patch.object(LAB, 'verify_dnskeys', return_value={}) as verify, \
+                    mock.patch.object(LAB, 'signed_replies', return_value={}), \
                     mock.patch.object(LAB, 'read_sensor', side_effect=[(v[::2], 'pin', 'log')
                                                                       for v in (records, other)]), \
                     mock.patch.object(LAB, 'packet_records', side_effect=[(records, 'a', size), (other, 'b', size)]):
                 if other is records:
                     LAB.check_sensors(Path('.'), report, [case])
+                    verify.assert_called_once()
                 else:
                     with self.assertRaisesRegex(ValueError, 'exchanges disagree'):
                         LAB.check_sensors(Path('.'), report, [case])

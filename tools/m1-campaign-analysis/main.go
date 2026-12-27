@@ -91,6 +91,9 @@ func run(args []string, out io.Writer) error {
 	if len(args) > 0 && args[0] == "tls-peer-fixtures" {
 		return tlsPeerFixtures(args[1:], out)
 	}
+	if len(args) > 0 && args[0] == "scope-dnskey" {
+		return scopeDNSKEY(args[1:], os.Stdin, out)
+	}
 	if len(args) > 0 && args[0] == "scope-upstream-udp" {
 		return scopeUpstreamUDP(args[1:], out)
 	}

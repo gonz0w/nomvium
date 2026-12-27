@@ -81,6 +81,13 @@ per-connection leaf or resumption readings. Fresh native observation is pending.
 Product management reachability, tunnel policy, bootstrap and complete
 plaintext fallback coverage remain unqualified.
 
+## DNSKEY signature evidence
+
+[DNSKEY replay](../testing/openbsd80-scope.md#dnskey-signature-replay)
+verified eight groups of captured responses across six retained pilots
+using their original run intervals. Automatic trust management and
+fresh native qualification remain open.
+
 ## Authority record evidence
 
 [Standalone replay](../testing/openbsd80-scope.md#standalone-authority-records)
