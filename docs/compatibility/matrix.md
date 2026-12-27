@@ -81,6 +81,14 @@ per-connection leaf or resumption readings. Fresh native observation is pending.
 Product management reachability, tunnel policy, bootstrap and complete
 plaintext fallback coverage remain unqualified.
 
+## Upstream capture evidence
+
+[Offline replay](../testing/openbsd80-scope.md#upstream-authority-evidence)
+matched both guest captures to the ordered upstream request frames in six
+patched runs, including checksums. The NSD console sequence also matched
+the peer clock readings and recursive zone changes. Preserve other capture
+layouts for review. This does not qualify a new image or establish uptime.
+
 ## Client connection evidence
 
 [Complete connection replay](../testing/openbsd80-scope.md#complete-client-connections)

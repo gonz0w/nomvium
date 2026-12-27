@@ -1087,6 +1087,19 @@ def read_sensor(root, stem, expected):
     return native, pin, log_pin
 
 
+def check_upstream_frames(records, size, native, rows, role):
+    boundaries = {offset for offset, _ in records} | {size}
+    for row in rows:
+        for edge in ('before', 'after'):
+            offset = row[edge][role]
+            if type(offset) is not int or offset not in boundaries:
+                raise ValueError('invalid upstream record boundary')
+    # All three patched fixtures preserve even the upstream checksums.
+    questions = [frame for _, frame in records if datagram(frame, False) is not None]
+    if questions != [frame for _, frame in native]:
+        raise ValueError('unexpected native upstream frame sequence')
+
+
 def check_sensors(work, report, cases):
     views = []
     exchanges = []
@@ -1105,6 +1118,8 @@ def check_sensors(work, report, cases):
         field = 'resolver_sha256' if role == 'resolver' else 'peer_sha256'
         if report['captures']['upstream'][field] != link:
             raise ValueError('link capture changed')
+        if report.get('mode') in ('patched', 'private', 'privacy'):
+            check_upstream_frames(records, size, native, report['observations'], role)
         traffic = attribute(records, size, report['observations'], cases, role)
         if report.get('mode') in ('patched', 'private'):
             exchanges.append(forward_exchanges(records, report['observations'], cases, role, signed))
@@ -2154,7 +2169,72 @@ def check_patched_setup(work, report):
         check_guest_setup(lines, role, report)
 
 
-def check_scope_sensor(lines, role, rows, exports):
+def check_authorities(lines, report):
+    # Consume the entire interval between the upstream tcpdump commands.
+    # check_scope_sensor validates both commands and the clock samples.
+    events = iter(lines)
+    live = {}
+
+    def expect(value):
+        if next(events, None) != value:
+            raise ValueError('unexpected authority event')
+
+    def command(value):
+        if capture_echo(next(events, b'')) != b'# '+value.encode()+b'; echo NV80_STATUS:$?':
+            raise ValueError('unexpected authority command')
+
+    def job(port):
+        match = re.fullmatch(rb'\[([1-9][0-9]*)\] ([1-9][0-9]*)', next(events, b''))
+        if not match or any(match[1] == j or match[2] == pid for j, pid in live.values()):
+            raise ValueError('unexpected authority job')
+        live[port] = match.groups()
+        expect(b'NV80_STATUS:0')
+
+    def start(port):
+        command(f'nsd -d -c /var/scope/{port}.conf >/var/start{port} 2>&1 </dev/null & '
+                f'pid{port}=$!; sleep 2; kill -0 "$pid{port}" || (cat /var/start{port}; false)')
+        job(port)
+
+    def stop(port):
+        command(f'kill -TERM "$pid{port}" && wait "$pid{port}"')
+        expect(b'NV80_STATUS:0')
+        if live.pop(port, None) is None:
+            raise ValueError('authority stopped before launch')
+
+    job('sensor')
+    privacy = report['mode'] == 'privacy'
+    ports = (15454,) if privacy else (15454, 15455)
+    for port in ports:
+        start(port)
+    for row in report['observations']:
+        case = row['case']
+        if privacy and case in ('open', 'rotated'):
+            if case == 'rotated':
+                stop(53)
+            zone = 'secure.zone' if case == 'open' else 'next.zone'
+            command(f'cp /var/scope/{zone} /var/scope/active.zone && '
+                    'nsd-checkzone secure.test. /var/scope/active.zone && sha256 -q /var/scope/active.zone')
+            expect(b'zone secure.test. is ok')
+            digest = report['inputs'][zone]
+            if not isinstance(digest, str) or not re.fullmatch('[0-9a-f]{64}', digest):
+                raise ValueError('invalid child zone digest')
+            expect(digest.encode())
+            expect(b'NV80_STATUS:0')
+            start(53)
+        for edge in (('peer_start', 'peer_end') if case == 'close' else ('peer_start',)):
+            for stamp in row[edge]:
+                command('/root/client barrier')
+                expect(f'BARRIER {stamp}'.encode())
+                expect(b'NV80_STATUS:0')
+        if privacy and case == 'close':
+            stop(53)
+    for port in ports:
+        stop(port)
+    if set(live) != {'sensor'} or next(events, None) is not None:
+        raise ValueError('incomplete or extra authority event')
+
+
+def check_scope_sensor(lines, role, rows, exports, report=None):
     resolver = role == 'resolver'
     sensors = [(role, 'sensor', 'path', SENSORS[role], 'ip and src host 10.58.3.1 and dst host 10.58.3.2')]
     if resolver:
@@ -2203,6 +2283,8 @@ def check_scope_sensor(lines, role, rows, exports):
                 or lines[end+1:end+2] != [ok]):
             raise ValueError('unexpected scope capture stop or export')
         check_export(lines[begin:end+1], interface, exports[name])
+        if not resolver and report and report.get('mode') in ('patched', 'private', 'privacy'):
+            check_authorities(lines[markers[0][0]+1:stop], report)
     expect(b'# halt')
     if next(events, None) is not None:
         raise ValueError('extra scope capture event')
@@ -2217,7 +2299,7 @@ def check_scope_consoles(work, report, cases, messages):
     for role in SCOPE_CONSOLES:
         lines = access_console(work / role / 'console.log', report['console_sha256'][role])
         if role in SENSORS:
-            check_scope_sensor(lines, role, report['observations'], report['exports'])
+            check_scope_sensor(lines, role, report['observations'], report['exports'], report)
         else:
             check_client_console(lines, role, report['observations'], cases, messages, access=False)
 
