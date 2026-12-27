@@ -1,0 +1,91 @@
+{
+  "schema": "nomvium-stock-firstload-expectations-1",
+  "frozen_before_body": true,
+  "commands": {
+    "initial": [
+      [
+        "local_zone",
+        ".",
+        "refuse"
+      ],
+      [
+        "rpz_disable",
+        "nomvium-rpz-a."
+      ],
+      [
+        "rpz_disable",
+        "nomvium-rpz-b."
+      ],
+      [
+        "auth_zone_reload",
+        "nomvium-rpz-a."
+      ],
+      [
+        "list_auth_zones"
+      ],
+      [
+        "rpz_enable",
+        "nomvium-rpz-a."
+      ],
+      [
+        "flush_requestlist"
+      ],
+      [
+        "flush_zone",
+        "."
+      ],
+      [
+        "local_zone_remove",
+        "."
+      ]
+    ],
+    "update_a_to_b": [
+      [
+        "rpz_disable",
+        "nomvium-rpz-b."
+      ],
+      [
+        "auth_zone_reload",
+        "nomvium-rpz-b."
+      ],
+      [
+        "list_auth_zones"
+      ],
+      [
+        "rpz_enable",
+        "nomvium-rpz-b."
+      ],
+      [
+        "rpz_disable",
+        "nomvium-rpz-a."
+      ],
+      [
+        "flush_requestlist"
+      ],
+      [
+        "flush_zone",
+        "."
+      ]
+    ]
+  },
+  "ordinary_reply": "ok\n",
+  "flush_reply": "ok removed 0 rrsets, 0 messages and 0 key entries\n",
+  "soa_reply": "nomvium-rpz-a.\tserial 1\nnomvium-rpz-b.\tno serial\n",
+  "cases": {
+    "fresh_prepare": "Prepared only; Ack0/emptyactiveSlot/emptySettlement; known state/next absence",
+    "seed_mismatch": "no state or native command",
+    "existing_state": "refuse, never reset or overwrite",
+    "firstload": "Loading durable before command0; Clean only after all9 terminal cleanup and final durable commit",
+    "failed_transition": "no command after failed/uncertain Loadingcommit",
+    "helper_unknown": "retain original child/FD/charge; no successor command",
+    "trailing_or_oversize_output": "refuse, no false ACK",
+    "old_or_duplicate_soa": "refuse before enable",
+    "same_slot_update": "refuse",
+    "guard_removal_failure": "Loading retained, no Clean",
+    "final_commit_failure": "Loading/unknown retained even if resolver now filters",
+    "normal_update": "oldactivefile untouched; expected union before old disable; no startupguardcommand",
+    "encoded_replies": "permitted old encoded output is not a reclamation receipt",
+    "profile_missing": "refuse before native opens/children"
+  },
+  "validation": "UNRUN: source only; OpenBSD target validation pending"
+}

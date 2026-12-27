@@ -35,7 +35,8 @@ type filterResolverCalls struct {
 type filterResolverTarget struct {
 	root                    *os.Root
 	dir                     filterHeldFile
-	name                    string
+	name, rollback          string
+	standby                 bool
 	mode                    os.FileMode
 	current, next, previous filtering.Artifact
 	input                   io.Reader
@@ -65,6 +66,9 @@ func (n *filterResolverNative) admission(s *filterStore) error {
 	h, e := s.disk.files.fstat(s.disk.held[7])
 	named, e2 := s.disk.files.lstat(filterNames()[7])
 	if e != nil || e2 != nil || h != named || h != s.disk.facts[7] {
+		return ErrNativeQualification
+	}
+	if s.policy.ResolverMode == filtering.StockResolverMode && n.stockAdmission(s) != nil {
 		return ErrNativeQualification
 	}
 	return n.settlement.admission(s)
@@ -99,6 +103,16 @@ func (n *filterResolverNative) apply(ctx context.Context, p filterPlan) ([32]byt
 		{name: "filter.catalog", mode: 0o600, current: s.state.Catalog, next: p.candidate.Catalog, input: cat},
 		{name: "filter.manual", mode: 0o600, current: filtering.Artifact{Bytes: -1, SHA256: s.state.AckManual}, next: nextManual, input: manual},
 		{name: "filter.rpz", mode: 0o644, current: s.state.RPZ, next: p.candidate.RPZ, input: rpz},
+	}
+	for i := range n.targets {
+		t := &n.targets[i]
+		t.rollback = t.name + ".previous"
+	}
+	if s.policy.ResolverMode == filtering.StockResolverMode {
+		t := &n.targets[2]
+		_, t.name, _ = filtering.StockSlot(p.candidate.Slot)
+		_, t.rollback, _ = filtering.StockSlot(s.state.Slot)
+		t.standby = true
 	}
 	paths := [3]string{filterNames()[6], filterNames()[2], "/var/unbound/nomvium"}
 	var directoryFacts [3]verifierFacts
@@ -139,15 +153,30 @@ func (n *filterResolverNative) apply(ctx context.Context, p filterPlan) ([32]byt
 		}
 		// Inspect every current/previous input before altering any target. The
 		// settlement capability must prove previous generations fully retired.
-		if t.currentFacts, e = n.read(ctx, t.root, t.name, &t.current, t.mode, calls); e != nil {
-			return [32]byte{}, e
-		}
-		if s.state.Previous == nil {
-			if _, e = t.root.Lstat(t.name + ".previous"); !os.IsNotExist(e) {
-				return [32]byte{}, ErrUnavailable
+		if t.standby {
+			// The active file stays in place as rollback. Only replace the other slot.
+			t.previousFacts, e = n.read(ctx, t.root, t.rollback, &t.current, t.mode, calls)
+			if e != nil {
+				return [32]byte{}, e
 			}
-		} else if t.previousFacts, e = n.read(ctx, t.root, t.name+".previous", &t.previous, t.mode, calls); e != nil {
-			return [32]byte{}, e
+			if s.state.Previous == nil {
+				if _, e = t.root.Lstat(t.name); !os.IsNotExist(e) {
+					return [32]byte{}, ErrUnavailable
+				}
+			} else if t.currentFacts, e = n.read(ctx, t.root, t.name, &t.previous, t.mode, calls); e != nil {
+				return [32]byte{}, e
+			}
+		} else {
+			if t.currentFacts, e = n.read(ctx, t.root, t.name, &t.current, t.mode, calls); e != nil {
+				return [32]byte{}, e
+			}
+			if s.state.Previous == nil {
+				if _, e = t.root.Lstat(t.name + ".previous"); !os.IsNotExist(e) {
+					return [32]byte{}, ErrUnavailable
+				}
+			} else if t.previousFacts, e = n.read(ctx, t.root, t.rollback, &t.previous, t.mode, calls); e != nil {
+				return [32]byte{}, e
+			}
 		}
 		if _, e = t.root.Lstat(t.name + ".next"); !os.IsNotExist(e) {
 			return [32]byte{}, ErrUnavailable
@@ -186,7 +215,7 @@ func (n *filterResolverNative) apply(ctx context.Context, p filterPlan) ([32]byt
 			t := &n.targets[i]
 			if !filterResolverDirectoryMatches(path, directoryFacts[i], calls) ||
 				!filterResolverNamedMatches(t.root, t.name, t.currentFacts, calls) ||
-				!filterResolverNamedMatches(t.root, t.name+".previous", t.previousFacts, calls) ||
+				!filterResolverNamedMatches(t.root, t.rollback, t.previousFacts, calls) ||
 				!filterResolverNamedMatches(t.root, t.name+".next", t.nextFacts, calls) {
 				return false
 			}
@@ -199,7 +228,7 @@ func (n *filterResolverNative) apply(ctx context.Context, p filterPlan) ([32]byt
 		if n.admission(s) != nil || !publicationMatches() {
 			return [32]byte{}, ErrUnavailable
 		}
-		if s.state.Previous != nil {
+		if s.state.Previous != nil && !t.standby {
 			previous := t.name + ".previous"
 			if !filterResolverNamedMatches(t.root, previous, t.previousFacts, calls) || filtering.ContextErr(ctx) != nil ||
 				t.root.Remove(previous) != nil || calls.sync(t.dir.file) != nil {
@@ -250,22 +279,27 @@ func (n *filterResolverNative) apply(ctx context.Context, p filterPlan) ([32]byt
 		if n.admission(s) != nil || filtering.ContextErr(ctx) != nil {
 			return [32]byte{}, ErrUnavailable
 		}
-		current, e := n.read(ctx, t.root, t.name, &t.current, t.mode, calls)
-		if e != nil {
-			return [32]byte{}, e
-		}
-		if current != t.currentFacts || !publicationMatches() {
-			return [32]byte{}, ErrUnavailable
-		}
-		t.previousFacts, e = t.rename(ctx, t.name, t.name+".previous", current, calls)
-		if e != nil {
-			return [32]byte{}, ErrUnavailable
-		}
-		t.currentFacts = verifierFacts{}
 		if !publicationMatches() {
 			return [32]byte{}, ErrUnavailable
 		}
-		t.currentFacts, e = t.rename(ctx, t.name+".next", t.name, t.nextFacts, calls)
+		if !t.standby {
+			current, e := n.read(ctx, t.root, t.name, &t.current, t.mode, calls)
+			if e != nil {
+				return [32]byte{}, e
+			}
+			if current != t.currentFacts || !publicationMatches() {
+				return [32]byte{}, ErrUnavailable
+			}
+			t.previousFacts, e = t.rename(ctx, t.name, t.rollback, current, verifierFacts{}, calls)
+			if e != nil {
+				return [32]byte{}, ErrUnavailable
+			}
+			t.currentFacts = verifierFacts{}
+			if !publicationMatches() {
+				return [32]byte{}, ErrUnavailable
+			}
+		}
+		t.currentFacts, e = t.rename(ctx, t.name+".next", t.name, t.nextFacts, t.currentFacts, calls)
 		if e != nil {
 			return [32]byte{}, ErrUnavailable
 		}
@@ -287,13 +321,18 @@ func (n *filterResolverNative) apply(ctx context.Context, p filterPlan) ([32]byt
 		if err != nil || facts != t.currentFacts {
 			return [32]byte{}, ErrUnavailable
 		}
-		facts, err = n.read(ctx, t.root, t.name+".previous", &t.current, t.mode, calls)
+		facts, err = n.read(ctx, t.root, t.rollback, &t.current, t.mode, calls)
 		if err != nil || facts != t.previousFacts {
 			return [32]byte{}, ErrUnavailable
 		}
 	}
 	if n.admission(s) != nil || !publicationMatches() {
 		return [32]byte{}, ErrUnavailable
+	}
+	// Recheck the same placed files and confirmed Pending writer between
+	// control commands, including the switch from the old slot to the new one.
+	if control, ok := n.settlement.(*filterStockControl); ok {
+		control.publicationMatches = publicationMatches
 	}
 	proof, e := n.settlement.settle(ctx, p)
 	if e != nil || proof == ([32]byte{}) || !publicationMatches() {
@@ -313,8 +352,8 @@ func (n *filterResolverNative) apply(ctx context.Context, p filterPlan) ([32]byt
 	return proof, nil
 }
 
-func (t *filterResolverTarget) rename(ctx context.Context, from, to string, source verifierFacts, calls filterResolverCalls) (verifierFacts, error) {
-	if !filterResolverNamedMatches(t.root, from, source, calls) || !filterResolverNamedMatches(t.root, to, verifierFacts{}, calls) ||
+func (t *filterResolverTarget) rename(ctx context.Context, from, to string, source, destination verifierFacts, calls filterResolverCalls) (verifierFacts, error) {
+	if !filterResolverNamedMatches(t.root, from, source, calls) || !filterResolverNamedMatches(t.root, to, destination, calls) ||
 		filtering.ContextErr(ctx) != nil || t.root.Rename(from, to) != nil {
 		return verifierFacts{}, ErrUnavailable
 	}

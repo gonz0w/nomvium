@@ -4,7 +4,7 @@
 initial policy before the guest can rely on scheduled HTTPS updates.
 This source step implements [F-01 through F-03 and F-07](PRD.md) for local
 inputs using the [adopted stock profile](https://github.com/gonz0w/nomvium/issues/70).
-Only a future trusted installer can admit these files for first boot.
+The [protected consumer](stock-startup.md) requires trusted installer custody before first boot.
 
 ## Inputs
 

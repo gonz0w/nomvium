@@ -1,5 +1,14 @@
 # Compatibility and evidence
 
+## Guarded VM filter startup
+
+macOS tests exercised the [protected consumer](../milestones/M3/stock-startup.md)
+with synthetic files and intercepted process calls. They observed refusal on
+partial placement and ledger replacement, a Prepared to Loading to Clean
+transition, and a new owner reloading the same generation without a refresh.
+The C entry fixture checks fixed roles and arguments. No installed resolver,
+OpenBSD reboot, durable guest filesystem or live DNS outcome was tested.
+
 ## Offline VM filter seed
 
 The [OpenBSD updater data mode](../milestones/M3/OFFLINE-SEED.md) cross-builds

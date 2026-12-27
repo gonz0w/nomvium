@@ -51,6 +51,7 @@ build_roles() {
     build_role libexec/nomvium-publisher -tags=nomvium_publisher
     build_role libexec/nomvium-filter-publisher -tags=nomvium_publisher
     build_role libexec/nomvium-publication-enroll -tags=nomvium_publisher
+    build_role libexec/nomvium-resolver-owner
     build_role libexec/nomvium-management
     build_role libexec/nomvium-filter-management
     build_role libexec/nomvium-feed-updater -tags=nomvium_filter_source

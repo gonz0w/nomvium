@@ -101,6 +101,7 @@ type filterInstalledInvocation struct {
 	profile      *filterLedgerProfile
 	job          *filterUpdaterJob
 	native       filterNative
+	firstLoad    *filterStockControl
 	used         atomic.Bool
 	until        time.Time
 	now          uint64
@@ -143,11 +144,14 @@ func wireFilterInvocation(s *filterStore, installation *publisherInstallation, q
 	return i, nil
 }
 func (i *filterInstalledInvocation) run(ctx context.Context) error {
-	if i == nil || i.job == nil || i.cell == nil || i.cell.retained.Load() != i || ctx == nil || !i.used.CompareAndSwap(false, true) {
+	if i == nil || (i.job == nil) == (i.firstLoad == nil) || i.cell == nil || i.cell.retained.Load() != i || ctx == nil || !i.used.CompareAndSwap(false, true) {
 		return ErrNativeQualification
 	}
 	bounded, cancel := context.WithDeadline(ctx, i.until)
 	defer cancel()
+	if i.firstLoad != nil {
+		return runInitialFilterLoad(bounded, i.root, i.firstLoad, i.now)
+	}
 	return runFilterUpdate(bounded, i.root, i.job, i.native, i.now, i.job.manualMode)
 }
 

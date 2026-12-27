@@ -19,6 +19,7 @@ import (
 type Policy struct {
 	Sources                           []Source
 	ProtectedSuffixes, ProtectedNames []string
+	RPZSlot                           string `json:",omitempty"`
 }
 type Artifact struct {
 	Bytes  int64
@@ -28,6 +29,7 @@ type Candidate struct {
 	Generation   uint32
 	Records      uint64
 	Catalog, RPZ Artifact
+	Slot         string `json:"slot,omitempty"`
 }
 
 // CatalogHeader distinguishes complete retained feed state from the old
@@ -35,6 +37,11 @@ type Candidate struct {
 const CatalogHeader = "NVFILTER2\n"
 
 func (p Policy) valid() bool {
+	if p.RPZSlot != "" {
+		if _, _, ok := StockSlot(p.RPZSlot); !ok {
+			return false
+		}
+	}
 	if len(p.Sources) < 1 || len(p.Sources) > MaxSources || len(p.ProtectedSuffixes) > 256 || len(p.ProtectedNames) > 256 {
 		return false
 	}
@@ -315,12 +322,7 @@ func (p Policy) ValidateManifest(m Manifest) error {
 // override revision. Outputs are unpublished staging on failure. No native call,
 // process admission, freshness/HTTPS or durable publication is implied.
 func Compile(p Policy, m Manifest, runs []io.Reader, manual io.Reader, catalog, rpz io.Writer, generation uint32) (Candidate, error) {
-	return compileRuns(p, m, runs, manual, catalog, rpz, generation, legacyOrigin)
-}
 
-const legacyOrigin = "nomvium-rpz."
-
-func compileRuns(p Policy, m Manifest, runs []io.Reader, manual io.Reader, catalog, rpz io.Writer, generation uint32, origin string) (Candidate, error) {
 	var empty Candidate
 	if generation == 0 || manual == nil || catalog == nil || rpz == nil || len(m.Runs) != len(runs) {
 		return empty, ErrInput
@@ -347,7 +349,7 @@ func compileRuns(p Policy, m Manifest, runs []io.Reader, manual io.Reader, catal
 		}
 		heap.Push(&feeds.heap, rr)
 	}
-	return compile(p, &feeds, manual, catalog, rpz, generation, origin)
+	return compile(p, &feeds, manual, catalog, rpz, generation)
 }
 
 type feedStream interface{ next() (string, uint8, error) }
@@ -611,10 +613,18 @@ func CompileRetained(p Policy, receipts []Receipt, expected Artifact, current, m
 	if !ok || !f.lines.canonicalLine || header+"\n" != CatalogHeader {
 		return Candidate{}, ErrInput
 	}
-	return compile(p, f, manual, catalog, rpz, generation, legacyOrigin)
+	return compile(p, f, manual, catalog, rpz, generation)
 }
 
-func compile(p Policy, feeds feedStream, manual io.Reader, catalog, rpz io.Writer, generation uint32, origin string) (Candidate, error) {
+func compile(p Policy, feeds feedStream, manual io.Reader, catalog, rpz io.Writer, generation uint32) (Candidate, error) {
+	origin := "nomvium-rpz."
+	if p.RPZSlot != "" {
+		var ok bool
+		origin, _, ok = StockSlot(p.RPZSlot)
+		if !ok {
+			return Candidate{}, ErrInput
+		}
+	}
 	var empty Candidate
 	mr := &manualReader{lines: newLines(manual, MaxArtifactBytes, fileBlockBytes)}
 	if _, err := mr.next(); err != nil {
@@ -705,7 +715,7 @@ func compile(p Policy, feeds feedStream, manual io.Reader, catalog, rpz io.Write
 	if err != nil {
 		return empty, err
 	}
-	return Candidate{generation, count, catalogArtifact, rpzArtifact}, nil
+	return Candidate{generation, count, catalogArtifact, rpzArtifact, p.RPZSlot}, nil
 }
 
 // ResolverFragment is fixed policy source, not an installed configuration or

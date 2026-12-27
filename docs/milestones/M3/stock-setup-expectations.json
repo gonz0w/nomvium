@@ -1,0 +1,66 @@
+{
+  "schema": "nomvium-stock-setup-expectations-1",
+  "frozen_before_body": true,
+  "entry": [
+    "/usr/local/libexec/nomvium-publication-enroll",
+    "--filter-seed"
+  ],
+  "outputs": [
+    [
+      "/var/db/nomvium-filter/filter.catalog",
+      "0600"
+    ],
+    [
+      "/etc/nomvium/filter.manual",
+      "0600"
+    ],
+    [
+      "/var/unbound/nomvium/filter-a.rpz",
+      "0644"
+    ],
+    [
+      "/var/unbound/etc/unbound.conf",
+      "0644"
+    ],
+    [
+      "/etc/nomvium/filter.enrollment",
+      "0600"
+    ]
+  ],
+  "must_remain_absent": [
+    "/var/unbound/nomvium/filter-b.rpz",
+    "/var/db/nomvium-filter/filter.state",
+    "/var/db/nomvium-filter/filter.next"
+  ],
+  "config_literals": [
+    "num-threads: 1",
+    "chroot: \"/var/unbound\"",
+    "username: \"_unbound\"",
+    "auto-trust-anchor-file: \"/var/unbound/db/root.key\"",
+    "module-config: \"respip validator iterator\"",
+    "local-zone: \".\" refuse",
+    "control-interface: \"/var/run/unbound.sock\"",
+    "control-use-cert: no",
+    "stub-first: no",
+    "stub-prime: no",
+    "log-queries: no",
+    "log-replies: no",
+    "serve-expired: no"
+  ],
+  "cases": {
+    "fresh": "exact generation1 slot-a artifacts/enrollment; no state or ACK",
+    "existing_output": "catalog/manual/a/enrollment refuse before writes; unknown or nonexact config refuses; exact protected preplaced COMPLETE config retained and rechecked as DATA only",
+    "public_or_wildcard_lan": "refuse",
+    "noncanonical_or_uncovered_lan": "refuse",
+    "zone_scope_mismatch": "refuse before config/output",
+    "dnssec": "only exact independently enrolled private zone insecure; rest validator enabled",
+    "raw_feed": "not parsed in privileged seed placer",
+    "input_change": "refuse and retain actual handles",
+    "short_write_sync_readback_close": "partial retained; no retry/disposal/readiness",
+    "enrollment": "last publication after prior file+directory durability",
+    "profile": "no positive issuer/daemon owner from files or hashes",
+    "gates": "false before effects",
+    "preplaced_config": "actual original fresh installer placed exact generated config; no overwrite/delete/base digest/adoption authority"
+  },
+  "validation": "UNRUN: source-only; OpenBSD target checks pending"
+}

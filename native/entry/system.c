@@ -230,6 +230,31 @@ static int limits(void *s, const struct nv_limit *l)
 	}
 	return 0;
 }
+/* Only nv_entry's privately qualified fixed root daemon role reaches this
+ * callback. OpenBSD8.0 kern_resource.c:245-290 permits root hard-limit raises
+ * but may clamp successful DATA/STACK/NOFILE sets. Exact reread is mandatory.
+ * The later login-class/effective profile is a separate false qualification. */
+static int resolver_limits(void *s, const struct nv_limit *l)
+{
+	int i;
+	const int resources[] = {RLIMIT_DATA, RLIMIT_STACK, RLIMIT_NOFILE, RLIMIT_CORE};
+	struct rlimit old, next, actual;
+	uint64_t values[4];
+	(void)s;
+	if (!l || getuid() != 0 || geteuid() != 0 || getgid() != 0 || getegid() != 0 ||
+	    !l->data || !l->stack || l->data > NV_RESOLVER_MAX ||
+	    l->stack > NV_RESOLVER_MAX - l->data || l->nofile < 4 ||
+	    l->nofile >= INT64_MAX || l->fsize) return -1;
+	values[0] = l->data; values[1] = l->stack; values[2] = l->nofile; values[3] = 0;
+	for (i = 0; i < 4; ++i) {
+		next.rlim_cur = next.rlim_max = (rlim_t)values[i];
+		if ((uint64_t)next.rlim_max != values[i] || next.rlim_max == RLIM_INFINITY ||
+		    getrlimit(resources[i], &old) || setrlimit(resources[i], &next) ||
+		    getrlimit(resources[i], &actual) || actual.rlim_cur != next.rlim_cur ||
+		    actual.rlim_max != next.rlim_max) return -1;
+	}
+	return 0;
+}
 static int leaf(void *s, enum nv_role role, const char *current, const char *final)
 {
 	const char *want = nv_final_promises(role);
@@ -248,4 +273,4 @@ static int execute(void *s, const char *name, char *const *argv, char *const *en
 	(void)s;
 	return execve(name, argv, env);
 }
-const struct nv_ops nv_system_ops = {NULL, qualification, identity, descriptors, shared, image, limits, leaf, execute};
+const struct nv_ops nv_system_ops = {NULL, qualification, identity, descriptors, shared, image, limits, leaf, execute, resolver_limits};

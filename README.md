@@ -83,6 +83,8 @@ exact durable frame after cleanup. It does not prove P exit or enable publishing
 
 The [Bootweave appliance requirements](docs/milestones/M2/bootweave-appliance-requirements.md) now target prospective OpenBSD 8.0, minimal setup and required logging/monitoring. Installer integration, complete product features and native qualification remain separate work; 7.9 evidence is retained at its original scope.
 
+The [OpenBSD VM startup path](docs/milestones/M3/stock-startup.md) checks a local seed, guards resolver loading and reopens the acknowledged filter policy on restart. Installed activation remains held.
+
 The adopted [feed-scale filtering source](docs/milestones/M3/README.md) connects
 strict hosts/domain ingestion, provenance-bearing bounded sorted runs and P's
 independent private-name/manual-exception enforcement to deterministic RPZ

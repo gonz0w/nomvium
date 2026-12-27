@@ -108,6 +108,7 @@ func (w *filterWork) compileManual(ctx context.Context, s *filterStore, expected
 	// rules. This checks their joint meaning, including manual-only rows,
 	// protection and the RPZ serial, without creating another output file.
 	original := filtering.Artifact{Bytes: w.manualFacts.size, SHA256: expected.manual}
+	policy.RPZSlot = s.state.Slot
 	prior, e := compile(w.manual.file, original, expected.generation, io.Discard, io.Discard)
 	if e != nil {
 		return empty, filtering.Artifact{}, e
@@ -116,6 +117,10 @@ func (w *filterWork) compileManual(ctx context.Context, s *filterStore, expected
 		return empty, filtering.Artifact{}, ErrUnavailable
 	}
 	cat, rpz, e := w.outputs()
+	if e != nil {
+		return empty, filtering.Artifact{}, e
+	}
+	policy, e = s.compilerPolicy()
 	if e != nil {
 		return empty, filtering.Artifact{}, e
 	}

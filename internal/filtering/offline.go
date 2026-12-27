@@ -16,10 +16,7 @@ import (
 type offlineSeedPlan struct {
 	Version  uint8  `json:"v"`
 	Policy   string `json:"policy"`
-	Compiler struct {
-		Policy
-		RPZSlot string
-	} `json:"compiler"`
+	Compiler Policy `json:"compiler"`
 }
 
 type offlineSeedDeclaration struct {
@@ -49,7 +46,7 @@ func parseOfflineSeedPlan(raw []byte) (offlineSeedPlan, error) {
 }
 
 func offlineDeclaration(p offlineSeedPlan, m Manifest, c Candidate, manual Artifact) ([]byte, error) {
-	if p.Version != 1 || !receiptDigest(p.Policy) || c.Generation != 1 || p.Compiler.RPZSlot != "a" ||
+	if p.Version != 1 || !receiptDigest(p.Policy) || c.Generation != 1 || c.Slot != "a" || p.Compiler.RPZSlot != "a" ||
 		p.Compiler.ValidateManifest(m) != nil || !receiptDigest(c.Catalog.SHA256) || !receiptDigest(manual.SHA256) ||
 		c.Catalog.Bytes < int64(len(CatalogHeader)) || c.Catalog.Bytes > MaxArtifactBytes ||
 		manual.Bytes < 0 || manual.Bytes > MaxArtifactBytes {
@@ -75,5 +72,5 @@ func compileSeed(p offlineSeedPlan, m Manifest, runs []io.Reader, manual io.Read
 	if p.Compiler.RPZSlot != "a" {
 		return Candidate{}, ErrInput
 	}
-	return compileRuns(p.Compiler.Policy, m, runs, manual, catalog, rpz, 1, "nomvium-rpz-a.")
+	return Compile(p.Compiler, m, runs, manual, catalog, rpz, 1)
 }

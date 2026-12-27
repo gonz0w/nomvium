@@ -29,7 +29,7 @@ the [Go release metadata](https://go.dev/dl/?mode=json&include=all).
 The package recipe itself stays offline. This is not a broader board/media
 support claim: each supported device still needs its exact native qualification.
 
-- `nomvium-0.0.0.tgz`: fixed C entry and eight Go command images, plus this
+- `nomvium-0.0.0.tgz`: fixed C entry and nine Go command images, plus this
   versioned commissioning contract and Nomvium/Go notices (including Go's bundled
   x/crypto, x/net, x/sys and x/text notices from the same build tool's GOROOT).
   Builds are offline with the pinned local
@@ -75,7 +75,7 @@ the patched NSD dependency described above. Stock integration and native
 qualification remain open.
 
 Run `make package-openbsd-go-check` for the compile-only check included in
-`make verify`. It builds the eight Go commands for amd64 and arm64 with the
+`make verify`. It builds the nine Go commands for amd64 and arm64 with the
 same role list, tags and compiler options as the package recipe. The check uses
 the pinned local Go toolchain offline and discards its temporary output. Native
 C compilation, packaging, and installed behavior require separate evidence.
@@ -90,8 +90,7 @@ configure probes, owned process cleanup and library/package observation.
 
 The existing source-tagged updater can [prepare an offline seed](../../docs/milestones/M3/OFFLINE-SEED.md)
 as a nonroot user. Keep the per-instance plan, feeds, manual rules and resulting
-files outside the public package. The installer still needs a trusted placement
-and guarded startup path. Management enrollment alone cannot load this data.
+files outside the public package. The [protected placement and guarded startup source](../../docs/milestones/M3/stock-startup.md) includes a separate resolver owner. Installed qualification remains held. Management enrollment alone cannot load this data.
 
 ## Production commissioning ABI1, bounded initial stage
 

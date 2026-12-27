@@ -25,6 +25,7 @@ class OpenBSDPackageTests(unittest.TestCase):
             "/usr/local/libexec/nomvium-filter-publisher",
             "/usr/local/libexec/nomvium-publication-enroll",
             "/usr/local/libexec/nomvium-management",
+            "/usr/local/libexec/nomvium-resolver-owner",
             "/usr/local/libexec/nomvium-filter-management",
             "/usr/local/libexec/nomvium-feed-updater",
             "/usr/local/libexec/nomvium-commission",
@@ -42,7 +43,7 @@ class OpenBSDPackageTests(unittest.TestCase):
                                  (ROOT / "native/entry/entry.c").read_text()))
         self.assertEqual(targets - members, {
             "/usr/local/sbin/nsd-checkzone", "/usr/local/sbin/nsd-control",
-            "/usr/sbin/unbound-control",
+            "/usr/sbin/unbound-control", "/usr/sbin/unbound",
         })
         self.assertIn("sbin/nsd-control", (PACK / "nsd/PLIST").read_text())
         self.assertIn("sbin/nsd-checkzone", (PACK / "nsd/PLIST").read_text())

@@ -1,0 +1,909 @@
+//go:build openbsd || darwin
+
+// SPDX-License-Identifier: BSD-3-Clause
+package adminauth
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"math"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/gonz0w/nomvium/internal/filtering"
+)
+
+// Intercepted owner expectations. All process/wait/close
+// leaves below are intercepted; synthetic profiles are not native issuers.
+func resolverBounds() resolverOwnerResources {
+	b := publisherRoleBound{data: 16, stack: 16, nofile: 16, other: 16, entry: 48}
+	return resolverOwnerResources{owner: b, resolver: b, envelope: filterResourceEnvelope{
+		p: b, updater: b, helper: b,
+		fixed: publisherFixedResources{owner: 48, resolver: 48, authority: 48},
+	}}
+}
+func TestResolverOwnerGroupAndForkBounds(t *testing.T) {
+	r := resolverBounds()
+	if _, _, ok := r.charge(); !ok {
+		t.Fatal("bounded source envelope refused")
+	}
+	for _, mutate := range []func(*resolverOwnerResources){
+		func(r *resolverOwnerResources) { r.owner.data = publisherOwnerMaximumBytes },
+		func(r *resolverOwnerResources) { r.resolver.data = publisherResolverMaximumBytes },
+		func(r *resolverOwnerResources) { r.resolver.other = ^uint64(0) },
+		func(r *resolverOwnerResources) { r.envelope.fixed.owner-- },
+		func(r *resolverOwnerResources) { r.envelope.fixed.resolver-- },
+		func(r *resolverOwnerResources) { r.owner.entry = publisherOwnerMaximumBytes + 1 },
+	} {
+		bad := r
+		mutate(&bad)
+		if _, _, ok := bad.charge(); ok {
+			t.Fatal("overflow/over-group/fork overlap admitted")
+		}
+	}
+}
+func TestResolverOwnerRefusalAndCopies(t *testing.T) {
+	cell := new(resolverOwnerCell)
+	o, err := cell.prepare(nil, nil, nil)
+	if err == nil || o == nil || cell.retained.Load() != o || o.active != nil || o.effects {
+		t.Fatal("missing qualification caused effects")
+	}
+	if _, err := cell.prepare(nil, nil, nil); err == nil {
+		t.Fatal("original cell replayed")
+	}
+	copy := resolverOwner{self: o, cell: o.cell, qualified: o.qualified, identity: o.identity}
+	if copy.admission() == nil {
+		t.Fatal("copied owner admitted")
+	}
+}
+func TestResolverOriginalWaitAndStopSource(t *testing.T) {
+	for _, status := range []syscall.WaitStatus{0, 7 << 8, syscall.WaitStatus(syscall.SIGTERM)} {
+		releases, waits := 0, 0
+		p := &publisherOSChild{process: &os.Process{Pid: 43}, startPID: 43,
+			wait4: func(pid int, out *syscall.WaitStatus, flags int, _ *syscall.Rusage) (int, error) {
+				waits++
+				*out = status
+				return pid, nil
+			},
+			release: func() error { releases++; return nil },
+		}
+		s, done, err := p.poll()
+		if err != nil || !done || !s.known || releases != 1 || s.success != (status == 0) {
+			t.Fatal("terminal process/DNS distinctions lost")
+		}
+		if _, _, err := p.poll(); err != nil || waits != 1 || releases != 1 {
+			t.Fatal("terminal receipt consumed twice")
+		}
+		if p.stop() == nil {
+			t.Fatal("reaped child signaled")
+		}
+	}
+	for _, failure := range []string{"wrong", "stop", "trap", "wait", "release"} {
+		p := &publisherOSChild{process: &os.Process{Pid: 43}, startPID: 43,
+			wait4: func(pid int, out *syscall.WaitStatus, flags int, _ *syscall.Rusage) (int, error) {
+				if failure == "wrong" {
+					return pid + 1, nil
+				}
+				if failure == "wait" {
+					return -1, syscall.ECHILD
+				}
+				if failure == "stop" {
+					*out = syscall.WaitStatus((int(syscall.SIGSTOP) << 8) | 0177)
+				}
+				if failure == "trap" {
+					*out = syscall.WaitStatus((int(syscall.SIGTRAP) << 8) | 0177)
+				}
+				return pid, nil
+			}, release: func() error {
+				if failure == "release" {
+					return syscall.EIO
+				}
+				return nil
+			},
+		}
+		if _, _, err := p.poll(); err == nil || !p.unknown {
+			t.Fatal("unknown lifetime became retirement")
+		}
+	}
+	stops := 0
+	p := &publisherOSChild{process: &os.Process{Pid: 43}, startPID: 43, kill: func() error { stops++; return nil }}
+	if p.stop() != nil || p.stop() == nil || stops != 1 {
+		t.Fatal("stop was retried")
+	}
+}
+
+// Source-only fixed owner fixture: every filesystem/process leaf is synthetic.
+// No synthetic q or manually arranged history is an installed/native issuer.
+type resolverFiles struct {
+	names                 map[string]verifierFacts
+	fds                   map[int]verifierFacts
+	image                 []byte
+	next, locks, closes   int
+	lockError, closeError bool
+}
+
+func newResolverFiles() *resolverFiles {
+	f := &resolverFiles{names: make(map[string]verifierFacts), fds: make(map[int]verifierFacts), image: []byte("inert resolver fixture"), next: 20}
+	for i, name := range []string{"/", "/var", "/var/db", "/var/db/nomvium-publication", publisherInstallLock, "/usr", "/usr/local", "/usr/local/libexec", publisherEntryPath, "/usr/sbin", resolverDaemonPath} {
+		v := verifierFacts{device: 1, inode: uint64(i + 1), links: 2, mode: 0o040755}
+		if name == publisherInstallLock {
+			v.mode, v.links = 0o100600, 1
+		}
+		if name == publisherEntryPath || name == resolverDaemonPath {
+			v.mode, v.links, v.size = 0o100755, 1, int64(len(f.image))
+		}
+		f.names[name] = v
+	}
+	f.fds[3] = f.names[publisherInstallLock]
+	return f
+}
+func (*resolverFiles) effectiveUID() int64 { return 0 }
+func (f *resolverFiles) lstat(n string) (verifierFacts, error) {
+	v, ok := f.names[n]
+	if !ok {
+		return v, ErrUnavailable
+	}
+	return v, nil
+}
+func (f *resolverFiles) fstat(fd int) (verifierFacts, error) {
+	v, ok := f.fds[fd]
+	if !ok {
+		return v, ErrUnavailable
+	}
+	return v, nil
+}
+func (f *resolverFiles) open(n string, dir bool) (int, error) {
+	v, ok := f.names[n]
+	if !ok || (v.mode&0o170000 == 0o040000) != dir {
+		return -1, ErrUnavailable
+	}
+	fd := f.next
+	f.next++
+	f.fds[fd] = v
+	return fd, nil
+}
+func (f *resolverFiles) pread(_ int, b []byte, off int64) (int, error) {
+	return copy(b, f.image[off:]), nil
+}
+func (f *resolverFiles) close(fd int) error {
+	f.closes++
+	if f.closeError {
+		return ErrUnavailable
+	}
+	delete(f.fds, fd)
+	return nil
+}
+func (f *resolverFiles) installCloexec(fd int) error {
+	if fd != 3 {
+		return ErrUnavailable
+	}
+	return nil
+}
+func (f *resolverFiles) installLock(fd int, ex bool) error {
+	if fd != 3 || !ex {
+		panic("owner reopened or changed its lease description")
+	}
+	f.locks++
+	if f.lockError {
+		return syscall.EAGAIN
+	}
+	return nil
+}
+
+type resolverQualification struct {
+	id            publisherUpdateIdentity
+	resources     resolverOwnerResources
+	files         *resolverFiles
+	drift         bool
+	retirementErr error
+	onRetirement  func(*resolverOwner, *resolverLifetime)
+	onDaemon      func(*resolverOwner) error
+}
+
+func (*resolverQualification) admission() error { return nil }
+func (*resolverQualification) inherited(fd int, v verifierFacts) error {
+	if fd != 3 || !installFacts(v, 4) {
+		return ErrUnavailable
+	}
+	return nil
+}
+func (q *resolverQualification) binding() (publisherUpdateIdentity, resolverOwnerResources, error) {
+	return q.id, q.resources, nil
+}
+func (q *resolverQualification) current(*resolverOwner) error {
+	if q.drift {
+		return ErrUnavailable
+	}
+	return nil
+}
+func (q *resolverQualification) daemonAdmission(o *resolverOwner) error {
+	if q.onDaemon != nil {
+		return q.onDaemon(o)
+	}
+	return nil
+}
+func (q *resolverQualification) sequentialRetirement(o *resolverOwner, l *resolverLifetime) error {
+	if q.onRetirement != nil {
+		q.onRetirement(o, l)
+	}
+	return q.retirementErr
+}
+func (q *resolverQualification) executableDigest(string) (string, error) {
+	return publisherDigest(q.files.image), nil
+}
+func resolverFixture(t *testing.T, calls *resolverOwnerCalls) (*resolverOwner, *resolverFiles, *resolverQualification) {
+	t.Helper()
+	f := newResolverFiles()
+	q := &resolverQualification{id: publisherUpdateIdentity{strings.Repeat("a", 64), strings.Repeat("b", 64)}, resources: resolverBounds(), files: f}
+	o, err := new(resolverOwnerCell).prepare(q, f, calls)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return o, f, q
+}
+func TestResolverActualStartFailureAndCleanup(t *testing.T) {
+	for _, fault := range []string{"none", "partial", "close", "drift", "wait", "release"} {
+		t.Run(fault, func(t *testing.T) {
+			starts, closes, stops, waits, releases := 0, 0, 0, 0, 0
+			calls := &resolverOwnerCalls{
+				openNull: func() (*os.File, error) { return new(os.File), nil },
+				closeNull: func(*os.File) error {
+					closes++
+					if fault == "close" {
+						return ErrUnavailable
+					}
+					return nil
+				},
+				start: func(path string, a []string, p *os.ProcAttr) (*os.Process, error) {
+					starts++
+					if path != publisherEntryPath || !slices.Equal(a, []string{publisherEntryPath, "resolver-daemon", "-d", "-p", "-c", filterControlConfig}) || len(p.Files) != 3 || p.Sys.Credential != nil || !p.Sys.Setpgid {
+						t.Fatal("nonfixed daemon composition")
+					}
+					if fault == "partial" {
+						return &os.Process{Pid: 43}, ErrUnavailable
+					}
+					return &os.Process{Pid: 43}, nil
+				},
+				wait4: func(pid int, s *syscall.WaitStatus, _ int, _ *syscall.Rusage) (int, error) {
+					waits++
+					if fault == "wait" {
+						return -1, syscall.EINTR
+					}
+					if waits == 1 {
+						return 0, nil
+					}
+					*s = syscall.WaitStatus(syscall.SIGKILL)
+					return pid, nil
+				},
+				kill: func(*os.Process) error { stops++; return nil },
+				release: func(*os.Process) error {
+					releases++
+					if fault == "release" {
+						return ErrUnavailable
+					}
+					return nil
+				},
+			}
+			o, _, q := resolverFixture(t, calls)
+			q.drift = fault == "drift"
+			err := o.start()
+			if (err == nil) != (fault == "none" || fault == "wait" || fault == "release") {
+				t.Fatal("start uncertainty lost")
+			}
+			if o.start() == nil || starts > 1 || closes > 1 {
+				t.Fatal("start/close replay")
+			}
+			if fault == "drift" {
+				if starts != 0 {
+					t.Fatal("drift launched")
+				}
+				return
+			}
+			_ = o.retire()
+			beforeWait, beforeStop := waits, stops
+			_ = o.retire()
+			if waits != beforeWait || stops != beforeStop || stops > 1 || releases > 1 {
+				t.Fatal("cleanup retried")
+			}
+			if fault == "partial" || fault == "close" || fault == "wait" || fault == "release" {
+				if !o.uncertain || o.active.retired {
+					t.Fatal("poison refunded by cleanup")
+				}
+			}
+			if fault == "partial" || fault == "close" {
+				if releases != 1 || waits != 2 || stops != 1 {
+					t.Fatal("poison prevented exact-child cleanup")
+				}
+			}
+		})
+	}
+}
+
+type resolverAction struct{ admitted, replaced int }
+
+func (a *resolverAction) admission(publisherUpdateIdentity) error { a.admitted++; return nil }
+func (a *resolverAction) replace() error                          { a.replaced++; return nil }
+func TestResolverFullPackageLiveRefusesBeforeEffects(t *testing.T) {
+	o, f, _ := resolverFixture(t, nil)
+	a := new(resolverAction)
+	before := f.closes
+	if o.replace(a) == nil || a.admitted != 0 || a.replaced != 0 || f.locks != 0 || f.closes != before {
+		t.Fatal("live owner supplied package authority")
+	}
+	if o.replace(a) == nil || f.locks != 0 || a.admitted != 0 {
+		t.Fatal("repeated live upgrade acquired authority")
+	}
+}
+func TestResolverCleanupDeadlineRetainsCharge(t *testing.T) {
+	o, _, _ := resolverFixture(t, nil)
+	l := o.active
+	l.started, l.launchAttempted = true, true
+	l.original.process = &os.Process{Pid: 43}
+	l.original.startPID = 43
+	l.original.wait4 = func(int, *syscall.WaitStatus, int, *syscall.Rusage) (int, error) { return 0, nil }
+	stops := 0
+	l.original.kill = func() error { stops++; return nil }
+	if o.cleanupBefore(l, time.Now()) == nil || !o.uncertain || l.retired || stops != 1 {
+		t.Fatal("timeout refunded original lifetime")
+	}
+	if o.cleanupBefore(l, time.Now()) == nil || stops != 1 {
+		t.Fatal("cleanup deadline retried")
+	}
+}
+
+type resolverStockQualification struct{ resources filterResourceEnvelope }
+
+func (*resolverStockQualification) admission(*filterStore, *publisherInstallation) error { return nil }
+func (q *resolverStockQualification) resourceEnvelope() (filterResourceEnvelope, error) {
+	return q.resources, nil
+}
+func (*resolverStockQualification) executableDigest(string) (string, error) {
+	return "", ErrNativeQualification
+}
+func (*resolverStockQualification) stockProfile(*filterStore) error { return ErrNativeQualification }
+
+func TestResolverFixedCompositionAdmissionAndBorrow(t *testing.T) {
+	// The fixed installed composition refuses before preparing its global cell
+	// or invoking native store/process leaves when the real producer is absent.
+	if err := runInstalledResolverOwner(context.Background(), nil, nil); err != ErrNativeQualification {
+		t.Fatal("missing producer reached native composition")
+	}
+	if err := RunResolverOwner(context.Background()); err != ErrNativeQualification {
+		t.Fatal("public factory issued qualification")
+	}
+	for _, different := range []bool{false, true} {
+		o, _, _ := resolverFixture(t, nil)
+		l := o.active
+		l.started, l.launchAttempted, l.setupKnown, l.nullCloseAttempted = true, true, true, true
+		l.original.process = &os.Process{Pid: 43}
+		l.original.startPID = 43
+		l.original.wait4 = func(int, *syscall.WaitStatus, int, *syscall.Rusage) (int, error) { return 0, nil }
+		s, _, seed, _, _ := stockSeedFixture(t)
+		s.state = &filterState{Version: 1, Policy: s.policyHash, Incarnation: s.policy.Incarnation, Phase: "Prepared", MaxGeneration: 1, Initial: seed}
+		l.borrowed = s
+		input := s
+		if different {
+			input = new(filterStore)
+		}
+		q := &resolverStockQualification{resources: o.resources.envelope}
+		// This exact source call must pass the prebound-borrow gate and reach
+		// actual control/state validation. Missing Prepared/q still refuses;
+		// this is not a synthetic successful load or manufactured Clean.
+		if o.firstLoad(context.Background(), input, q, time.Now().Add(time.Minute), 1) == nil || l.loaded {
+			t.Fatal("missing actual state manufactured Clean")
+		}
+		if l.loadAttempted == different {
+			t.Fatal("same-store composition did not reach actual control validation")
+		}
+		if l.borrowed != s {
+			t.Fatal("partial/different store custody replaced")
+		}
+		if o.firstLoad(context.Background(), s, q, time.Now().Add(time.Minute), 1) == nil {
+			t.Fatal("first load replayed")
+		}
+	}
+}
+
+// These cycles exercise actual store/current-load/control methods. Only the
+// immutable native qualification and OS leaves are synthetic; no profile is
+// issued and no daemon/process/signal/credential operation is performed.
+type sequentialStockQualification struct {
+	*currentStockQualification
+	owner *resolverOwner
+	fault *string
+}
+
+func (q *sequentialStockQualification) resourceEnvelope() (filterResourceEnvelope, error) {
+	if q.owner.active.ordinal > 1 && *q.fault == "new-profile" {
+		return filterResourceEnvelope{}, ErrNativeQualification
+	}
+	return q.envelope, nil
+}
+func (q *sequentialStockQualification) stockProfile(s *filterStore) error {
+	if s == nil || s.policy == nil || s.state == nil || s.policy.ResolverMode != filtering.StockResolverMode || !s.state.validate(s.policy, s.policyHash) {
+		return ErrNativeQualification
+	}
+	return nil // Synthetic only: actual guard/class/index/profile remains absent.
+}
+
+type resolverCycle struct {
+	t                                *testing.T
+	owner                            *resolverOwner
+	qualification                    *resolverQualification
+	stock                            *sequentialStockQualification
+	files                            *currentStoreFiles
+	filesSource                      ownerFiles
+	paths                            map[string]string
+	stopped                          map[*os.Process]bool
+	starts, stops, releases, helpers int
+	fault                            string
+	cancel                           context.CancelFunc
+	requests                         chan os.Signal
+}
+
+func resolverCycleFixture(t *testing.T) *resolverCycle {
+	return resolverCycleFixtureMode(t, false)
+}
+func resolverCycleFixtureMode(t *testing.T, prepared bool) *resolverCycle {
+	return resolverCycleWithFault(t, prepared, "")
+}
+func resolverCycleWithFault(t *testing.T, prepared bool, drift string) *resolverCycle {
+	t.Helper()
+	s, files, currentCalls, paths := currentFilesFixture(t, "b", true)
+	if prepared {
+		// Exercise both actual recordStore commits, not a fabricated loaded mark.
+		p, _ := s.policy.compilerPolicy()
+		p.RPZSlot = "a"
+		cat, err := os.ReadFile(filepath.Join(paths[filterNames()[6]], "filter.catalog"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		manual, err := os.ReadFile(filepath.Join(paths[filterNames()[2]], "filter.manual"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var rpz bytes.Buffer
+		candidate, err := filtering.CompileRetained(p, s.state.Sources, s.state.Catalog, bytes.NewReader(cat), bytes.NewReader(manual), io.Discard, &rpz, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(paths["/var/unbound/nomvium"], "filter-a.rpz"), rpz.Bytes(), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range []string{filepath.Join(paths[filterNames()[6]], "filter.catalog.previous"), filepath.Join(paths[filterNames()[2]], "filter.manual.previous"), filepath.Join(paths["/var/unbound/nomvium"], "filter-b.rpz")} {
+			if err := os.Remove(name); err != nil {
+				t.Fatal(err)
+			}
+		}
+		initial := &filterInitial{Candidate: candidate, Manual: s.state.AckManual, Sources: s.state.Sources}
+		s.state = &filterState{Version: 1, Policy: s.policyHash, Incarnation: s.policy.Incarnation, Phase: "Prepared", MaxGeneration: 1, Initial: initial}
+		data, _ := json.Marshal(s.state)
+		enrollment, _ := json.Marshal(filterEnrollment{Version: 1, Policy: s.policyHash, Incarnation: s.policy.Incarnation, Profile: s.policy.Profile, Initial: initial})
+		for name, b := range map[string][]byte{filterNames()[8]: data, filterNames()[9]: enrollment} {
+			files.nodes[name].data = b
+			files.nodes[name].facts.size = int64(len(b))
+		}
+		s.disk.staged = bytes.Clone(data)
+		s.enrollmentHash = publisherDigest(enrollment)
+	}
+	s.disk.closeLock() // The fixture's preparatory writer is known closed.
+	c := &resolverCycle{t: t, files: files, filesSource: files, paths: paths, stopped: make(map[*os.Process]bool), requests: make(chan os.Signal, 1)}
+	calls := &resolverOwnerCalls{current: currentCalls, storeFiles: func() ownerFiles { return c.filesSource },
+		openNull: func() (*os.File, error) { return new(os.File), nil }, closeNull: func(*os.File) error { return nil },
+		start: func(path string, argv []string, p *os.ProcAttr) (*os.Process, error) {
+			c.starts++
+			if path != publisherEntryPath || len(argv) != 6 || argv[1] != "resolver-daemon" || len(p.Files) != 3 {
+				t.Fatal("nonfixed sequential daemon")
+			}
+			if c.starts == 2 && c.fault == "new-partial" {
+				return &os.Process{Pid: 43}, ErrUnavailable
+			}
+			return &os.Process{Pid: 43}, nil // Deliberately reuse the PID, never the object.
+		},
+		wait4: func(pid int, out *syscall.WaitStatus, _ int, _ *syscall.Rusage) (int, error) {
+			l := c.owner.active
+			if c.fault == "unexpected" {
+				return pid, nil
+			}
+			if !c.stopped[l.original.process] {
+				return 0, nil
+			}
+			switch c.fault {
+			case "old-wait":
+				return -1, syscall.ECHILD
+			case "old-wrong":
+				return pid + 1, nil
+			case "old-stopped":
+				*out = syscall.WaitStatus((int(syscall.SIGSTOP) << 8) | 0177)
+				return pid, nil
+			}
+			*out = syscall.WaitStatus(syscall.SIGKILL)
+			return pid, nil
+		},
+		kill: func(p *os.Process) error { c.stops++; c.stopped[p] = true; return nil },
+		release: func(*os.Process) error {
+			c.releases++
+			if c.fault == "old-release" {
+				return ErrUnavailable
+			}
+			if c.fault == "cancel-after-stop" {
+				c.cancel()
+			}
+			return nil
+		},
+	}
+	calls.control = &filterControlCalls{publisherOSCalls: publisherOSCalls{
+		openNull: func() (*os.File, error) { return os.OpenFile(os.DevNull, os.O_RDWR, 0) },
+		start: func(path string, argv []string, p *os.ProcAttr) (*os.Process, error) {
+			l := c.owner.active
+			index := l.control.count - 1
+			c.helpers++
+			if index == 0 && drift != "" {
+				if drift == filterNext {
+					files.nodes[filterNext] = &filterNode{}
+				} else {
+					files.nodes[drift].facts.inode++
+				}
+			}
+			if path != publisherEntryPath || argv[1] != "filter-control" || len(p.Files) != 3 {
+				t.Fatal("nonfixed sequential helper")
+			}
+			selected, generation := l.borrowed.state.Slot, l.borrowed.state.AckGeneration
+			if initial := l.borrowed.state.Initial; initial != nil {
+				selected, generation = initial.Candidate.Slot, initial.Candidate.Generation
+			}
+			want, _ := startupStockCommands(selected)[index].arguments(true)
+			if !slices.Equal(argv[2:], want) {
+				t.Fatal("wrong lifetime commands")
+			}
+			reply := "ok\n"
+			if index == 4 {
+				reply = "nomvium-rpz-a.\tno serial\nnomvium-rpz-b.\tno serial\n"
+				reply = strings.Replace(reply, "nomvium-rpz-"+selected+".\tno serial", "nomvium-rpz-"+selected+".\tserial "+strconv.FormatUint(uint64(generation), 10), 1)
+			}
+			if index == 7 {
+				reply = "ok removed 0 rrsets, 0 messages and 0 key entries\n"
+			}
+			if l.ordinal > 1 && c.fault == "new-command" {
+				reply = "bad\n"
+			}
+			if _, err := p.Files[1].Write([]byte(reply)); err != nil {
+				t.Fatal(err)
+			}
+			if l.ordinal > 1 && index == 8 {
+				if c.fault == "new-reader" {
+					if l.control.current.files[0].file.Close() != nil {
+						t.Fatal("fixture reader close")
+					}
+				}
+				if c.fault == "new-writer" {
+					files.failClose = l.borrowed.disk.held[8]
+				}
+			}
+			return &os.Process{Pid: 100 + c.helpers}, nil
+		},
+		wait4: func(pid int, out *syscall.WaitStatus, _ int, _ *syscall.Rusage) (int, error) {
+			*out = 0
+			return pid, nil
+		},
+		kill: func(*os.Process) error { return nil }, release: func(*os.Process) error { return nil },
+	}}
+	o, install, q := resolverFixture(t, calls)
+	c.owner, c.qualification = o, q
+	v := install.names[resolverDaemonPath]
+	install.names[filterControlPath] = v
+	q.onDaemon = func(o *resolverOwner) error {
+		if o.active.ordinal > 1 && c.fault == "new-admission" && o.active.original.process != nil {
+			return ErrNativeQualification
+		}
+		if o.active.ordinal > 1 && c.fault == "cancel-before-start" {
+			c.cancel()
+		}
+		return nil
+	}
+	q.onRetirement = func(*resolverOwner, *resolverLifetime) {
+		if c.fault == "cancel-after-ordinal" {
+			c.cancel()
+		}
+	}
+	c.stock = &sequentialStockQualification{currentStockQualification: &currentStockQualification{envelope: o.resources.envelope}, owner: o, fault: &c.fault}
+	opening := o.openStartupStore()
+	o.active.opening, o.active.borrowed = opening, opening.store
+	if opening.prepareStartup(o.currentCalls()) != nil || o.start() != nil {
+		t.Fatal("fixture initial start")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	until, _ := ctx.Deadline()
+	err := o.firstLoad(ctx, opening.store, c.stock, until, 1)
+	cancel()
+	if drift != "" && err == nil {
+		t.Fatal("drift admitted")
+	}
+	if drift == "" && (err != nil || !o.active.loaded || !o.active.inputsClosed()) {
+		t.Fatal("actual initial guarded load failed", err)
+	}
+	t.Cleanup(func() {
+		for _, l := range []*resolverLifetime{o.active, o.previous} {
+			if l == nil {
+				continue
+			}
+			if l.control != nil {
+				disposeCurrentFixture(l.control.current)
+				if seed := l.control.seed; seed != nil {
+					for i := range seed.files {
+						h := &seed.files[i]
+						if h.file != nil && !h.attempted {
+							_ = h.file.Close()
+							h.attempted = true
+						}
+					}
+					for i, r := range seed.dirs {
+						if r != nil && !seed.dirClosed[i] {
+							_ = r.Close()
+							seed.dirClosed[i] = true
+						}
+					}
+				}
+			}
+			if l.opening != nil {
+				disposeCurrentFixture(l.opening.current)
+			}
+		}
+	})
+	return c
+}
+func TestResolverPreparedObservedStoreCommits(t *testing.T) {
+	c := resolverCycleFixtureMode(t, true)
+	l := c.owner.active
+	observed, ok := l.control.root.disk.files.(*resolverStoreFiles)
+	if !ok || observed.count != 34 || !observed.knownClosed() || !slices.Equal(c.files.trace, []string{"Loading", "Clean"}) ||
+		l.control.root.state.Phase != "Clean" || l.control.root.state.AckGeneration != 1 || l.control.seed == nil || c.helpers != 9 {
+		t.Fatal("Prepared composition lost tracked created/readback ownership")
+	}
+}
+func TestResolverSequentialSuccessIdentityAndBoundedHistory(t *testing.T) {
+	c := resolverCycleFixture(t)
+	o := c.owner
+	state := bytes.Clone(c.files.nodes[filterNames()[8]].data)
+	first := o.active
+	oldControl := first.control
+	for ordinal := uint64(2); ordinal < 6; ordinal++ {
+		old := o.active
+		r := o.requestRestart()
+		if r == nil || o.requestRestart() != nil {
+			t.Fatal("request did not coalesce")
+		}
+		c.requests <- syscall.SIGUSR1
+		if err := o.restart(context.Background(), r, c.stock, c.requests); err != nil {
+			t.Fatal("sequential restart", err)
+		}
+		if o.active == old || o.active.original == old.original || o.active.ordinal != ordinal || o.ordinal != ordinal || o.previous != old ||
+			!old.fullyRetired() || !o.active.loaded || o.active.original.startPID != old.original.startPID {
+			t.Fatal("lifetime/PID/rolling identity lost")
+		}
+		if old.control.resolverLife != old || old.receipt() == nil || old.receipt().child != old.original {
+			t.Fatal("old child/receipt was overwritten")
+		}
+		if o.controlAdmission(oldControl) == nil || o.uncertain {
+			t.Fatal("stale control reached/poisoned new life")
+		}
+		if o.restart(context.Background(), r, c.stock, c.requests) == nil {
+			t.Fatal("old observed token reattached")
+		}
+		if len(c.requests) != 0 || c.starts != int(ordinal) || c.stops != int(ordinal-1) {
+			t.Fatal("queued notice/overlapping launch")
+		}
+		if !bytes.Equal(state, c.files.nodes[filterNames()[8]].data) || len(c.files.trace) != 0 {
+			t.Fatal("restart mutated Clean/freshness")
+		}
+	}
+	if first == o.active || first == o.previous || first.original.receipt == nil {
+		t.Fatal("bounded history reset an evicted object")
+	}
+	if c.owner.installation.held[4] != 3 || c.owner.installation.uncertain {
+		t.Fatal("same SH lost")
+	}
+}
+func TestResolverSequentialKnownRejectionBeforeStop(t *testing.T) {
+	for _, fault := range []string{"busy", "nonclean", "drift"} {
+		t.Run(fault, func(t *testing.T) {
+			c := resolverCycleFixture(t)
+			o := c.owner
+			old := o.active
+			switch fault {
+			case "busy":
+				c.filesSource = &resolverStoreFault{currentStoreFiles: c.files, lockError: syscall.EWOULDBLOCK}
+			case "nonclean":
+				state := *old.control.root.state
+				state.Phase = "Updating"
+				data, err := json.Marshal(state)
+				if err != nil {
+					t.Fatal(err)
+				}
+				node := c.files.nodes[filterNames()[8]]
+				node.data = data
+				node.facts.size = int64(len(data))
+			case "drift":
+				if err := os.WriteFile(filepath.Join(c.paths[filterNames()[6]], "filter.catalog"), []byte("drift\n"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			r := o.requestRestart()
+			if r == nil {
+				t.Fatal("no admitted request")
+			}
+			err := o.restart(context.Background(), r, c.stock, c.requests)
+			if err == nil || o.uncertain || o.active != old || !old.loaded || old.frozen || old.opening != nil || c.starts != 1 || c.stops != 0 || c.files.lockHeld {
+				t.Fatal("known rejection stopped/replaced old child", err)
+			}
+			if fault == "busy" && err != ErrBusy {
+				t.Fatal("raw busy conflict lost")
+			}
+		})
+	}
+}
+func TestResolverSequentialUnknownForbidsNewLaunch(t *testing.T) {
+	for _, fault := range []string{"old-wait", "old-wrong", "old-stopped", "old-release", "native-tail", "store-partial", "store-close", "old-helper", "old-reader", "old-temp", "new-partial", "new-admission", "new-profile", "new-command", "new-reader", "new-writer", "unexpected"} {
+		t.Run(fault, func(t *testing.T) {
+			c := resolverCycleFixture(t)
+			o := c.owner
+			old := o.active
+			c.fault = fault
+			if fault == "native-tail" {
+				c.qualification.retirementErr = ErrNativeQualification
+			}
+			if fault == "store-partial" {
+				c.filesSource = &resolverStoreFault{currentStoreFiles: c.files, partial: true}
+			}
+			if fault == "store-close" {
+				c.filesSource = &resolverStoreFault{currentStoreFiles: c.files, lockError: syscall.EWOULDBLOCK, onLock: func() { c.files.failClose = c.files.next }}
+			}
+			if fault == "old-helper" {
+				old.control.history[0].charged = 1
+			}
+			if fault == "old-reader" {
+				old.control.current.closeAttempted = false
+			}
+			if fault == "old-temp" {
+				old.null = new(os.File)
+			}
+			r := o.requestRestart()
+			if r != nil {
+				_ = o.restart(context.Background(), r, c.stock, c.requests)
+			}
+			if !o.uncertain || o.requestRestart() != nil {
+				t.Fatal("unknown lifecycle/profile refunded authority", fault)
+			}
+			newStarted := strings.HasPrefix(fault, "new-")
+			if !newStarted && c.starts != 1 || newStarted && c.starts != 2 {
+				t.Fatal("wrong launch count after unknown", fault, c.starts)
+			}
+			if newStarted && o.active.loaded {
+				t.Fatal("new unknown load acknowledged")
+			}
+			if !newStarted && o.active != old {
+				t.Fatal("unknown old lifetime overwritten")
+			}
+			if o.resources != c.qualification.resources || o.installation.held[4] != 3 {
+				t.Fatal("unknown refunded/changed group/SH")
+			}
+		})
+	}
+}
+func TestResolverSequentialCancellationPriority(t *testing.T) {
+	for _, when := range []string{"before-request", "before-stop", "after-stop", "after-ordinal", "before-start"} {
+		t.Run(when, func(t *testing.T) {
+			c := resolverCycleFixture(t)
+			o := c.owner
+			old := o.active
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			c.cancel = cancel
+			if when == "before-stop" {
+				c.filesSource = &resolverStoreFault{currentStoreFiles: c.files, onLock: cancel}
+			}
+			if when == "after-stop" {
+				c.fault = "cancel-after-stop"
+			}
+			if when == "after-ordinal" {
+				c.fault = "cancel-after-ordinal"
+			}
+			if when == "before-start" {
+				c.fault = "cancel-before-start"
+			}
+			r := o.requestRestart()
+			if r == nil {
+				t.Fatal("request")
+			}
+			if when == "before-request" {
+				cancel()
+			}
+			if o.restart(ctx, r, c.stock, c.requests) == nil || c.starts != 1 || o.uncertain {
+				t.Fatal("cancellation launched/poisoned known cleanup", when)
+			}
+			if o.retire() != nil || o.uncertain {
+				t.Fatal("orderly shutdown was not known", when)
+			}
+			if c.stops != 1 {
+				t.Fatal("old original not stopped exactly once")
+			}
+			if o.active != old && (o.active.launchAttempted || o.active.receipt() != nil || o.active.borrowed != nil || o.active.opening != nil) {
+				t.Fatal("unstarted ordinal invented wait authority")
+			}
+		})
+	}
+}
+func TestResolverObservedTokenStaleCopyAndOverflow(t *testing.T) {
+	c := resolverCycleFixture(t)
+	o := c.owner
+	for _, notice := range []os.Signal{nil, syscall.SIGHUP, syscall.SIGTERM, syscall.SIGINT} {
+		if o.observeRestart(notice) != nil || o.pending != nil || c.starts != 1 || c.stops != 0 {
+			t.Fatal("non-USR notice requested restart")
+		}
+	}
+	closed := make(chan os.Signal)
+	close(closed)
+	drainResolverRequests(closed)
+	o.transitioning = true
+	if o.requestRestart() != nil {
+		t.Fatal("transition accepted token")
+	}
+	o.transitioning = false
+	r := o.observeRestart(syscall.SIGUSR1)
+	copy := *r
+	if o.restart(context.Background(), &copy, c.stock, nil) == nil || o.uncertain {
+		t.Fatal("copied observed token admitted")
+	}
+	o.pending = nil
+	o.ordinal = math.MaxUint64
+	o.active.ordinal = math.MaxUint64
+	o.active.control.resolverOrdinal = math.MaxUint64
+	r = o.requestRestart()
+	if r == nil {
+		t.Fatal("overflow source request")
+	}
+	if o.restart(context.Background(), r, c.stock, nil) == nil || c.starts != 1 || c.stops != 0 || o.ordinal != math.MaxUint64 {
+		t.Fatal("ordinal overflow wrapped/launched")
+	}
+	l := o.active
+	copyLife := *l
+	control := &filterStockControl{resolverOwner: o, resolverLife: &copyLife, resolverOrdinal: l.ordinal, root: l.control.root}
+	if o.controlAdmission(control) == nil || o.uncertain {
+		t.Fatal("copied lifetime bypassed current binding")
+	}
+}
+
+func TestResolverLoadingDriftStopsBeforeUnguard(t *testing.T) {
+	for _, name := range []string{filterNames()[3], filterNames()[8], filterNames()[9], filterNext} {
+		c := resolverCycleWithFault(t, true, name)
+		if c.helpers != 1 || c.owner.active.loaded || !slices.Equal(c.files.trace, []string{"Loading"}) {
+			t.Fatal("continued after replacement", name)
+		}
+	}
+}
+func TestResolverSeedSurvivesReopen(t *testing.T) {
+	c := resolverCycleFixtureMode(t, true)
+	prior := bytes.Clone(c.files.nodes[filterNames()[8]].data)
+	o, install, _ := resolverFixture(t, c.owner.calls)
+	install.names[filterControlPath] = install.names[resolverDaemonPath]
+	c.owner, c.stock.owner = o, o
+	opening := o.openStartupStore()
+	o.active.opening, o.active.borrowed = opening, opening.store
+	if opening.prepareStartup(o.currentCalls()) != nil || opening.current == nil || o.start() != nil {
+		t.Fatal("cold reopening")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	until, _ := ctx.Deadline()
+	if o.firstLoad(ctx, opening.store, c.stock, until, 2) != nil || !o.active.loaded || c.helpers != 18 || opening.store.state.LastSuccess != 0 || opening.store.state.LastAttempt != 0 || !bytes.Equal(prior, c.files.nodes[filterNames()[8]].data) {
+		t.Fatal("lost cold seed or changed freshness")
+	}
+}

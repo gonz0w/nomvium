@@ -1,0 +1,49 @@
+{
+  "schema": "nomvium-stock-unbound-source-expectations-1",
+  "issues": [
+    70,
+    71,
+    73
+  ],
+  "frozen_before_body": true,
+  "slots": [
+    {
+      "active": "a",
+      "next": "b",
+      "origin": "nomvium-rpz-b.",
+      "file": "filter-b.rpz"
+    },
+    {
+      "active": "b",
+      "next": "a",
+      "origin": "nomvium-rpz-a.",
+      "file": "filter-a.rpz"
+    }
+  ],
+  "rpz_header": "$ORIGIN nomvium-rpz-b.\n$TTL 60\n@ IN SOA localhost. hostmaster.localhost. ( 10 60 60 86400 60 )\n@ IN NS localhost.\n",
+  "cases": {
+    "legacy": "unchanged origin nomvium-rpz. and no slot",
+    "generation_gap": "active a with reserved generation10 still selects b; parity ignored",
+    "same_slot": "reject before target mutation",
+    "unknown_slot": "reject",
+    "legacy_candidate_in_stock": "reject",
+    "stock_candidate_in_legacy": "reject",
+    "slot_hash": "different origin changes exact RPZ digest, catalog unchanged",
+    "owner_limit": "count full chosen origin; reject whole candidate on overflow",
+    "active_file": "never renamed or removed during staging",
+    "first_standby": "require known absent; unexpected file refuses",
+    "old_standby": "verify exact Previous slot/hash before replacing",
+    "partial": "Pending retained, no acknowledgement or retry",
+    "success": "slot moves only after settlement and known cleanup",
+    "startup": "fixed root refusal retained until separate qualified readiness",
+    "encoded_old_reply": "may finish after acknowledged internal update",
+    "exception_overlap": "new exact exception may remain blocked until old disabled",
+    "oom": "resolver outage permitted, no continuity claim",
+    "unknown_mode": "reject",
+    "missing_stock_slot": "reject",
+    "mixed_mode_slot": "reject stock slot in legacy state or legacy candidate in stock",
+    "previous_same_slot": "reject",
+    "initial_producer": "absent: commissioner cannot synthesize acknowledged filter state"
+  },
+  "validation": "NOT RUN: OpenBSD-only target validation pending; source literals only"
+}

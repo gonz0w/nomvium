@@ -15,7 +15,7 @@ remains refused until exact native resource, cache and settlement gates qualify.
 
 The [offline seed producer](OFFLINE-SEED.md) prepares the generation-one
 catalog, manual rules and local provenance for a stock OpenBSD VM using the
-existing nonroot updater. Trusted setup and guarded first load remain separate.
+existing nonroot updater. See [trusted setup, guarded loading and restart](stock-startup.md) for the protected consumer and its remaining native gates.
 
 The [fixed updater composition](UPDATER-OWNERSHIP.md) now connects the actual
 non-setuid entry role, private framed P/F channel, inherited write-only run files,
