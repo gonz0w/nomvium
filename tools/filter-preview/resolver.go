@@ -7,13 +7,15 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net"
 	"os"
-	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
+	"github.com/gonz0w/nomvium/internal/feedfetch"
 	"github.com/gonz0w/nomvium/internal/filtering"
 )
 
@@ -22,6 +24,10 @@ type resolverOptions struct {
 	port      int
 	recursive bool
 	edits     map[string]string
+	feeds     []filtering.EnrolledSource
+	interval  time.Duration
+	origin    int
+	marker    string
 }
 
 func (r *resolverOptions) flags(fs *flag.FlagSet) {
@@ -32,6 +38,14 @@ func (r *resolverOptions) flags(fs *flag.FlagSet) {
 	fs.StringVar(&r.binary, "unbound", "", "absolute path to a trusted Unbound executable with RPZ")
 	fs.IntVar(&r.port, "port", 15553, "loopback UDP and TCP port (1024-65535)")
 	fs.BoolVar(&r.recursive, "recursive", false, "use public DNS recursion instead of the isolated demo root (requires a supplied list)")
+	fs.DurationVar(&r.interval, "refresh", 24*time.Hour, "refresh period (minimum 24h for HTTPS, 5s for local files)")
+	for _, format := range []string{"domains", "hosts"} {
+		fs.Func(format+"-url", "daily HTTPS list ID=URL (requires -recursive)", func(value string) error {
+			id, url, _ := strings.Cut(value, "=")
+			r.feeds = append(r.feeds, filtering.EnrolledSource{Source: filtering.Source{ID: id, Format: format}, URL: url})
+			return nil
+		})
+	}
 	r.edits = make(map[string]string)
 	for _, action := range []string{"block", "except"} {
 		fs.Func(action, "exact domain for this run (repeatable)", func(s string) error {
@@ -64,6 +78,8 @@ const serverConfig = `server:
     num-threads: 1
     do-ip6: no
     module-config: "respip validator iterator"
+    # Keep one alias per network reply so RPZ sees every chased name.
+    iter-scrub-cname: 0
     serve-expired: no
     log-queries: no
     log-replies: no
@@ -74,7 +90,7 @@ const serverConfig = `server:
 `
 const rpzConfig = `rpz:
     name: "nomvium-rpz."
-    zonefile: "filter.rpz"
+    zonefile: "active/filter.rpz"
     rpz-log: no
 `
 
@@ -89,6 +105,15 @@ const recursionConfig = `    trust-anchor: ". IN DS 38696 8 2 683D2D0ACB8C9B712A
     private-address: fc00::/7
     private-address: fe80::/10
     private-address: ::1/128
+`
+
+// In-process auth-zone answers bypass network scrubbing. Keep the demo
+// authority on its own loopback port and disable public fallback on both sides.
+const demoForward = `    do-not-query-localhost: no
+forward-zone:
+    name: "."
+    forward-addr: 127.0.0.1@%d
+    forward-first: no
 `
 
 const isolatedConfig = `    do-not-query-address: 0.0.0.0/0
@@ -112,6 +137,9 @@ ads.example. IN A 192.0.2.11
 pixel.example. IN A 192.0.2.12
 beacon.example. IN A 192.0.2.13
 alias.example. IN CNAME ads.example.
+chain.example. IN CNAME alias.example.
+safe.example. IN CNAME news.example.
+ads.example. IN AAAA 2001:db8::11
 `
 
 func (r resolverOptions) stage(dir string, p *preview) error {
@@ -132,69 +160,66 @@ func (r resolverOptions) stage(dir string, p *preview) error {
 		return errors.New("no active blocks, refusing unfiltered startup")
 	}
 	config := fmt.Sprintf(serverConfig, r.port)
+	config += fmt.Sprintf(`    local-zone: "nomvium.home.arpa." static
+    local-data: 'generation.nomvium.home.arpa. 0 IN TXT "%s"'
+`, r.marker)
 	if r.recursive {
 		config += recursionConfig
 	} else {
-		config += isolatedConfig
-		if err := os.WriteFile(filepath.Join(dir, "root.zone"), []byte(demoRoot), 0600); err != nil {
-			return err
-		}
+		config += fmt.Sprintf(demoForward, r.origin)
 	}
 	return os.WriteFile(filepath.Join(dir, "resolver.conf"), []byte(config+rpzConfig), 0600)
 }
 
+func (r *resolverOptions) demoAuthority(dir string) error {
+	l, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		return err
+	}
+	r.origin = l.Addr().(*net.TCPAddr).Port
+	if err := l.Close(); err != nil {
+		return err
+	}
+	if r.origin == r.port {
+		return errors.New("demo origin port collision")
+	}
+	if err := os.WriteFile(filepath.Join(dir, "root.zone"), []byte(demoRoot), 0600); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dir, "origin.conf"), []byte(fmt.Sprintf(serverConfig, r.origin)+isolatedConfig), 0600)
+}
+
 func serve(args []string, out, stderr io.Writer) (err error) {
+	if os.Geteuid() == 0 || os.Getuid() != os.Geteuid() || os.Getgid() != os.Getegid() {
+		return errors.New("run as an ordinary unprivileged user")
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 	var r resolverOptions
 	p, names, demo, err := load(args, stderr, &r)
 	if err != nil {
 		return err
 	}
-	if len(names) != 0 || !filepath.IsAbs(r.binary) {
-		return errors.New("serve needs -unbound /absolute/path/to/unbound and no positional names")
-	}
-	if os.Geteuid() == 0 || os.Getuid() != os.Geteuid() || os.Getgid() != os.Getegid() {
-		return errors.New("run as an ordinary unprivileged user")
+	if len(names) != 0 || !filepath.IsAbs(r.binary) || r.port < 1024 || r.port > 65535 {
+		return errors.New("serve needs -unbound /absolute/path/to/unbound, port 1024-65535 and no positional names")
 	}
 	if r.recursive && demo {
-		return errors.New("public recursion requires your own -domains or -hosts list")
+		return errors.New("public recursion requires a supplied list")
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
+	if len(r.feeds) > 0 {
+		if err := r.download(ctx, p, feedfetch.PrepareHTTPS); err != nil {
+			return err
+		}
+	}
 	dir, err := os.MkdirTemp("", "nomvium-resolver-")
 	if err != nil {
 		return err
 	}
 	defer func() { err = errors.Join(err, os.RemoveAll(dir)) }()
-	if err := r.stage(dir, p); err != nil {
-		return err
-	}
-	cmd := exec.CommandContext(ctx, r.binary, "-d", "-c", "resolver.conf")
-	cmd.Dir = dir
-	cmd.Env = []string{"PATH=/usr/bin:/bin", "LC_ALL=C"}
-	cmd.Stderr = stderr
-	cmd.Stdout = out
-	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
-	cmd.WaitDelay = 3 * time.Second
-	mode := "isolated demo root"
-	if r.recursive {
-		mode = "public recursion with static DNSSEC trust"
-	}
-	fmt.Fprintf(out, "Starting Unbound on 127.0.0.1:%d · %s · %d exact blocks\n", r.port, mode, p.candidate.Records)
-	fmt.Fprintln(out, "Check the startup log and query this port directly. Stop with Ctrl-C. Block aliases explicitly when a reply includes the target address.")
-	if err := cmd.Run(); err != nil {
-		if ctx.Err() != nil {
-			if errors.Is(err, context.Canceled) {
-				return nil
-			}
-			var exit *exec.ExitError
-			if errors.As(err, &exit) {
-				status, ok := exit.Sys().(syscall.WaitStatus)
-				if ok && status.Signaled() && (status.Signal() == syscall.SIGTERM || status.Signal() == syscall.SIGINT) {
-					return nil
-				}
-			}
+	if !r.recursive {
+		if err := r.demoAuthority(dir); err != nil {
+			return err
 		}
-		return fmt.Errorf("resolver exited: %w", err)
 	}
-	return nil
+	return r.supervise(ctx, dir, args, p, demo, out, stderr)
 }

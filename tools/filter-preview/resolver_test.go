@@ -18,6 +18,7 @@ func TestResolverPolicy(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
+	r.origin = 15554
 	if err := r.stage(dir, p); err != nil {
 		t.Fatal(err)
 	}
@@ -40,12 +41,12 @@ func TestResolverPolicy(t *testing.T) {
 		t.Fatal(rules)
 	}
 	config := read("resolver.conf")
-	for _, want := range []string{"interface: 127.0.0.1\n", "port: 15553\n", "fallback-enabled: no", "do-not-query-address: 0.0.0.0/0", rpzConfig} {
+	for _, want := range []string{"interface: 127.0.0.1\n", "port: 15553\n", "iter-scrub-cname: 0", "forward-addr: 127.0.0.1@15554", "forward-first: no", rpzConfig} {
 		if !strings.Contains(config, want) {
 			t.Error("missing", want)
 		}
 	}
-	if read("root.zone") != demoRoot || strings.Contains(config, "trust-anchor:") {
+	if strings.Contains(config, "auth-zone:") || !strings.Contains(isolatedConfig, "fallback-enabled: no") || !strings.Contains(isolatedConfig, "do-not-query-address: 0.0.0.0/0") || strings.Contains(config, "trust-anchor:") {
 		t.Fatal(config)
 	}
 	dir = t.TempDir()
@@ -54,7 +55,7 @@ func TestResolverPolicy(t *testing.T) {
 		t.Fatal(err)
 	}
 	config = read("resolver.conf")
-	if !strings.Contains(config, "trust-anchor:") || strings.Contains(config, "auth-zone:") || !strings.Contains(config, rpzConfig) {
+	if !strings.Contains(config, "iter-scrub-cname: 0") || strings.Contains(config, "forward-zone:") || !strings.Contains(config, "trust-anchor:") || strings.Contains(config, "auth-zone:") || !strings.Contains(config, rpzConfig) {
 		t.Fatal(config)
 	}
 }

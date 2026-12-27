@@ -12,6 +12,8 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"syscall"
+	"time"
 
 	"github.com/gonz0w/nomvium/internal/filtering"
 )
@@ -100,9 +102,14 @@ func load(args []string, stderr io.Writer, resolver *resolverOptions) (*preview,
 			if err != nil || !info.Mode().IsRegular() || info.Size() > filtering.MaxSourceBytes {
 				return errors.New("expected a readable regular file up to 16 MiB")
 			}
-			f, err := os.Open(path)
+			f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 			if err != nil {
 				return errors.New("cannot open list")
+			}
+			opened, err := f.Stat()
+			if err != nil || !opened.Mode().IsRegular() || !os.SameFile(info, opened) {
+				f.Close()
+				return errors.New("list changed while opening")
 			}
 			inputs = append(inputs, filtering.Input{Source: filtering.Source{ID: id, Format: format}, Reader: f})
 			return nil
@@ -127,6 +134,23 @@ func load(args []string, stderr io.Writer, resolver *resolverOptions) (*preview,
 	}
 	if err := fs.Parse(args); err != nil {
 		return nil, nil, false, err
+	}
+	if resolver != nil && (resolver.interval < 5*time.Second || (len(resolver.feeds) > 0 && resolver.interval < 24*time.Hour)) {
+		return nil, nil, false, errors.New("refresh minimum is 5s for files and 24h for HTTPS")
+	}
+	if resolver != nil && len(resolver.feeds) > 0 {
+		if len(inputs) != 0 || !resolver.recursive || len(resolver.feeds) > filtering.MaxSources {
+			return nil, nil, false, errors.New("use up to eight HTTPS feeds with -recursive and no local lists")
+		}
+		seen := make(map[string]bool)
+		for _, feed := range resolver.feeds {
+			if _, err := filtering.EnrollmentHost(feed); err != nil || seen[feed.Source.ID] {
+				return nil, nil, false, errors.New("expected unique ID=public HTTPS URL without credentials, query or fragment")
+			}
+			seen[feed.Source.ID] = true
+			policy.Sources = append(policy.Sources, feed.Source)
+		}
+		return &preview{policy: policy}, fs.Args(), false, nil
 	}
 	demo := len(inputs) == 0
 	if demo {
