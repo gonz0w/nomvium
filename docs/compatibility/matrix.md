@@ -1,5 +1,14 @@
 # Compatibility and evidence
 
+## Installer and recovery boundaries
+
+The [Bootweave adapter](../../packaging/openbsd/bootweave.py) was checked
+with the pinned 304b6dc builder, an OpenBSD amd64 setup command in a
+synthetic archive and a synthetic public key. The builder accepted the
+measured member and rejected a different digest. This establishes no
+signature or native package installation. The [unattended lab](../testing/filter80.md)
+uses test-only media and a separate chroot. No private issuer is available.
+
 ## OpenBSD 8.0 filter component
 
 The [NIC-free diagnostic](../testing/filter80.md#native-diagnostic-evidence)

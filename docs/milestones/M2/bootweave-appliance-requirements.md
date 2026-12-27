@@ -122,8 +122,7 @@ target release. A successful reference boot supplies no authority to retry.
 Nomvium's existing commission command is a nonroot, zero-argument management
 operation. Selecting it directly as Bootweave's privileged setup executable
 would omit target-channel validation, protected input placement and the role
-transition. The missing consumer is a reviewed package-owned setup program
-that can perform those operations under the delivered contract. Bind its
+transition. The [package setup transport](../../../packaging/openbsd/README.md#bootweave-setup-transport) now has a separate command. Live supervisor authentication, input placement and the role transition remain open. Bind its
 package membership and digest to the actual built closure when one exists.
 Keep per-instance private inputs outside the public setup fields.
 

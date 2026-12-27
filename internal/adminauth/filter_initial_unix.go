@@ -34,6 +34,10 @@ func RunInitialFilterEnrollment() error {
 	if !initialFilterAttempted.CompareAndSwap(false, true) {
 		return ErrUnavailable
 	}
+	return enrollProtectedFilter()
+}
+
+func enrollProtectedFilter() error {
 	s, initial, err := openInitialFilter(nativeFilterFiles{})
 	initialFilterRoot = s
 	if err != nil {

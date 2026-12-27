@@ -12,20 +12,23 @@ as a read-only research input. The controller pins its receipt, disk, QEMU
 and firmware, checks patch archives and hashes the actual kernel, NSD and
 Unbound tools before fixture operations. Keep the 30 GB aggregate and 10 GB
 peak clone budget, including retained test logs. One fresh 8 GiB APFS clone,
-one read-only CD, 2 GiB RAM, two TCG CPUs, 1100 seconds, no NIC or forwarding.
+three read-only CDs, 2 GiB RAM, two TCG CPUs, 1100 seconds, no NIC or forwarding.
 Use separate supervised QEMU processes with serial and QMP over private
-local sockets. No external accounts, keys, feeds, downloads or host changes.
+local sockets. No external accounts, feeds, downloads or changes to host settings.
+The normal second boot may generate standard ephemeral guest host keys
+and run base startup tasks inside the clone. No keys are imported, exported
+or reused. Keep the disk private until verified teardown and disposal.
 
 Set LAB80_IMAGE to the private sealed patch run UUID and invoke
 `.tools/venv/bin/python3 -B tools/filter-lab.py`. The only guest writes
 are to the new clone. Boot single-user, check and mount filesystems, install
-the two candidate Go commands and synthetic files, verify hashes, and require
-the unqualified entrypoints to refuse. Use the product compiler, guard and RPZ
+the setup, enrollment and resolver owner commands and synthetic files, verify
+hashes, and require the unqualified entrypoints to refuse. Use the product compiler, guard and RPZ
 fragments in a separate loopback-only fixture. This uses fixed test ports,
 a synthetic stub and no production trust anchor. Launch base NSD and Unbound
 in the foreground. Compare the authoritative positive control with guarded
 refusal, then blocked, excepted and protected answers. Require known waits,
-sync, halt and supervisor teardown. Boot that disk cold without the CD,
+sync, halt and supervisor teardown. Boot that disk cold without any CD,
 repeat checks and require invalid standby reload rejection under the guard
 and the expired standby observation. Terminate and wait for the original
 resolver, remove only the synthetic bad standby, recheck protected bytes,
@@ -36,8 +39,34 @@ Require matching input identities through both boots. On success remove only
 the run's clone and staged media, retaining private console and teardown
 records. Hold failed inputs for the lab operator until the failure is
 diagnosed and teardown confirmed. Never restore a failed disk as a new base.
-A failed run stays failed. No unattended startup, installer acceptance, DNSSEC,
+A failed run stays failed. No unattended product startup, installer acceptance, DNSSEC,
 full-scale resource, outage, upgrade or live network claim follows.
+
+## Installer and unattended boot experiment
+
+The public CD contains the script, Go commands, native tests, configuration
+and manifest verified against an independent host measurement. A second CD
+carries a fixed control marker. A third carries only synthetic catalog and
+RPZ bytes. Use the guest's MAKEDEV for cd2 if absent. Mount each read-only.
+Never substitute a writable disk. These are device and integrity tests outside
+the installer ramdisk. They do not authenticate real site data.
+
+Exercise the [setup transport](../../cmd/nomvium-setup/channel.go) with
+local Unix socket pairs and a read-only observer. Test valid transfer,
+wrong target, lost custody, extra descriptors, truncation and acknowledgement
+loss. No real boot supervisor is impersonated or admitted as trusted.
+The separately built recovery test runs only inside a new private chroot
+on this clone. It uses synthetic inputs and actual protected placement,
+enrollment, file sync and the filter writer to stop at confirmed Loading.
+No process is given positive daemon qualification. Retain the exact state
+digest before halt. The normal second boot has no controller input. A
+clone-only rc.local runs a fresh test process that must parse the interrupted
+ledger, reject startup and reject conversion to Clean without the original
+writer. Require unchanged state bytes before and after the test. Keep
+this refusal separate from the stock DNS exercise, which uses other paths.
+Do not install rc.local, test binaries or synthetic inputs in the package.
+The second boot emits its result then halts. Pin all runtime digests again.
+Do not infer a power-loss or production recovery result from orderly halts.
 
 ## Native diagnostic evidence
 

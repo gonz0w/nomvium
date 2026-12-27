@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: BSD-3-Clause
-# Only in the NIC-free single-user clone. Never start an installed service.
+# Only in the NIC-free disposable clone. Never start an installed service.
 set -eu
 PATH=/bin:/sbin:/usr/bin:/usr/sbin
 export PATH
@@ -14,14 +14,25 @@ bin=/usr/local/libexec
 cd /root
 case "$1" in
 install)
+    [ ! -e /etc/rc.local ]
+    [ ! -e /dev/cd2c ] && (cd /dev && sh MAKEDEV cd2)
+    mkdir /mnt3 /mnt4
+    mount -t cd9660 -o ro /dev/cd1c /mnt3
+    mount -t cd9660 -o ro /dev/cd2c /mnt4
+    [ "$(cat /mnt3/companion)" = 'nomvium optical control' ]
+    [ ! -e /mnt3/filter.catalog ] && [ ! -e /mnt2/filter.catalog ]
     mkdir "$dir" /var/nsd/filter-lab
+    mkdir -m 0700 /root/nomvium-recovery-lab
     mkdir -p "$bin"
-    for file in nomvium-publication-enroll nomvium-resolver-owner; do
+    for file in nomvium-publication-enroll nomvium-resolver-owner nomvium-setup; do
         [ ! -e "$bin/$file" ]
         install -m 0555 "/mnt2/$file" "$bin/$file"
     done
-    install -m 0644 /mnt2/filter-a.rpz "$dir/filter-a.rpz"
-    install -m 0600 /mnt2/filter.catalog /root/filter.catalog
+    install -m 0500 /mnt2/channel-test /root/channel-test
+    install -m 0500 /mnt2/recovery-test /root/recovery-test
+    install -m 0500 /mnt2/filter80-boot.sh /etc/rc.local
+    install -m 0644 /mnt4/filter-a.rpz "$dir/filter-a.rpz"
+    install -m 0600 /mnt4/filter.catalog /root/filter.catalog
     install -m 0644 /mnt2/guard.conf /root/guard.conf
     cat > /root/lab.conf <<'NSD'
 server:
@@ -59,6 +70,18 @@ cold) [ ! -e /mnt2/filter80.sh ] ;;
 esac
 sha256 -c /root/fixture.sha256
 echo NV_FILES_OK
+if "$bin/nomvium-setup"; then exit 1; else [ "$?" = 77 ]; fi
+if [ "$1" = install ]; then
+    /root/channel-test -test.run '^TestSetupChannel$' -test.v -test.timeout 60s
+    /root/recovery-test -test.run '^TestNativeSeedInterruption$' -test.v -test.timeout 60s
+    sha256 /root/nomvium-recovery-lab/var/db/nomvium-filter/filter.state > /root/interrupted.sha256
+    cat /root/interrupted.sha256
+    echo NV_LOADING
+else
+    /root/recovery-test -test.run '^TestNativeRecoveryRefusal$' -test.v -test.timeout 60s
+    cat /root/interrupted.sha256
+    echo NV_RECOVERY_REFUSED
+fi
 if "$bin/nomvium-publication-enroll" --filter-seed; then exit 1; else [ "$?" = 77 ]; fi
 if "$bin/nomvium-publication-enroll" --filter; then exit 1; else [ "$?" = 77 ]; fi
 if "$bin/nomvium-resolver-owner" 2>/root/owner.err; then exit 1; else [ "$?" = 1 ]; fi
@@ -66,7 +89,7 @@ cat /root/owner.err
 grep -qx 'publisher native launch, resource and reload-settlement qualification unavailable' /root/owner.err
 [ ! -e /var/db/nomvium-filter/filter.state ]
 echo NV_REFUSED
-ifconfig lo0 inet 127.0.0.1/8
+if [ "$1" = install ]; then ifconfig lo0 inet 127.0.0.1/8; fi
 nsd-checkconf /root/lab.conf
 unbound-checkconf /root/guard.conf
 nsd -d -c /root/lab.conf >/root/auth.log 2>&1 &

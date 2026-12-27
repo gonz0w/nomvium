@@ -16,7 +16,10 @@ S = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(S)
 BASE = '6b84df4499dc59f17fb50b222690bb396c2f1fad98361ffb506c86ac46581650'
 RECEIPT = 'f565e99ce0d264383cdde21a51a04535d144903694e96bb06c3adbeac3817173'
-FILES = {'nomvium-resolver-owner': '/usr/local/libexec/nomvium-resolver-owner',
+FILES = {'nomvium-setup': '/usr/local/libexec/nomvium-setup',
+         'filter80-boot.sh': '/etc/rc.local',
+         'channel-test': '/root/channel-test', 'recovery-test': '/root/recovery-test',
+         'nomvium-resolver-owner': '/usr/local/libexec/nomvium-resolver-owner',
          'nomvium-publication-enroll': '/usr/local/libexec/nomvium-publication-enroll',
          'filter-a.rpz': '/var/unbound/nomvium/filter-a.rpz',
          'filter.catalog': '/root/filter.catalog', 'guard.conf': '/root/guard.conf',
@@ -32,6 +35,13 @@ def observations(output, cold):
             or text.splitlines().count('NV_RELOAD_REFUSED') != int(cold)
             or text.splitlines().count('error failed to read nomvium-rpz-b.') != int(cold)):
         raise ValueError('standby rejection')
+    required = (['TestNativeRecoveryRefusal'] if cold else
+                ['TestSetupChannel', 'TestNativeSeedInterruption'])
+    for test in required:
+        if text.count('--- PASS: ' + test + ' (') != 1:
+            raise ValueError('missing native test')
+    if text.splitlines().count('NV_RECOVERY_REFUSED' if cold else 'NV_LOADING') != 1:
+        raise ValueError('missing ledger observation')
     expected = [('15455', 'ads', '192.0.2.10'), ('15353', 'ads', 'REFUSED')]
     if cold:
         expected.extend([('15353', 'except', 'REFUSED'), ('15353', 'ads', 'REFUSED')])
@@ -59,25 +69,39 @@ def observations(output, cold):
 def media(work, report):
     stage = work / 'stage'
     stage.mkdir()
-    for role in ['nomvium-publication-enroll', 'nomvium-resolver-owner']:
+    for role in ['nomvium-setup', 'nomvium-publication-enroll', 'nomvium-resolver-owner']:
         tag = ['-tags=nomvium_publisher'] if role.endswith('enroll') else []
         subprocess.run(['sh', 'tools/go.sh', 'build', '-trimpath', '-buildvcs=false',
                         *tag, '-o', stage / role, './cmd/' + role], cwd=S.ROOT, check=True,
                        env={**os.environ, 'GOOS': 'openbsd', 'GOARCH': 'amd64',
                             'CGO_ENABLED': '0', 'GOAMD64': 'v1'}, timeout=120)
+    for name, package, tags in [('channel-test', './cmd/nomvium-setup', []),
+                                ('recovery-test', './internal/adminauth', ['-tags=nomvium_recovery_lab'])]:
+        subprocess.run(['sh', 'tools/go.sh', 'test', '-c', '-trimpath', '-buildvcs=false',
+                        *tags, '-o', stage / name, package], cwd=S.ROOT, check=True,
+                       env={**os.environ, 'GOOS': 'openbsd', 'GOARCH': 'amd64',
+                            'CGO_ENABLED': '0', 'GOAMD64': 'v1'}, timeout=180)
     data = json.loads(S.command('sh', 'tools/go.sh', 'run', './tools/filter-lab'))
     for name in ('filter-a.rpz', 'filter.catalog', 'guard.conf'):
         (stage / name).write_text(data[name], encoding='ascii')
     (stage / 'filter80.sh').write_bytes((S.ROOT / 'tools/native/filter80.sh').read_bytes())
+    (stage / 'filter80-boot.sh').write_bytes((S.ROOT / 'tools/native/filter80-boot.sh').read_bytes())
     report['inputs'] = {name: S.digest(stage / name) for name in FILES}
     manifest = stage / 'fixture.sha256'
     manifest.write_text(''.join(f'SHA256 ({path}) = {report["inputs"][name]}\n'
                                 for name, path in FILES.items()), encoding='ascii')
     report['manifest'] = S.digest(manifest)
     (work / 'media').mkdir()
-    cd = work / 'media/install.iso'
-    report['iso'] = S.make_iso(cd, sorted(stage.iterdir()))
-    return cd
+    site = [stage / 'filter.catalog', stage / 'filter-a.rpz']
+    public = sorted(set(stage.iterdir()) - set(site))
+    marker = stage / 'companion'
+    marker.write_text('nomvium optical control\n', encoding='ascii')
+    discs = {}
+    for name, sources in [('install', public), ('companion', [marker]), ('site', site)]:
+        path = work / 'media' / (name + '.iso')
+        discs[path] = S.make_iso(path, sources)
+    report['media'] = {p.name: pin for p, pin in discs.items()}
+    return discs
 
 
 def arguments(work, sockets, cold):
@@ -85,7 +109,11 @@ def arguments(work, sockets, cold):
     args = S.pc(sockets) + ['-nic', 'none', '-drive', f'file={disk},format=raw,if=none,id=target',
                             '-device', 'virtio-blk-pci,drive=target,bootindex=1']
     if not cold:
-        args += S.LAB.cdrom_arguments(work, scsi_media=True)
+        args += ['-device', 'virtio-scsi-pci,id=media-scsi']
+        for index, name in enumerate(('install', 'companion', 'site')):
+            path = work / 'media' / (name + '.iso')
+            args += ['-drive', f'file={path},format=raw,media=cdrom,readonly=on,if=none,id=cd{index}',
+                     '-device', f'scsi-cd,drive=cd{index},bus=media-scsi.0,scsi-id={index}']
     return args
 
 
@@ -95,30 +123,43 @@ def exercise(work, sockets, profile, report, deadline, cold):
     log.mkdir()
     owner = report[name] = {}
     with S.guest(log, sockets, arguments(work, sockets, cold), owner, deadline) as (tty, qmp):
-        S.boot(tty, qmp)
-        tty.expect(b'Enter pathname of shell or RETURN for sh:', seconds=240)
-        tty.send(b'\n')
-        tty.expect(b'# ')
-        S.shell(tty, '(set -e; fsck -p; mount -uw /; mount -a; ldconfig)', 120)
-        runtime = S.shell(tty, '(set -e; sha256 -C /var/db/kernel.SHA256 /bsd; echo RUNTIME_BEGIN; '
-                          'syspatch -l; echo RUNTIME_FILES; sysctl -n kern.osversion; '
-                          'sha256 -q /bsd /usr/sbin/unbound /usr/sbin/unbound-checkconf '
-                          '/usr/sbin/unbound-control /usr/sbin/nsd)')
-        owner['runtime'] = S.check_runtime(runtime, profile)
-        if not cold:
+        if cold:
+            # Default boot. No serial input or mounted media for this lifetime.
+            qmp.command('cont')
+            tty.expect(b'NV_AUTOMATIC_BEGIN', seconds=540)
+            raw = tty.expect(b'NV_AUTOMATIC_END ', seconds=240).replace(b'\r', b'')
+            if tty.expect(b'\r\n') != b'0':
+                raise ValueError('unattended operation failed')
+            runtime, output = raw.split(b'\nNV_RUNTIME_END\n')
+            owner['runtime'] = S.check_runtime(runtime, profile)
+        else:
+            S.boot(tty, qmp)
+            tty.expect(b'Enter pathname of shell or RETURN for sh:', seconds=240)
+            tty.send(b'\n')
+            tty.expect(b'# ')
+            S.shell(tty, '(set -e; fsck -p; mount -uw /; mount -a; ldconfig)', 120)
+            runtime = S.shell(tty, '(set -e; sha256 -C /var/db/kernel.SHA256 /bsd; echo RUNTIME_BEGIN; '
+                              'syspatch -l; echo RUNTIME_FILES; sysctl -n kern.osversion; '
+                              'sha256 -q /bsd /usr/sbin/unbound /usr/sbin/unbound-checkconf '
+                              '/usr/sbin/unbound-control /usr/sbin/nsd)')
+            owner['runtime'] = S.check_runtime(runtime, profile)
             S.shell(tty, '(set -e; mkdir -p /mnt2; mount -t cd9660 -o ro /dev/cd0c /mnt2; '
-                    'cp /mnt2/filter80.sh /mnt2/fixture.sha256 /root/)')
-        if not all(re.fullmatch('[0-9a-f]{64}', pin) for pin in
-                   (report['manifest'], report['inputs']['filter80.sh'])):
-            raise ValueError('invalid hash')
-        S.shell(tty, '(set -e; test "$(sha256 -q /root/filter80.sh)" = ' +
-                report['inputs']['filter80.sh'] + '; test "$(sha256 -q /root/fixture.sha256)" = ' +
-                report['manifest'] + ')')
-        output = S.shell(tty, '/bin/sh -e /root/filter80.sh ' + name, 180)
-        tty.send(b'halt\n')
+                        'cp /mnt2/filter80.sh /mnt2/fixture.sha256 /root/)')
+            if not all(re.fullmatch('[0-9a-f]{64}', pin) for pin in
+                       (report['manifest'], report['inputs']['filter80.sh'])):
+                raise ValueError('invalid hash')
+            S.shell(tty, '(set -e; test "$(sha256 -q /root/filter80.sh)" = ' +
+                    report['inputs']['filter80.sh'] + '; test "$(sha256 -q /root/fixture.sha256)" = ' +
+                    report['manifest'] + ')')
+            output = S.shell(tty, '/bin/sh -e /root/filter80.sh ' + name, 180)
+            tty.send(b'halt\n')
         tty.expect(b'The operating system has halted.', seconds=90)
     owner['console'] = S.digest(log / 'console.log')
     owner['queries'] = observations(output, cold)
+    state, = re.findall(rb'^SHA256 \(/root/nomvium-recovery-lab/var/db/nomvium-filter/filter.state\) = ([a-f0-9]{64})$', output, re.M)
+    owner['loading'] = state.decode()
+    if cold and report['install']['loading'] != owner['loading']:
+        raise ValueError('interrupted intent changed')
 
 
 def run():
@@ -146,7 +187,7 @@ def run():
     disk = work / 'disk.raw'
     deadline = time.monotonic() + 1100
     try:
-        cd = media(work, report)
+        discs = media(work, report)
         S.command('cp', '-c', str(base), str(disk))
         if disk.samefile(base) or S.digest(disk) != BASE:
             raise ValueError('clone mismatch')
@@ -154,7 +195,7 @@ def run():
         for cold in (False, True):
             with tempfile.TemporaryDirectory(prefix='nvfilter-', dir='/private/tmp') as short:
                 exercise(work, Path(short), profile, report, deadline, cold)
-            if S.digest(base) != BASE or S.digest(cd) != report['iso'] or S.identity() != start:
+            if S.digest(base) != BASE or any(S.digest(p) != pin for p, pin in discs.items()) or S.identity() != start:
                 raise ValueError('input drift')
         if time.monotonic() >= deadline:
             raise TimeoutError('lab deadline')
@@ -168,8 +209,9 @@ def run():
         report['free'] = S.shutil.disk_usage(work).free
         if report['passed'] and report['base_unchanged']:
             disk.unlink()
-            cd.unlink()
-            for name in (*FILES, 'fixture.sha256'):
+            for path in discs:
+                path.unlink()
+            for name in (*FILES, 'fixture.sha256', 'companion'):
                 (work / 'stage' / name).unlink()
         (work / 'report.json').write_text(json.dumps(report, indent=2) + '\n')
 

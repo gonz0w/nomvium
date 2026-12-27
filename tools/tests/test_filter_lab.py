@@ -14,15 +14,16 @@ class FilterLabTests(unittest.TestCase):
             self.assertEqual(args[args.index('-nic') + 1], 'none')
             self.assertNotIn('-netdev', args)
             drives = [args[i+1] for i, arg in enumerate(args) if arg == '-drive']
-            self.assertEqual(len(drives), 1 if cold else 2)
+            self.assertEqual(len(drives), 1 if cold else 4)
             self.assertEqual(drives[0], f'file={root}/disk.raw,format=raw,if=none,id=target')
             if not cold:
-                self.assertIn('readonly=on', drives[1])
+                for drive in drives[1:]:
+                    self.assertIn('readonly=on', drive)
 
     def test_cold_requires_rejection_guard_and_exact_answers(self):
         def row(port, name, status, answer=''):
             return f'NV_QUERY {port} {name}\n;; status: {status},\n{answer}\nNV_END\n'
-        data = ('NV_FILES_OK\nNV_REFUSED\n' +
+        data = ('--- PASS: TestNativeRecoveryRefusal (0.01s)\nNV_RECOVERY_REFUSED\nNV_FILES_OK\nNV_REFUSED\n' +
                 row(15455, 'ads', 'NOERROR', 'ads.lab.example. 60 IN A 192.0.2.10') +
                 row(15353, 'ads', 'REFUSED') + 'error failed to read nomvium-rpz-b.\nNV_RELOAD_REFUSED\n' +
                 row(15353, 'except', 'REFUSED') + 'NV_RETIRED\n' +
@@ -32,7 +33,7 @@ class FilterLabTests(unittest.TestCase):
                 'NV_STOPPED\n')
         check = LAB['observations']
         self.assertEqual(len(check(data.encode(), True)), 7)
-        for before, after in [('NV_RETIRED', ''), ('NV_SLOTS_OK', ''),
+        for before, after in [('TestNativeRecoveryRefusal', 'TestOther'), ('NV_RETIRED', ''), ('NV_SLOTS_OK', ''),
                               ('failed to read', 'connection failed'), ('NV_RELOAD_REFUSED', ''), ('NV_STOPPED', ''),
                               ('REFUSED', 'SERVFAIL'), ('NXDOMAIN', 'NOERROR'),
                               ('192.0.2.11', '192.0.2.12'), ('15455', '15353'),
