@@ -1100,6 +1100,34 @@ def check_upstream_frames(records, size, native, rows, role):
         raise ValueError('unexpected native upstream frame sequence')
 
 
+def verify_dnskeys(work, report, exchanges):
+    # Matched replies differ only in transaction ID within each generation.
+    # Verify each distinct normalized response once at the real run time.
+    recursive = report['mode'] == 'privacy'
+    if recursive:
+        replies = (frame for _, window in exchanges for frame in window)
+        expected = [('anchor', 8), ('next-anchor', 64)]
+    else:
+        replies = (frame for _, frame in exchanges)
+        expected = [('anchor', 4)]
+    keys = Counter(b'\0\0'+frame[44:] for frame in replies if frame[54:].startswith(ZONE_KEY))
+    # First appearance follows the matched opening and rotation sequence.
+    if list(keys.values()) != [count for _, count in expected]:
+        raise ValueError('unexpected DNSKEY generation inventory')
+    receipts = {}
+    start, end = report['interval']
+    for wire, (anchor, count) in zip(keys, expected, strict=True):
+        pin = report['inputs'][anchor]
+        digest = hashlib.sha256(wire).hexdigest()
+        result = command('sh', 'tools/go.sh', 'run', './tools/m1-campaign-analysis',
+                         'scope-dnskey', 'recursive' if recursive else 'forward',
+                         str(work / 'data' / anchor), pin, start, end, data=wire)
+        if result != digest.encode()+b'\n':
+            raise ValueError('DNSKEY verification receipt mismatch')
+        receipts[anchor] = {'anchor_sha256': pin, 'normalized_sha256': digest, 'replies': count}
+    return receipts
+
+
 def check_sensors(work, report, cases):
     views = []
     exchanges = []
@@ -1136,6 +1164,8 @@ def check_sensors(work, report, cases):
         raise ValueError('authority exchanges disagree')
     if views[0] != views[1]:
         raise ValueError('per-case observations differ across link')
+    if exchanges:
+        report['dnskeys'] = verify_dnskeys(work, report, exchanges[0])
     return views[0], outbound, ingress
 
 
