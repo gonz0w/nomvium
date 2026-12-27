@@ -85,6 +85,7 @@ func TestStockFirstloadFrozenCommandsAndReplies(t *testing.T) {
 		}
 	}
 	for _, reply := range []string{
+		"nomvium-rpz-a.\tserial 1\t since 1798397640 2026-12-27T18:54:00\nnomvium-rpz-b.\texpired\t since 1798397640 2026-12-27T18:54:00\n",
 		"nomvium-rpz-a.\tserial 2\nnomvium-rpz-b.\tno serial\n",
 		"nomvium-rpz-a.\tserial 01\nnomvium-rpz-b.\tno serial\n",
 		"nomvium-rpz-a.\texpired\nnomvium-rpz-b.\tno serial\n",

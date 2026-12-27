@@ -25,13 +25,15 @@ class FilterLabTests(unittest.TestCase):
         data = ('NV_FILES_OK\nNV_REFUSED\n' +
                 row(15455, 'ads', 'NOERROR', 'ads.lab.example. 60 IN A 192.0.2.10') +
                 row(15353, 'ads', 'REFUSED') + 'error failed to read nomvium-rpz-b.\nNV_RELOAD_REFUSED\n' +
-                row(15353, 'except', 'REFUSED') + row(15353, 'ads', 'NXDOMAIN') +
+                row(15353, 'except', 'REFUSED') + 'NV_RETIRED\n' +
+                row(15353, 'ads', 'REFUSED') + 'NV_SLOTS_OK\n' + row(15353, 'ads', 'NXDOMAIN') +
                 row(15353, 'except', 'NOERROR', 'except.lab.example. 60 IN A 192.0.2.11') +
                 row(15353, 'private', 'NOERROR', 'private.lab.example. 60 IN A 192.0.2.12') +
                 'NV_STOPPED\n')
         check = LAB['observations']
-        self.assertEqual(len(check(data.encode(), True)), 6)
-        for before, after in [('failed to read', 'connection failed'), ('NV_RELOAD_REFUSED', ''), ('NV_STOPPED', ''),
+        self.assertEqual(len(check(data.encode(), True)), 7)
+        for before, after in [('NV_RETIRED', ''), ('NV_SLOTS_OK', ''),
+                              ('failed to read', 'connection failed'), ('NV_RELOAD_REFUSED', ''), ('NV_STOPPED', ''),
                               ('REFUSED', 'SERVFAIL'), ('NXDOMAIN', 'NOERROR'),
                               ('192.0.2.11', '192.0.2.12'), ('15455', '15353'),
                               ('NV_END', 'NV_END\nNV_END')]:

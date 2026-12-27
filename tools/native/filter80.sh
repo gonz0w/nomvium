@@ -73,30 +73,36 @@ nsd -d -c /root/lab.conf >/root/auth.log 2>&1 &
 auth=$!
 sleep 2
 kill -0 "$auth" || { tail /root/auth.log; exit 1; }
-unbound -d -p -c /root/guard.conf >/root/resolver.log 2>&1 &
-resolver=$!
 control() {
     unbound-control -c /root/guard.conf "$@"
 }
-i=0
-until control status >/dev/null 2>&1; do
-    i=$((i+1))
-    if [ "$i" -gt 20 ]; then
-        tail /root/auth.log /root/resolver.log
-        exit 1
-    fi
-    sleep 1
-done
+start_resolver() {
+    unbound -d -p -c /root/guard.conf >/root/resolver.log 2>&1 &
+    resolver=$!
+    i=0
+    until control status >/dev/null 2>&1; do
+        i=$((i+1))
+        if [ "$i" -gt 20 ]; then
+            tail /root/auth.log /root/resolver.log
+            exit 1
+        fi
+        sleep 1
+    done
+}
 query() {
     echo "NV_QUERY $1 $2"
     dig +time=3 +tries=1 +noall +comments +answer @127.0.0.1 -p "$1" "$2.lab.example." A
     echo NV_END
 }
+guard() {
+    query 15353 ads
+    control local_zone . refuse
+    control rpz_disable nomvium-rpz-a.
+    control rpz_disable nomvium-rpz-b.
+}
+start_resolver
 query 15455 ads
-query 15353 ads
-control local_zone . refuse
-control rpz_disable nomvium-rpz-a.
-control rpz_disable nomvium-rpz-b.
+guard
 if [ "$1" = cold ]; then
     # Invalid standby while the guard is held. Never alter the active file.
     [ ! -e "$dir/filter-b.rpz" ]
@@ -107,12 +113,24 @@ if [ "$1" = cold ]; then
     control status >/dev/null
     echo NV_RELOAD_REFUSED
     query 15353 except
+    control list_auth_zones > /root/failed-zones
+    cat /root/failed-zones
+    grep -Eq '^nomvium-rpz-b\.[[:space:]]expired([[:space:]]|$)' /root/failed-zones
+    kill -TERM "$resolver"
+    wait "$resolver"
+    echo NV_RETIRED
     rm "$dir/filter-b.rpz"
+    sha256 -c /root/fixture.sha256
+    start_resolver
+    guard
 fi
 control auth_zone_reload nomvium-rpz-a.
 control list_auth_zones > /root/zones
 cat /root/zones
 grep -Eq '^nomvium-rpz-a\.[[:space:]]serial 1([[:space:]]|$)' /root/zones
+grep -Eq '^nomvium-rpz-b\.[[:space:]]no serial$' /root/zones
+[ "$(wc -l < /root/zones)" -eq 2 ]
+echo NV_SLOTS_OK
 control rpz_enable nomvium-rpz-a.
 control flush_requestlist
 control flush_zone .

@@ -26,14 +26,18 @@ FILES = {'nomvium-resolver-owner': '/usr/local/libexec/nomvium-resolver-owner',
 def observations(output, cold):
     text = output.decode('ascii')
     if any(text.splitlines().count(marker) != 1 for marker in
-           ['NV_FILES_OK', 'NV_REFUSED', 'NV_STOPPED']):
+           ['NV_FILES_OK', 'NV_REFUSED', 'NV_SLOTS_OK', 'NV_STOPPED']):
         raise ValueError('missing installed checks')
-    if (text.splitlines().count('NV_RELOAD_REFUSED') != int(cold)
+    if (text.splitlines().count('NV_RETIRED') != int(cold)
+            or text.splitlines().count('NV_RELOAD_REFUSED') != int(cold)
             or text.splitlines().count('error failed to read nomvium-rpz-b.') != int(cold)):
         raise ValueError('standby rejection')
     expected = [('15455', 'ads', '192.0.2.10'), ('15353', 'ads', 'REFUSED')]
     if cold:
-        expected.append(('15353', 'except', 'REFUSED'))
+        expected.extend([('15353', 'except', 'REFUSED'), ('15353', 'ads', 'REFUSED')])
+        if not (text.index('NV_RELOAD_REFUSED') < text.index('NV_RETIRED')
+                < text.index('NV_SLOTS_OK')):
+            raise ValueError('recovery sequence')
     expected += [('15353', 'ads', 'NXDOMAIN'), ('15353', 'except', '192.0.2.11'),
                  ('15353', 'private', '192.0.2.12')]
     rows = re.findall(r'^NV_QUERY (\d+) (\w+)\n(.*?)^NV_END$', text, re.M | re.S)

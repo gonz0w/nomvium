@@ -1,13 +1,20 @@
 # Compatibility and evidence
 
+## OpenBSD 8.0 filter component
+
+The [NIC-free diagnostic](../testing/filter80.md#native-diagnostic-evidence)
+confirmed installed refusal and exercised real stock DNS on two cold boots.
+The failed standby remained expired. The product correctly rejects that
+observation. Fresh installation authority, unattended startup, recovery of
+uncertain product state and resource qualification remain open.
+
 ## Guarded VM filter startup
 
 macOS tests exercised the [protected consumer](../milestones/M3/stock-startup.md)
 with synthetic files and intercepted process calls. They observed refusal on
 partial placement and ledger replacement, a Prepared to Loading to Clean
 transition, and a new owner reloading the same generation without a refresh.
-The C entry fixture checks fixed roles and arguments. No installed resolver,
-OpenBSD reboot, durable guest filesystem or live DNS outcome was tested.
+The C entry fixture checks fixed roles and arguments. These intercepted tests alone provide no guest or live DNS evidence.
 
 ## Offline VM filter seed
 
