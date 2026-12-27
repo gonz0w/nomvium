@@ -89,6 +89,13 @@ per-connection leaf or resumption readings. Fresh native observation is pending.
 Product management reachability, tunnel policy, bootstrap and complete
 plaintext fallback coverage remain unqualified.
 
+## Signed upstream answer evidence
+
+[Upstream replay](../testing/openbsd80-scope.md#signed-upstream-answers)
+verified 18 groups of signed address and DS responses from six retained
+pilots. The NSEC check covers the pinned private filtering case only.
+Fresh native qualification and trust management remain open.
+
 ## DNSKEY signature evidence
 
 [DNSKEY replay](../testing/openbsd80-scope.md#dnskey-signature-replay)
