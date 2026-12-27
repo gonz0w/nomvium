@@ -81,6 +81,14 @@ per-connection leaf or resumption readings. Fresh native observation is pending.
 Product management reachability, tunnel policy, bootstrap and complete
 plaintext fallback coverage remain unqualified.
 
+## Access command evidence
+
+[Access command replay](../testing/openbsd80-scope.md#access-command-replay)
+matched 156 resolver commands in a composite transcript. The retained
+pilot predates the timed controls and capture jobs. The combined sequence
+and both capture command tests have synthetic coverage only. Fresh native
+qualification remains open.
+
 ## TLS resolver path evidence
 
 [Offline replay](../testing/openbsd80-scope.md#tls-resolver-query-paths)

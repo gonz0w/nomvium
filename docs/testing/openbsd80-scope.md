@@ -1319,6 +1319,32 @@ collection must still confirm the command echo, response layout, packet
 visibility and timing. The direct probes cannot establish the absence of
 fallback on other paths.
 
+### Access command replay
+
+Check the shell echoes for both port 53 captures. Require the expected
+interface, filter, snapshot length, startup check, interrupt, wait,
+export paths and halt. Match the launch and stop commands to their job
+markers and require an uninterrupted export after the stop succeeds.
+Keep the separate packet, loss and timing checks.
+
+On the resolver, consume the entire interval between the capture markers.
+Require the eight direct controls around the 12 Unbound processes. Check
+each launch and local status, both live clock commands per case, cache
+dumps, shutdown and wait, input readings and log collection. A resolver
+job cannot share the live capture's job number or PID. Preserve the
+separate checks on the contents and order of the readings. Missing a
+shutdown or inserting an extra shell command can leave those readings
+unchanged.
+
+An offline composite used the retained access pilot's process commands,
+status blocks and logs, cache dumps from a different run and simulated
+clock, file and control records. Replay matched 156 commands and 156
+success statuses. It rejected every individual command or status
+omission, a suffix change and an insertion at each command, and 2,000
+seeded single-bit changes to commands. The capture command tests use
+simulated shell responses to the controller. These checks cannot
+establish continuous observation or qualify a fresh native run.
+
 ### Capture jobs and serial exports
 
 For access runs, record the tcpdump job PID, interface and selected

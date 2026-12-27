@@ -560,6 +560,55 @@ class ScopeLab(unittest.TestCase):
         with self.assertRaises(ValueError):
             LAB.check_client_console(lines, 'denied', rows, cases[::-1], messages, access=False)
 
+    def test_access_capture_commands(self):
+        ok = b'NV80_STATUS:0'
+        guests = {role: role for role in LAB.SENSORS}
+        lines = {role: [] for role in guests}
+
+        def shell(role, command, seconds=30):
+            interface = LAB.SENSORS[role]
+            data = lines[role]
+            data.append(f'# {command}; echo NV80_STATUS:$?'.encode())
+            if command.startswith('tcpdump'):
+                data.extend([b'[2] 321', f'SENSOR_READY 321 {interface} (udp or tcp) and port 53'.encode(), ok])
+            elif command.startswith('kill -INT'):
+                data.extend([b'SENSOR_STOPPED 321', ok])
+            else:
+                export = [b'EXPORT_BEGIN', f'tcpdump: listening on {interface}, link-type EN10MB'.encode(),
+                          b'0 packets dropped by kernel', b'EXPORT_DATA',
+                          LAB.hashlib.sha256(b'capture').hexdigest().encode(), b'63617074757265', b'EXPORT_END']
+                data.extend([*export, ok])
+                return b'echo\n'+b'\n'.join(export)
+
+        row = dict(lane='udp4', number=9, client_port=32000, start_us=101, end_us=201)
+        report = dict(mode='access', observations=[], plaintext=[row])
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(LAB, 'shell', side_effect=shell):
+            root = Path(directory)
+            LAB.start_sensors(guests, access=True)
+            for role in guests:
+                (root / role).mkdir()
+                lines[role].extend(LAB.plain_console_block(row))
+            LAB.stop_sensors(root, guests, report)
+        for role, data in lines.items():
+            data.append(b'# halt')
+
+            def check(values):
+                bounds = LAB.check_sensor_console(values, role, report['exports'][role])
+                LAB.check_access_capture(values, role, report, bounds)
+
+            check(data)
+            for i, line in enumerate(data):
+                if line.startswith((b'# tcpdump ', b'# kill -INT ', b'# echo EXPORT_BEGIN', b'# halt')):
+                    with self.subTest(role=role, missing=i), self.assertRaises(ValueError):
+                        check(data[:i]+data[i+1:])
+                    with self.assertRaises(ValueError):
+                        check(data[:i]+[line]+data[i:])
+            for old, new in [(b'port 53', b'port 54'), (b'-s 1600', b'-s 80'), (b'wait "$sensor"', b'true'),
+                             (b'/var/path.log', b'/var/other.log'), (b'od -An', b'od -Ax')]:
+                changed = [l.replace(old, new, 1) if l.startswith(b'# ') else l for l in data]
+                with self.subTest(role=role, old=old), self.assertRaisesRegex(ValueError, 'capture commands'):
+                    check(changed)
+
     def test_sensor_console(self):
         ok = b'NV80_STATUS:0'
         raw = b'capture'
@@ -950,13 +999,21 @@ class ScopeLab(unittest.TestCase):
     def test_stage_sequence(self):
         lines, cache, controls, rows = [], {}, [], []
         ok = b'NV80_STATUS:0'
-        status = b'unbound (pid 123) is running...'
+        status = [b'# unbound -d -c /var/scope.conf >/var/start 2>&1 </dev/null & pid=$!; '
+                  b'sleep 2; kill -0 "$pid" && unbound-control -c /var/scope.conf status || '
+                  b'(cat /var/start; false); echo NV80_STATUS:$?',
+                  b'[2] 123', b'version: 1.26.1', b'verbosity: 3', b'threads: 1',
+                  b'modules: 2 [ validator iterator ]', b'uptime: 2 seconds',
+                  b'options: control(namedpipe)', b'unbound (pid 123) is running...', ok]
 
         peer, logs, peer_logs = [], {}, {}
-        files = [b'FILES', LAB.RESOLVER_CONFIG_SHA.encode(), b'a'*64, b'b'*64, ok]
+        files = [b'# echo FILES && sha256 -q /var/scope.conf /var/unbound/scope/anchor /var/peer.pem; '
+                 b'echo NV80_STATUS:$?', b'FILES', LAB.RESOLVER_CONFIG_SHA.encode(), b'a'*64, b'b'*64, ok]
 
         def finish(name):
+            lines.extend([b'# kill -TERM "$pid" && wait "$pid"; echo NV80_STATUS:$?', ok])
             lines.extend(files)
+            lines.append(b'# echo LOG && cat /var/start; echo NV80_STATUS:$?')
             logs[lane, name] = f'resolver {lane} {name}\ndone'.encode()
             lines.extend([b'LOG', *logs[lane, name].splitlines(), ok])
             if (lane, name) != ('tcp6', 'fault'):
@@ -973,6 +1030,8 @@ class ScopeLab(unittest.TestCase):
             for stamp in (start, start+1):
                 if dest is controls:
                     lines.append(b'# /root/client barrier; echo NV80_STATUS:$?')
+                else:
+                    lines.append(b'# kill -0 "$pid" && /root/client barrier; echo NV80_STATUS:$?')
                 lines.extend([f'BARRIER {stamp}'.encode(), ok])
                 if dest is controls and stamp == start:
                     number = len(controls)+8
@@ -987,13 +1046,14 @@ class ScopeLab(unittest.TestCase):
 
         def dump(stage):
             value = stage.encode()
-            lines.extend([b'# echo CACHE_BEGIN', b'CACHE_BEGIN', value, b'EOF', ok])
+            lines.extend([b'# echo CACHE_BEGIN && unbound-control -c /var/scope.conf dump_cache; '
+                          b'echo NV80_STATUS:$?', b'CACHE_BEGIN', value, b'EOF', ok])
             cache[f'{lane}-{stage}.cache'] = LAB.hashlib.sha256(value+b'\nEOF').hexdigest()
 
         for _ in range(4):
             interval(controls)
         for lane in LAB.LANES:
-            lines.extend(files+[status, ok])
+            lines.extend(files+status)
             dump('cold')
             for name in ('vpn', 'guest', 'wan'):
                 interval(rows, lane=lane, case=name)
@@ -1001,7 +1061,7 @@ class ScopeLab(unittest.TestCase):
             interval(rows, lane=lane, case='before')
             finish('before')
             for name, stage in [('fault', 'fault-cold'), ('after', 'recovery-cold')]:
-                lines.extend(files+[status, ok])
+                lines.extend(files+status)
                 dump(stage)
                 interval(rows, lane=lane, case=name)
                 finish(name)
@@ -1011,6 +1071,26 @@ class ScopeLab(unittest.TestCase):
         report.update(inputs={'anchor': 'a'*64}, bundle_sha256='b'*64)
         LAB.check_stage_sequence(lines, report, 'resolver', logs)
         LAB.check_stage_sequence(peer, report, 'upstream', peer_logs)
+        sensor = b'[1] 456'
+        LAB.check_resolver_commands(lines, report, sensor)
+        for collision in (b'[2] 456', b'[1] 123'):
+            with self.assertRaisesRegex(ValueError, 'live capture job'):
+                LAB.check_resolver_commands(lines, report, collision)
+        for i, line in enumerate(lines):
+            if line.startswith(b'# ') or line == ok:
+                with self.subTest(missing=i), self.assertRaises(ValueError):
+                    LAB.check_resolver_commands(lines[:i]+lines[i+1:], report, sensor)
+        stop = next(i for i, line in enumerate(lines) if line.startswith(b'# kill -TERM'))
+        for bad in (lines[:stop]+lines[stop+2:], lines[:stop]+[b'# extra', ok]+lines[stop:],
+                    lines[:stop]+lines[stop:stop+2]+lines[stop:], lines+[b'# extra', ok]):
+            LAB.check_stage_sequence(bad, report, 'resolver', logs)
+            with self.assertRaises(ValueError):
+                LAB.check_resolver_commands(bad, report, sensor)
+        for old, new in [(b'kill -0', b'echo'), (b'dump_cache', b'load_cache'), (b'wait "$pid"', b'wait "$other"'),
+                         (b'cat /var/start', b'cat /var/other'), (b'control -c', b'control -s')]:
+            bad = [line.replace(old, new) for line in lines]
+            with self.assertRaises(ValueError):
+                LAB.check_resolver_commands(bad, report, sensor)
         for pos, line in enumerate(lines):
             if not line.startswith(b'# /root/client ') or b' plain ' not in line:
                 continue
