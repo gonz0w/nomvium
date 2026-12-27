@@ -2025,7 +2025,8 @@ class ScopeLab(unittest.TestCase):
 
             def snapshot(stage):
                 raw = stage.encode()+b'\nEOF'
-                resolver.extend([b'CACHE_BEGIN', *raw.splitlines(), ok])
+                resolver.extend([b'# echo CACHE_BEGIN && unbound-control -c /var/scope.conf dump_cache; '
+                                 b'echo NV80_STATUS:$?', b'CACHE_BEGIN', *raw.splitlines(), ok])
                 cache[f'udp4-{stage}.cache'] = LAB.hashlib.sha256(raw).hexdigest()
 
             for i, (stage, anchor) in enumerate(zip(stages, anchors, strict=True)):
@@ -2037,10 +2038,19 @@ class ScopeLab(unittest.TestCase):
                 if anchor:
                     config = configs['expired' if stage == 'expired' else 'initial']
                     row['active'] = [anchor, config]
+                    source = {both: '/mnt2/anchor /mnt2/next-anchor', pins['anchor']: '/mnt2/anchor',
+                              pins['next-anchor']: '/mnt2/next-anchor'}[anchor]
+                    filename = 'expired' if stage == 'expired' else 'initial'
+                    resolver.append((f'# (set -e; cat {source} > /var/unbound/scope/anchor; '
+                                     f'cp /var/{filename}.conf /var/scope.conf; unbound-checkconf /var/scope.conf; '
+                                     'echo ACTIVE; sha256 -q /var/unbound/scope/anchor /var/scope.conf); '
+                                     'echo NV80_STATUS:$?').encode())
                     resolver.extend([b'unbound-checkconf: no errors in /var/scope.conf', b'ACTIVE',
                                      anchor.encode(), config.encode(), ok])
                     if stage == 'open':
-                        resolver.extend([b'# unbound -d -c /var/scope.conf >/var/start 2>&1 </dev/null & pid=$!', b'[3] 512', ok])
+                        resolver.extend([b'# unbound -d -c /var/scope.conf >/var/start 2>&1 </dev/null & pid=$!; '
+                                         b'sleep 2; kill -0 "$pid" || (cat /var/start; false); echo NV80_STATUS:$?',
+                                         b'[3] 512', ok])
                     else:
                         resolver.extend([reload, b'ok', ok])
                         log.append(b'notice: Restart of unbound 1.26.1.')
@@ -2048,11 +2058,18 @@ class ScopeLab(unittest.TestCase):
                                 b'info: start of service (unbound 1.26.1).'])
                     if stage in ('expired', 'stale'):
                         log.extend([failed]*6)
-                    log.append(b'info: service stopped (unbound 1.26.1).')
+                    log.extend([b'info: service stopped (unbound 1.26.1).',
+                                b'info: server stats for thread 0: 1 queries, 0 answers from cache, 1 recursions, '
+                                b'0 prefetch, 0 rejected by ip ratelimiting',
+                                b'info: server stats for thread 0: requestlist max 0 avg 0 exceeded 0 jostled 0',
+                                b'info: average recursion processing time 0.05 sec',
+                                b'info: histogram of recursion processing times',
+                                b'info: [25%]=0.04 median[50%]=0.05 [75%]=0.06',
+                                b'info: lower(secs) upper(secs) recursions', b'info:    0.032768    0.065536 1'])
                 if stage == 'open':
                     snapshot('cold')
                 for edge in (['start', 'end'] if stage == 'close' else ['start']):
-                    t = 100+i*10+(5 if edge == 'end' else 0)
+                    t = 100000100+i*10+(5 if edge == 'end' else 0)
                     row[edge+'_us'] = t
                     row['peer_'+edge] = [t-1, t+1]
                     resolver.extend([b'# kill -0 "$pid" && /root/client barrier; echo NV80_STATUS:$?',
@@ -2063,8 +2080,11 @@ class ScopeLab(unittest.TestCase):
                     snapshot(stage)
             log = [b'[100] unbound[512:0] '+l for l in log]
             pin = LAB.hashlib.sha256(b'\n'.join(log)+b'\n').hexdigest()
-            resolver.extend([b'# sleep 1; kill -TERM "$pid" && wait "$pid" && cat /var/start', *log, ok,
-                             b"# grep -Ei 'load0[12]|10[.]58[.][12][.]2|fd58:[12]::2' /var/start", pin.encode(), ok])
+            resolver.extend([b'# sleep 1; kill -TERM "$pid" && wait "$pid" && cat /var/start; echo NV80_STATUS:$?',
+                             *log, ok,
+                             b"# grep -Ei 'load0[12]|10[.]58[.][12][.]2|fd58:[12]::2' /var/start >/dev/null; "
+                             b'test "$?" = 1 && test -s /var/start && sha256 -q /var/start; echo NV80_STATUS:$?',
+                             pin.encode(), ok])
             report = dict(inputs=pins, configs=configs, overlap_sha256=both, resolver_logs={'udp4': pin},
                           observations=rows, console_sha256={}, cache=cache)
 
@@ -2076,13 +2096,30 @@ class ScopeLab(unittest.TestCase):
                 LAB.check_privacy_trust(work, report)
 
             replay(resolver, peer)
+            for old, new in [(b'/mnt2/next-anchor', b'/mnt2/anchor'), (b'expired.conf', b'initial.conf'),
+                             (b'kill -0 "$pid" ||', b'kill -0 "$other" ||'), (b'dump_cache', b'load_cache'),
+                             (b'wait "$pid"', b'wait "$other"'), (b'test -s', b'test -f')]:
+                with self.subTest(old=old), self.assertRaises(ValueError):
+                    replay([l.replace(old, new) if l.startswith(b'# ') else l for l in resolver], peer)
+            with self.assertRaisesRegex(ValueError, 'unexpected privacy resolver command'):
+                replay(resolver+[b'# unbound-control -c /var/scope.conf flush_zone .', ok], peer)
+            samples = [[100] for _ in LAB.TRUST_ANCHORS]
+            self.assertEqual(LAB.privacy_log(log, b'512', samples), pin)
+            for altered in (log[:-1], log+[b'[100] unbound[512:0] info: unrelated.example. A IN'],
+                            [l.replace(b'1 queries', b'2 queries') for l in log],
+                            log[:-1]+[log[-1][:-1]+b'2'], log[:-1]+[log[-1].replace(b'[100]', b'[99]')]):
+                with self.assertRaises(ValueError):
+                    LAB.privacy_log(altered, b'512', samples)
+            for stamps in ([99], [101], [100, 101, 100], []):
+                with self.assertRaisesRegex(ValueError, 'outside logged'):
+                    LAB.privacy_log(log, b'512', [stamps]+samples[1:])
             swapped = resolver.copy()
             a, b = swapped.index(b'open'), swapped.index(b'deny-warm')
             swapped[a], swapped[b] = swapped[b], swapped[a]
             with self.assertRaisesRegex(ValueError, 'sequence'):
                 replay(swapped, peer)
             for value in (b'CACHE_BEGIN', b'EOF', b'cold', reload, b'ok', b'ACTIVE', b'[3] 512', b'+ [ no = no ]', both.encode(), pin.encode(),
-                          b'BARRIER 150', log[0], b'[100] unbound[512:0] '+failed):
+                          b'BARRIER 100000150', log[0], b'[100] unbound[512:0] '+failed):
                 bad = resolver.copy()
                 bad.remove(value)
                 with self.subTest(value=value), self.assertRaises(ValueError):
@@ -2091,7 +2128,7 @@ class ScopeLab(unittest.TestCase):
                 replay(resolver, peer[:1]+[pins['next.zone'].encode()]+peer[2:])
             for text in (b'LOAD01', b'10.58.1.2', b'fd58:2::2'):
                 with self.assertRaisesRegex(ValueError, 'client data'):
-                    LAB.privacy_log(log+[b'[100] unbound[512:0] info: '+text], b'512')
+                    LAB.privacy_log(log+[b'[100] unbound[512:0] info: '+text], b'512', samples)
             (work / 'data/next.zone').write_bytes(zone.replace(b'20261227135752', clock))
             pins['next.zone'] = LAB.digest(work / 'data/next.zone')
             with self.assertRaisesRegex(ValueError, 'does not expire'):
