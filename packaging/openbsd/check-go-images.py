@@ -21,11 +21,11 @@ ROLES = {
     "libexec/nomvium-commission": None,
     "sbin/nomvium-admin": None,
 }
-# The resolver owner ships with the guarded-startup appliance. Select the
-# reviewed role from the source inventory, never from files found in staging.
-OWNER = "libexec/nomvium-resolver-owner"
-if OWNER in Path(__file__).with_name("PLIST").read_text().splitlines():
-    ROLES[OWNER] = None
+# Select the reviewed appliance roles from source, never from staging.
+inventory = Path(__file__).with_name("PLIST").read_text().splitlines()
+for member in ("libexec/nomvium-resolver-owner", "libexec/nomvium-setup"):
+    if member in inventory:
+        ROLES[member] = None
 
 TARGETS = {"amd64": (62, "GOAMD64", "v1"), "arm64": (183, "GOARM64", "v8.0")}
 

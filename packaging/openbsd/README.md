@@ -88,8 +88,8 @@ This detects accidental substitutions in a trusted private build. Embedded
 metadata can be copied or forged. The check supplies no artifact authentication,
 C entry or NSD validation, loader evidence or installed qualification.
 
-When the source inventory includes the resolver owner, the same checks
-require its untagged command. The compile-only build also checks each image
+When the source inventory includes the resolver owner or setup command,
+require each listed command to be untagged. The compile-only build also checks each image
 before reusing the temporary output path.
 
 Run `make package-openbsd-go-check` for the compile-only check included in
