@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: BSD-3-Clause
+import runpy
+import unittest
+from pathlib import Path
+
+LAB = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'filter-lab.py'))
+
+
+class FilterLabTests(unittest.TestCase):
+    def test_only_clone_persists(self):
+        root = Path('/private/tmp/fixture')
+        for cold in (True, False):
+            args = LAB['arguments'](root, root, cold)
+            self.assertEqual(args[args.index('-nic') + 1], 'none')
+            self.assertNotIn('-netdev', args)
+            drives = [args[i+1] for i, arg in enumerate(args) if arg == '-drive']
+            self.assertEqual(len(drives), 1 if cold else 2)
+            self.assertEqual(drives[0], f'file={root}/disk.raw,format=raw,if=none,id=target')
+            if not cold:
+                self.assertIn('readonly=on', drives[1])
+
+    def test_cold_requires_rejection_guard_and_exact_answers(self):
+        def row(port, name, status, answer=''):
+            return f'NV_QUERY {port} {name}\n;; status: {status},\n{answer}\nNV_END\n'
+        data = ('NV_FILES_OK\nNV_REFUSED\n' +
+                row(15455, 'ads', 'NOERROR', 'ads.lab.example. 60 IN A 192.0.2.10') +
+                row(15353, 'ads', 'REFUSED') + 'NV_RELOAD_REFUSED\n' +
+                row(15353, 'except', 'REFUSED') + row(15353, 'ads', 'NXDOMAIN') +
+                row(15353, 'except', 'NOERROR', 'except.lab.example. 60 IN A 192.0.2.11') +
+                row(15353, 'private', 'NOERROR', 'private.lab.example. 60 IN A 192.0.2.12') +
+                'NV_STOPPED\n')
+        check = LAB['observations']
+        self.assertEqual(len(check(data.encode(), True)), 6)
+        for before, after in [('NV_RELOAD_REFUSED', ''), ('NV_STOPPED', ''),
+                              ('REFUSED', 'SERVFAIL'), ('NXDOMAIN', 'NOERROR'),
+                              ('192.0.2.11', '192.0.2.12'), ('15455', '15353'),
+                              ('NV_END', 'NV_END\nNV_END')]:
+            with self.subTest(before=before), self.assertRaises(ValueError):
+                check(data.replace(before, after, 1).encode(), True)

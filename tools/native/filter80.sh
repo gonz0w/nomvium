@@ -1,0 +1,127 @@
+#!/bin/sh
+# SPDX-License-Identifier: BSD-3-Clause
+# Only in the NIC-free single-user clone. Never start an installed service.
+set -eu
+PATH=/bin:/sbin:/usr/bin:/usr/sbin
+export PATH
+[ "$(uname -srm)" = 'OpenBSD 8.0 amd64' ]
+[ "$(id -u)" = 0 ]
+links=$(ifconfig -l)
+for link in $links; do case "$link" in lo0|enc0|pflog0|pfsync0) ;; *) exit 1 ;; esac; done
+umask 022
+dir=/var/unbound/nomvium
+bin=/usr/local/libexec
+cd /root
+case "$1" in
+install)
+    mkdir "$dir" /var/nsd/filter-lab
+    mkdir -p "$bin"
+    for file in nomvium-publication-enroll nomvium-resolver-owner; do
+        [ ! -e "$bin/$file" ]
+        install -m 0555 "/mnt2/$file" "$bin/$file"
+    done
+    install -m 0644 /mnt2/filter-a.rpz "$dir/filter-a.rpz"
+    install -m 0600 /mnt2/filter.catalog /root/filter.catalog
+    install -m 0644 /mnt2/guard.conf /root/guard.conf
+    cat > /root/lab.conf <<'NSD'
+server:
+    ip-address: 127.0.0.1
+    port: 15455
+    username: "_nsd"
+    chroot: ""
+    zonesdir: "/var/nsd/filter-lab"
+    pidfile: "/var/nsd/filter-lab/nsd.pid"
+    logfile: "/var/nsd/filter-lab/nsd.log"
+    zonelistfile: "/var/nsd/filter-lab/zone.list"
+    xfrdfile: "/var/nsd/filter-lab/xfrd.state"
+    xfrdir: "/var/nsd/filter-lab"
+remote-control:
+    control-enable: no
+zone:
+    name: "lab.example."
+    zonefile: "lab.zone"
+NSD
+    cat > /var/nsd/filter-lab/lab.zone <<'ZONE'
+$ORIGIN lab.example.
+$TTL 60
+@ IN SOA ns hostmaster ( 1 60 60 86400 60 )
+@ IN NS ns
+ns IN A 192.0.2.53
+ads IN A 192.0.2.10
+except IN A 192.0.2.11
+private IN A 192.0.2.12
+ZONE
+    chown _nsd:_nsd /var/nsd/filter-lab
+    sync
+    ;;
+cold) [ ! -e /mnt2/filter80.sh ] ;;
+*) exit 64 ;;
+esac
+sha256 -c /root/fixture.sha256
+echo NV_FILES_OK
+if "$bin/nomvium-publication-enroll" --filter-seed; then exit 1; else [ "$?" = 77 ]; fi
+if "$bin/nomvium-publication-enroll" --filter; then exit 1; else [ "$?" = 77 ]; fi
+if "$bin/nomvium-resolver-owner" 2>/root/owner.err; then exit 1; else [ "$?" = 1 ]; fi
+grep -qx 'publisher native launch, resource and reload-settlement qualification unavailable' /root/owner.err
+[ ! -e /var/db/nomvium-filter/filter.state ]
+echo NV_REFUSED
+ifconfig lo0 inet 127.0.0.1/8
+nsd-checkconf /root/lab.conf
+unbound-checkconf /root/guard.conf
+nsd -d -c /root/lab.conf >/root/auth.log 2>&1 &
+auth=$!
+sleep 2
+kill -0 "$auth"
+unbound -d -p -c /root/guard.conf >/root/resolver.log 2>&1 &
+resolver=$!
+control() {
+    unbound-control -c /root/guard.conf "$@"
+}
+i=0
+until control status >/dev/null 2>&1; do
+    i=$((i+1))
+    if [ "$i" -gt 20 ]; then
+        tail /root/auth.log /root/resolver.log
+        exit 1
+    fi
+    sleep 1
+done
+query() {
+    echo "NV_QUERY $1 $2"
+    dig +time=3 +tries=1 +noall +comments +answer @127.0.0.1 -p "$1" "$2.lab.example." A
+    echo NV_END
+}
+query 15455 ads
+query 15353 ads
+control local_zone . refuse
+control rpz_disable nomvium-rpz-a.
+control rpz_disable nomvium-rpz-b.
+if [ "$1" = cold ]; then
+    # Invalid standby while the guard is held. Never alter the active file.
+    [ ! -e "$dir/filter-b.rpz" ]
+    printf 'invalid zone\n' > "$dir/filter-b.rpz"
+    if control auth_zone_reload nomvium-rpz-b. > /root/reload.log 2>&1; then exit 1; fi
+    cat /root/reload.log
+    grep -Ei 'error|fail' /root/reload.log >/dev/null
+    control status >/dev/null
+    echo NV_RELOAD_REFUSED
+    query 15353 except
+    rm "$dir/filter-b.rpz"
+fi
+control auth_zone_reload nomvium-rpz-a.
+control list_auth_zones > /root/zones
+cat /root/zones
+grep -Eq '^nomvium-rpz-a\.[[:space:]]serial 1([[:space:]]|$)' /root/zones
+control rpz_enable nomvium-rpz-a.
+control flush_requestlist
+control flush_zone .
+control local_zone_remove .
+query 15353 ads
+query 15353 except
+query 15353 private
+kill -TERM "$resolver" "$auth"
+wait "$resolver"
+wait "$auth"
+sha256 -c /root/fixture.sha256
+echo NV_STOPPED
+sync
