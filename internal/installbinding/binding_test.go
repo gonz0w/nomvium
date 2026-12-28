@@ -8,7 +8,7 @@ import (
 )
 
 func assignment() Assignment {
-	return Assignment{Digest{1}, Digest{2}, Digest{3}, Digest{4}, Digest{5}, Digest{6}, 7, 8}
+	return Assignment{Digest{1}, Digest{2}, Digest{3}, Digest{4}, Digest{5}, Digest{6}, 7, 8, false}
 }
 
 func TestBoundGrant(t *testing.T) {
@@ -87,5 +87,28 @@ func TestOneShot(t *testing.T) {
 	_, sign = Issuer(a)
 	if sign(Digest{}) != nil || sign(n) != nil {
 		t.Fatal("invalid attempt reused")
+	}
+}
+
+func TestStockWD0Binding(t *testing.T) {
+	a := assignment()
+	a.Device, a.Inode = 0, 2
+	if _, ok := a.message(Digest{1}); ok {
+		t.Fatal("clone accepted zero device")
+	}
+	a.StockWD0 = true
+	key, sign := Issuer(a)
+	if sign == nil {
+		t.Fatal("missing installer issuer")
+	}
+	n, check := Start(key, a)
+	if check == nil || !check(sign(n)) {
+		t.Fatal("stock root refused")
+	}
+	for _, pair := range [][2]uint64{{0, 0}, {0, 3}, {1, 2}, {42, 2}} {
+		a.Device, a.Inode = pair[0], pair[1]
+		if _, ok := a.message(Digest{1}); ok {
+			t.Fatal("wrong installer target")
+		}
 	}
 }

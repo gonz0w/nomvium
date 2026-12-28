@@ -82,3 +82,69 @@ func TestControllerIssue(t *testing.T) {
 		})
 	}
 }
+
+func TestStockController(t *testing.T) {
+	data, e := fixture()
+	if e != nil {
+		t.Fatal(e)
+	}
+	for _, fault := range []string{"valid", "other-launch", "other-disk", "other-inode"} {
+		t.Run(fault, func(t *testing.T) {
+			in, send := io.Pipe()
+			recv, out := io.Pipe()
+			defer recv.Close()
+			defer send.Close()
+			done := make(chan bool, 1)
+			go func() { defer in.Close(); defer out.Close(); done <- issueProfile(in, out, true) }()
+			launch := make([]byte, 32)
+			if _, e := io.ReadFull(recv, launch); e != nil {
+				t.Fatal(e)
+			}
+			a := installbinding.Assignment{StockWD0: true, Inode: 2, Instance: sha256.Sum256(launch), Kernel: installbinding.Digest{1}, Setup: installbinding.Digest{2}, Launcher: installbinding.Digest{3}, Catalog: sha256.Sum256([]byte(data["filter.catalog"])), RPZ: sha256.Sum256([]byte(data["filter-a.rpz"]))}
+			var header bytes.Buffer
+			for _, p := range []installbinding.Digest{a.Instance, a.Kernel, a.Setup, a.Launcher} {
+				header.Write(p[:])
+			}
+			header.Write(make([]byte, 16))
+			b := header.Bytes()
+			b[143] = 2
+			switch fault {
+			case "other-launch":
+				b[0] ^= 1
+			case "other-disk":
+				b[135] = 1
+			case "other-inode":
+				b[143] = 3
+			}
+			if _, e := send.Write(b); e != nil {
+				t.Fatal(e)
+			}
+			if fault != "valid" {
+				send.Close()
+				reply, e := io.ReadAll(recv)
+				if e != nil || len(reply) != 0 || <-done {
+					t.Fatal("unexpected proof")
+				}
+				return
+			}
+			endpoint := installbinding.Digest{4}
+			nonce, check := installbinding.LaunchChallenge(launch, a, endpoint)
+			if _, e := send.Write(append(endpoint[:], nonce[:]...)); e != nil {
+				t.Fatal(e)
+			}
+			var proof [96]byte
+			if _, e := io.ReadFull(recv, proof[:]); e != nil || !check(proof[64:], proof[:64]) {
+				t.Fatal("bad launch proof")
+			}
+			n, verify := installbinding.Start(proof[64:], a)
+			if _, e := send.Write(n[:]); e != nil {
+				t.Fatal(e)
+			}
+			send.Close()
+			sig, e := io.ReadAll(recv)
+			if e != nil || !verify(sig) || !<-done {
+				t.Fatal("bad confirmation")
+			}
+		})
+	}
+}

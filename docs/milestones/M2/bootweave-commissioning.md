@@ -237,3 +237,39 @@ The opt-in [stock relay component](../../testing/filter80.md#stock-relay-compone
 tests the cooperating parent using the generic Bootweave research profile.
 The default installer still starts with G. The component fixture supplies
 neither the ramdisk's real target custody nor the installed service owner.
+
+## Original installer custody experiment
+
+Use only the separately tagged OpenBSD amd64 research member
+`nomvium-lab-consumer`, selected by the signed lab site. The production
+setup member and installed qualifications remain unchanged. Require the
+actual opt-in stock supervisor, original install.site, RAMDISK_CD, the
+confirmed blank wd0 and no other writable drive. A fresh build pins one
+public launch key. The controller keeps the private half in memory for
+one attempt. Losing it ends the attempt.
+
+The public boot ISO system area carries three untrusted measurements in
+its first sector. These are the prepared boot ramdisk, synthetic catalog
+and synthetic RPZ digests. All remaining bytes in the sector must be zero.
+The host verifies the boot media and payload readback before launch. It
+measures the package member and hook independently and recompiles both
+synthetic inputs. The controller signs those measurements with the
+instance (digest of the one-use launch key), endpoint commitment and
+consumer challenge. Its separate proof domain requires device zero and
+inode two, the OpenBSD amd64 wd0a FFS root. Clone assignments still reject
+device zero. Neither the selector nor the system area establishes trust.
+
+After verifying both proofs, require G and the single root descriptor T
+on the original socket. OpenBSD MAKEDEV all omits cd2. Under the held
+root, exclusively create the fixed temporary raw cd2c node in /dev for
+one read, using the measured platform's character major 15 and minor 130.
+The third medium is read-only and contains only the fixed synthetic
+fixture. Check its instance, bounded lengths, exact data digests and
+zero padding. Retire the node and recheck custody before reporting the
+observation. No site files, verifier or service configuration are placed.
+
+The research member must exit 77 without C. A grant and a successful
+read cannot attest to account enrollment, publication or filter preparation.
+Require the supervisor's incomplete outcome, preserve the partial disk
+and never boot it. Record the separate target kernel measurement when
+available. The production path still needs the acceptance tests above.

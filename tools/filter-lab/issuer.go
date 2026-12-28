@@ -12,6 +12,10 @@ import (
 // The host supplies measurements of its own run over private pipes. Derive
 // the two site digests from successful compiler output, never guest claims.
 func issue(in io.Reader, out io.Writer) bool {
+	return issueProfile(in, out, false)
+}
+
+func issueProfile(in io.Reader, out io.Writer, stock bool) bool {
 	launch, authorize := installbinding.LaunchIssuer()
 	if authorize == nil {
 		return false
@@ -27,6 +31,12 @@ func issue(in io.Reader, out io.Writer) bool {
 	}
 	if binary.Read(in, binary.BigEndian, &a.Device) != nil || binary.Read(in, binary.BigEndian, &a.Inode) != nil {
 		return false
+	}
+	if stock {
+		if a.Device != 0 || a.Inode != 2 || a.Instance != sha256.Sum256(launch) {
+			return false
+		}
+		a.StockWD0 = true
 	}
 	data, err := fixture()
 	if err != nil {

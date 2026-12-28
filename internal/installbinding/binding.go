@@ -16,14 +16,23 @@ type Digest = [sha256.Size]byte
 type Assignment struct {
 	Instance, Kernel, Setup, Launcher, Catalog, RPZ Digest
 	Device, Inode                                   uint64
+	StockWD0                                        bool
 }
 
 func (a Assignment) message(nonce Digest) ([]byte, bool) {
-	if a.Device == 0 || a.Inode == 0 {
+	domain := "nomvium/bootweave/filter-lab/1\x00"
+	// OpenBSD amd64 wd0a has major and minor zero. This separate
+	// experiment requires the exact FFS root, never a wildcard.
+	if a.StockWD0 {
+		if a.Device != 0 || a.Inode != 2 {
+			return nil, false
+		}
+		domain = "nomvium/bootweave/stock-wd0-lab/1\x00"
+	} else if a.Device == 0 || a.Inode == 0 {
 		return nil, false
 	}
 	h := sha256.New()
-	h.Write([]byte("nomvium/bootweave/filter-lab/1\x00"))
+	h.Write([]byte(domain))
 	for _, d := range [...]Digest{a.Instance, a.Kernel, a.Setup, a.Launcher, a.Catalog, a.RPZ, nonce} {
 		if d == (Digest{}) {
 			return nil, false

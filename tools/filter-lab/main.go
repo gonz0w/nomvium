@@ -48,6 +48,12 @@ rpz:
 }
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "issue-stock" {
+		if !issueProfile(os.Stdin, os.Stdout, true) {
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) == 2 && os.Args[1] == "issue" {
 		if !issue(os.Stdin, os.Stdout) {
 			os.Exit(1)
