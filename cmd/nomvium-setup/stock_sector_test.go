@@ -6,6 +6,7 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/binary"
+	"io"
 	"testing"
 
 	"github.com/gonz0w/nomvium/internal/installbinding"
@@ -77,5 +78,40 @@ func TestStockSector(t *testing.T) {
 	b[32] = 255
 	if matchesSite(&b, a) {
 		t.Fatal("oversize accepted")
+	}
+}
+
+func TestStockOpticalTransfers(t *testing.T) {
+	for _, tc := range []struct {
+		size, lose, short, fail, calls int
+		ok                             bool
+	}{
+		{2048, 0, 0, 0, 1, true}, {4096, 0, 0, 0, 2, true},
+		{4095, 0, 0, 0, 0, false}, {6144, 0, 0, 0, 0, false},
+		{4096, 1, 0, 0, 0, false}, {4096, 2, 0, 0, 1, false},
+		{4096, 0, 1, 0, 1, false}, {4096, 0, 2, 0, 2, false},
+		{4096, 0, 0, 1, 1, false}, {4096, 0, 0, 2, 2, false},
+	} {
+		dst := make([]byte, tc.size)
+		calls, checks := 0, 0
+		ok := readOpticalSectors(dst, func() bool {
+			checks++
+			return checks != tc.lose
+		}, func(b []byte) (int, error) {
+			calls++
+			if len(b) != 2048 || cap(b) != 2048 || calls > tc.calls || &b[0] != &dst[(calls-1)*2048] {
+				t.Fatalf("unexpected optical transfer %d for %+v", calls, tc)
+			}
+			if calls == tc.short {
+				return 2047, nil
+			}
+			if calls == tc.fail {
+				return 2048, io.EOF
+			}
+			return 2048, nil
+		})
+		if calls != tc.calls || ok != tc.ok {
+			t.Fatalf("%+v: calls=%d ok=%v", tc, calls, ok)
+		}
 	}
 }

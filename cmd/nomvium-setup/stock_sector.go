@@ -31,3 +31,21 @@ func readStockSite(a installbinding.Assignment, read func(string, int, *[2048]by
 		report("NV_STOCK_SITE_MATCHED\n") && current() &&
 		report("NV_STOCK_SITE_OBSERVED\n")
 }
+
+// Keep the same descriptor and advance by one raw CD sector per read.
+// A combined 4096-byte request timed out on the lab ATAPI device.
+func readOpticalSectors(dst []byte, current func() bool, read func([]byte) (int, error)) bool {
+	if len(dst) != 2048 && len(dst) != 4096 {
+		return false
+	}
+	for off := 0; off < len(dst); off += 2048 {
+		if !current() {
+			return false
+		}
+		n, err := read(dst[off : off+2048 : off+2048])
+		if err != nil || n != 2048 {
+			return false
+		}
+	}
+	return true
+}

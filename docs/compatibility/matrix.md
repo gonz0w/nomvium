@@ -1311,3 +1311,8 @@ verified ramdisk space, console settings, the existing optical device and
 the synthetic site under the held grant. The interactive lab image lacks
 upgrade and autoinstall. Enrollment, unattended product startup and recovery
 remain open.
+
+On OpenBSD 8.0 amd64 the [protected management attempt](../testing/filter80.md#protected-management-attempt-at-67a16a7)
+reached the held target, then cd2 timed out twice and RAMDISK_CD panicked.
+No management enrollment was observed. The smaller transfer change needs
+native qualification on fresh media and a fresh target.

@@ -800,3 +800,35 @@ duplicate input ISOs and seven duplicate staging files were retired
 (2,258,583,552 allocated bytes). Filesystem sharing can make actual
 free-space changes smaller. Keep full allocation headroom for the sparse
 disk until a smaller native layout has been tested.
+
+### Protected management attempt at 67a16a7
+
+The offline OpenBSD 8.0 amd64 build used Bootweave c36a475b and a fresh
+one-use controller. Verified the signed lab package, setup and nonroot
+enrollment member, then read back the installer ISO. Retired the two
+builder copies and redundant staging after teardown. A sparse 14 GiB
+target fit the original 42 GB aggregate budget with 26,360,315,904 bytes
+allocated and a 15.4 GB peak allowance. The guest had only wd0, two
+read-only installer attachments and a private synthetic cd2. No NIC,
+SSH or X. Assigned 7,565 MiB to /usr and 3,072 MiB to /usr/obj.
+
+The installer relinked the kernel and reached NV_STOCK_TARGET_HELD
+after the one-use exchange. Two cd2 ATAPI timeouts reported 4,096 bytes
+and zero skipped. After downgrade to PIO mode 4 the kernel panicked
+with trap type 4. Disk sync gave up. The supervisor reaped QEMU and
+verified teardown. This was an unclean stop. The target remains held
+without boot, repair or retry (2,409,611,264 allocated bytes). Rechecked
+the media and target hashes and ordered console markers. No site read
+confirmation or management phase was observed. No completion, startup,
+DNS or recovery result.
+
+| SHA-256 | Artifact |
+| --- | --- |
+| `2adceb3c1b0b0a2cf9e4755205d4226a036a7c1f17ce07fc47275b6eef4e6b33` | Signed lab package |
+| `38b6f3715b55df861244b6bbcf6885ddc03783e45d8946931d0d3f1dbf3a3dcb` | Installer ISO |
+| `97a504dfa3c0c7c794b4757a3de1b007771d50a2c37c7150f567d26b80dad994` | Failed installation receipt |
+| `c63877f3782df60ff92ec54cb9b27f9136f5b1e6af09465017ea84a0fc7e5649` | Held wd0 |
+
+The follow-up source requests two sequential 2,048-byte reads through
+one checked descriptor. Tests cover request sizes, offsets, lost custody,
+short transfers and errors. The panic's cause remains unconfirmed.

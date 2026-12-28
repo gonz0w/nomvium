@@ -314,7 +314,9 @@ the public anchor and the sector digest. Build the separate nonroot
 member first. Embed its digest and the sector digest in the root lab
 member so that both original proofs bind the measurements through the
 setup hash. Verify the signed package and both members before launch.
-Read both sectors together only after G/T. Require canonical data,
+Read both sectors on one descriptor only after G/T. Request exactly
+2,048 bytes per read and recheck custody before each request. Refuse
+short reads and errors without retry. Require canonical data,
 matching identity, zone, provenance, instance, lengths and padding before
 any placement. No input filenames or policy selectors come from the guest.
 
