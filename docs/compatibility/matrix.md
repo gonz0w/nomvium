@@ -1302,5 +1302,9 @@ scheduled DNS checks. No installed commissioning or serving claim follows.
 The [626ac62 stock relay result](../testing/filter80.md#stock-relay-result-at-626ac62)
 passed the C commissioning exchange with a held clone root and a signed
 test consumer. Two media-free lab boots preserved both fixture ledgers.
-The Bootweave aggregate remains incomplete. Installed enrollment, normal
-service startup and interrupted-state repair remain unqualified.
+The [original installer experiment](../testing/filter80.md#original-installer-experiment-at-f6ec0d5)
+records a profile-specific native Bootweave verification pass and 54
+signal fixture failures on another profile. The real installer reached
+the held target after the original proof. Ramdisk space ran out and site
+observation was unconfirmed. The existing optical node change awaits
+native retest. Enrollment, unattended startup and recovery remain open.

@@ -55,7 +55,7 @@ func labMeasure(path string, limit int64) (installbinding.Digest, error) {
 func optical(path string, dev int, sector *[2048]byte) bool {
 	var st syscall.Stat_t
 	if syscall.Lstat(path, &st) != nil || st.Mode&syscall.S_IFMT != syscall.S_IFCHR ||
-		st.Uid != 0 || st.Mode&0022 != 0 || int(st.Rdev) != dev {
+		st.Uid != 0 || st.Nlink != 1 || st.Mode&0022 != 0 || int(st.Rdev) != dev {
 		return false
 	}
 	fd, e := syscall.Open(path, syscall.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0)
@@ -63,7 +63,8 @@ func optical(path string, dev int, sector *[2048]byte) bool {
 		return false
 	}
 	var held syscall.Stat_t
-	if syscall.Fstat(fd, &held) != nil || st.Dev != held.Dev || st.Ino != held.Ino || st.Rdev != held.Rdev {
+	if syscall.Fstat(fd, &held) != nil || st.Dev != held.Dev || st.Ino != held.Ino || st.Rdev != held.Rdev ||
+		st.Mode != held.Mode || st.Uid != held.Uid || st.Nlink != held.Nlink {
 		_ = syscall.Close(fd)
 		return false
 	}
@@ -116,22 +117,16 @@ func stockMarker(until time.Time, marker string) bool {
 	return console.close() == nil && e == nil && n == len(marker)
 }
 
-// MAKEDEV all omits cd2. Only after the real target grant create a
-// private character node, then retire it before recording the observation.
+// The installed MAKEDEV inventory already includes rcd2c. Never create
+// or remove device nodes when observing the synthetic site.
 func (p *stockProbe) placeAndRetire(root *os.File, until time.Time) error {
-	const node = "/dev/nomvium-lab-cd2"
-	const dev = 15<<8 | 2*64 + 2
 	var dir syscall.Stat_t
 	if !sameRoot(root) || !p.current(p.channel) || !time.Now().Before(until) ||
 		!stockMarker(until, "NV_STOCK_TARGET_HELD\n") || syscall.Lstat("/dev", &dir) != nil || dir.Mode&syscall.S_IFMT != syscall.S_IFDIR ||
-		dir.Uid != 0 || dir.Mode&0022 != 0 || syscall.Mknod(node, syscall.S_IFCHR|0400, dev) != nil {
+		dir.Uid != 0 || dir.Mode&0022 != 0 {
 		return stopStock
 	}
-	var sector [2048]byte
-	ok := optical(node, dev, &sector)
-	var st syscall.Stat_t
-	if syscall.Lstat(node, &st) != nil || st.Mode&syscall.S_IFMT != syscall.S_IFCHR || st.Uid != 0 ||
-		st.Rdev != dev || st.Nlink != 1 || syscall.Unlink(node) != nil || !ok || !matchesSite(&sector, p.assignment) ||
+	if !readStockSite(p.assignment, optical) ||
 		!sameRoot(root) || !p.current(p.channel) || !time.Now().Before(until) {
 		return stopStock
 	}

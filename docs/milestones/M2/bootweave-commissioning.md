@@ -260,12 +260,13 @@ inode two, the OpenBSD amd64 wd0a FFS root. Clone assignments still reject
 device zero. Neither the selector nor the system area establishes trust.
 
 After verifying both proofs, require G and the single root descriptor T
-on the original socket. OpenBSD MAKEDEV all omits cd2. Under the held
-root, exclusively create the fixed temporary raw cd2c node in /dev for
-one read, using the measured platform's character major 15 and minor 130.
+on the original socket. The first installed target had a root-owned
+`/dev/rcd2c` character node with major 15 and minor 130. Require that
+existing node for one read under the held root. Refuse missing or
+mismatched nodes without creating or unlinking anything.
 The third medium is read-only and contains only the fixed synthetic
 fixture. Check its instance, bounded lengths, exact data digests and
-zero padding. Retire the node and recheck custody before reporting the
+zero padding. Close the descriptor and recheck custody before reporting the
 observation. No site files, verifier or service configuration are placed.
 
 The research member must exit 77 without C. A grant and a successful

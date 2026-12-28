@@ -613,3 +613,74 @@ clone, staged files and media were retired.
 This exercised a lab boot hook and component fixtures. Real installer
 custody, production account enrollment, unattended product services and
 repair of an interrupted ledger remain unqualified.
+
+## Original installer experiment at f6ec0d5
+
+Nomvium tree `c535d59a8b0ce37b436a2c85158b188db56a8d74` passed full
+host verification including 557 Python tests, both package architectures,
+focused race checks and tagged OpenBSD vet. The installed gates stayed
+closed. This experiment uses a separate installer-only lab member.
+
+Bootweave `c36a475b25be77452093d051419259f13fd1e27f` passed native
+make verify on OpenBSD 8.0 amd64 with the patched MP kernel, qemu64-v1,
+pc-i440fx-11.1, one vCPU, 1 GiB and single-thread TCG. Tooling 101, UI 13,
+storage 3, handoff 10, payload 48 and discovery 114. Storage, handoff and
+payload each skipped one host-only case. Secrets passed. The same patched
+builder with CPU max, two vCPUs, 4 GiB and default TCG had 54 SIGSEGV
+failures in the signal fixtures. The cause is unresolved. The rerun kept
+the same background launcher, binaries, source and sealed public corpus.
+Both logs were read back after shutdown. The passing log SHA-256 was
+`4be3a2e6be6bdb765c8302de58daf690b7bbed3d6ddb082d6c6ab36d0a27f04c`.
+
+The offline builder rejected a flattened input ISO. The corrected ISO
+preserved the directories and passed host and guest readback. A multiline
+console command interrupted the first packaging retry. After supervised
+teardown and automatic filesystem recovery, the builder verified and
+installed the previously measured signed dependency pair and removed its
+temporary anchor. The lab recipe used pkg_create with the native libc
+version and an exact dependency on nomvium-0.0.0. The site builder signed
+all three packages with a fresh disposable key and signed the companion
+separately. No release keys or live services were involved.
+
+The first framed export hit the console deadline. QEMU was reaped without
+a clean guest halt. Read-only recovery of the five public files matched
+the guest's entire 43,028,480-byte archive. ISO readback checked every
+file including the signed package, member, embedded pin and hook. Both
+temporary build disks were retired after checking the receipts and logs.
+
+| Measurement | SHA-256 |
+| --- | --- |
+| Public archive | `32b4484840710869bd59364ae6e8a2b226bee4a4c8f505afac2e37d751d8ae12` |
+| Signed lab package | `f7723b618e39208587cf85df647a5c386ad14696dc07ec52cc6291b5dad12113` |
+| Site archive | `132f1bbd12fdbe9b4a146871fbbddbc6a5a0241d782bddd24adb230c4debd894` |
+| BIOS installer ISO | `6303dc1db1f20d17cfd95bccf44a2417e50bbc0f4987c22eec948cfcd4e4bd14` |
+| Synthetic third optical input | `508eb8344d7fcc9b6e6952f95669d483a6efb3e68f93061fbc1ecd72571154a5` |
+| Installed hook | `7820c9d547660915598e8667b546d7b25bc71e1c59ad0280828c4e61847db213` |
+| Installed lab member | `2cdb8d0af59656aaf07215388f6f046b1e94b8aebae7819d71a7f8ecfd00c500` |
+| Relinked kernel | `03313a27efcb767f6141ecb61913111f2fb779ec9a023b7cafb26d66f996a896` |
+| Installer receipt | `a60d7ce1cda2e67a0859e17aeb7e8d814311f7687ac7a8796761c45cea0c98e9` |
+
+### Partial installation only
+
+The confirmed blank 16 GiB wd0 was the sole writable disk. The controller
+checked both identical read-only ISO drives and the synthetic input.
+No NIC, SSH or X. Installer CPU max, two vCPUs, 2 GiB. Whole disk MBR
+with /usr and /usr/obj exchanged. After timezone selection the ramdisk
+reported a failed sed write. At inspection rd0a had four 512-byte blocks
+free. The installed root had 123,042 KiB available and /usr had 6,120,340.
+Kernel relinking completed and the installed kernel passed its checksum.
+
+The three package registrations, attempt directory and installed member
+and hook hashes were present. The single-use controller answered both
+challenges and the consumer reported `NV_STOCK_TARGET_HELD` after G/T.
+There was no `NV_STOCK_SITE_OBSERVED` or C. The supervisor reported
+incomplete commissioning. The temporary device was absent on inspection.
+The target already had a root-owned raw /dev/rcd2c (15, 130). The follow-up
+source uses that existing node. This corrects the inventory assumption.
+The failed step between markers is unknown and the change needs a fresh
+native run. Resolve the ramdisk capacity failure before qualification.
+
+Clean halt, verified teardown and unchanged read-only media. The partial
+target remains held without retry or boot. No account enrollment, installed
+service startup, reboot DNS checks or product recovery were attempted.
+The fixture boots above cannot supply those results.
