@@ -568,3 +568,48 @@ The 179728-byte static probe measured
 `5a0d88108ff44ac05986a98eae8bbb358529d7437ea92e76bb94650b3964cc37`.
 This is a private lab input. A rebuild requires independent measurement
 and review before changing the pin.
+
+### Stock relay result at 626ac62
+
+On OpenBSD 8.0 amd64, the offline builder produced the same probe digest
+twice. The controller verified the 44 exported blocks, size and whole
+digest after a supervised halt. Independent review matched the retained
+binary and adapter to both pins. The private builder report measured
+`e45da4b2ed35228672cd649d359491f5b10d99a5e947f7b09880cb79ee14b752`.
+
+Bootweave's native tooling suite passed 101 tests including the relay and
+default stock matrix. The aggregate remains incomplete. An earlier
+inspector timed out and a later VM expired during test-plan. Automatic
+filesystem recovery succeeded on the two disposable build copies. The
+clean rerun passed tooling, UI, storage, handoff and payload with three
+host-only skips. The retained log check then refused an interrupted store
+before the entire tests/ discovery, exit 125. Native secrets did not run.
+The empty unregistered log and untouched ledger were preserved with the
+private logs. The owner reaped the VM and the build copies were retired.
+No full Bootweave verification claim follows.
+
+Nomvium `make verify` passed on signed source
+`626ac628f5ae72b3616ce28a1aeb42ffd92e95b7`. A fresh offline clone with
+`LAB80_RELAY=1` and no native package disk used the signed disposable
+consumer package. The stock C parent committed the endpoint, the controller
+matched the held root, and the consumer authenticated the launch proof.
+The second challenge, single target grant, synthetic placement, completion
+reply, setup postcheck and child wait succeeded.
+
+The initial boot and two unattended media-free boots passed 5 + 7 + 7
+loopback DNS checks. Both restarts refused interrupted Loading and held the
+guard through standby reload rejection. The separate Clean fixture restored
+blocked NXDOMAIN, the exception and the private A answer. Both ledgers
+were unchanged. The last boot used the previous relink. All three console
+hashes and teardown records matched. The base stayed unchanged and the
+clone, staged files and media were retired.
+
+- Report SHA-256 `b3984d308f85ffe64f4f7a114b00078f3aac2f57c9303b8d0c6a0a61f2e6efb4`.
+- Assignment header SHA-256 `dd7b93bd3edbbdb67e5eec98d3d3462c95bd579da547e90604421d8c19e3026e`.
+- Relinked boot `597ce7fc3dc5e6f4b485d9bb5345286b0d6a6d709bd8405b326d22a82e6c6fe3`.
+- Loading `f974f4c216519a97e6edd4daba1a5c346efe188ab8d7c9d845464c4bfa529ea8`.
+- Clean `e6c89787065a1927f7a65b04ae0a3d760f6b6f699a4377b34aa1859232b0c53a`.
+
+This exercised a lab boot hook and component fixtures. Real installer
+custody, production account enrollment, unattended product services and
+repair of an interrupted ledger remain unqualified.

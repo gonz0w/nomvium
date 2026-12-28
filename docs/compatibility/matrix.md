@@ -1298,3 +1298,9 @@ passed launch and controller verification, synthetic placement, target
 acknowledgement and the stock hook postcheck under the test parent.
 Two media-free boots preserved both fixture ledgers and passed the
 scheduled DNS checks. No installed commissioning or serving claim follows.
+
+The [626ac62 stock relay result](../testing/filter80.md#stock-relay-result-at-626ac62)
+passed the C commissioning exchange with a held clone root and a signed
+test consumer. Two media-free lab boots preserved both fixture ledgers.
+The Bootweave aggregate remains incomplete. Installed enrollment, normal
+service startup and interrupted-state repair remain unqualified.
