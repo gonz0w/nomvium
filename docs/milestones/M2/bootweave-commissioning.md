@@ -274,3 +274,26 @@ read cannot attest to account enrollment, publication or filter preparation.
 Require the supervisor's incomplete outcome, preserve the partial disk
 and never boot it. Record the separate target kernel measurement when
 available. The production path still needs the acceptance tests above.
+
+### Interactive lab ramdisk and site checks
+
+Only on the mounted disposable copy, after Bootweave checks the original
+script and stages the overlay, run the [lab preparation helper](../../../tools/native/stock_ramdisk.py)
+with isolated native Python (`-I -B -S`) in /build/prep. Require the
+expected vnd0a mount, original script, patched child, opt-in supervisor
+and selector links. This offline ISO supports only interactive install.
+Remove the unused upgrade and autoinstall selectors and their original
+script from that copy. Keep /install pointing to the supervisor and
+preserve the measured child. Never edit the original bsd.rd or the
+target filesystem with this helper.
+
+Require at least 64 KiB of free blocks after assembly. This is a lab
+budget for the 22,997-byte console table and temporary files. Verify the
+re-embedded filesystem byte for byte. Check for write failures throughout
+installation and read back the installed console settings. The free-space
+check alone cannot qualify installation.
+
+On the original authenticated channel, report the held grant, one closed
+optical read, matching synthetic input and a final custody check in order.
+A missing marker leaves the corresponding observation unconfirmed. No
+marker grants enrollment or replaces the completion exchange.

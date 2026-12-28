@@ -22,7 +22,12 @@ func matchesSite(b *[2048]byte, a installbinding.Assignment) bool {
 }
 
 // OpenBSD 8.0 amd64 raw optical device, unit 2, partition c.
-func readStockSite(a installbinding.Assignment, read func(string, int, *[2048]byte) bool) bool {
+// Emit only fixed phase names. An unreported phase is never inferred
+// from process exit, a package registration or an earlier marker.
+func readStockSite(a installbinding.Assignment, read func(string, int, *[2048]byte) bool, current func() bool, report func(string) bool) bool {
 	var sector [2048]byte
-	return read("/dev/rcd2c", 15<<8|2*64+2, &sector) && matchesSite(&sector, a)
+	return current() && read("/dev/rcd2c", 15<<8|(2*64+2), &sector) &&
+		report("NV_STOCK_SITE_READ\n") && matchesSite(&sector, a) &&
+		report("NV_STOCK_SITE_MATCHED\n") && current() &&
+		report("NV_STOCK_SITE_OBSERVED\n")
 }

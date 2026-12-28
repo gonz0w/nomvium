@@ -6,8 +6,9 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/binary"
-	"github.com/gonz0w/nomvium/internal/installbinding"
 	"testing"
+
+	"github.com/gonz0w/nomvium/internal/installbinding"
 )
 
 func TestStockSector(t *testing.T) {
@@ -20,10 +21,27 @@ func TestStockSector(t *testing.T) {
 	if !matchesSite(&b, a) {
 		t.Fatal("valid site rejected")
 	}
+	const read = "NV_STOCK_SITE_READ\n"
+	const matched = read + "NV_STOCK_SITE_MATCHED\n"
+	const observed = matched + "NV_STOCK_SITE_OBSERVED\n"
 	for _, tc := range []struct {
-		ok, corrupt, want bool
-	}{{true, false, true}, {false, false, false}, {true, true, false}} {
-		calls := 0
+		name               string
+		failRead, corrupt  bool
+		loseAt, failMarker int
+		reads              int
+		trace              string
+	}{
+		{"valid", false, false, 0, 0, 1, observed},
+		{"no grant", false, false, 1, 0, 0, ""},
+		{"read refused", true, false, 0, 0, 1, ""},
+		{"corrupt", false, true, 0, 0, 1, read},
+		{"lost target", false, false, 2, 0, 1, matched},
+		{"first marker", false, false, 0, 1, 1, ""},
+		{"second marker", false, false, 0, 2, 1, read},
+		{"last marker", false, false, 0, 3, 1, matched},
+	} {
+		calls, checks, markers := 0, 0, 0
+		var trace string
 		got := readStockSite(a, func(path string, dev int, out *[2048]byte) bool {
 			calls++
 			if path != "/dev/rcd2c" || dev != (15<<8|130) {
@@ -33,10 +51,20 @@ func TestStockSector(t *testing.T) {
 			if tc.corrupt {
 				out[36] ^= 1
 			}
-			return tc.ok
+			return !tc.failRead
+		}, func() bool {
+			checks++
+			return checks != tc.loseAt
+		}, func(s string) bool {
+			markers++
+			if markers == tc.failMarker {
+				return false
+			}
+			trace += s
+			return true
 		})
-		if calls != 1 || got != tc.want {
-			t.Fatalf("case %+v: reads %d, result %v", tc, calls, got)
+		if calls != tc.reads || got != (tc.trace == observed) || trace != tc.trace {
+			t.Fatalf("%s: reads %d, result %v, trace %q", tc.name, calls, got, trace)
 		}
 	}
 	for i := range b {

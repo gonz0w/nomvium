@@ -126,11 +126,14 @@ func (p *stockProbe) placeAndRetire(root *os.File, until time.Time) error {
 		dir.Uid != 0 || dir.Mode&0022 != 0 {
 		return stopStock
 	}
-	if !readStockSite(p.assignment, optical) ||
-		!sameRoot(root) || !p.current(p.channel) || !time.Now().Before(until) {
+	current := func() bool {
+		return sameRoot(root) && p.current(p.channel) && time.Now().Before(until)
+	}
+	if !readStockSite(p.assignment, optical, current, func(marker string) bool {
+		return stockMarker(until, marker)
+	}) {
 		return stopStock
 	}
-	_ = stockMarker(until, "NV_STOCK_SITE_OBSERVED\n")
 	// Observation cannot substitute for generation-one enrollment. Never C.
 	return stopStock
 }
