@@ -832,3 +832,10 @@ DNS or recovery result.
 The follow-up source requests two sequential 2,048-byte reads through
 one checked descriptor. Tests cover request sizes, offsets, lost custody,
 short transfers and errors. The panic's cause remains unconfirmed.
+
+For the next separately authorized management experiment, expect
+`NV_STOCK_PUBLIC_MATCHED` after `NV_STOCK_TARGET_HELD` and before
+`NV_STOCK_SITE_READ`. The first match confirms the public sector only.
+If the trace ends there, the private read and descriptor close remain
+unconfirmed. Do not infer a timeout or retry from that prefix. Earlier
+images did not emit the intermediate marker.

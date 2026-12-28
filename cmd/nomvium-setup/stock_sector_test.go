@@ -94,6 +94,10 @@ func TestStockOpticalTransfers(t *testing.T) {
 	} {
 		dst := make([]byte, tc.size)
 		calls, checks := 0, 0
+		var gate func(*[2048]byte) bool
+		if tc.size == 4096 {
+			gate = func(*[2048]byte) bool { return true }
+		}
 		ok := readOpticalSectors(dst, func() bool {
 			checks++
 			return checks != tc.lose
@@ -109,9 +113,68 @@ func TestStockOpticalTransfers(t *testing.T) {
 				return 2048, io.EOF
 			}
 			return 2048, nil
-		})
+		}, gate)
 		if calls != tc.calls || ok != tc.ok {
 			t.Fatalf("%+v: calls=%d ok=%v", tc, calls, ok)
 		}
+	}
+}
+
+func TestStockPrivateReadRequiresPublicMatch(t *testing.T) {
+	a := installbinding.Assignment{Instance: installbinding.Digest{1}, Catalog: sha256.Sum256([]byte("cat")), RPZ: sha256.Sum256([]byte("zone"))}
+	for _, tc := range []struct {
+		name           string
+		reads, reports int
+	}{
+		{"valid", 2, 1}, {"wrong instance", 1, 0}, {"changed catalog", 1, 0},
+		{"changed RPZ", 1, 0}, {"padding", 1, 0}, {"missing gate", 0, 0},
+		{"marker failed", 1, 1}, {"lost during marker", 1, 1}, {"private read failed", 2, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var dst [4096]byte
+			reads, reports := 0, 0
+			held := true
+			gate := publicSiteGate(a, func(s string) bool {
+				if reads != 1 || s != "NV_STOCK_PUBLIC_MATCHED\n" {
+					t.Fatal("unexpected public observation")
+				}
+				reports++
+				held = tc.name != "lost during marker"
+				return tc.name != "marker failed"
+			})
+			if tc.name == "missing gate" {
+				gate = nil
+			}
+			ok := readOpticalSectors(dst[:], func() bool { return held }, func(b []byte) (int, error) {
+				reads++
+				if reads == 2 {
+					if reports != 1 || !held {
+						t.Fatal("premature private read")
+					}
+					if tc.name == "private read failed" {
+						return 0, io.EOF
+					}
+					return len(b), nil
+				}
+				copy(b, a.Instance[:])
+				binary.BigEndian.PutUint16(b[32:], 3)
+				binary.BigEndian.PutUint16(b[34:], 4)
+				copy(b[36:], "catzone")
+				switch tc.name {
+				case "wrong instance":
+					b[0]++
+				case "changed catalog":
+					b[36]++
+				case "changed RPZ":
+					b[39]++
+				case "padding":
+					b[2047]++
+				}
+				return len(b), nil
+			}, gate)
+			if ok != (tc.name == "valid") || reads != tc.reads || reports != tc.reports {
+				t.Fatalf("ok=%v reads=%d reports=%d", ok, reads, reports)
+			}
+		})
 	}
 }

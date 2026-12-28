@@ -34,11 +34,14 @@ func readStockSite(a installbinding.Assignment, read func(string, int, *[2048]by
 
 // Keep the same descriptor and advance by one raw CD sector per read.
 // A combined 4096-byte request timed out on the lab ATAPI device.
-func readOpticalSectors(dst []byte, current func() bool, read func([]byte) (int, error)) bool {
-	if len(dst) != 2048 && len(dst) != 4096 {
+func readOpticalSectors(dst []byte, current func() bool, read func([]byte) (int, error), siteGate func(*[2048]byte) bool) bool {
+	if (len(dst) != 2048 && len(dst) != 4096) || (len(dst) == 4096) != (siteGate != nil) {
 		return false
 	}
 	for off := 0; off < len(dst); off += 2048 {
+		if off == 2048 && (!current() || !siteGate((*[2048]byte)(dst))) {
+			return false
+		}
 		if !current() {
 			return false
 		}
@@ -48,4 +51,12 @@ func readOpticalSectors(dst []byte, current func() bool, read func([]byte) (int,
 		}
 	}
 	return true
+}
+
+// Check the public fixture before requesting any management bytes.
+// This intermediate observation cannot attest the second read or close.
+func publicSiteGate(a installbinding.Assignment, report func(string) bool) func(*[2048]byte) bool {
+	return func(public *[2048]byte) bool {
+		return matchesSite(public, a) && report("NV_STOCK_PUBLIC_MATCHED\n")
+	}
 }

@@ -1316,3 +1316,8 @@ On OpenBSD 8.0 amd64 the [protected management attempt](../testing/filter80.md#p
 reached the held target, then cd2 timed out twice and RAMDISK_CD panicked.
 No management enrollment was observed. The smaller transfer change needs
 native qualification on fresh media and a fresh target.
+
+The management lab source now checks the public sector before reading
+the private sector. Injected reads cover a mismatched fixture, failed
+console output and lost custody between sectors. The intermediate
+marker has no native result and confers no enrollment authority.

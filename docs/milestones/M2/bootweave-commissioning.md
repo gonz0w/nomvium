@@ -316,7 +316,11 @@ member so that both original proofs bind the measurements through the
 setup hash. Verify the signed package and both members before launch.
 Read both sectors on one descriptor only after G/T. Request exactly
 2,048 bytes per read and recheck custody before each request. Refuse
-short reads and errors without retry. Require canonical data,
+short reads and errors without retry. Before requesting the private
+sector, recheck custody and match the public instance, catalog, RPZ and
+padding. Require the fixed `NV_STOCK_PUBLIC_MATCHED` marker and check
+custody again. Keep the existing site checks after both reads and close.
+Require canonical data,
 matching identity, zone, provenance, instance, lengths and padding before
 any placement. No input filenames or policy selectors come from the guest.
 
