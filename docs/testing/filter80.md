@@ -1057,3 +1057,23 @@ included both tool roots and retained logs. Before restart it counted
 This result covers a synthetic seed and manual guarded startup only.
 Automatic service startup, interrupted-load recovery on this disk, feed
 refresh, LAN/VPN operation and acceptance of #71 and #177 remain open.
+
+### Automatic guarded startup procedure
+
+For the [automatic lab profile](../milestones/M2/bootweave-commissioning.md#automatic-guarded-dns-experiment)
+repeat the fresh continuous installation with the explicit `automatic`
+builder argument. Require the original supervisor checks. Before halt,
+record the kernel, Prepared ledger, root-only startup manifest, driver
+and rc.local measurements. Compare the manifest with the independently
+measured package members, configuration, catalog, both RPZ copies and
+the two scripts. Do not boot a partial installation.
+
+For each of three lifetimes verify the prior teardown and disk hash,
+attach only that wd0 with no NIC, then resume without any serial input.
+Require the login prompt, a single successful automatic frame and a
+clean halt. Pass the frame contents and the previous kernel, manifest
+and ledger hashes to the automatic serving checks. Check every answer,
+including the repeated blocked query after relink. Require fresh kernel
+continuity and the first Clean digest on both restarts. Stop on failure.
+The automatic profile is a bounded lab service. Its observer ends the
+run after testing. Never enable this halt path on a deployed system.

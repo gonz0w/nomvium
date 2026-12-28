@@ -280,3 +280,7 @@ The [continuous disposable handoff experiment](../M2/bootweave-commissioning.md#
 defines the separate lab outcome, design and acceptance checks for one
 held installation through media-free guarded loading. Installed admission
 and all production qualification requirements remain unchanged.
+
+The [automatic guarded DNS experiment](../M2/bootweave-commissioning.md#automatic-guarded-dns-experiment)
+adds default multi-user startup and two cold restarts to this isolated
+profile, with independent console and kernel continuity checks.

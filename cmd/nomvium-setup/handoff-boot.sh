@@ -1,6 +1,6 @@
 #!/bin/sh
 # SPDX-License-Identifier: BSD-3-Clause
-# Manual single-user lab run after a confirmed installation, media removed.
+# Lab only, after a confirmed installation with media removed.
 set -eu
 PATH=/bin:/sbin:/usr/bin:/usr/sbin
 export PATH
@@ -10,11 +10,19 @@ umask 022
 [ "$(mount | awk '$3=="/"{print $1}')" = /dev/wd0a ]
 ifconfig -a > /root/handoff.interfaces
 awk '/^[^[:space:]]/ { if ($1=="lo0:") lo=1; else if ($1 !~ /^(enc0|pflog0|pfsync0):$/) bad=1 } END {exit (!lo || bad)}' /root/handoff.interfaces
-ifconfig lo0 inet 127.0.0.1/8
+case "$#:${1-}" in
+0:) ifconfig lo0 inet 127.0.0.1/8 ;;
+1:automatic) ifconfig lo0 | grep -q 'inet 127[.]0[.]0[.]1 ' ;;
+*) exit 64 ;;
+esac
 cd /root
 state=/root/nomvium-filter-lab/var/db/nomvium-filter/filter.state
 sha256 "$state"
-sha256 -C /var/db/kernel.SHA256 /bsd
+if [ "$#" -eq 0 ]; then
+    sha256 -C /var/db/kernel.SHA256 /bsd
+else
+    sha256 -c /root/handoff.sha256
+fi
 if [ ! -d /var/nsd/filter-lab ]; then
     mkdir /var/nsd/filter-lab
     cat > /root/lab.conf <<'NSD'
@@ -89,9 +97,33 @@ query 15353 ads REFUSED ""
 /usr/local/libexec/nomvium-lab-consumer load
 echo NV_HANDOFF_CLEAN
 sha256 "$state"
+if [ "$#" -eq 1 ]; then
+    i=0
+    until pgrep -x getty >/dev/null; do
+        i=$((i+1))
+        [ "$i" -lt 150 ]
+        sleep 1
+    done
+    sleep 3
+    echo NV_MULTIUSER
+fi
 query 15353 ads NXDOMAIN ""
 query 15353 except NOERROR 192.0.2.11
 query 15353 private NOERROR 192.0.2.12
+if [ "$#" -eq 1 ]; then
+    i=0
+    while [ "$(sha256 -q /bsd)" = "$(cat /root/handoff.kernel)" ]; do
+        i=$((i+1))
+        [ "$i" -lt 260 ]
+        sleep 2
+    done
+    sleep 3
+    sha256 -C /var/db/kernel.SHA256 /bsd
+    echo "NV_RELINK $(sha256 -q /bsd)"
+    kill -0 "$resolver" "$auth"
+    query 15353 ads NXDOMAIN ""
+    sha256 -c /root/handoff.sha256
+fi
 retire
 trap - EXIT
 sync

@@ -27,7 +27,7 @@ def installation(console):
         raise ValueError('uncertain completion order')
 
 
-def serving(output, prior=None):
+def serving(output, prior=None, *, boot=None):
     output = output.replace(b'\r', b'')
     lines = output.splitlines()
     wanted = [(b'15455', b'ads', b'NOERROR', b'192.0.2.10'),
@@ -37,11 +37,24 @@ def serving(output, prior=None):
               (b'15353', b'private', b'NOERROR', b'192.0.2.12')]
     expected = [b'NV_QUERY ' + port + b' ' + name for port, name, _, _ in wanted]
     expected.insert(2, b'NV_HANDOFF_CLEAN')
+    if boot is not None:
+        kernel, manifest, initial = boot
+        if not all(re.fullmatch(rb'[a-f0-9]{64}', pin) for pin in boot):
+            raise ValueError('missing automatic pins')
+        if re.findall(rb'^SHA256 \(/root/handoff[.]sha256\) = (.*)$', output, re.M) != [manifest]:
+            raise ValueError('unexpected startup manifest')
+        relink, = re.findall(rb'^NV_RELINK ([a-f0-9]{64})$', output, re.M)
+        if relink == kernel:
+            raise ValueError('unchanged kernel')
+        expected.insert(0, b'NV_KERNEL ' + kernel)
+        expected.insert(4, b'NV_MULTIUSER')
+        expected.extend([b'NV_RELINK ' + relink, b'NV_QUERY 15353 ads'])
+        wanted.append(wanted[2])
     expected.append(b'NV_HANDOFF_STOPPED')
     if [line for line in lines if line.startswith(b'NV_') and line != b'NV_END'] != expected:
         raise ValueError('unexpected boot sequence')
     rows = re.findall(rb'^NV_QUERY [^\n]+\n(.*?)^NV_END$', output, re.M | re.S)
-    if len(rows) != 5 or lines.count(b'NV_END') != 5:
+    if len(rows) != len(wanted) or lines.count(b'NV_END') != len(wanted):
         raise ValueError('incomplete queries')
     for row, (_, name, status, ip) in zip(rows, wanted, strict=True):
         answers = [line.split() for line in row.splitlines() if line and not line.startswith(b';')]
@@ -54,4 +67,8 @@ def serving(output, prior=None):
     if len(states) != 2 or (prior is None and states[0] == states[1]) or (
             prior is not None and states != [prior, prior]):
         raise ValueError('unexpected ledger transition')
+    if boot is not None:
+        if states[0] != initial or (prior is not None and initial != prior):
+            raise ValueError('wrong boot ledger')
+        return states, relink
     return states

@@ -371,3 +371,21 @@ exception and protected name, known process retirement and verified halt.
 Reject policy or artifact mismatch, stale or interrupted state, failed
 control and missing completion evidence. This exercise tests neither
 automatic service activation nor production target release.
+
+### Automatic guarded DNS experiment
+
+For #71 and #177 extend the continuous experiment only on another fresh,
+offline, disposable installation. The explicit automatic lab build adds
+a root-only OpenBSD rc.local entry last, exclusively, under the same
+custody and readback checks. The manual build and installed production
+commands retain their previous behavior. Only boot a completed disk.
+
+Default multi-user boot must start the guarded service without media,
+serial input or management. Check the kernel and installer measurements
+before launching. Require loopback-only DNS, refusal before the nine
+controls, Clean and correct blocked, exception and private answers after
+login. Keep serving through kernel relink and repeat the blocked query.
+The bounded lab observer then retires the daemons and halts the guest.
+Require verified teardown, the same disk, matching next kernel and
+unchanged Clean on two subsequent cold boots. Hold on any uncertainty.
+This does not qualify an unattended deployment or authorize live service.

@@ -120,7 +120,10 @@ func finishLab(p *stockProbe, media []byte, current func() bool, until time.Time
 			return stopStock
 		}
 	}
-	if !intact() || !stockMarker(until, "NV_HANDOFF_READY\n") || !current() {
+	if !intact() || !installAutomatic(p.assignment.Setup, place, append(bootFiles(zone),
+		labFile{filterRoot + liveZone, 0, 0644, zone},
+		labFile{filterRoot + "/var/db/nomvium-filter/filter.catalog", 0, 0600, catalog})) ||
+		!intact() || !stockMarker(until, "NV_HANDOFF_READY\n") || !current() {
 		return stopStock
 	}
 	return nil

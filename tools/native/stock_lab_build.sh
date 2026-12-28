@@ -23,6 +23,7 @@ mkdir -p stage/usr/local/libexec
 tags=nomvium_installer_lab
 case "$#:${1-}" in
     0:) ;;
+    1:automatic) tags=nomvium_installer_lab,nomvium_handoff_lab,nomvium_auto_lab ;;
     1:handoff) tags=nomvium_installer_lab,nomvium_handoff_lab ;;
     *) exit 77 ;;
 esac

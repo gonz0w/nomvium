@@ -39,3 +39,18 @@ class HandoffEvidence(unittest.TestCase):
                 LAB['serving'](data.replace(old, new))
         with self.assertRaises(ValueError):
             LAB['serving'](data, b)
+
+        kernel, manifest, relink = b'c' * 64, b'd' * 64, b'e' * 64
+        auto = b'NV_KERNEL ' + kernel + b'\nSHA256 (/root/handoff.sha256) = ' + manifest + b'\n'
+        block = b'NV_QUERY 15353 ads\n;; status: NXDOMAIN,\nNV_END'
+        auto += data.replace(block, b'NV_MULTIUSER\n' + block).replace(
+            b'NV_HANDOFF_STOPPED', b'NV_RELINK ' + relink + b'\n' + block + b'\nNV_HANDOFF_STOPPED')
+        pins = (kernel, manifest, a)
+        self.assertEqual(LAB['serving'](auto, boot=pins), ([a, b], relink))
+        self.assertEqual(LAB['serving'](auto.replace(a, b), b, boot=(kernel, manifest, b)), ([b, b], relink))
+        for old, new in [(kernel, relink), (manifest, kernel), (relink, kernel), (b'NV_MULTIUSER', b''),
+                         (a, manifest), (block, b''), (b'NV_HANDOFF_STOPPED', b'')]:
+            with self.assertRaises(ValueError):
+                LAB['serving'](auto.replace(old, new), boot=pins)
+        with self.assertRaises(ValueError):
+            LAB['serving'](auto.rsplit(block, 1)[0] + b'NV_HANDOFF_STOPPED', boot=pins)
