@@ -1323,3 +1323,10 @@ console output and lost custody between sectors. A [fresh OpenBSD 8.0 amd64 inst
 observed the public match, both sector reads and a verified generation-one
 management checkpoint. This single interactive lab run withheld completion.
 Installed admission, filtering, unattended startup and recovery remain open.
+
+The [99bf92d guarded startup run](../testing/filter80.md#guarded-filter-startup-at-99bf92d)
+verified protected seed preparation, first load and two media-free restarts
+on a separate OpenBSD 8.0 amd64 clone. All 19 loopback DNS checks passed,
+including guard refusal during failed standby reloads. The installed
+commands still refused. Original installer handoff and deployed service
+startup remain unqualified.

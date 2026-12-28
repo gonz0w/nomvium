@@ -919,3 +919,59 @@ builder teardown and ISO readback, retired the two disposable builder
 copies, input ISO and seven duplicate sets. Before target allocation
 35,859,070,976 bytes were allocated with 638,935,994,368 free. The held
 target used 2,378,235,904 bytes after halt.
+
+### Guarded filter startup at 99bf92d
+
+On 2026-12-28 signed source `99bf92d3f6d6cd97e98b41604058b6a831c30c6c`
+passed the [stock relay component test](#stock-relay-component-on-a-clone)
+on a new 8 GiB OpenBSD 8.0 amd64 syspatch 038 clone. The native relay
+used Bootweave `c36a475b25be77452093d051419259f13fd1e27f`. The controller
+ran the existing three-boot procedure with `LAB80_RELAY=1` and no native
+package disk. The guest had no NIC. All DNS traffic stayed on loopback.
+The base system's first-boot firmware lookup failed offline.
+
+The one-use relay exchange and signed test consumer completed on the
+clone. In a private test root the filter writer prepared the protected
+seed, enrolled generation one and recorded Loading. The test parent
+compared the catalog and RPZ with the loopback fixture before each of
+nine stock Unbound control commands. The writer checked the responses
+and committed Clean. A separate root held an interrupted Loading record.
+
+| Observation | Initial boot | First media-free boot | Relinked boot |
+| --- | --- | --- | --- |
+| NSD control for ads | 192.0.2.10 | 192.0.2.10 | 192.0.2.10 |
+| Unbound before load | REFUSED | REFUSED | REFUSED |
+| Exception after bad standby reload | Not exercised | REFUSED | REFUSED |
+| Replacement resolver before load | Not exercised | REFUSED | REFUSED |
+| Blocked name after load | NXDOMAIN | NXDOMAIN | NXDOMAIN |
+| Exception after load | 192.0.2.11 | 192.0.2.11 | 192.0.2.11 |
+| Protected private name after load | 192.0.2.12 | 192.0.2.12 | 192.0.2.12 |
+
+Both unattended lab boots refused the interrupted ledger. Each rejected
+an invalid standby under the guard, retired the original resolver, then
+reopened the separate Clean state with a replacement process. Both
+ledger digests stayed unchanged. The third boot matched the second
+boot's verified kernel relink. All three console digests and supervised
+teardown records matched. The sealed input was unchanged. The controller
+retired the disposable clone and staged media after the final halt.
+
+| SHA-256 | Private evidence |
+| --- | --- |
+| `bd983ca63656c5f733b59138da1fe98f9772841783e5ee7a69590eb4c222f247` | Run report |
+| `13ea6a569125a6e45cbbafb1a302f8052afe86fca80395c1880371d444efe3b3` | Assignment header |
+| `f974f4c216519a97e6edd4daba1a5c346efe188ab8d7c9d845464c4bfa529ea8` | Interrupted Loading |
+| `9006775548418e5291da66c78a8a1bc06599ad34404f358c98087dd3bdef1e15` | Clean |
+| `9a6e759470b2630330ed57b4832a7ea4772a7a9295981265f01e894fd9e7b396` | Third boot kernel |
+
+The 60 GB aggregate check counted both worktrees' tool directories and
+retained logs. Before staging it measured 38,248,349,696 bytes with a
+20 GB allowance. After staging read-only inputs it measured 40,416,886,784
+bytes with 18 GB remaining in the plan. The unchanged 30 GB runner gate
+counted 3,410,210,816 bytes plus 10 GB peak. Before retirement the run
+used 2,275,463,168 bytes with 632,104,136,704 free.
+
+This test used a clone-only boot hook. The installed setup, seed enrollment
+and resolver owner entrypoints still refused. The prior management
+installer disk stayed held. The two experiments do not demonstrate a
+continuous original-installer handoff, installed service startup, feed
+refresh, recovery of interrupted state or LAN/VPN acceptance.
