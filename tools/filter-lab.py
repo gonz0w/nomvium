@@ -135,6 +135,30 @@ def native_inputs(value):
     return dict(disk=disk, inventory=inventory, images=dict(zip(NATIVE_ROLES, images, strict=True)))
 
 
+RELAY_REVISION = 'c36a475b25be77452093d051419259f13fd1e27f'
+RELAY_SOURCE = '11a932df0b9472fc18a23f6ccfae8207947c7cf4329d27ee8bc17445ba81c7a2'
+RELAY_BINARY = "5a0d88108ff44ac05986a98eae8bbb358529d7437ea92e76bb94650b3964cc37"
+
+
+def stage_relay(value, stage):
+    path = S.ROOT / '.tools/relay80/relay-probe'
+    if (value != '1' or path.parent.is_symlink()
+            or S.digest(S.ROOT / 'tools/native/filter80-relay.c') != RELAY_SOURCE):
+        raise ValueError('unconfirmed relay selection or source')
+    data = S.checked(path, 1 << 20).read_bytes()
+    if hashlib.sha256(data).hexdigest() != RELAY_BINARY:
+        raise ValueError('wrong relay probe')
+    (stage / 'relay-probe').write_bytes(data)
+    return dict(revision=RELAY_REVISION, source=RELAY_SOURCE, binary=RELAY_BINARY)
+
+
+def relay_endpoint(line, root):
+    tag, separator, target = line.partition(b' ')
+    if not separator or target != root:
+        raise ValueError('wrong relay target')
+    return request_nonce(tag)
+
+
 def media(work, report):
     stage = work / 'stage'
     stage.mkdir()
@@ -162,8 +186,12 @@ def media(work, report):
         (stage / name).write_text(data[name], encoding='ascii')
     (stage / 'filter80.sh').write_bytes((S.ROOT / 'tools/native/filter80.sh').read_bytes())
     (stage / 'filter80-boot.sh').write_bytes((S.ROOT / 'tools/native/filter80-boot.sh').read_bytes())
+    revision = STOCK_REVISION
+    if 'LAB80_RELAY' in os.environ:
+        report['relay'] = stage_relay(os.environ['LAB80_RELAY'], stage)
+        revision = RELAY_REVISION
     template = S.command('git', '-C', os.environ['BOOTWEAVE_CHECKOUT'], 'show',
-                         STOCK_REVISION + ':installer/stock/install.site')
+                         revision + ':installer/stock/install.site')
     (stage / 'stock-setup.sh').write_text(setup_unit(template, S.digest(stage / 'channel-test')), encoding='ascii')
     report['stock_template'] = STOCK_TEMPLATE
     images = report.get('native', {}).get('images', {})
@@ -280,11 +308,20 @@ def bind_install(tty, work, report, runtime, producer):
         attempt.write(hashlib.sha256(assignment).digest())
         attempt.flush()
         os.fsync(attempt.fileno())
-    tty.send(b"stty -echo && /root/channel-test -test.run '^TestNativeBoundInstall$' -test.v "
-             b"-test.timeout 90s; status=$?; stty echo || exit 1; echo NV_ISSUED:$status\n")
-    tty.expect(b'NV_LAUNCH_ENDPOINT ', seconds=20)
-    endpoint = request_nonce(tty.expect(b'\r\n'))
-    initial = tty.expect(b'NV_LAUNCH_CHALLENGE ', seconds=40)
+    relay = 'relay' in report
+    if relay:
+        S.shell(tty, '(set -e; test ! -e /root/relay-probe; test ! -L /root/relay-probe; '
+                'install -m 0500 /mnt2/relay-probe /root/relay-probe; '
+                'test "$(sha256 -q /root/relay-probe)" = ' + RELAY_BINARY + ')')
+        entry = b'/root/relay-probe'
+    else:
+        entry = b"/root/channel-test -test.run '^TestNativeBoundInstall$' -test.v -test.timeout 90s"
+    tty.send(b"stty -echo && " + entry + b"; status=$?; stty echo || exit 1; echo NV_ISSUED:$status\n")
+    prefix = b'BW_' if relay else b'NV_'
+    tty.expect(prefix + b'LAUNCH_ENDPOINT ', seconds=20)
+    line = tty.expect(b'\r\n')
+    endpoint = relay_endpoint(line, root) if relay else request_nonce(line)
+    initial = tty.expect(prefix + b'LAUNCH_CHALLENGE ', seconds=40)
     if initial.replace(b'\r', b'').splitlines().count(b'NV_STOCK_NEGATIVE') != 1:
         raise ValueError('stock setup negative check missing')
     challenge = request_nonce(tty.expect(b'\r\n'))
@@ -304,7 +341,7 @@ def bind_install(tty, work, report, runtime, producer):
     if (tty.expect(b'\r\n') != b'0' or output.splitlines().count(b'NV_BOUND_COMPLETE') != 1
             or output.splitlines().count(b'NV_STOCK_POSTCHECK') != 1
             or output.index(b'NV_STOCK_POSTCHECK') > output.index(b'NV_BOUND_COMPLETE')
-            or output.count(b'--- PASS: TestNativeBoundInstall (') != 1):
+            or output.count(b'--- PASS: TestNativeBoundInstall (') != int(not relay)):
         raise ValueError('bound installation failed')
     tty.expect(b'# ')
     report['launch_endpoint'] = endpoint.hex()
@@ -435,6 +472,8 @@ def run():
             disk.unlink()
             for path in discs:
                 path.unlink()
+            if 'relay' in report:
+                (work / 'stage/relay-probe').unlink()
             for name in (*FILES, 'fixture.sha256', 'companion'):
                 if name not in report.get('native', {}).get('images', {}):
                     (work / 'stage' / name).unlink()

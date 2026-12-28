@@ -232,3 +232,8 @@ writers, console injection, cloning and rollback. A tag cannot attest an
 unknown parent or detect an arbitrary live relay. Production deployment
 requires a reviewed original launch source at the actual installer entry.
 Do not treat this experiment as management enrollment or daemon authority.
+
+The opt-in [stock relay component](../../testing/filter80.md#stock-relay-component-on-a-clone)
+tests the cooperating parent using the generic Bootweave research profile.
+The default installer still starts with G. The component fixture supplies
+neither the ramdisk's real target custody nor the installed service owner.

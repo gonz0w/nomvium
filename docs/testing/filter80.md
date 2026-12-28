@@ -532,3 +532,39 @@ base was unchanged. The controller retired the clone and staged media.
 This run did not start the Bootweave supervisor, authorize a production
 target, create management credentials, repair an interrupted ledger or
 start a product service. Both earlier installer outcomes remain incomplete.
+
+### Stock relay component on a clone
+
+The opt-in lab mode requires `LAB80_RELAY=1` and the exact measured
+OpenBSD probe in the private relay80 directory. An absent selector
+retains the Go parent experiment. Any other value or a changed probe
+refuses. The controller measures the probe again after installation,
+checks the endpoint commitment and compares both target numbers to the
+root it measured before starting the parent. It issues a response only
+after the negative setup check and the consumer challenge. A failed
+exchange cannot switch to the Go parent.
+
+Build as an unprivileged user from a clean Bootweave checkout at
+`c36a475b25be77452093d051419259f13fd1e27f` with the separately
+measured Nomvium adapter at the specified input path.
+
+```sh
+cc -O2 -std=c99 -Wall -Wextra -Werror -pedantic -Isrc -static -s \
+    /tmp/filter80-relay.c -o ../relay-probe
+```
+
+This links the actual stock commissioning function and launch relay.
+A waiting child substitutes for the installer blocked on S. Target
+checks and the one descriptor grant use the held clone root. The exec
+adapter admits only the extracted setup functions. The installer main,
+media handling, disk selection and bootstrap are outside this experiment.
+The controller supervises teardown of the entire VM. The relay waits for
+its direct child and does not establish cleanup of arbitrary descendants.
+
+The native build used adapter revision `a98e48e`, SHA-256
+`11a932df0b9472fc18a23f6ccfae8207947c7cf4329d27ee8bc17445ba81c7a2`,
+and Bootweave tree `243f84d4197036faf104a581cb7aa66ba3a267b7`.
+The 179728-byte static probe measured
+`5a0d88108ff44ac05986a98eae8bbb358529d7437ea92e76bb94650b3964cc37`.
+This is a private lab input. A rebuild requires independent measurement
+and review before changing the pin.

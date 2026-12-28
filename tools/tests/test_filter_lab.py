@@ -1,14 +1,49 @@
 # SPDX-License-Identifier: BSD-3-Clause
 import os
 import runpy
+import tempfile
 from types import SimpleNamespace
 import unittest
+from unittest.mock import Mock, patch
 from pathlib import Path
 
 LAB = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'filter-lab.py'))
 
 
 class FilterLabTests(unittest.TestCase):
+    def test_stock_relay_requires_measured_target_and_exact_tag(self):
+        parse = LAB['relay_endpoint']
+        tag = b'ab' * 32
+        root = b'17 2'
+        self.assertEqual(parse(tag + b' ' + root, root), bytes.fromhex(tag.decode()))
+        for line in (tag, tag + b' 17 3', tag + b' 18 2', tag + b' 17 2 ',
+                     tag.upper() + b' 17 2', b'0' * 64 + b' 17 2', tag + b'  17 2'):
+            with self.assertRaises(ValueError):
+                parse(line, root)
+        for value in ('', '0', '/tmp/probe'):
+            with self.assertRaises(ValueError):
+                LAB['stage_relay'](value, None)
+
+    def test_wrong_root_spends_attempt_without_issuing_or_falling_back(self):
+        report = dict(instance='01' * 32, relay={},
+                      inputs={'channel-test': '03' * 32, 'stock-setup.sh': '04' * 32})
+        records = b'\nBIND_FILES\n17 2\n' + b'04' * 32 + b'\n' + (b'03' * 32 + b'\n') * 2
+        tty, producer = Mock(), Mock()
+        tty.expect.side_effect = [b'', b'ab' * 32 + b' 18 2']
+        with tempfile.TemporaryDirectory() as tmp, patch.object(LAB['S'], 'shell') as shell:
+            shell.side_effect = [records, b'', records]
+            args = (tty, Path(tmp), report, dict(kernel='02' * 32), producer)
+            with self.assertRaisesRegex(ValueError, 'wrong relay target'):
+                LAB['bind_install'](*args)
+            self.assertIn(LAB['RELAY_BINARY'], shell.call_args.args[1])
+            with self.assertRaises(FileExistsError):
+                LAB['bind_install'](*args)
+            self.assertEqual(tty.send.call_count, 1)
+            self.assertIn(b'/root/relay-probe', tty.send.call_args.args[0])
+            self.assertNotIn(b'channel-test', tty.send.call_args.args[0])
+            producer.stdin.write.assert_not_called()
+            self.assertNotIn('bound', report)
+
     def test_launch_issuer_requires_a_complete_response(self):
         for length in (0, 31, 32, 96):
             read, write = os.pipe()
