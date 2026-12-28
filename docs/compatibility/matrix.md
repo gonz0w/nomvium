@@ -1343,3 +1343,11 @@ management enrollment and filter preparation. Two media-free boots of
 the same wd0 passed all ten loopback observations, including refusal
 before each load. Clean persisted across restart. Startup was manual
 in single-user mode. Installed service and network qualification remain held.
+
+[Automatic lab startup at f8135f4](../testing/filter80.md#automatic-startup-at-f8135f4)
+passed on a new OpenBSD 8.0 amd64 installation. The initial default
+multi-user boot and two cold restarts passed 18 loopback DNS checks
+without media or console input. Both restarts preserved Clean and
+matched the preceding kernel relink. The isolated observer stopped
+the service and halted after each run. Deployed startup, availability,
+connected bootstrap and LAN/VPN qualification remain held.

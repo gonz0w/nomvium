@@ -1077,3 +1077,59 @@ including the repeated blocked query after relink. Require fresh kernel
 continuity and the first Clean digest on both restarts. Stop on failure.
 The automatic profile is a bounded lab service. Its observer ends the
 run after testing. Never enable this halt path on a deployed system.
+
+### Automatic startup at f8135f4
+
+On 2026-12-28 the signed automatic lab build
+`f8135f46e01768d67a18b1d72a6b3f42bafda045` passed the procedure above
+on OpenBSD 8.0 amd64 GENERIC.MP #84. A new one-use issuer and native
+builder supplied the measured package for a fresh blank 14 GiB wd0.
+The original installer completed all fourteen phases and exited zero.
+The installed scripts, package members, startup manifest and kernel
+matched before halt. Both media were unchanged. The earlier manual
+installation was left offline.
+
+Each default boot used that same wd0 alone. The host resumed the guest
+without sending serial input. OpenBSD ran the lab service from rc.local,
+checked the kernel and eight immutable files, and reached a login prompt.
+The host required the prompt before accepting the observer's frame.
+The first load advanced Prepared to Clean. Both cold restarts reopened
+Clean with exactly the same digest before and after loading. Each
+restart's kernel matched the preceding boot's verified relink.
+
+| Loopback A query | Initial boot | Restart 1 | Restart 2 |
+| --- | --- | --- | --- |
+| NSD ads on 15455 | 192.0.2.10 | 192.0.2.10 | 192.0.2.10 |
+| Unbound ads on 15353 before load | REFUSED | REFUSED | REFUSED |
+| Unbound ads after load and getty | NXDOMAIN | NXDOMAIN | NXDOMAIN |
+| Unbound except | 192.0.2.11 | 192.0.2.11 | 192.0.2.11 |
+| Unbound private | 192.0.2.12 | 192.0.2.12 | 192.0.2.12 |
+| Unbound ads after relink | NXDOMAIN | NXDOMAIN | NXDOMAIN |
+
+All three runs checked both child processes after relink, stopped and
+waited for the daemons, reported success and halted. Each disk identity
+and digest matched the next launch input. The controller verified
+teardown and child reaping after each lifetime. Before the last boot
+the 68 GB aggregate gate counted 45,198,651,392 bytes plus 22 GB peak
+across both tool roots and retained logs. Temporary builder disks and
+redundant staging copies were retired after verified export. The final
+disk is private and offline.
+
+| Evidence | SHA-256 |
+| --- | --- |
+| Builder report | `ac697a4acb67ca9a5a0127f2b9865d8297fee8e45d96fa44725362a956c34690` |
+| Installer ISO | `40730a67e14054da521ca956fab4a6d04cf7709f2297addc119f3ca905feb402` |
+| Installation report | `4e9dbd022771d43b38370f903abacbb2ce2f53df512035ef9a1a8057cb3332ed` |
+| Startup manifest | `69c4ad0ce36c6288e62468edb08dd500864fb5414b2e2ff9aa585033200fa711` |
+| First boot report | `3ee57f56778adfe00b0831eac6b93702873c8ce8635637fc913d3d2bd68a8428` |
+| Restart 1 report | `79d828bdda84aa2bc60e1b99180cb7de0c5bf1db64ead4828b974d914f6d27cd` |
+| Restart 2 report | `bda9dd341f2c40f0764f2cda64ebd7f71d376e3b106711f34069c3559421464f` |
+| Prepared | `fb85378b591b06061af06edc1c21efec8d4e2151fc9c6865f89d7c027d713f77` |
+| Clean | `30c60361f77c6fdbaca0fdd5990967625bf991945e70fe1da4900ccdcbe43140` |
+| Final disk | `c00847780549a3a52f1980973c573c46bca1599f670130deeb02d9477ec72bd3` |
+
+The NIC-free guest could not resolve external update hosts. The 18
+observations establish loopback behavior at the sampled points only.
+The observer intentionally halts this disposable profile. Continuous
+availability, deployed service admission, connected bootstrap, live
+feeds, interrupted-load recovery and LAN/VPN operation remain unqualified.
