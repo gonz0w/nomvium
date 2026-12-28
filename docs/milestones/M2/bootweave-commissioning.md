@@ -339,3 +339,35 @@ This tests the management core independently of the shipped command's
 admission gate. It does not qualify that command or the publication,
 filter or installed resolver paths. Withhold C and keep the target out
 of service while those prerequisites remain unmet.
+
+### Continuous disposable handoff experiment
+
+For #71 and #177 the separately selected `nomvium_handoff_lab` build
+extends the management experiment on a fresh NIC-free wd0. The outcome
+is a completed **lab** installation and guarded loopback DNS on that same
+disk without media. No publisher, live identity, production qualification,
+service installation, feed fetch or prior disk is admitted.
+
+Require all original management checks. Bind the single synthetic source,
+manual exception, private zone, network fixture and boot code through the
+measured setup member. Compare the original producer's catalog and RPZ
+against independent compilation with the verified management policy and
+instance. A separate short-lived child in a new private filter root on
+wd0 prepares and enrolls generation one. Check Prepared on reopen.
+Verify the actual RPZ, boot material and management checkpoint before
+completion. Retire the child and all writes while the grant is held.
+Only this profile can acknowledge this combination. Require C, matching
+reply, EOF, successful setup and supervisor exits, disk sync, halt and
+verified teardown. Hold any uncertain target without boot or retry.
+
+Boot only that completed disk with no media or NIC. Run the measured
+lab driver from the single-user console. Use a loopback-only configuration
+derived from the stock fragments and a synthetic NSD authority. Refuse
+queries before activation. Reopen the same protected store without seed
+creation. Require durable Loading before the nine fixed control operations
+and Clean only after all responses. Reopen Clean without changing the
+ledger on a second boot. Require the authoritative control, blocked name,
+exception and protected name, known process retirement and verified halt.
+Reject policy or artifact mismatch, stale or interrupted state, failed
+control and missing completion evidence. This exercise tests neither
+automatic service activation nor production target release.

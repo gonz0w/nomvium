@@ -20,6 +20,12 @@ anchor=$(cat /tmp/anchor)
 test "${#anchor}" = 64
 case "$anchor" in *[!0-9a-f]*) exit 77 ;; esac
 mkdir -p stage/usr/local/libexec
+tags=nomvium_installer_lab
+case "$#:${1-}" in
+    0:) ;;
+    1:handoff) tags=nomvium_installer_lab,nomvium_handoff_lab ;;
+    *) exit 77 ;;
+esac
 member=$PWD/stage/usr/local/libexec/nomvium-lab-consumer
 child=$PWD/stage/usr/local/libexec/nomvium-lab-enroll
 sector=$(cat /tmp/management.pin)
@@ -29,7 +35,7 @@ case "$sector" in *[!0-9a-f]*) exit 77 ;; esac
 chmod 0555 "$child"
 pin=$(sha256 -q "$child")
 sha256 "$child"
-(cd src && "$go" build -mod=readonly -p=2 -buildvcs=false -trimpath -tags=nomvium_installer_lab -ldflags "-X main.stockLaunchKey=$anchor -X main.managementPin=$sector -X main.enrollmentPin=$pin" -o "$member" ./cmd/nomvium-setup)
+(cd src && "$go" build -mod=readonly -p=2 -buildvcs=false -trimpath -tags="$tags" -ldflags "-X main.stockLaunchKey=$anchor -X main.managementPin=$sector -X main.enrollmentPin=$pin" -o "$member" ./cmd/nomvium-setup)
 chmod 0555 "$member"
 sha256 "$member"
 printf '%s\n' '@owner root' '@group wheel' '@mode 0555' 'libexec/nomvium-lab-consumer' 'libexec/nomvium-lab-enroll' >PLIST

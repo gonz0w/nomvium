@@ -25,26 +25,7 @@ func fixture() (map[string]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	head, zones, _ := strings.Cut(filtering.StockResolverFragment, "rpz:\n")
-	config := head + `    interface: 127.0.0.1
-    port: 15353
-    username: "_unbound"
-    chroot: "/var/unbound"
-    directory: "/var/unbound"
-    pidfile: ""
-    use-syslog: no
-    do-not-query-localhost: no
-    domain-insecure: "lab.example."
-    outgoing-range: 64
-    num-queries-per-thread: 32
-rpz:
-` + zones + filtering.StockControlFragment + `stub-zone:
-    name: "lab.example."
-    stub-addr: 127.0.0.1@15455
-    stub-first: no
-    stub-prime: no
-`
-	return map[string]string{"filter-a.rpz": zone.String(), "filter.catalog": catalog.String(), "guard.conf": config}, nil
+	return map[string]string{"filter-a.rpz": zone.String(), "filter.catalog": catalog.String(), "guard.conf": filtering.LabGuardConfig()}, nil
 }
 
 func main() {

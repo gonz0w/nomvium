@@ -975,3 +975,31 @@ and resolver owner entrypoints still refused. The prior management
 installer disk stayed held. The two experiments do not demonstrate a
 continuous original-installer handoff, installed service startup, feed
 refresh, recovery of interrupted state or LAN/VPN acceptance.
+
+### Continuous handoff procedure
+
+Use a new controller, media and confirmed blank target for the
+[combined lab profile](../milestones/M2/bootweave-commissioning.md#continuous-disposable-handoff-experiment).
+Build the signed lab member with the explicit `handoff` argument to
+`tools/native/stock_lab_build.sh`. Omitting the argument retains the
+management-only stop. Verify the signed package digest from the site
+builder, the embedded setup and child measurements and all media before
+launch. Keep the guest offline with exactly one writable disk.
+
+Select the installer shell and run the original supervisor directly with
+`/install; echo NV_SUPERVISOR_STATUS:$?`. Require the measured ramdisk,
+original one-use exchange, successful completion of every phase and the
+supervisor's actual exit status. Sync and halt. Require the recorded
+[installation checks](../../tools/native/handoff_evidence.py), known
+teardown, unchanged media and a fresh disk measurement. Any uncertainty
+holds the disk without further boots.
+
+On that disk alone, without media or a NIC, boot single-user, check and
+mount the filesystems, run ldconfig and verify the installed kernel,
+member, enrollment child, driver and loopback configuration against the
+original measurements. Run `/bin/sh /root/handoff-boot.sh`. Require the
+controller to check both ledger digests and all five DNS outcomes with
+the serving checks. Halt and verify teardown before the second boot.
+Require the same Clean digest across the second boot. Keep the resulting
+disk private. No supervisor, installer entry or DNS driver is installed
+as an automatic service.

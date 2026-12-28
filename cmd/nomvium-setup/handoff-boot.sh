@@ -1,0 +1,98 @@
+#!/bin/sh
+# SPDX-License-Identifier: BSD-3-Clause
+# Manual single-user lab run after a confirmed installation, media removed.
+set -eu
+PATH=/bin:/sbin:/usr/bin:/usr/sbin
+export PATH
+umask 022
+[ "$(uname -srm)" = "OpenBSD 8.0 amd64" ]
+[ "$(id -u)" = 0 ]
+[ "$(mount | awk '$3=="/"{print $1}')" = /dev/wd0a ]
+ifconfig -a > /root/handoff.interfaces
+awk '/^[^[:space:]]/ { if ($1=="lo0:") lo=1; else if ($1 !~ /^(enc0|pflog0|pfsync0):$/) bad=1 } END {exit (!lo || bad)}' /root/handoff.interfaces
+ifconfig lo0 inet 127.0.0.1/8
+cd /root
+state=/root/nomvium-filter-lab/var/db/nomvium-filter/filter.state
+sha256 "$state"
+sha256 -C /var/db/kernel.SHA256 /bsd
+if [ ! -d /var/nsd/filter-lab ]; then
+    mkdir /var/nsd/filter-lab
+    cat > /root/lab.conf <<'NSD'
+server:
+    ip-address: 127.0.0.1
+    port: 15455
+    username: "_nsd"
+    chroot: ""
+    zonesdir: "/var/nsd/filter-lab"
+    pidfile: "/var/nsd/filter-lab/nsd.pid"
+    logfile: "/var/nsd/filter-lab/nsd.log"
+    zonelistfile: "/var/nsd/filter-lab/zone.list"
+    xfrdfile: "/var/nsd/filter-lab/xfrd.state"
+    xfrdir: "/var/nsd/filter-lab"
+remote-control:
+    control-enable: no
+zone:
+    name: "lab.example."
+    zonefile: "lab.zone"
+NSD
+    cat > /var/nsd/filter-lab/lab.zone <<'ZONE'
+$ORIGIN lab.example.
+$TTL 60
+@ IN SOA ns hostmaster ( 1 60 60 86400 60 )
+@ IN NS ns
+ns IN A 192.0.2.53
+ads IN A 192.0.2.10
+except IN A 192.0.2.11
+private IN A 192.0.2.12
+ZONE
+    chown _nsd:_nsd /var/nsd/filter-lab
+fi
+nsd-checkconf /root/lab.conf
+unbound-checkconf /root/guard.conf
+auth=
+resolver=
+retire() {
+    if [ -n "$resolver" ]; then
+        kill -TERM "$resolver" && wait "$resolver" || exit 1
+        resolver=
+    fi
+    if [ -n "$auth" ]; then
+        kill -TERM "$auth" && wait "$auth" || exit 1
+        auth=
+    fi
+}
+trap retire EXIT
+nsd -d -c /root/lab.conf >/root/auth.log 2>&1 &
+auth=$!
+sleep 2
+kill -0 "$auth"
+unbound -d -p -c /root/guard.conf >/root/resolver.log 2>&1 &
+resolver=$!
+i=0
+until unbound-control -c /root/guard.conf status >/dev/null 2>&1; do
+    i=$((i+1))
+    [ "$i" -le 20 ]
+    sleep 1
+done
+query() {
+    echo "NV_QUERY $1 $2"
+    dig +time=3 +tries=1 +noall +comments +answer @127.0.0.1 -p "$1" "$2.lab.example." A > /root/reply
+    cat /root/reply
+    awk -v code="$3" -v ip="$4" -v name="$2.lab.example." '
+        /status:/ { if (index($0,"status: " code ",")==0) bad=1; status++ }
+        !/^;/ && NF { if (NF!=5 || $1!=name || $3!="IN" || $4!="A" || $5!=ip) bad=1; answers++ }
+        END {exit (bad || status!=1 || answers!=(ip!=""))}' /root/reply
+    echo NV_END
+}
+query 15455 ads NOERROR 192.0.2.10
+query 15353 ads REFUSED ""
+/usr/local/libexec/nomvium-lab-consumer load
+echo NV_HANDOFF_CLEAN
+sha256 "$state"
+query 15353 ads NXDOMAIN ""
+query 15353 except NOERROR 192.0.2.11
+query 15353 private NOERROR 192.0.2.12
+retire
+trap - EXIT
+sync
+echo NV_HANDOFF_STOPPED

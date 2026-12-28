@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //go:build amd64 && nomvium_installer_lab
 
-// Disposable RAMDISK_CD experiment. No completion or services.
+// Disposable RAMDISK_CD experiment. Only the separate handoff profile can complete.
 package main
 
 import (
@@ -145,47 +145,52 @@ func (p *stockProbe) placeAndRetire(root *os.File, until time.Time) error {
 	if !enrollLab([2048]byte(private[2048:]), p.assignment.Instance, current, until) {
 		return stopStock
 	}
-	// Management alone cannot complete publication or filter enrollment. Never C.
-	return stopStock
+	return finishLab(p, private[:], current, until)
 }
 
-func observeStock() {
+func observeStock() bool {
 	if len(os.Args) != 1 || os.Args[0] != stockMember || os.Getuid() != 0 || os.Geteuid() != 0 ||
 		os.Getgid() != 0 || os.Getegid() != 0 || !stockRoot() {
-		return
+		return false
 	}
 	version, e := syscall.Sysctl("kern.version")
 	if e != nil || !strings.Contains(version, "(RAMDISK_CD)") {
-		return
+		return false
 	}
 	anchor, e := hex.DecodeString(stockLaunchKey)
 	if e != nil || len(anchor) != 32 {
-		return
+		return false
 	}
 	endpoint := os.NewFile(7, "stock")
 	if endpoint == nil {
-		return
+		return false
 	}
 	syscall.CloseOnExec(7)
 	// Public measurements in the boot ISO system area are untrusted until
 	// the independent controller signs the same values on the original socket.
 	var sector [2048]byte
 	if !optical("/dev/rcd0c", 15<<8|2, sector[:], stockRoot, nil) || !bytes.Equal(sector[96:], make([]byte, len(sector)-96)) {
-		return
+		return false
 	}
 	a := installbinding.Assignment{StockWD0: true, Device: 0, Inode: 2, Instance: sha256.Sum256(anchor)}
 	copy(a.Kernel[:], sector[:32])
 	copy(a.Catalog[:], sector[32:64])
 	copy(a.RPZ[:], sector[64:96])
 	if a.Setup, e = labMeasure(stockMember, 32<<20); e != nil {
-		return
+		return false
 	}
 	if a.Launcher, e = labMeasure("/install.site", 1<<20); e != nil {
-		return
+		return false
 	}
 	p := &stockProbe{endpoint: endpoint, assignment: a}
 	p.proof.anchor = anchor
-	consume(endpoint, p, time.Now().Add(90*time.Second))
+	until := time.Now().Add(90 * time.Second)
+	return consume(endpoint, p, until) && stockMarker(until, "NV_HANDOFF_ACK\n")
 }
 
-func main() { observeStock(); os.Exit(77) }
+func main() {
+	if observeStock() || runHandoffRole() {
+		return
+	}
+	os.Exit(77)
+}

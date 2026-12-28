@@ -26,3 +26,8 @@ publication and actual observed DNS. No default raw client/query history.
 Initial formats use exact names. Subtree/Adblock adapters, pauses, client-specific
 policy and UI integration remain explicit later work, not silently implemented
 by exact-name exceptions. The native daemon serves independently of management.
+
+The [continuous disposable handoff experiment](../M2/bootweave-commissioning.md#continuous-disposable-handoff-experiment)
+defines the separate lab outcome, design and acceptance checks for one
+held installation through media-free guarded loading. Installed admission
+and all production qualification requirements remain unchanged.

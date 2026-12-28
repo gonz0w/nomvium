@@ -657,3 +657,8 @@ required; no issuer is added. Manual jobs carry the feed's last attempt, last
 success and source-rejection result through Updating, Pending and completion.
 Manual outcomes are reported through the manual transaction result and its
 durable phase. The next daily feed attempt updates its own health record.
+
+The [continuous disposable handoff experiment](../M2/bootweave-commissioning.md#continuous-disposable-handoff-experiment)
+defines the separate lab outcome, design and acceptance checks for one
+held installation through media-free guarded loading. Installed admission
+and all production qualification requirements remain unchanged.

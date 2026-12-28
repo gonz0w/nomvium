@@ -275,3 +275,8 @@ receipt establishes only present retirement of pre-boot host processes; it does
 not supply any guest/profile/settlement permission or reopen closed source-test
 grants. No campaign starts, image is acquired or historical fixture is disposed
 by documenting this plan.
+
+The [continuous disposable handoff experiment](../M2/bootweave-commissioning.md#continuous-disposable-handoff-experiment)
+defines the separate lab outcome, design and acceptance checks for one
+held installation through media-free guarded loading. Installed admission
+and all production qualification requirements remain unchanged.

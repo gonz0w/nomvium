@@ -1330,3 +1330,9 @@ on a separate OpenBSD 8.0 amd64 clone. All 19 loopback DNS checks passed,
 including guard refusal during failed standby reloads. The installed
 commands still refused. Original installer handoff and deployed service
 startup remain unqualified.
+
+The [continuous handoff lab profile](../milestones/M2/bootweave-commissioning.md#continuous-disposable-handoff-experiment)
+adds a separately tagged setup and a manually invoked guarded boot driver.
+Portable checks cover the optical inputs, fixed controls and observation
+order. A successful supervisor exit and a fresh media-free boot on that
+exact disk are required before claiming a continuous native result.
