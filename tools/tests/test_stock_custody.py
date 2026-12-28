@@ -43,3 +43,16 @@ class StockCustodyTests(unittest.TestCase):
                 LAB['observe'](*args)
             issuer.stdin.write.assert_not_called()
             tty.send.assert_not_called()
+
+    def test_private_management_sector(self):
+        first = LAB['management_sector'](PINS[0])
+        second = LAB['management_sector'](PINS[0])
+        self.assertEqual(len(first), 2048)
+        self.assertEqual(first[:32], LAB['digest'](PINS[0]))
+        self.assertNotEqual(LAB['digest'](first), LAB['digest'](second))
+        sizes = LAB['struct'].unpack('>HHH', first[32:38])
+        self.assertTrue(all(sizes))
+        self.assertFalse(any(first[38 + sum(sizes):]))
+        self.assertEqual(first[38 + sizes[0]:], second[38 + sizes[0]:])
+        with self.assertRaises(ValueError):
+            LAB['management_sector'](bytes(32))

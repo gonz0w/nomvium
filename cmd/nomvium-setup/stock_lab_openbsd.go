@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 //go:build amd64 && nomvium_installer_lab
 
-// Disposable RAMDISK_CD experiment. No enrollment, completion or services.
+// Disposable RAMDISK_CD experiment. No completion or services.
 package main
 
 import (
@@ -52,7 +52,7 @@ func labMeasure(path string, limit int64) (installbinding.Digest, error) {
 
 // OpenBSD 8.0 amd64 MAKEDEV uses character major 15, 64 minors per
 // optical unit, partition c. Never accept an arbitrary node or path.
-func optical(path string, dev int, sector *[2048]byte) bool {
+func optical(path string, dev int, sector []byte) bool {
 	var st syscall.Stat_t
 	if syscall.Lstat(path, &st) != nil || st.Mode&syscall.S_IFMT != syscall.S_IFCHR ||
 		st.Uid != 0 || st.Nlink != 1 || st.Mode&0022 != 0 || int(st.Rdev) != dev {
@@ -129,12 +129,24 @@ func (p *stockProbe) placeAndRetire(root *os.File, until time.Time) error {
 	current := func() bool {
 		return sameRoot(root) && p.current(p.channel) && time.Now().Before(until)
 	}
-	if !readStockSite(p.assignment, optical, current, func(marker string) bool {
+	var private [4096]byte
+	defer clear(private[:])
+	read := func(path string, dev int, sector *[2048]byte) bool {
+		if !optical(path, dev, private[:]) {
+			return false
+		}
+		copy(sector[:], private[:2048])
+		return true
+	}
+	if !readStockSite(p.assignment, read, current, func(marker string) bool {
 		return stockMarker(until, marker)
 	}) {
 		return stopStock
 	}
-	// Observation cannot substitute for generation-one enrollment. Never C.
+	if !enrollLab([2048]byte(private[2048:]), p.assignment.Instance, current, until) {
+		return stopStock
+	}
+	// Management alone cannot complete publication or filter enrollment. Never C.
 	return stopStock
 }
 
@@ -159,7 +171,7 @@ func observeStock() {
 	// Public measurements in the boot ISO system area are untrusted until
 	// the independent controller signs the same values on the original socket.
 	var sector [2048]byte
-	if !optical("/dev/rcd0c", 15<<8|2, &sector) || !bytes.Equal(sector[96:], make([]byte, len(sector)-96)) {
+	if !optical("/dev/rcd0c", 15<<8|2, sector[:]) || !bytes.Equal(sector[96:], make([]byte, len(sector)-96)) {
 		return
 	}
 	a := installbinding.Assignment{StockWD0: true, Device: 0, Inode: 2, Instance: sha256.Sum256(anchor)}

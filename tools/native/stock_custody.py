@@ -63,3 +63,20 @@ def observe(tty, issuer, read, work, pins):
         raise ValueError('controller refused')
     tty.send(signature.hex().encode('ascii') + b'\n')
     return digest(frame).hex()
+
+
+def management_sector(anchor):
+    """Private second sector for the offline enrollment lab. Never print it."""
+    instance = digest(required(anchor))
+    # No operator credential is provisioned. Discard the random preimage.
+    verifier = digest(b'nomvium-admin-secret-v1\n' + os.urandom(32)).hex().encode()
+    inputs = (
+        b'nomvium-admin-verifier-v1\nprincipal=admin\nverifier=' + verifier + b'\npolicy=lab-owner\n',
+        b'nomvium-owner-policy-v1\nprincipal=admin\nreference=lab-owner\nincarnation=lab-' +
+        instance.hex()[:24].encode() + b'\nzone=lan\tprivate.lab.example.\tforward\n',
+        b'{"records":[],"version":1,"zones":[{"id":"lan","kind":"forward","name":"private.lab.example."}]}',
+    )
+    wire = instance + struct.pack('>HHH', *(len(v) for v in inputs)) + b''.join(inputs)
+    if len(wire) > 2048:
+        raise ValueError('management fixture does not fit')
+    return wire.ljust(2048, b'\0')

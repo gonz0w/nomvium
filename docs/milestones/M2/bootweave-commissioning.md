@@ -297,3 +297,39 @@ On the original authenticated channel, report the held grant, one closed
 optical read, matching synthetic input and a final custody check in order.
 A missing marker leaves the corresponding observation unconfirmed. No
 marker grants enrollment or replaces the completion exchange.
+
+### Protected management input experiment
+
+For the separately approved management run only, extend the interactive
+lab member after site verification. The private host creates a second
+2,048-byte sector on cd2. It contains the instance, three big-endian
+16-bit lengths, verifier, owner policy, empty canonical assigned-zone
+catalog and zero padding. Use a new random disposable verifier with no
+retained login secret. Bind the incarnation to the fresh launch key.
+This small fixture exercises one synthetic zone. It cannot transport
+general operator input at the production limits.
+
+The [offline build](../../../tools/native/stock_lab_build.sh) receives only
+the public anchor and the sector digest. Build the separate nonroot
+member first. Embed its digest and the sector digest in the root lab
+member so that both original proofs bind the measurements through the
+setup hash. Verify the signed package and both members before launch.
+Read both sectors together only after G/T. Require canonical data,
+matching identity, zone, provenance, instance, lengths and padding before
+any placement. No input filenames or policy selectors come from the guest.
+
+Only on the held new installation, require absent namespaces and role,
+then use base useradd for a disabled nonlogin account with its own group
+(UID/GID 27001). Require exclusive files and the local empty lock with the
+owners and modes above, sync and check readback. Start the measured lab
+child under those IDs with no additional privileges, unused stdin, fixed
+environment, bounded status and deadline. It checks its identity and
+descriptors and calls the real StartBootstrap and EnrollReviewState.
+Require successful wait and the fixed PREPARED line followed by independent
+generation-one readback with no pending attempt, acknowledgement or next
+file. Retain any partial outcome. Never retry a mutated target.
+
+This tests the management core independently of the shipped command's
+admission gate. It does not qualify that command or the publication,
+filter or installed resolver paths. Withhold C and keep the target out
+of service while those prerequisites remain unmet.
