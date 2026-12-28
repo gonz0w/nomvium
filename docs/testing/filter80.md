@@ -686,3 +686,117 @@ Clean halt, verified teardown and unchanged read-only media. The partial
 target remains held without retry or boot. No account enrollment, installed
 service startup, reboot DNS checks or product recovery were attempted.
 The fixture boots above cannot supply those results.
+
+## Interactive site verification at 0c772cd
+
+The signed source `0c772cdd21d627e8a376ca0a3dfde17b2a55fccb`, tree
+`0dd2712cb946f0ade0c5d5a7fe09d2c2000b7e9b`, passed `make verify`
+including 559 Python tests and the amd64 and arm64 package builds.
+Additional checks used the pinned Go wrapper.
+
+```sh
+sh tools/go.sh test -race -tags=nomvium_installer_lab ./cmd/nomvium-setup ./internal/installbinding
+GOOS=openbsd GOARCH=amd64 CGO_ENABLED=0 sh tools/go.sh vet -tags=nomvium_installer_lab ./cmd/nomvium-setup
+GOOS=openbsd GOARCH=amd64 CGO_ENABLED=0 sh tools/go.sh build -tags=nomvium_installer_lab -o /dev/null ./cmd/nomvium-setup
+```
+
+### Offline assembly
+
+Use the [interactive lab procedure](../milestones/M2/bootweave-commissioning.md#interactive-lab-ramdisk-and-site-checks).
+The offline OpenBSD 8.0 amd64 builder verified the sealed source pack
+and stock sets and used the previously verified c36a475 relay. The
+nonroot build could not read that file directly on the input CD. Stage a
+read-only copy in the guest, then check the pinned hash before packaging.
+Use the measured product and NSD dependencies, new lab package and
+companion keys, and a new in-memory controller. No release signing.
+
+The optional inventory listing looked for /etc/rc before the stock
+profile created it. The mount and selectors were checked separately.
+After staging, run the signed helper copied to the build CD as follows.
+
+```sh
+cd /build/prep
+python3.14 -I -B -S /mnt2/ramdisk.py
+df -k ram
+```
+
+The private image had 98,816 free bytes after retiring the unsupported
+selectors and duplicate script. The re-extracted filesystem matched the
+staged bytes. All 10,505 indexed blocks of the 43,028,480-byte public
+archive passed readback after clean halt. The host checked every ISO
+file, the embedded launch pin, member and package. Original inputs stayed
+unchanged. Earlier tests used a different controller and disk.
+
+| Measurement | SHA-256 |
+| --- | --- |
+| Builder receipt | `fe8c10a53a955ae5797244ff9c005efc8c9ae15bf4b5f2313c03f874e6d8ec12` |
+| Public archive | `9186cdc6f14f6a1533b0552b449f14992239942b4ccf37e6162d0b6984fd7d46` |
+| Prepared boot ramdisk | `3ec01e8f1bc8b6a50ae94b6ef32cca0e32419b30ed6f21c6445d6d1c35cf6e58` |
+| Signed lab package | `07933019777368258ce7c7235d02e5f6b7b28c1d9cf72c931d8b4bc0ad1a5b50` |
+| Installer ISO | `20b44b391e69f1ba5a75be9264b76d1f3d25965360a07cb2d2c9acc3fc0e797a` |
+| Synthetic cd2 | `f1e49ce30c2145e377c5370bf558872f9cd846401da68db80af911647bfd64c6` |
+| Hook | `42416b6d36e962277fbdb20af9fc69c16cc19cb8254dbe5e7fa767ce41dafc23` |
+| Installed lab member | `67a9db04d323466f617014be7b1dee9a2ebad792e1f9d74f508108a7ae6105a9` |
+| Relinked kernel | `c82da621ef320b00e17d6b803fa9df50e824a29e6d592691b411d9a9db95aa62` |
+| Installer receipt | `d20de02178e0d8256ed594f3d5efba81ab12dbf33c6c0ba5a9fdbd6e889a5f24` |
+
+### Native result
+
+On a new confirmed 16 GiB wd0, CPU max, two vCPUs and 2 GiB RAM, the
+stock interactive entry ran with the same ISO on cd0 and cd1, read-only
+synthetic cd2, no NIC, SSH or X and the larger /usr layout. The stock
+profile reported the missing /upgrade command before the menu. This
+lab image cannot upgrade or autoinstall. The installer saved the UTC
+and serial console settings without a full filesystem or failed write.
+After the attempt, rd0a still had 67 KiB free.
+
+The ramdisk lacked wc. Use `ls -l /mnt/etc/ttys`, `sha256 /mnt/etc/ttys`
+and `cat /mnt/etc/boot.conf` in the installer shell. The 23,004-byte
+console table matched the stock base80.tgz var/sysmerge/etc.tgz table
+with only tty00 changed to std.115200, vt220 and on secure. Its SHA-256
+was `629f308a2724cf0e6729baee4d8db13a256dd8fdec3cf96af0874e6aad138cc5`.
+The boot configuration selected com0 at 115200. Kernel relinking and
+`chroot /mnt /bin/sha256 -C /var/db/kernel.SHA256 /bsd` passed.
+
+The three package registrations and one-attempt directory were present.
+The hook and member matched their measured hashes. The controller answered
+both challenges. Each of the following markers appeared exactly once, in
+order, before the supervisor reported incomplete commissioning.
+
+1. `NV_STOCK_TARGET_HELD` after the root descriptor grant.
+2. `NV_STOCK_SITE_READ` after a complete read and close of the existing
+   /dev/rcd2c character device (15, 130).
+3. `NV_STOCK_SITE_MATCHED` after instance, lengths, both digests and
+   zero padding matched.
+4. `NV_STOCK_SITE_OBSERVED` after rechecking the root, channel and deadline.
+
+This proves the positive synthetic site path for this run. It does not
+isolate the earlier failure or establish production input custody. The
+medium contains only the lab catalog and RPZ. It lacks the administrator
+verifier, assigned policy and initial management catalog. The target had
+no /etc/nomvium, /var/db/nomvium-management or /var/db/nomvium-filter.
+The research entry refused completion without C. The installed management,
+publication and filter gates remain closed. The target was halted, verified
+and held without boot or retry. No product startup, reboot DNS or recovery
+result follows from these installer checks.
+
+### Storage for repeat runs
+
+Stage and verify the builder and installer sequentially. Use the same
+canonical stock sets for both assembly and readback. Stream the public
+archive in bounded blocks. Avoid a separate export disk. After verified
+teardown and readback, retire the run's disposable builder copies, input
+ISO and duplicate staged sets before allocating the target. Preserve
+compact receipts, logs under their retention policy and held failures.
+Never reuse a partial target or retire a backing image. Follow the
+[storage gates](../engineering/storage.md) and check existing holds first.
+
+This run counted 25,152,901,120 allocated bytes plus a 17.5 GB peak
+before the installer. The 43 GB aggregate budget was approved for this
+run alone. The target used 2,404,712,448 allocated bytes after halt.
+Three older held targets used 6,784,630,784 bytes and remain preserved.
+After checking the old receipts and archive contents, the approved two
+duplicate input ISOs and seven duplicate staging files were retired
+(2,258,583,552 allocated bytes). Filesystem sharing can make actual
+free-space changes smaller. Keep full allocation headroom for the sparse
+disk until a smaller native layout has been tested.

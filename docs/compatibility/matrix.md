@@ -1306,5 +1306,8 @@ The [original installer experiment](../testing/filter80.md#original-installer-ex
 records a profile-specific native Bootweave verification pass and 54
 signal fixture failures on another profile. The real installer reached
 the held target after the original proof. Ramdisk space ran out and site
-observation was unconfirmed. The existing optical node change awaits
-native retest. Enrollment, unattended startup and recovery remain open.
+observation was unconfirmed. The [fresh 0c772cd run](../testing/filter80.md#interactive-site-verification-at-0c772cd)
+verified ramdisk space, console settings, the existing optical device and
+the synthetic site under the held grant. The interactive lab image lacks
+upgrade and autoinstall. Enrollment, unattended product startup and recovery
+remain open.
