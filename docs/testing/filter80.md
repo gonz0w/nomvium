@@ -628,7 +628,9 @@ storage 3, handoff 10, payload 48 and discovery 114. Storage, handoff and
 payload each skipped one host-only case. Secrets passed. The same patched
 builder with CPU max, two vCPUs, 4 GiB and default TCG had 54 SIGSEGV
 failures in the signal fixtures. The cause is unresolved. The rerun kept
-the same background launcher, binaries, source and sealed public corpus.
+the same background launcher, patched kernel, tools, source and sealed
+public corpus. The default and opt-in supervisor hashes matched across
+runs. Fixture executables were rebuilt.
 Both logs were read back after shutdown. The passing log SHA-256 was
 `4be3a2e6be6bdb765c8302de58daf690b7bbed3d6ddb082d6c6ab36d0a27f04c`.
 
