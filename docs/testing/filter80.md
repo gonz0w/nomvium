@@ -833,9 +833,89 @@ The follow-up source requests two sequential 2,048-byte reads through
 one checked descriptor. Tests cover request sizes, offsets, lost custody,
 short transfers and errors. The panic's cause remains unconfirmed.
 
-For the next separately authorized management experiment, expect
+For the two-read management experiment at caa9061, expect
 `NV_STOCK_PUBLIC_MATCHED` after `NV_STOCK_TARGET_HELD` and before
 `NV_STOCK_SITE_READ`. The first match confirms the public sector only.
 If the trace ends there, the private read and descriptor close remain
 unconfirmed. Do not infer a timeout or retry from that prefix. Earlier
 images did not emit the intermediate marker.
+
+### Management enrollment at caa9061
+
+On 2026-12-28 a fresh interactive OpenBSD 8.0 amd64 installer reached
+generation one under the [protected management experiment](../milestones/M2/bootweave-commissioning.md#protected-management-input-experiment).
+Signed source `caa9061ab08c11a354c2cbc4473b03b0321a4e4b` used Bootweave
+`c36a475b25be77452093d051419259f13fd1e27f`, QEMU 11.1.1 TCG, two CPUs
+and 2 GiB installer RAM. The previous failed target remained untouched.
+
+The offline builder verified the stock sets, signed dependencies, lab
+package and companion. Ramdisk readback matched with 98,816 bytes free.
+The first host check stopped before ISO creation because the local
+parser selected the unsigned package digest. Preserve that observation.
+The corrected check selected the unique signed package line from the
+same measured builder console. It matched the package in the site archive.
+All 12,180 export blocks, the 49,889,280-byte archive, both lab members,
+hook, kernel and ISO contents passed readback. No rebuild or target
+attempt occurred between the two checks.
+
+Only the new blank 14 GiB wd0 was writable. QMP confirmed depth zero
+and three read-only optical inputs. No NIC, SSH or X. The controller
+confirmed the original disk and media before launch and checked the
+attachment inventory again at the installer prompt and proof exchange.
+The install-only image reported the absent upgrade selector at the menu.
+Interactive installation used 7,565 MiB for /usr and 3,072 MiB for
+/usr/obj. The relink completed and the installed kernel passed its
+checksum. The serial console used com0 at 115200.
+
+After the one-use exchange the console recorded, in order,
+
+```text
+NV_STOCK_TARGET_HELD
+NV_STOCK_PUBLIC_MATCHED
+NV_STOCK_SITE_READ
+NV_STOCK_SITE_MATCHED
+NV_STOCK_SITE_OBSERVED
+NV_MANAGEMENT_INPUTS_VERIFIED
+NV_MANAGEMENT_ACCOUNT_READY
+NV_MANAGEMENT_INPUTS_PLACED
+NV_MANAGEMENT_CHILD_PREPARED
+NV_MANAGEMENT_GENERATION_ONE
+```
+
+Both 2,048-byte requests completed. No optical timeout or panic was
+observed. This one pass cannot explain the earlier failure. The nonroot
+child returned PREPARED and the parent verified the checkpoint. Inspection
+from the ramdisk confirmed the installed hook and both member hashes,
+the root-owned policy and initial catalog, and a private management
+directory owned by UID/GID 27001. The 236-byte checkpoint, empty lock
+and verifier had mode 0600. There was no owner.next or filter directory.
+
+The lab entry withheld C as designed. Bootweave reported incomplete
+installation or commissioning. After inspection the guest synced and
+halted. The supervisor verified teardown and the media hashes remained
+unchanged. Hold the partial disk without boot or retry. This result
+covers synthetic management enrollment only. Installed admission,
+filter preparation, DNS startup, recovery and #177, #71 and #73
+acceptance remain open.
+
+| SHA-256 | Measurement |
+| --- | --- |
+| `86fd9e89dd905a915aee5bc16e9ed11a240e19964f6cbec5657befff466b32c8` | Builder receipt |
+| `393abe8b1c927ceeab265a6c101a11259e2f8d4928d69dca82da973ff5ea07a4` | Unsigned package |
+| `c5386fd6f77c777175c807fe372422e8acc7a64f7b574411ceb11515c4e7023c` | Signed package |
+| `40157702fcc590fd294bc406421cddbde8fedd7e417a315c1252733e605e84dd` | Installer ISO |
+| `a7cdcd16c49562956dd14d7efd76f34e9aa7f8707397e30638d33bfb1dbc5585` | Relinked kernel |
+| `9492869ac2313fdd82c9896ffed68f1620c147e889cb687fca0aca3bd1f26918` | Installation receipt |
+| `c46bdb07b1ba8be4bed954ec3eace07a4c05ebb2edc75560aa255768b7d7de99` | Installer teardown |
+| `c1fb63ce73e5bc6298530c3bd33666d94ce7861b0caae6ce82d14f5f3fcdb72e` | Held wd0 |
+
+The one-run 75 GB budget reserved 38 GB peak including 15.4 GB for
+concurrent demand and 409 MB for the read-only tools ISO (408,698,880
+allocated bytes). Counting its entire external parent exceeded the
+budget. That directory received no outputs. The measured output roots
+included the native checkout, verification tools and retained logs.
+Before builder launch 36,469,362,688 bytes were allocated. After verified
+builder teardown and ISO readback, retired the two disposable builder
+copies, input ISO and seven duplicate sets. Before target allocation
+35,859,070,976 bytes were allocated with 638,935,994,368 free. The held
+target used 2,378,235,904 bytes after halt.

@@ -1314,10 +1314,12 @@ remain open.
 
 On OpenBSD 8.0 amd64 the [protected management attempt](../testing/filter80.md#protected-management-attempt-at-67a16a7)
 reached the held target, then cd2 timed out twice and RAMDISK_CD panicked.
-No management enrollment was observed. The smaller transfer change needs
-native qualification on fresh media and a fresh target.
+No management enrollment was observed in that attempt. The cause remains
+unknown.
 
 The management lab source now checks the public sector before reading
 the private sector. Injected reads cover a mismatched fixture, failed
-console output and lost custody between sectors. The intermediate
-marker has no native result and confers no enrollment authority.
+console output and lost custody between sectors. A [fresh OpenBSD 8.0 amd64 installation](../testing/filter80.md#management-enrollment-at-caa9061)
+observed the public match, both sector reads and a verified generation-one
+management checkpoint. This single interactive lab run withheld completion.
+Installed admission, filtering, unattended startup and recovery remain open.
