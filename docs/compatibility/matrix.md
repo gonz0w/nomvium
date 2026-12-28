@@ -1336,3 +1336,10 @@ adds a separately tagged setup and a manually invoked guarded boot driver.
 Portable checks cover the optical inputs, fixed controls and observation
 order. A successful supervisor exit and a fresh media-free boot on that
 exact disk are required before claiming a continuous native result.
+
+[266b7a1 on OpenBSD 8.0 amd64](../testing/filter80.md#continuous-handoff-at-266b7a1)
+met that lab requirement. The original installer exited zero after
+management enrollment and filter preparation. Two media-free boots of
+the same wd0 passed all ten loopback observations, including refusal
+before each load. Clean persisted across restart. Startup was manual
+in single-user mode. Installed service and network qualification remain held.

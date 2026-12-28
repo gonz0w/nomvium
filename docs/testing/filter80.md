@@ -1003,3 +1003,57 @@ the serving checks. Halt and verify teardown before the second boot.
 Require the same Clean digest across the second boot. Keep the resulting
 disk private. No supervisor, installer entry or DNS driver is installed
 as an automatic service.
+
+### Continuous handoff at 266b7a1
+
+On 2026-12-28 the signed lab build at
+`266b7a170ac5431dcdf577e08da25948d7bce3e5` completed the procedure above
+on OpenBSD 8.0 amd64. The builder used Bootweave
+`c36a475b25be77452093d051419259f13fd1e27f`. The installer had one blank
+14 GiB wd0, three read-only optical attachments and no NIC. Neither
+previously held target was used. SSH and X were disabled.
+
+The original supervisor delivered the one-use exchange. All fourteen
+phase markers occurred once in order, including management generation
+one, filter preparation and the handoff acknowledgement. The supervisor
+exited zero. Before halt, the two installed members matched their build
+measurements, the relinked kernel passed its checksum and the controller
+recorded the Prepared ledger digest. Both media remained unchanged.
+
+Each media-free single-user boot ran GENERIC.MP #84 on the same disk.
+The controller checked the preceding disk identity and SHA-256 before
+launch and verified the kernel, both members, driver, configuration, RPZ,
+catalog and ledger before invoking the driver. On first load the writer
+persists Loading before the nine controls and acknowledges Clean after
+checking their replies. The observed ledger changed from Prepared to
+Clean. The next cold boot reopened Clean and left it byte-identical.
+
+| Loopback A query | First boot | Cold restart |
+| --- | --- | --- |
+| NSD ads, port 15455 | 192.0.2.10 | 192.0.2.10 |
+| Unbound ads before load, port 15353 | REFUSED | REFUSED |
+| Unbound ads after load | NXDOMAIN | NXDOMAIN |
+| Unbound except after load | 192.0.2.11 | 192.0.2.11 |
+| Unbound private after load | 192.0.2.12 | 192.0.2.12 |
+
+Both drivers stopped and waited for both daemons and returned zero.
+The installer and both boots halted with verified controller teardown.
+The disk and private evidence remain offline. The 65 GB aggregate gate
+included both tool roots and retained logs. Before restart it counted
+41,845,522,432 bytes plus 21 GB planned peak.
+
+| Evidence | SHA-256 |
+| --- | --- |
+| Builder report | `505a760e3dd1b021b363a6d0c4d177f152ba403a40db0c9872df4f314757ca69` |
+| Installer ISO | `28313b8f5d73f6686e8a4dd3c35b46fc81bff44dea9fcc1e5a41eeba122c6cc3` |
+| Installation report | `4ce12dcdc94e93b46f9d6ed13512f0afd5d5d75240bde1c713966d41feb47763` |
+| First boot report | `756e15d86663639d1fa6292dc087d615454262b4d91d4a751453d7d4f1389074` |
+| Restart report | `ec44294d1eb47fbd7f9f9af75ff73f7ef40d3a51e3a764a21fe3baa9658fc6b6` |
+| Installed kernel | `529f63650715410bd50cdb62c30814ab55a54a41a4d54fd0f3ac99e83586dfc9` |
+| Prepared | `0d0d4dcd56d1f53d851350a045b1445b1c37cf9598d2a17ec77b3b8c1c7353dd` |
+| Clean | `49a241a9bdf0e32f7e885113a240476dce73166eedcf12ce90c901f192f4aa77` |
+| Final disk | `0d2b342cde31cdf1dc7aa20b482f767fdb89bcef428d178e5f66c7ba8bc7fa1d` |
+
+This result covers a synthetic seed and manual guarded startup only.
+Automatic service startup, interrupted-load recovery on this disk, feed
+refresh, LAN/VPN operation and acceptance of #71 and #177 remain open.
