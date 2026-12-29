@@ -1188,3 +1188,62 @@ establish media identity only.
 | Signed package | `35bdbd6e54783fec5bc5a7d200fc5997e86e591652d9a2c07f055163ed7bc5a4` |
 | Installer ISO | `c2cf205a2021956ebe2f7561d7aa54352e7f716e6184ccdf9e6f1cf6273b1f0b` |
 | Expected startup manifest | `241bed663b622896b1aaa702a6733ab4371ef9cba6ece4df3f5d1a920a286256` |
+
+### Persistent service recovery at 90200b9
+
+On 2026-12-29 UTC the observed build above completed the persistent
+service procedure on a new 14 GiB wd0 under OpenBSD 8.0 amd64. The
+original installer completed all fourteen phases and exited zero. The
+startup manifest matched the independently calculated eight-file digest.
+The kernel checksum passed and the media were unchanged. Each default
+multi-user boot had the same disk alone, no NIC and no serial input.
+Each reached login and produced one complete successful observer frame.
+
+| Boot | Before stop, groups / seconds | After replacement, groups / seconds | Largest gap before / after (s) | Recovery (s) |
+| --- | --- | --- | --- | --- |
+| Initial | 56 / 121 | 29 / 61 | 4 / 3 | 2 |
+| First cold restart | 57 / 122 | 29 / 61 | 3 / 3 | 2 |
+| Second cold restart | 56 / 121 | 28 / 60 | 4 / 3 | 1 |
+
+All 255 groups passed. Each group checked NXDOMAIN for ads,
+192.0.2.11 for except and 192.0.2.12 for private on loopback port
+15353. The 765 sampled answers exclude three direct NSD controls
+and six pre-load REFUSED responses, which also passed. All windows
+met the minimum durations and stayed within the 15-second gap bound.
+The first group on each boot preceded the kernel change. Sampling
+continued past verified relink. Both subsequent boots matched the
+preceding relink.
+
+Each controlled Unbound exit returned zero. The parent reaped the
+original child before launching a different resolver, checked the
+immutable files and ledger, and repeated guarded loading. All three
+recovery intervals met the 60-second bound. The first load changed
+Prepared to Clean. The Clean digest remained identical through all
+three replacements, both restarts and each final service stop.
+The observer requested final shutdown separately. All four guests
+halted and their owners verified reaping before deadline. The final
+disk digest matched readback and all twelve process IDs were absent.
+
+| Evidence | SHA-256 |
+| --- | --- |
+| Installation report | `aa308c493b5f0eccda15749435f7b5a236129d9f62c54c40d03e6436f66db142` |
+| Initial boot report | `5edec7813c0075bccb24f79abd2d490a5a39374fed7e2e508fdb19528fca7244` |
+| Restart 1 report | `8eb260245ef46fd77d741a8bf3d2119b8c6859ada09e5983dad7b7de184e9326` |
+| Restart 2 report | `7f3ce7b709b209228df739bd9f974d6da84c4a9a2ed059a4330ec82e31dd338c` |
+| Prepared | `4d7db0ea5bcb0cdb27f1c7488912636e3ec4bddfb119b97e62fc1ffceb23dd2e` |
+| Clean | `e1bbe147b695bd9ceccaf9a21a23f343eedf937b17a1cfcb4789aa635b0a4432` |
+| Final disk | `e9e6bc7efcfd927fc0c2b258e6f87e913d76ca4dd27242bf29577bc14797d4b3` |
+
+The shared host slot covered installation and all three boots. Host
+idle CPU samples were 87–91% before launch and 34–41% after teardown.
+No competing VM was visible at either check. No run was retried.
+The last aggregate gate counted 48,611,876,864 bytes plus 22 GB
+planned peak under 72 GB. The retained disposable disk is offline.
+
+These observations cover 546 guest seconds of sampling across six
+windows with a synthetic seed. Recovery uses whole guest seconds from
+a controlled stop request through the first complete correct group.
+The test does not establish uninterrupted service during replacement,
+availability while powered off, crash or interrupted-publication
+recovery, connected bootstrap, feed refresh, live network operation or
+the [personal-use stability gate](stability-gate.md).

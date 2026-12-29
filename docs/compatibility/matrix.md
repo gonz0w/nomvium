@@ -1351,3 +1351,11 @@ without media or console input. Both restarts preserved Clean and
 matched the preceding kernel relink. The isolated observer stopped
 the service and halted after each run. Deployed startup, availability,
 connected bootstrap and LAN/VPN qualification remain held.
+
+[Persistent lab service at 90200b9](../testing/filter80.md#persistent-service-recovery-at-90200b9)
+passed on a fresh OpenBSD 8.0 amd64 target. Three unattended boots
+produced 255 correct three-query groups across six sampling windows.
+A controlled resolver exit on each boot led to guarded replacement
+and correct answers within 2, 2 and 1 guest seconds respectively.
+Clean persisted across both cold restarts. Crash recovery, interrupted
+publication, connected operation and long-duration stability remain open.
