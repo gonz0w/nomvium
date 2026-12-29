@@ -28,12 +28,19 @@ var bootDriver []byte
 const filterRoot = adminauth.HandoffRoot
 const liveZone = "/var/unbound/nomvium/filter-a.rpz"
 
+var standbyConfig []byte
+var serveFailover func() bool
+
 func bootFiles(zone []byte) []labFile {
-	return []labFile{
+	files := []labFile{
 		{liveZone, 0, 0644, zone},
 		{"/root/guard.conf", 0, 0600, []byte(filtering.LabGuardConfig())},
 		{"/root/handoff-boot.sh", 0, 0500, bootDriver},
 	}
+	if standbyConfig != nil {
+		files = append(files, labFile{"/root/standby.conf", 0, 0600, standbyConfig})
+	}
+	return files
 }
 
 func finishLab(p *stockProbe, media []byte, current func() bool, until time.Time) error {
@@ -176,15 +183,19 @@ func runHandoffRole() bool {
 	switch os.Args[1] {
 	case "crash-child":
 		return crashRole != nil && crashRole()
+	case "front":
+		return serveFailover != nil && serveFailover()
+	case "standby":
+		return standbyConfig != nil && driveHandoff(true)
 	case "load":
-		return driveHandoff()
+		return driveHandoff(false)
 	case "writer":
 		return adminauth.HandoffWriter(false, instance, os.Stdin, os.Stdout)
 	}
 	return false
 }
 
-func driveHandoff() bool {
+func driveHandoff(standby bool) bool {
 	zone, ok := (labFile{filterRoot + liveZone, 0, 0644, nil}).read(2048)
 	if !ok || len(zone) == 0 {
 		return false
@@ -218,6 +229,9 @@ func driveHandoff() bool {
 	good := adminauth.HandoffControls(in, out, func(args []string) ([]byte, error) {
 		if !intact() {
 			return nil, stopStock
+		}
+		if standby {
+			args[1] = "/root/standby.conf"
 		}
 		helper := exec.CommandContext(ctx, "/usr/sbin/unbound-control", args...)
 		helper.Env = cmd.Env

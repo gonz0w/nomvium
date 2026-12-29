@@ -223,3 +223,39 @@ class HandoffEvidence(unittest.TestCase):
                          (b'REAPED 4 137', b'REAPED 4 0'), (b'REAPED 5 0', b'REAPED 5 137')]:
             with self.assertRaises(ValueError, msg=str(old)):
                 check(sustained.replace(old, new), None, boot=pins, sustained=True)
+
+        standby = [b'NV_QUERY 15354 ads', b';; status: REFUSED,', b'NV_END',
+                   b'NV_STANDBY_CLEAN', ledger + clean,
+                   b'NV_QUERY 15354 ads', b';; status: NXDOMAIN,', b'NV_END']
+        for name, addr in [(b'except', b'11'), (b'private', b'12')]:
+            standby.extend([b'NV_QUERY 15354 ' + name, b';; status: NOERROR,',
+                            name + b'.lab.example. 60 IN A 192.0.2.' + addr, b'NV_END'])
+        standby.append(b'NV_FRONT 301 302')
+        covered, routes = [], b''
+        for line in service:
+            if line.startswith(b'NV_READY 1 '):
+                covered.extend(standby)
+            covered.append(line)
+            if line.startswith(b'NV_SAMPLE '):
+                routes += b'PPP'
+            if line.startswith(b'NV_CRASH_REQUEST '):
+                epoch = int(line.split()[1])
+                number = sum(x.startswith(b'NV_CRASH_REQUEST ') for x in covered)
+                for sec in range(1, 2**(number-1) + 3):
+                    kind = 'COVER' if sec == 1 else 'BRIDGE'
+                    covered.append(f'NV_{kind} {number} {epoch+sec} NXDOMAIN 192.0.2.11 192.0.2.12'.encode())
+                    routes += b'SSS'
+        frame = b'\n'.join([*covered, end]).replace(
+            b'NV_HANDOFF_STOPPED', b'NV_ROUTES ' + routes + b'\nNV_STANDBY_STOPPED\nNV_HANDOFF_STOPPED')
+        result = check(frame, None, boot=pins, failover=True)
+        self.assertEqual([len(group) for group in result[4]], [3, 4, 6, 10])
+        self.assertEqual(result[3], [4, 5, 7, 11])
+        for old, new in [(routes, routes[:-1]), (routes, routes + b'S'), (b'NV_COVER 2', b'NV_BRIDGE 2'),
+                         (b'NV_COVER 3', b'NV_COVER 1'), (b'NV_STANDBY_CLEAN', b'NV_HANDOFF_CLEAN'),
+                         (b'301 302', b'301 201'), (b'301 302', b'301 301'), (b'NV_ROUTES P', b'NV_ROUTES S'),
+                         (b'NV_STANDBY_STOPPED', b''), (b'SSS', b'PSS'), (b'NV_QUERY 15354', b'NV_QUERY 15353'),
+                         (b'NV_BRIDGE 1 1700000122', b'NV_BRIDGE 1 1700000124')]:
+            with self.assertRaises(ValueError, msg=str(old)):
+                check(frame.replace(old, new, 1), None, boot=pins, failover=True)
+        with self.assertRaises(ValueError):
+            check(sustained, None, boot=pins, failover=True)

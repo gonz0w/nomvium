@@ -78,7 +78,7 @@ def check_queries(output, lines, wanted):
             raise ValueError('unexpected address')
 
 
-def persistent(output, prior, *, boot, crash=False, repeat=False, sustained=False):
+def persistent(output, prior, *, boot, crash=False, repeat=False, sustained=False, failover=False):
     """Check the separate service and witness logs in their recorded order."""
     kernel, manifest, initial = boot
     if not all(re.fullmatch(rb'[a-f0-9]{64}', pin) for pin in boot):
@@ -88,9 +88,16 @@ def persistent(output, prior, *, boot, crash=False, repeat=False, sustained=Fals
     ledger = re.escape(b'SHA256 (/root/nomvium-filter-lab/var/db/nomvium-filter/filter.state) = ')
     refused = (b'15353', b'ads', b'REFUSED', None)
     control = (b'15455', b'ads', b'NOERROR', b'192.0.2.10')
+    sustained = sustained or failover
     launches = 5 if sustained else 3 if repeat else 2
     crash = crash or repeat or sustained
-    check_queries(output, lines, [control, refused] * launches if crash else [control, refused, refused])
+    queries = [control, refused] * launches if crash else [control, refused, refused]
+    if failover:
+        queries[2:2] = [(b'15354', b'ads', b'REFUSED', None),
+                        (b'15354', b'ads', b'NXDOMAIN', None),
+                        (b'15354', b'except', b'NOERROR', b'192.0.2.11'),
+                        (b'15354', b'private', b'NOERROR', b'192.0.2.12')]
+    check_queries(output, lines, queries)
     events = iter(line for line in lines if line.startswith((b'NV_', b'SHA256 ')))
 
     def expect(pattern):
@@ -119,6 +126,17 @@ def persistent(output, prior, *, boot, crash=False, repeat=False, sustained=Fals
                 raise ValueError('missing Prepared to Clean transition')
         else:
             expect(ledger + clean)
+        if failover and generation == 1:
+            expect(b'NV_QUERY 15354 ads')
+            expect(b'NV_END')
+            expect(b'NV_STANDBY_CLEAN')
+            expect(ledger + clean)
+            for name in (b'ads', b'except', b'private'):
+                expect(b'NV_QUERY 15354 ' + name)
+                expect(b'NV_END')
+            pids.update(expect(b'NV_FRONT ([1-9][0-9]*) ([1-9][0-9]*)'))
+            if len(pids) != 2 or b'1' in pids:
+                raise ValueError('invalid failover process identity')
         pid, = expect(b'NV_READY ' + index + b' ([1-9][0-9]*)')
         if pid == b'1' or pid in pids:
             raise ValueError('resolver identity reused')
@@ -137,6 +155,11 @@ def persistent(output, prior, *, boot, crash=False, repeat=False, sustained=Fals
             expect(b'NV_END')
         else:
             expect(b'NV_REAPED ' + index + b' 0')
+    if failover:
+        routes, = expect(b'NV_ROUTES ([PS]+)')
+        expect(b'NV_STANDBY_STOPPED')
+        transitions = [[] for _ in range(4)]
+        offset = 0
     expect(b'NV_HANDOFF_STOPPED')
     expect(b'NV_MULTIUSER')
     samples = [[] for _ in range(launches)]
@@ -164,10 +187,23 @@ def persistent(output, prior, *, boot, crash=False, repeat=False, sustained=Fals
             break
         else:
             index = len(stops)
-            match = re.fullmatch(rb'NV_SAMPLE ([1-5]) ([0-9]{10}) NXDOMAIN 192[.]0[.]2[.]11 192[.]0[.]2[.]12', event)
-            if not match or int(match[1]) != index + 1:
+            match = re.fullmatch(rb'NV_(SAMPLE|BRIDGE|COVER) ([1-5]) ([0-9]{10}) NXDOMAIN 192[.]0[.]2[.]11 192[.]0[.]2[.]12', event)
+            if not match:
                 raise ValueError('bad sample')
-            samples[index].append(int(match[2]))
+            kind, number, timestamp = match.groups()
+            if failover:
+                path = routes[offset:offset+3]
+                offset += 3
+            if kind == b'SAMPLE':
+                if int(number) != index + 1 or (failover and path != b'PPP'):
+                    raise ValueError('primary sample mismatch')
+                samples[index].append(int(timestamp))
+            elif failover and index and int(number) == index and not samples[index]:
+                if kind == b'COVER' and path != b'SSS':
+                    raise ValueError('missing standby answers')
+                transitions[index-1].append((int(timestamp), kind == b'COVER', path.decode()))
+            else:
+                raise ValueError('unexpected transition sample')
     else:
         raise ValueError('incomplete observer')
     if next(events, None) is not None or len(stops) != launches - 1:
@@ -179,18 +215,27 @@ def persistent(output, prior, *, boot, crash=False, repeat=False, sustained=Fals
     intervals = [window[0] - stop for window, stop in zip(samples[1:], stops, strict=True)]
     if any(not 0 <= interval <= 60 for interval in intervals):
         raise ValueError('recovery outside bound')
+    if failover:
+        if offset != len(routes):
+            raise ValueError('query route count mismatch')
+        for i, group in enumerate(transitions):
+            times = [samples[i][-1], *[row[0] for row in group], samples[i+1][0]]
+            if (not any(row[1] for row in group) or times[1] < stops[i] or
+                    any(not 0 <= b - a <= 2 for a, b in zip(times, times[1:]))):
+                raise ValueError('failover sampling gap or missing coverage')
+        return [initial, clean], relink, samples, intervals, transitions
     return [initial, clean], relink, samples, intervals if repeat or sustained else intervals[0]
 
 
-def persistent_sequence(frames, *, boot, crash=False, repeat=False, sustained=False):
+def persistent_sequence(frames, *, boot, crash=False, repeat=False, sustained=False, failover=False):
     """Replay one initial boot and two cold restarts from installer pins."""
     first, restart, again = frames
     kernel, manifest, initial = boot
     prior = None
     results = []
     for frame in (first, restart, again):
-        result = persistent(frame, prior, boot=(kernel, manifest, initial), crash=crash, repeat=repeat, sustained=sustained)
-        states, kernel, _, _ = result
+        result = persistent(frame, prior, boot=(kernel, manifest, initial), crash=crash, repeat=repeat, sustained=sustained, failover=failover)
+        states, kernel = result[:2]
         initial = prior = states[-1]
         results.append(result)
     return results

@@ -469,3 +469,26 @@ Keep the 15-second sample gap and 60-second request-to-correct-group
 bounds including backoff. Require two more cold boots, kernel and
 ledger continuity, and verified teardown. Four injections bound only
 the test. No production or uninterrupted service claim.
+
+### Guarded DNS failover experiment
+
+For #71 and #177 use a fresh offline installation and the continuing
+recovery experiment with a separate failover build. Start a second
+Unbound on loopback port 15354 with its own control socket. Require
+the same measured policy, independent pre-load refusal, full guarded
+activation and unchanged Clean state before serving. Keep NSD as
+the authority only. A fixed unprivileged UDP listener on 127.0.0.1
+port 15355 serves the three synthetic A questions. Try only the
+admitted primary or the loaded standby. Never send a client to NSD.
+On transport failure or refusal, try the standby within the same
+client request. Do not cache or synthesize answers.
+
+Use single-attempt client queries. Keep probing during all four
+crashes per boot and require at least one complete correct standby
+group during each confirmed primary outage, followed by correct
+primary answers after renewed admission. Require a route receipt
+for every client query, no failure, no retry by the client and no
+gap over two whole guest seconds across the transition. Keep all
+persistent window, custody, recovery, cold restart and teardown gates.
+This tests sampled client continuity through primary crashes only.
+Neither reboot downtime nor simultaneous backend losses are covered.

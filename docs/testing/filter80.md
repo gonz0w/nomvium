@@ -1528,3 +1528,29 @@ An intercepted shell test separately exercised six replacements and
 the continuing eight-second cap. Neither establishes uninterrupted
 availability, indefinite uptime, deployment, connected bootstrap,
 interrupted publication or the [stability gate](stability-gate.md).
+
+### Guarded DNS failover procedure
+
+Select the separate `failover` builder for the
+[failover experiment](../milestones/M2/bootweave-commissioning.md#guarded-dns-failover-experiment).
+Add the standby configuration immediately after the boot driver in
+the startup manifest. Derive it from the primary fixture by changing
+only the listening port to 15354 and control socket to
+`/var/run/nvstandby.sock`. Measure `failover-mode.sh`, the persistent
+service and observer in that order. Preserve all installation checks.
+
+After independent activation and direct standby checks, send all
+sampled queries to the same UDP listener at 127.0.0.1 port 15355.
+Use one client attempt without EDNS or AD. Keep querying during the
+primary backoff and guarded reload. The listener records P or S for
+each answer. The observer marks a complete group as covered only
+when it starts and finishes inside a confirmed primary outage.
+
+Replay with `persistent_sequence(..., failover=True)`. Match exactly
+three routes per successful group, require all primary routes during
+normal windows and all standby routes during covered groups. Require
+coverage for every crash and enforce the transition gap limit through
+the first subsequent primary group. Report transition samples
+separately. Recovery intervals here measure the return to the primary,
+not client outage duration. The listener handles only the three lab
+questions. No TCP, general forwarding or redundant-host claim.

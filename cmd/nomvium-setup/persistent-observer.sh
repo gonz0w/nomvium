@@ -16,7 +16,11 @@
             done
         }
         probe() {
-            dig +time=2 +tries=1 +noall +comments +answer @127.0.0.1 -p 15353 "$1.lab.example." A > reply
+            if [ "${NV_FAILOVER-}" = 1 ]; then
+                dig +noadflag +noedns +time=2 +tries=1 +noall +comments +answer @127.0.0.1 -p 15355 "$1.lab.example." A > reply
+            else
+                dig +time=2 +tries=1 +noall +comments +answer @127.0.0.1 -p 15353 "$1.lab.example." A > reply
+            fi
             awk -v name="$1.lab.example." -v code="$2" -v ip="$3" '
                 /status:/ { if (!index($0,"status: " code ",")) bad=1; statuses++ }
                 !/^;/ && NF {
@@ -30,7 +34,11 @@
             probe except NOERROR 192.0.2.11
             probe private NOERROR 192.0.2.12
             now=$(date +%s)
-            echo "NV_SAMPLE $1 $now NXDOMAIN 192.0.2.11 192.0.2.12"
+            event=${2-NV_SAMPLE}
+            if [ "$event" = NV_COVER ] && [ ! -f "offline.$1" ]; then
+                event=NV_BRIDGE
+            fi
+            echo "$event $1 $now NXDOMAIN 192.0.2.11 192.0.2.12"
         }
         window() {
             sample "$1"
@@ -72,7 +80,20 @@
                 echo "NV_INTERRUPT $(date +%s)"
                 unbound-control -c /root/guard.conf stop
             fi
-            await_file "ready.$next" 60
+            if [ "${NV_FAILOVER-}" = 1 ]; then
+                since=$now
+                until [ -f "ready.$next" ]; do
+                    [ ! -f finished ]
+                    [ "$((now-since))" -lt 60 ]
+                    kind=NV_BRIDGE
+                    if [ -f "offline.$generation" ]; then
+                        kind=NV_COVER
+                    fi
+                    sample "$generation" "$kind"
+                done
+            else
+                await_file "ready.$next" 60
+            fi
             window "$next" 60
             generation=$next
         done

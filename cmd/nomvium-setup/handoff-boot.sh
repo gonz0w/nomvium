@@ -59,7 +59,28 @@ nsd-checkconf /root/lab.conf
 unbound-checkconf /root/guard.conf
 auth=
 resolver=
+standby=
+front=
+admitted=
+withdraw() {
+    if [ -n "$admitted" ]; then
+        rm /var/run/nv-primary.ready
+        admitted=
+    fi
+}
 retire() {
+    if [ -n "$front" ]; then
+        kill -TERM "$front" && wait "$front" || exit 1
+        front=
+        echo "NV_ROUTES $(cat "$NV_SERVICE_RUN/routes")"
+    fi
+    withdraw
+    if [ -n "$standby" ]; then
+        unbound-control -c /root/standby.conf stop
+        wait "$standby"
+        standby=
+        echo NV_STANDBY_STOPPED
+    fi
     if [ -n "$resolver" ]; then
         kill -TERM "$resolver" && wait "$resolver" || exit 1
         resolver=
@@ -105,7 +126,34 @@ start_guarded() {
     echo NV_HANDOFF_CLEAN
     sha256 "$state"
 }
+start_standby() {
+    [ ! -e /var/run/nv-primary.ready ]
+    unbound-checkconf /root/standby.conf
+    unbound -d -p -c /root/standby.conf >/root/standby.log 2>&1 &
+    standby=$!
+    i=0
+    until unbound-control -c /root/standby.conf status >/dev/null 2>&1; do
+        i=$((i+1))
+        [ "$i" -le 20 ]
+        sleep 1
+    done
+    query 15354 ads REFUSED ""
+    /usr/local/libexec/nomvium-lab-consumer standby
+    sha256 -c /root/handoff.sha256
+    [ "$(sha256 -q "$state")" = "$clean" ]
+    echo NV_STANDBY_CLEAN
+    sha256 "$state"
+    query 15354 ads NXDOMAIN ""
+    query 15354 except NOERROR 192.0.2.11
+    query 15354 private NOERROR 192.0.2.12
+    /usr/local/libexec/nomvium-lab-consumer front >"$NV_SERVICE_RUN/routes" &
+    front=$!
+    sleep 1
+    kill -0 "$front" "$standby"
+    echo "NV_FRONT $front $standby"
+}
 crashes=0
+failover=${NV_FAILOVER-0}
 last=2
 continuous=0
 delay=1
@@ -125,10 +173,19 @@ if [ "${1-}" = persistent ]; then
     # The crash fixture owns its child until kernel-confirmed retirement.
     [ "${NV_SERVICE_RUN%.*}" = /root/service ]
     clean=$(sha256 -q "$state")
+    if [ "$failover" = 1 ]; then
+        [ "$crashes" -eq 4 ]
+        start_standby
+    fi
     while :; do
         generation=$launch
         kill -0 "$auth" "$resolver"
         [ "$(sha256 -q "$state")" = "$clean" ]
+        if [ "$failover" = 1 ]; then
+            kill -0 "$front" "$standby"
+            (set -C; : > /var/run/nv-primary.ready)
+            admitted=yes
+        fi
         echo "NV_READY $generation $resolver"
         if [ "$continuous" -eq 0 ] || [ "$generation" -le "$((crashes+1))" ]; then
             touch "$NV_SERVICE_RUN/ready.$generation"
@@ -136,6 +193,9 @@ if [ "${1-}" = persistent ]; then
         result=0
         wait "$resolver" || result=$?
         resolver=
+        if [ "$failover" = 1 ]; then
+            withdraw
+        fi
         if [ "$generation" -le "$crashes" ]; then
             [ "$result" -eq 137 ]
             [ -s "$NV_SERVICE_RUN/reaped.$generation" ]
@@ -157,7 +217,13 @@ if [ "${1-}" = persistent ]; then
                 exec > "$NV_SERVICE_RUN/recovery.log" 2>&1
             fi
             echo "NV_BACKOFF $generation $delay"
+            if [ "$failover" = 1 ]; then
+                touch "$NV_SERVICE_RUN/offline.$generation"
+            fi
             sleep "$delay"
+            if [ "$failover" = 1 ]; then
+                rm "$NV_SERVICE_RUN/offline.$generation"
+            fi
             if [ "$delay" -lt 8 ]; then
                 delay=$((delay*2))
             fi
