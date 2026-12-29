@@ -1368,3 +1368,12 @@ loopback resolver. Correct three-query groups resumed in 3, 3 and
 across six windows. Clean persisted. These observations cover bounded
 recovery with an outage. Deployed supervision, interrupted publication,
 connected operation and long-duration stability remain open.
+
+[Repeated crash recovery at f5248f4](../testing/filter80.md#repeated-resolver-crashes-at-f5248f4)
+passed on a fresh OpenBSD 8.0 amd64 lab installation. Two confirmed
+Unbound crashes per boot caused six observed loopback outages. The
+first complete correct groups returned within 2–4 guest seconds of
+each request. All 342 groups passed across 730 sampled seconds.
+Clean held across both cold restarts and all six replacements.
+The experiment ends after the second replacement on each boot.
+Continuous availability and deployment qualification remain open.

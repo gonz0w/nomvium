@@ -1375,3 +1375,71 @@ Pass `repeat=True` to `persistent` and `persistent_sequence`. Require
 three sampling windows per boot and compare both recovery intervals
 in order. A single-crash frame cannot qualify. Report both intentional
 outages separately from the sampled answers.
+
+### Repeated resolver crashes at f5248f4
+
+On 2026-12-29 UTC we tested the explicit repeat profile from
+`f5248f4a91afad42ec85259950587387558dfdfd` on a fresh 14 GiB wd0
+under OpenBSD 8.0 amd64 and QEMU 11.1.1. The installer completed
+all 14 phases and exited zero. All three optical inputs remained
+unchanged. Installed members, startup scripts, manifest and kernel
+passed readback. Each unattended multi-user boot used the same disk
+alone with no NIC, installation media or console input.
+
+| Boot | Before first crash, groups / s | Between crashes, groups / s | After second crash, groups / s | Max gap per window (s) | Recovery 1 / 2 (s) |
+| --- | --- | --- | --- | --- | --- |
+| Initial | 56 / 120 | 29 / 61 | 29 / 61 | 3 / 3 / 3 | 4 / 2 |
+| First cold restart | 56 / 122 | 29 / 61 | 29 / 61 | 3 / 3 / 3 | 4 / 3 |
+| Second cold restart | 56 / 122 | 29 / 61 | 29 / 61 | 4 / 3 / 3 | 3 / 3 |
+
+All 342 groups passed over 730 guest seconds across nine windows.
+Each group checked ads for NXDOMAIN, except for 192.0.2.11 and
+private for 192.0.2.12 on loopback port 15353. The 1,026 answers
+exclude nine successful direct NSD controls, nine pre-load DNS
+REFUSED responses and six intentional outage probes.
+
+Each launcher confirmed SIGKILL of its own foreground Unbound child
+by wait status. Every outage probe observed a UDP port refusal before
+replacement. The supervisor reaped the launcher, verified authority,
+configuration, immutable inputs and Clean, then repeated guarded
+activation. A separate stop ended the third resolver normally.
+Recovery spans each request to the first correct three-answer group
+in whole guest seconds. Gaps across each crash between successful
+groups matched those intervals. The six recoveries met the 60-second
+limit and all within-window sample gaps met the 15-second limit.
+
+The first load advanced Prepared to Clean. The Clean digest remained
+identical across six replacements, three final stops and both cold
+restarts. Both restarts matched the preceding kernel relink. Offline
+replay from the installer pins reproduced every sample and interval.
+All five guests halted and were reaped within their deadlines. All
+15 host process IDs and guest media handles were absent. The final
+disk digest matched offline readback.
+
+| Evidence | SHA-256 |
+| --- | --- |
+| Builder report | `379ee5b55fe6a940230715b4bf8c6aad17614f027ea97fe49d2dbb122134c4c0` |
+| Installer ISO | `05f51d9734cf3db508bcc6dd5a7629036e37317c05a33d941bc15fbad808b39f` |
+| Installation report | `c7afc142c80f4c5ba77fc619dd495b969afa97ad4ea60b76773e44363f2ccebf` |
+| Startup manifest | `1d0a20ab33240dbf8f17beab71501804cd6301008339aa9eca479ff2e8ccaf89` |
+| Prepared | `eb98d12ce508d584d7e6989d89afd62483c133cd322d8551763ab7e1d491cc6b` |
+| Clean | `cd425380d934b6607a64486f71faae1ed936ec1d2d86c0d72abcdd46442f4fa5` |
+| Initial boot report | `d3a5c40ee50ab8e561301b4a0a50adda4f02ad51b20ef15377f05e7c96e98800` |
+| Restart 1 report | `a83e69fc16d094bbe277203689c2090f50ae6c688394e660189f817160269797` |
+| Restart 2 report | `44fc07a63892c75d96735d665152f1b7431323c09f3a8b66be6d20b8488873e5` |
+| Final disk | `7891e09fc9cec84e2157ff9ec13dd6c5c1655110c940e293f965dc535516f068` |
+
+An earlier reservation ended before launch. One exclusive validation
+slot covered the campaign without native retries. Three unrelated
+application guests remained running. CPU idle spot checks ranged
+from 74–85% at acquisition and 83–85% after guest teardown.
+Before export, storage preflight stopped at 59,491,790,848 bytes
+allocated plus 22 GB planned peak against 80 GB. After checking
+both builder outputs and teardown, we retired the temporary builder
+disk and retained its hash receipt. The unchanged gate passed at
+56,857,837,568 bytes allocated. All 12,278 export blocks verified.
+
+The result covers two deliberate crashes per boot with observed
+outages. It does not establish uninterrupted DNS, further replacements,
+power-loss recovery, interrupted publication, connected bootstrap,
+deployed supervision or the [stability gate](stability-gate.md).
