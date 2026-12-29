@@ -1377,3 +1377,11 @@ each request. All 342 groups passed across 730 sampled seconds.
 Clean held across both cold restarts and all six replacements.
 The experiment ends after the second replacement on each boot.
 Continuous availability and deployment qualification remain open.
+
+[Continuing guarded recovery at baa2259](../testing/filter80.md#sustained-recovery-at-baa2259)
+passed four confirmed resolver crashes on each of three unattended
+boots of a fresh OpenBSD 8.0 amd64 target. Correct groups resumed
+in 4–11 guest seconds including backoff. All 517 sampled groups passed
+over 1,095 seconds and Clean survived both cold restarts. Native
+evidence covers the observed lab profile with 12 measured outages.
+Connected bootstrap, deployed supervision and soak acceptance remain open.

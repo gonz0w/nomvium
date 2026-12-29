@@ -1463,3 +1463,68 @@ per boot. The observer stops the fifth resolver normally after its
 sampling window. Check `persistent_sequence` with `sustained=True`
 and compare all five windows and four intervals per boot. Keep the
 legacy profiles and their evidence separate.
+
+### Sustained recovery at baa2259
+
+On 2026-12-29 UTC the sustained observer exercised the continuing
+supervisor from `baa22594ca3604e8bde6cd4b707898e200312602` on a
+fresh 14 GiB wd0 under OpenBSD 8.0 amd64 and QEMU 11.1.1. The
+installer completed all 14 phases and exited zero. Installed members,
+startup files, manifest and kernel matched their checks. The optical
+inputs were unchanged. Each default multi-user boot used the same
+disk with no NIC, media or console input.
+
+| Boot | Initial groups / seconds | Groups / seconds after each of four recoveries | Maximum gap per window (s) | Recovery intervals (s) |
+| --- | --- | --- | --- | --- |
+| Initial | 57 / 122 | 29 / 61 each | 4, 3, 3, 3, 3 | 4, 5, 6, 11 |
+| First cold restart | 56 / 120 | 29 / 61 each | 3, 3, 3, 3, 3 | 4, 4, 7, 10 |
+| Second cold restart | 56 / 121 | 29 / 61 each | 4, 3, 3, 3, 3 | 4, 4, 7, 10 |
+
+All 517 groups passed across 15 windows totaling 1,095 guest seconds.
+Each checked ads for NXDOMAIN, except for 192.0.2.11 and private for
+192.0.2.12 on loopback port 15353. The 1,551 sampled answers exclude
+15 direct NSD controls, 15 pre-load DNS REFUSED responses and 12
+outage probes. All windows met the 15-second sample gap bound.
+
+Each launcher confirmed SIGKILL of its own Unbound child by kernel
+wait status. All 12 outage probes observed UDP port refusal. The
+supervisor reaped each launcher and recorded delays of 1, 2, 4 and
+8 seconds per boot. It rechecked authority, configuration, immutable
+files and Clean before each guarded activation. The observer stopped
+the fifth resolver normally. Whole guest seconds from request to
+first complete correct group include backoff and verification.
+The gaps between successful groups across each crash matched those
+intervals. Every recovery met the 60-second limit.
+
+Prepared advanced to Clean once. The digest held across 12 replacements,
+three final stops and both cold restarts. Each restart matched the
+preceding kernel relink. Offline replay from the installation pins
+matched all samples and intervals. All five guests halted and were
+reaped before deadline. All 15 process IDs and guest media handles
+were absent. Final disk readback matched the last report.
+
+| Evidence | SHA-256 |
+| --- | --- |
+| Builder report | `73d33c5ba350b838641104a69b80b697aab0792f13fcbec5a0f4053e7b102dfa` |
+| Installer ISO | `f529f9e30f7564e295c0575ef525a992405af96309b3fbad006cc0210e01ad52` |
+| Installation report | `d9005cc9ea6d85e9b2f4ce8644443012bd4a1940365267b12fcebbe38328e5f0` |
+| Startup manifest | `53ed524802ecb0c2fae0e371c44db4e82ab81ffd83c721bbdb5ee6cd1d67b47e` |
+| Prepared | `9fdc5501c931ded41a5111b11ce76fac56930c6c4afc298f81021aee18bc82b7` |
+| Clean | `165f0102004947681cdf64ff4f4856f2e8fadf0017bcde733c5e2e9453b26adb` |
+| Initial boot report | `47ca5648e69a81767251dc5df82c5692e1de26045cf04520be24317256300cd5` |
+| Restart 1 report | `dc91ec1dbef328124416d371d29905d61c58d5ab9c4cefe3260fe03ed5788f6d` |
+| Restart 2 report | `39acb13ead91e33919cdb8c7f55e9c047eaa8629df47d320451031b3ca02aa01` |
+| Final disk | `69c6d4ca9a4788f062b75bc017e3d4d265e2cde621c90bc0196ab98522a725e1` |
+
+One exclusive validation slot covered all launches without retries.
+Three unrelated application guests remained running. Host CPU idle
+spot checks were 86–89% at acquisition and 83–86% after teardown.
+The pre-export gate counted 62,863,396,864 bytes plus 22 GB planned
+peak under 86 GB. All 12,278 export blocks verified.
+
+The service has no lifetime replacement count. Native observations
+cover four injected crashes per boot in the observed profile.
+An intercepted shell test separately exercised six replacements and
+the continuing eight-second cap. Neither establishes uninterrupted
+availability, indefinite uptime, deployment, connected bootstrap,
+interrupted publication or the [stability gate](stability-gate.md).
