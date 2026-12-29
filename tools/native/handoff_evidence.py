@@ -78,7 +78,7 @@ def check_queries(output, lines, wanted):
             raise ValueError('unexpected address')
 
 
-def persistent(output, prior, *, boot, crash=False):
+def persistent(output, prior, *, boot, crash=False, repeat=False):
     """Check the separate service and witness logs in their recorded order."""
     kernel, manifest, initial = boot
     if not all(re.fullmatch(rb'[a-f0-9]{64}', pin) for pin in boot):
@@ -88,7 +88,9 @@ def persistent(output, prior, *, boot, crash=False):
     ledger = re.escape(b'SHA256 (/root/nomvium-filter-lab/var/db/nomvium-filter/filter.state) = ')
     refused = (b'15353', b'ads', b'REFUSED', None)
     control = (b'15455', b'ads', b'NOERROR', b'192.0.2.10')
-    check_queries(output, lines, [control, refused, control, refused] if crash else [control, refused, refused])
+    launches = 3 if repeat else 2
+    crash = crash or repeat
+    check_queries(output, lines, [control, refused] * launches if crash else [control, refused, refused])
     events = iter(line for line in lines if line.startswith((b'NV_', b'SHA256 ')))
 
     def expect(pattern):
@@ -106,7 +108,8 @@ def persistent(output, prior, *, boot, crash=False):
     expect(b'NV_QUERY 15455 ads')
     expect(b'NV_END')
     pids = set()
-    for index in (b'1', b'2'):
+    for generation in range(1, launches + 1):
+        index = str(generation).encode()
         expect(b'NV_QUERY 15353 ads')
         expect(b'NV_END')
         expect(b'NV_HANDOFF_CLEAN')
@@ -120,67 +123,70 @@ def persistent(output, prior, *, boot, crash=False):
         if pid == b'1' or pid in pids:
             raise ValueError('resolver identity reused')
         pids.add(pid)
-        if crash and index == b'1':
+        if crash and generation < launches:
             parent, child = expect(b'NV_SIGKILL ([1-9][0-9]*) ([1-9][0-9]*)')
             if parent != pid or child in pids or child == b'1':
                 raise ValueError('unbound crash identity')
             pids.add(child)
             expect(b'NV_OUTAGE (REFUSED_PORT|TIMEOUT)')
-            expect(b'NV_REAPED 1 137')
+            expect(b'NV_REAPED ' + index + b' 137')
             expect(b'NV_QUERY 15455 ads')
             expect(b'NV_END')
         else:
             expect(b'NV_REAPED ' + index + b' 0')
     expect(b'NV_HANDOFF_STOPPED')
     expect(b'NV_MULTIUSER')
-    samples = [[], []]
+    samples = [[] for _ in range(launches)]
     original = False
     relink = None
-    stop = None
+    stops = []
     request = b'NV_CRASH_REQUEST' if crash else b'NV_INTERRUPT'
     for event in events:
         if event == b'NV_ORIGINAL_KERNEL' and len(samples[0]) == 1 and not original and relink is None:
             original = True
-        elif event.startswith(b'NV_RELINK ') and relink is None and stop is None and original:
+        elif event.startswith(b'NV_RELINK ') and relink is None and not stops and original:
             relink = event[10:]
             if not re.fullmatch(rb'[a-f0-9]{64}', relink) or relink == kernel:
                 raise ValueError('missing fresh kernel')
             after = len(samples[0])
-        elif re.fullmatch(request + rb' [0-9]{10}', event) and relink and stop is None:
+        elif re.fullmatch(request + rb' [0-9]{10}', event) and relink and len(stops) < launches - 1:
             stop = int(event.split()[1])
-            if len(samples[0]) == after or not 0 <= stop - samples[0][-1] <= 15:
-                raise ValueError('missing post-relink service')
+            current = samples[len(stops)]
+            if (not current or (not stops and len(current) == after) or
+                    not 0 <= stop - current[-1] <= 15):
+                raise ValueError('missing service before request')
+            stops.append(stop)
         elif re.fullmatch(ledger + clean, event):
             expect(b'NV_OBSERVER_DONE')
             break
         else:
-            index = int(stop is not None)
-            match = re.fullmatch(rb'NV_SAMPLE ([12]) ([0-9]{10}) NXDOMAIN 192[.]0[.]2[.]11 192[.]0[.]2[.]12', event)
+            index = len(stops)
+            match = re.fullmatch(rb'NV_SAMPLE ([123]) ([0-9]{10}) NXDOMAIN 192[.]0[.]2[.]11 192[.]0[.]2[.]12', event)
             if not match or int(match[1]) != index + 1:
                 raise ValueError('bad sample')
             samples[index].append(int(match[2]))
     else:
         raise ValueError('incomplete observer')
-    if next(events, None) is not None or stop is None:
+    if next(events, None) is not None or len(stops) != launches - 1:
         raise ValueError('unexpected observer termination')
-    for times, minimum in zip(samples, (120, 60), strict=True):
+    for times, minimum in zip(samples, [120] + [60] * len(stops), strict=True):
         if (not times or times[-1] - times[0] < minimum or
                 any(not 0 <= b - a <= 15 for a, b in zip(times, times[1:]))):
             raise ValueError('insufficient sampling')
-    recovery = samples[1][0] - stop
-    if not 0 <= recovery <= 60:
+    intervals = [window[0] - stop for window, stop in zip(samples[1:], stops, strict=True)]
+    if any(not 0 <= interval <= 60 for interval in intervals):
         raise ValueError('recovery outside bound')
-    return [initial, clean], relink, samples, recovery
+    return [initial, clean], relink, samples, intervals if repeat else intervals[0]
 
 
-def persistent_sequence(frames, *, boot, crash=False):
+def persistent_sequence(frames, *, boot, crash=False, repeat=False):
     """Replay one initial boot and two cold restarts from installer pins."""
     first, restart, again = frames
     kernel, manifest, initial = boot
     prior = None
     results = []
     for frame in (first, restart, again):
-        result = persistent(frame, prior, boot=(kernel, manifest, initial), crash=crash)
+        result = persistent(frame, prior, boot=(kernel, manifest, initial), crash=crash, repeat=repeat)
         states, kernel, _, _ = result
         initial = prior = states[-1]
         results.append(result)

@@ -156,3 +156,36 @@ class HandoffEvidence(unittest.TestCase):
                         [frame, second.replace(manifest, first), third]):
                 with self.assertRaises(ValueError):
                     replay(bad, boot=pins, crash=crash)
+
+        # A second independent launcher must retire a different child.
+        second_loss = [b'NV_SIGKILL 102 104', b'NV_OUTAGE TIMEOUT', b'NV_REAPED 2 137',
+                       *rows[3:7], *rows[7:12], b'NV_READY 3 105', b'NV_REAPED 3 0']
+        repeated = abrupt.replace(b'NV_REAPED 2 0', b'\n'.join(second_loss))
+        final = [f'NV_SAMPLE 3 {1700000192+i} NXDOMAIN 192.0.2.11 192.0.2.12'.encode()
+                 for i in range(0, 61, 10)]
+        end = ledger + clean + b'\nNV_OBSERVER_DONE'
+        repeated = repeated.replace(end, b'\n'.join([b'NV_CRASH_REQUEST 1700000185', *final, end]))
+        self.assertEqual(check(repeated, None, boot=pins, repeat=True)[3], [5, 7])
+        with self.assertRaises(ValueError):
+            check(abrupt, None, boot=pins, repeat=True)
+        with self.assertRaises(ValueError):
+            check(repeated, None, boot=pins, crash=True)
+        for old, new in [(b'102 104', b'102 103'), (b'102 104', b'101 104'),
+                         (b'3 105', b'3 104'), (b'2 137', b'2 0'), (b'3 0', b'3 137'),
+                         (b'REQUEST 1700000185', b'REQUEST 1700000184'),
+                         (b'1700000252', b'1700000251'), (b'1700000185 NX', b'1700000184 NX')]:
+            with self.assertRaises(ValueError, msg=str(old)):
+                check(repeated.replace(old, new), None, boot=pins, repeat=True)
+        for i in range(len(second_loss)):
+            with self.assertRaises(ValueError):
+                check(repeated.replace(b'\n'.join(second_loss), b'\n'.join(second_loss[:i]+second_loss[i+1:])),
+                      None, boot=pins, repeat=True)
+        for delay in (60, 61):
+            shifted = [f'NV_SAMPLE 3 {1700000185+delay+i} NXDOMAIN 192.0.2.11 192.0.2.12'.encode()
+                       for i in range(0, 61, 10)]
+            case = repeated.replace(b'\n'.join(final), b'\n'.join(shifted))
+            if delay == 60:
+                self.assertEqual(check(case, None, boot=pins, repeat=True)[3], [5, 60])
+            else:
+                with self.assertRaises(ValueError):
+                    check(case, None, boot=pins, repeat=True)

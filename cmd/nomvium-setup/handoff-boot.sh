@@ -86,7 +86,9 @@ query() {
 }
 query 15455 ads NOERROR 192.0.2.10
 start_guarded() {
-    if [ "${NV_CRASH_LAB-}" = 1 ] && [ "$launch" = 1 ]; then
+    if [ "$launch" -le "$crashes" ]; then
+        NV_CRASH_GENERATION=$launch
+        export NV_CRASH_GENERATION
         /usr/local/libexec/nomvium-lab-consumer crash-child >/root/resolver.log 2>&1 &
     else
         unbound -d -p -c /root/guard.conf >/root/resolver.log 2>&1 &
@@ -103,13 +105,24 @@ start_guarded() {
     echo NV_HANDOFF_CLEAN
     sha256 "$state"
 }
+crashes=0
+last=2
+if [ "${1-}" = persistent ]; then
+    case "${NV_CRASH_LAB-}" in
+        "") ;;
+        1) crashes=1 ;;
+        2) crashes=2; last=3 ;;
+        *) exit 1 ;;
+    esac
+fi
 launch=1
 start_guarded
 if [ "${1-}" = persistent ]; then
     # The crash fixture owns its child until kernel-confirmed retirement.
     [ "${NV_SERVICE_RUN%.*}" = /root/service ]
     clean=$(sha256 -q "$state")
-    for generation in 1 2; do
+    while [ "$launch" -le "$last" ]; do
+        generation=$launch
         kill -0 "$auth" "$resolver"
         [ "$(sha256 -q "$state")" = "$clean" ]
         echo "NV_READY $generation $resolver"
@@ -117,10 +130,10 @@ if [ "${1-}" = persistent ]; then
         result=0
         wait "$resolver" || result=$?
         resolver=
-        if [ "${NV_CRASH_LAB-}" = 1 ] && [ "$generation" = 1 ]; then
+        if [ "$generation" -le "$crashes" ]; then
             [ "$result" -eq 137 ]
-            [ -s "$NV_SERVICE_RUN/reaped" ]
-            cat "$NV_SERVICE_RUN/reaped"
+            [ -s "$NV_SERVICE_RUN/reaped.$generation" ]
+            cat "$NV_SERVICE_RUN/reaped.$generation"
         else
             [ "$result" -ne 127 ]
         fi
@@ -132,7 +145,7 @@ if [ "${1-}" = persistent ]; then
             echo NV_HANDOFF_STOPPED
             exit 0
         fi
-        [ "$generation" -eq 1 ]
+        [ "$generation" -lt "$last" ]
         kill -0 "$auth"
         sha256 -c /root/handoff.sha256
         [ "$(sha256 -q "$state")" = "$clean" ]
@@ -146,7 +159,7 @@ if [ "${1-}" = persistent ]; then
             sha256 -c /root/handoff.sha256
             [ "$(sha256 -q "$state")" = "$clean" ]
         fi
-        launch=2
+        launch=$((generation+1))
         start_guarded
     done
     exit 1

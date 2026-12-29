@@ -431,3 +431,21 @@ before loading. Preserve the persistent sampling windows, 15-second
 gap bound, 60-second request-to-correct-group bound, two cold restarts
 and halt checks. Report the gap including the explicit outage probe.
 No power-loss, interrupted-write, redundant DNS or deployment claim.
+
+### Repeated resolver crash experiment
+
+For #71 and #177 the explicit repeated-crash lab profile permits
+exactly two successive SIGKILL experiments per boot on a fresh
+offline installation. Keep the single-crash profile limited to one.
+Use distinct request, readiness and wait receipts for each generation.
+Each launcher owns only its foreground resolver. Require the same
+outage, retirement, authority, immutable-file, ledger and refusal
+checks for both replacements. Stop on missing or ambiguous evidence.
+No third replacement is permitted.
+
+Require 120 seconds of correct sampling through relink and at least
+60 seconds after each replacement before another request or shutdown.
+Apply the 15-second sample gap and 60-second recovery limits separately.
+Require all three windows on the initial boot and two cold restarts
+with the same ledger and relink chain. Record each outage separately.
+This bounded test grants no production or connected authority.

@@ -1360,3 +1360,18 @@ does not establish a common timestamp for every event.
 Offline replay of the six retained boot frames above reproduced all
 255 controlled-stop and 251 abrupt-loss groups and all six recovery
 intervals. This adds no new guest run or deployment evidence.
+
+### Repeated crash procedure
+
+Select the explicit `repeat` builder argument on a fresh target for
+the [repeated crash experiment](../milestones/M2/bootweave-commissioning.md#repeated-resolver-crash-experiment).
+Measure `repeat-mode.sh` followed by the persistent service and observer.
+Keep the one-use installation and custody checks above. Each boot must
+record two distinct launcher and child pairs, two port-loss probes,
+three authority controls and three refusal guards. The last resolver
+must exit normally on the separate stop request.
+
+Pass `repeat=True` to `persistent` and `persistent_sequence`. Require
+three sampling windows per boot and compare both recovery intervals
+in order. A single-crash frame cannot qualify. Report both intentional
+outages separately from the sampled answers.

@@ -4,7 +4,6 @@
 package main
 
 import (
-	_ "embed"
 	"errors"
 	"fmt"
 	"net"
@@ -18,9 +17,6 @@ import (
 	"github.com/gonz0w/nomvium/internal/filtering"
 )
 
-//go:embed crash-mode.sh
-var crashMode []byte
-
 func init() {
 	automaticRC = append(crashMode, automaticRC...)
 	crashRole = crashResolver
@@ -30,11 +26,17 @@ func init() {
 // Keep sole wait ownership until after signaling. No PID is read from disk.
 func crashResolver() bool {
 	dir := os.Getenv("NV_SERVICE_RUN")
-	if os.Getenv("NV_CRASH_LAB") != "1" || filepath.Dir(dir) != "/root" || !validRunDir(filepath.Base(dir)) || !protectedParent(dir) {
+	generation := os.Getenv("NV_CRASH_GENERATION")
+	if generation != "1" && !(generation == "2" && crashLimit == "2") {
 		return false
 	}
-	request := dir + "/crash"
-	if !absent(request) || !absent(dir+"/ready.1") || !absent(dir+"/stop") {
+	if os.Getenv("NV_CRASH_LAB") != crashLimit || filepath.Dir(dir) != "/root" || !validRunDir(filepath.Base(dir)) || !protectedParent(dir) {
+		return false
+	}
+	request := dir + "/crash." + generation
+	ready := dir + "/ready." + generation
+	receipt := dir + "/reaped." + generation
+	if !absent(request) || !absent(ready) || !absent(receipt) || !absent(dir+"/stop") {
 		return false
 	}
 	conf := labFile{"/root/guard.conf", 0, 0600, []byte(filtering.LabGuardConfig())}
@@ -63,7 +65,7 @@ func crashResolver() bool {
 			if absent(request) {
 				continue
 			}
-			if emptyMarker(request) && emptyMarker(dir+"/ready.1") && absent(dir+"/stop") && conf.intact() {
+			if emptyMarker(request) && emptyMarker(ready) && absent(dir+"/stop") && conf.intact() {
 				err := child.Process.Kill()
 				waited := child.Wait()
 				if err == nil && confirmedCrash(waited, pid) {
@@ -72,7 +74,7 @@ func crashResolver() bool {
 						return false
 					}
 					record := fmt.Sprintf("NV_SIGKILL %d %d\nNV_OUTAGE %s\n", os.Getpid(), pid, outage)
-					proof := labFile{dir + "/reaped", 0, 0600, []byte(record)}
+					proof := labFile{receipt, 0, 0600, []byte(record)}
 					if proof.create() && proof.intact() && syncLabDir(dir) {
 						os.Exit(137)
 					}
