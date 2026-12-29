@@ -85,17 +85,11 @@ def persistent(output, prior, *, boot, crash=False):
         raise ValueError('invalid boot pins')
     output = output.replace(b'\r', b'')
     lines = output.splitlines()
-    if re.findall(rb'^SHA256 \(/root/handoff[.]sha256\) = (.*)$', output, re.M) != [manifest]:
-        raise ValueError('unexpected startup manifest')
-    states = re.findall(rb'^SHA256 \(/root/nomvium-filter-lab/var/db/nomvium-filter/filter.state\) = ([a-f0-9]{64})$', output, re.M)
-    if (len(states) != 4 or states[0] != initial or states[1:] != [states[1]] * 3 or
-            (prior is None and states[1] == initial) or
-            (prior is not None and states != [prior] * 4)):
-        raise ValueError('ledger mismatch')
+    ledger = re.escape(b'SHA256 (/root/nomvium-filter-lab/var/db/nomvium-filter/filter.state) = ')
     refused = (b'15353', b'ads', b'REFUSED', None)
     control = (b'15455', b'ads', b'NOERROR', b'192.0.2.10')
     check_queries(output, lines, [control, refused, control, refused] if crash else [control, refused, refused])
-    events = iter(line for line in lines if line.startswith(b'NV_'))
+    events = iter(line for line in lines if line.startswith((b'NV_', b'SHA256 ')))
 
     def expect(pattern):
         match = re.fullmatch(pattern, next(events, b''))
@@ -104,6 +98,11 @@ def persistent(output, prior, *, boot, crash=False):
         return match.groups()
 
     expect(b'NV_KERNEL ' + kernel)
+    expect(re.escape(b'SHA256 (/root/handoff.sha256) = ' + manifest))
+    expect(ledger + initial)
+    if prior is not None and prior != initial:
+        raise ValueError('wrong restart ledger')
+    clean = prior
     expect(b'NV_QUERY 15455 ads')
     expect(b'NV_END')
     pids = set()
@@ -111,6 +110,12 @@ def persistent(output, prior, *, boot, crash=False):
         expect(b'NV_QUERY 15353 ads')
         expect(b'NV_END')
         expect(b'NV_HANDOFF_CLEAN')
+        if clean is None:
+            clean, = expect(ledger + b'([a-f0-9]{64})')
+            if clean == initial:
+                raise ValueError('missing Prepared to Clean transition')
+        else:
+            expect(ledger + clean)
         pid, = expect(b'NV_READY ' + index + b' ([1-9][0-9]*)')
         if pid == b'1' or pid in pids:
             raise ValueError('resolver identity reused')
@@ -145,7 +150,8 @@ def persistent(output, prior, *, boot, crash=False):
             stop = int(event.split()[1])
             if len(samples[0]) == after or not 0 <= stop - samples[0][-1] <= 15:
                 raise ValueError('missing post-relink service')
-        elif event == b'NV_OBSERVER_DONE':
+        elif re.fullmatch(ledger + clean, event):
+            expect(b'NV_OBSERVER_DONE')
             break
         else:
             index = int(stop is not None)
@@ -164,4 +170,18 @@ def persistent(output, prior, *, boot, crash=False):
     recovery = samples[1][0] - stop
     if not 0 <= recovery <= 60:
         raise ValueError('recovery outside bound')
-    return states[:2], relink, samples, recovery
+    return [initial, clean], relink, samples, recovery
+
+
+def persistent_sequence(frames, *, boot, crash=False):
+    """Replay one initial boot and two cold restarts from installer pins."""
+    first, restart, again = frames
+    kernel, manifest, initial = boot
+    prior = None
+    results = []
+    for frame in (first, restart, again):
+        result = persistent(frame, prior, boot=(kernel, manifest, initial), crash=crash)
+        states, kernel, _, _ = result
+        initial = prior = states[-1]
+        results.append(result)
+    return results

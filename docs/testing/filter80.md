@@ -1338,3 +1338,25 @@ boot. It does not establish uninterrupted availability, recovery
 from power loss or interrupted publication, deployed supervision,
 connected bootstrap, LAN/VPN operation or the
 [personal-use stability gate](stability-gate.md).
+
+### Offline replay of persistent service evidence
+
+After checking console hashes, installer completion, disk continuity
+and teardown receipts, extract each successful automatic frame after
+login. Pass the three frame bodies in boot order to
+`persistent_sequence` in `tools/native/handoff_evidence.py`. Supply
+the installed kernel, manifest and Prepared digests as `boot`. Select
+`crash=True` only for the abrupt-loss profile. Compare every returned
+ledger pair, relink, sample series and recovery interval to its report.
+
+The checker requires the manifest and initial ledger before the first
+authority query, a Clean measurement between each activation and
+readiness event, and the final ledger after sampling and before
+observer completion. It carries the relink and Clean digest forward
+with the original manifest. The service and observer logs are separate
+streams concatenated by the guest. Their order within each stream
+does not establish a common timestamp for every event.
+
+Offline replay of the six retained boot frames above reproduced all
+255 controlled-stop and 251 abrupt-loss groups and all six recovery
+intervals. This adds no new guest run or deployment evidence.

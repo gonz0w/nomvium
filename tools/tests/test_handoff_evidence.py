@@ -128,3 +128,31 @@ class HandoffEvidence(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check(abrupt.replace(b'\n'.join(proof), b'\n'.join(proof[:index]+proof[index+1:])),
                       None, boot=pins, crash=True)
+
+        # Preserve every digest and DNS result but move a measurement
+        # across its checkpoint. Even repeated Clean values must be local.
+        for frame, crash in [(data, False), (abrupt, True)]:
+            for marker in (b'SHA256 (/root/handoff.sha256)', ledger):
+                lines = frame.splitlines()
+                for i, line in enumerate(lines):
+                    if line.startswith(marker):
+                        misplaced = lines.copy()
+                        misplaced[i:i+2] = [lines[i+1], line]
+                        with self.subTest(crash=crash, position=i), self.assertRaises(ValueError):
+                            check(b'\n'.join(misplaced), None, boot=pins, crash=crash)
+            with self.assertRaises(ValueError):
+                check(frame + b'\n' + ledger + b'invalid', None, boot=pins, crash=crash)
+
+        replay = LAB['persistent_sequence']
+        for frame, crash in [(data, False), (abrupt, True)]:
+            second = frame.replace(first, clean).replace(kernel, relink).replace(
+                b'NV_RELINK ' + relink, b'NV_RELINK ' + b'f' * 64)
+            third = second.replace(b'NV_KERNEL ' + relink, b'NV_KERNEL ' + b'f' * 64).replace(
+                b'NV_RELINK ' + b'f' * 64, b'NV_RELINK ' + b'0' * 64)
+            results = replay([frame, second, third], boot=pins, crash=crash)
+            self.assertEqual([result[3] for result in results], [5, 5, 5])
+            for bad in ([frame, second], [frame, second, third, third], [frame, third, second],
+                        [frame, second, second], [frame, second, third.replace(clean, first)],
+                        [frame, second.replace(manifest, first), third]):
+                with self.assertRaises(ValueError):
+                    replay(bad, boot=pins, crash=crash)
