@@ -19,3 +19,12 @@ func confirmedCrash(err error, pid int) bool {
 	st, ok := e.Sys().(syscall.WaitStatus)
 	return ok && st.Signaled() && st.Signal() == syscall.SIGKILL
 }
+
+func validCrashGeneration(generation, limit string) bool {
+	switch limit {
+	case "1", "2", "4":
+		return len(generation) == 1 && generation >= "1" && generation <= limit
+	default:
+		return false
+	}
+}

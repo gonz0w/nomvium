@@ -107,11 +107,15 @@ start_guarded() {
 }
 crashes=0
 last=2
+continuous=0
+delay=1
 if [ "${1-}" = persistent ]; then
-    case "${NV_CRASH_LAB-}" in
-        "") ;;
-        1) crashes=1 ;;
-        2) crashes=2; last=3 ;;
+    case "${NV_RECOVER-}:${NV_CRASH_LAB-}" in
+        :) ;;
+        :1) crashes=1 ;;
+        :2) crashes=2; last=3 ;;
+        1:) continuous=1 ;;
+        1:4) continuous=1; crashes=4 ;;
         *) exit 1 ;;
     esac
 fi
@@ -121,12 +125,14 @@ if [ "${1-}" = persistent ]; then
     # The crash fixture owns its child until kernel-confirmed retirement.
     [ "${NV_SERVICE_RUN%.*}" = /root/service ]
     clean=$(sha256 -q "$state")
-    while [ "$launch" -le "$last" ]; do
+    while :; do
         generation=$launch
         kill -0 "$auth" "$resolver"
         [ "$(sha256 -q "$state")" = "$clean" ]
         echo "NV_READY $generation $resolver"
-        touch "$NV_SERVICE_RUN/ready.$generation"
+        if [ "$continuous" -eq 0 ] || [ "$generation" -le "$((crashes+1))" ]; then
+            touch "$NV_SERVICE_RUN/ready.$generation"
+        fi
         result=0
         wait "$resolver" || result=$?
         resolver=
@@ -145,11 +151,24 @@ if [ "${1-}" = persistent ]; then
             echo NV_HANDOFF_STOPPED
             exit 0
         fi
-        [ "$generation" -lt "$last" ]
+        if [ "$continuous" -eq 1 ]; then
+            # Keep only the current recovery log without a bounded observer.
+            if [ "$crashes" -eq 0 ]; then
+                exec > "$NV_SERVICE_RUN/recovery.log" 2>&1
+            fi
+            echo "NV_BACKOFF $generation $delay"
+            sleep "$delay"
+            if [ "$delay" -lt 8 ]; then
+                delay=$((delay*2))
+            fi
+            [ ! -e "$NV_SERVICE_RUN/stop" ]
+        else
+            [ "$generation" -lt "$last" ]
+        fi
         kill -0 "$auth"
         sha256 -c /root/handoff.sha256
         [ "$(sha256 -q "$state")" = "$clean" ]
-        if [ "$result" -ne 0 ]; then
+        if [ "$continuous" -eq 1 ] || [ "$result" -ne 0 ]; then
             # No replacement over a responding resolver or a changed authority.
             if unbound-control -c /root/guard.conf status >/dev/null 2>&1; then
                 exit 1
@@ -159,10 +178,10 @@ if [ "${1-}" = persistent ]; then
             sha256 -c /root/handoff.sha256
             [ "$(sha256 -q "$state")" = "$clean" ]
         fi
+        [ ! -e "$NV_SERVICE_RUN/stop" ]
         launch=$((generation+1))
         start_guarded
     done
-    exit 1
 fi
 if [ "$#" -eq 1 ]; then
     i=0

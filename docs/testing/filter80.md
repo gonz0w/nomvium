@@ -1443,3 +1443,23 @@ The result covers two deliberate crashes per boot with observed
 outages. It does not establish uninterrupted DNS, further replacements,
 power-loss recovery, interrupted publication, connected bootstrap,
 deployed supervision or the [stability gate](stability-gate.md).
+
+### Sustained recovery procedure
+
+The unobserved `persistent` installer profile uses the continuing
+recovery loop. It has no injection or automatic halt. It retains
+only the initial readiness marker and replaces the recovery log
+on each restart. The delay increases from 1 to 2 to 4 seconds and
+then stays at 8 seconds for the remainder of the boot. A failed
+guard, drift or uncertain retirement stops supervision.
+
+Use the separate `sustained` profile for the
+[persistent recovery experiment](../milestones/M2/bootweave-commissioning.md#persistent-recovery-beyond-two-crashes).
+Measure `sustained-mode.sh`, the service and the observer in order.
+Use a fresh offline installation with the same custody checks as the
+repeated crash test. Require five guarded activations, four separate
+SIGKILL receipts, four port-loss probes and four backoff records
+per boot. The observer stops the fifth resolver normally after its
+sampling window. Check `persistent_sequence` with `sustained=True`
+and compare all five windows and four intervals per boot. Keep the
+legacy profiles and their evidence separate.

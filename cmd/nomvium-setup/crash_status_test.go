@@ -26,3 +26,15 @@ func TestCrashStatus(t *testing.T) {
 		t.Fatal("run directory")
 	}
 }
+
+func TestCrashGeneration(t *testing.T) {
+	for _, limit := range []string{"1", "2", "4", "3", ""} {
+		for _, generation := range []string{"", "0", "1", "2", "3", "4", "5", "01", "../1"} {
+			want := generation == "1" || (limit != "1" && generation == "2") ||
+				(limit == "4" && (generation == "3" || generation == "4"))
+			if validCrashGeneration(generation, limit) != (want && limit != "3" && limit != "") {
+				t.Fatalf("generation %q limit %q", generation, limit)
+			}
+		}
+	}
+}

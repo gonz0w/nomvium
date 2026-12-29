@@ -27,7 +27,7 @@ func init() {
 func crashResolver() bool {
 	dir := os.Getenv("NV_SERVICE_RUN")
 	generation := os.Getenv("NV_CRASH_GENERATION")
-	if generation != "1" && !(generation == "2" && crashLimit == "2") {
+	if !validCrashGeneration(generation, crashLimit) {
 		return false
 	}
 	if os.Getenv("NV_CRASH_LAB") != crashLimit || filepath.Dir(dir) != "/root" || !validRunDir(filepath.Base(dir)) || !protectedParent(dir) {

@@ -189,3 +189,37 @@ class HandoffEvidence(unittest.TestCase):
             else:
                 with self.assertRaises(ValueError):
                     check(case, None, boot=pins, repeat=True)
+
+        # Four independent losses, with a distinct wait and guard each time.
+        service = rows[:7]
+        for i in range(1, 6):
+            service.extend([*rows[7:12], f'NV_READY {i} {100+i}'.encode()])
+            if i < 5:
+                service.extend([f'NV_SIGKILL {100+i} {200+i}'.encode(), b'NV_OUTAGE REFUSED_PORT',
+                                f'NV_REAPED {i} 137'.encode(), f'NV_BACKOFF {i} {2**(i-1)}'.encode(),
+                                *rows[3:7]])
+        service.extend([b'NV_REAPED 5 0', b'NV_HANDOFF_STOPPED', b'NV_MULTIUSER'])
+        now = 1700000000
+        for i in range(1, 6):
+            if i > 1:
+                service.append(f'NV_CRASH_REQUEST {now}'.encode())
+                now += 2**(i-2) + 3
+            for j in range(13 if i == 1 else 7):
+                if j:
+                    now += 10
+                if i == 1 and j == 1:
+                    service.append(b'NV_ORIGINAL_KERNEL')
+                if i == 1 and j == 12:
+                    service.append(b'NV_RELINK ' + relink)
+                service.append(f'NV_SAMPLE {i} {now} NXDOMAIN 192.0.2.11 192.0.2.12'.encode())
+        sustained = b'\n'.join([*service, end])
+        self.assertEqual(check(sustained, None, boot=pins, sustained=True)[3], [4, 5, 7, 11])
+        with self.assertRaises(ValueError):
+            check(sustained, None, boot=pins, repeat=True)
+        with self.assertRaises(ValueError):
+            check(repeated, None, boot=pins, sustained=True)
+        for old, new in [(b'104 204', b'104 202'), (b'NV_READY 5 105', b'NV_READY 5 204'),
+                         (b'NV_BACKOFF 4 8', b'NV_BACKOFF 4 4'), (b'SAMPLE 5', b'SAMPLE 4'),
+                         (b'REAPED 4 137', b'REAPED 4 0'), (b'REAPED 5 0', b'REAPED 5 137')]:
+            with self.assertRaises(ValueError, msg=str(old)):
+                check(sustained.replace(old, new), None, boot=pins, sustained=True)

@@ -78,7 +78,7 @@ def check_queries(output, lines, wanted):
             raise ValueError('unexpected address')
 
 
-def persistent(output, prior, *, boot, crash=False, repeat=False):
+def persistent(output, prior, *, boot, crash=False, repeat=False, sustained=False):
     """Check the separate service and witness logs in their recorded order."""
     kernel, manifest, initial = boot
     if not all(re.fullmatch(rb'[a-f0-9]{64}', pin) for pin in boot):
@@ -88,8 +88,8 @@ def persistent(output, prior, *, boot, crash=False, repeat=False):
     ledger = re.escape(b'SHA256 (/root/nomvium-filter-lab/var/db/nomvium-filter/filter.state) = ')
     refused = (b'15353', b'ads', b'REFUSED', None)
     control = (b'15455', b'ads', b'NOERROR', b'192.0.2.10')
-    launches = 3 if repeat else 2
-    crash = crash or repeat
+    launches = 5 if sustained else 3 if repeat else 2
+    crash = crash or repeat or sustained
     check_queries(output, lines, [control, refused] * launches if crash else [control, refused, refused])
     events = iter(line for line in lines if line.startswith((b'NV_', b'SHA256 ')))
 
@@ -130,6 +130,9 @@ def persistent(output, prior, *, boot, crash=False, repeat=False):
             pids.add(child)
             expect(b'NV_OUTAGE (REFUSED_PORT|TIMEOUT)')
             expect(b'NV_REAPED ' + index + b' 137')
+            if sustained:
+                delay = str(min(8, 2 ** (generation - 1))).encode()
+                expect(b'NV_BACKOFF ' + index + b' ' + delay)
             expect(b'NV_QUERY 15455 ads')
             expect(b'NV_END')
         else:
@@ -161,7 +164,7 @@ def persistent(output, prior, *, boot, crash=False, repeat=False):
             break
         else:
             index = len(stops)
-            match = re.fullmatch(rb'NV_SAMPLE ([123]) ([0-9]{10}) NXDOMAIN 192[.]0[.]2[.]11 192[.]0[.]2[.]12', event)
+            match = re.fullmatch(rb'NV_SAMPLE ([1-5]) ([0-9]{10}) NXDOMAIN 192[.]0[.]2[.]11 192[.]0[.]2[.]12', event)
             if not match or int(match[1]) != index + 1:
                 raise ValueError('bad sample')
             samples[index].append(int(match[2]))
@@ -176,17 +179,17 @@ def persistent(output, prior, *, boot, crash=False, repeat=False):
     intervals = [window[0] - stop for window, stop in zip(samples[1:], stops, strict=True)]
     if any(not 0 <= interval <= 60 for interval in intervals):
         raise ValueError('recovery outside bound')
-    return [initial, clean], relink, samples, intervals if repeat else intervals[0]
+    return [initial, clean], relink, samples, intervals if repeat or sustained else intervals[0]
 
 
-def persistent_sequence(frames, *, boot, crash=False, repeat=False):
+def persistent_sequence(frames, *, boot, crash=False, repeat=False, sustained=False):
     """Replay one initial boot and two cold restarts from installer pins."""
     first, restart, again = frames
     kernel, manifest, initial = boot
     prior = None
     results = []
     for frame in (first, restart, again):
-        result = persistent(frame, prior, boot=(kernel, manifest, initial), crash=crash, repeat=repeat)
+        result = persistent(frame, prior, boot=(kernel, manifest, initial), crash=crash, repeat=repeat, sustained=sustained)
         states, kernel, _, _ = result
         initial = prior = states[-1]
         results.append(result)

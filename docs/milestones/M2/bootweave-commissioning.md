@@ -449,3 +449,23 @@ Apply the 15-second sample gap and 60-second recovery limits separately.
 Require all three windows on the initial boot and two cold restarts
 with the same ledger and relink chain. Record each outage separately.
 This bounded test grants no production or connected authority.
+
+### Persistent recovery beyond two crashes
+
+For #71 and #177 the unobserved persistent lab service must continue
+after known resolver exits without a lifetime replacement count.
+Reap the owned child, honor stop, delay 1, 2, 4 and then 8 seconds
+per subsequent restart, and recheck stop, authority, configuration,
+immutable measurements and the exact Clean ledger before a fresh
+refusal guard and load. Hold on ambiguous wait, a responding previous
+resolver, drift or failed activation. Do not retry failed setup.
+Preserve the bounded controlled, single-crash and two-crash experiments.
+
+Test the same recovery loop with a separate sustained observer on a
+fresh isolated target. Inject four confirmed losses per boot with
+distinct owned children and generation receipts. Require 120 seconds
+of correct answers through relink and 60 seconds after each recovery.
+Keep the 15-second sample gap and 60-second request-to-correct-group
+bounds including backoff. Require two more cold boots, kernel and
+ledger continuity, and verified teardown. Four injections bound only
+the test. No production or uninterrupted service claim.

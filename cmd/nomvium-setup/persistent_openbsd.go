@@ -6,4 +6,6 @@ package main
 import _ "embed"
 
 //go:embed persistent-rc.sh
-var automaticRC []byte
+var persistentRC []byte
+
+var automaticRC = append([]byte("NV_RECOVER=1\nexport NV_RECOVER\n"), persistentRC...)
