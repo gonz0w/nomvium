@@ -284,3 +284,7 @@ and all production qualification requirements remain unchanged.
 The [automatic guarded DNS experiment](../M2/bootweave-commissioning.md#automatic-guarded-dns-experiment)
 adds default multi-user startup and two cold restarts to this isolated
 profile, with independent console and kernel continuity checks.
+
+The [persistent guarded DNS experiment](../M2/bootweave-commissioning.md#persistent-guarded-dns-experiment)
+separates service lifetime from observation and bounds recovery and
+availability measurements on the disposable target.

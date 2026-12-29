@@ -53,6 +53,19 @@ def serving(output, prior=None, *, boot=None):
     expected.append(b'NV_HANDOFF_STOPPED')
     if [line for line in lines if line.startswith(b'NV_') and line != b'NV_END'] != expected:
         raise ValueError('unexpected boot sequence')
+    check_queries(output, lines, wanted)
+    states = re.findall(rb'^SHA256 \(/root/nomvium-filter-lab/var/db/nomvium-filter/filter.state\) = ([a-f0-9]{64})$', output, re.M)
+    if len(states) != 2 or (prior is None and states[0] == states[1]) or (
+            prior is not None and states != [prior, prior]):
+        raise ValueError('unexpected ledger transition')
+    if boot is not None:
+        if states[0] != initial or (prior is not None and initial != prior):
+            raise ValueError('wrong boot ledger')
+        return states, relink
+    return states
+
+
+def check_queries(output, lines, wanted):
     rows = re.findall(rb'^NV_QUERY [^\n]+\n(.*?)^NV_END$', output, re.M | re.S)
     if len(rows) != len(wanted) or lines.count(b'NV_END') != len(wanted):
         raise ValueError('incomplete queries')
@@ -63,12 +76,80 @@ def serving(output, prior=None, *, boot=None):
         if ip and not (len(answers[0]) == 5 and answers[0][0] == name + b'.lab.example.'
                        and answers[0][1].isdigit() and answers[0][2:] == [b'IN', b'A', ip]):
             raise ValueError('unexpected address')
+
+
+def persistent(output, prior, *, boot):
+    """Check the separate service and witness logs in their recorded order."""
+    kernel, manifest, initial = boot
+    if not all(re.fullmatch(rb'[a-f0-9]{64}', pin) for pin in boot):
+        raise ValueError('invalid boot pins')
+    output = output.replace(b'\r', b'')
+    lines = output.splitlines()
+    if re.findall(rb'^SHA256 \(/root/handoff[.]sha256\) = (.*)$', output, re.M) != [manifest]:
+        raise ValueError('unexpected startup manifest')
     states = re.findall(rb'^SHA256 \(/root/nomvium-filter-lab/var/db/nomvium-filter/filter.state\) = ([a-f0-9]{64})$', output, re.M)
-    if len(states) != 2 or (prior is None and states[0] == states[1]) or (
-            prior is not None and states != [prior, prior]):
-        raise ValueError('unexpected ledger transition')
-    if boot is not None:
-        if states[0] != initial or (prior is not None and initial != prior):
-            raise ValueError('wrong boot ledger')
-        return states, relink
-    return states
+    if (len(states) != 4 or states[0] != initial or states[1:] != [states[1]] * 3 or
+            (prior is None and states[1] == initial) or
+            (prior is not None and states != [prior] * 4)):
+        raise ValueError('ledger mismatch')
+    refused = (b'15353', b'ads', b'REFUSED', None)
+    check_queries(output, lines, [(b'15455', b'ads', b'NOERROR', b'192.0.2.10'), refused, refused])
+    events = iter(line for line in lines if line.startswith(b'NV_'))
+
+    def expect(pattern):
+        match = re.fullmatch(pattern, next(events, b''))
+        if not match:
+            raise ValueError('unexpected service event')
+        return match.groups()
+
+    expect(b'NV_KERNEL ' + kernel)
+    expect(b'NV_QUERY 15455 ads')
+    expect(b'NV_END')
+    pids = set()
+    for index in (b'1', b'2'):
+        expect(b'NV_QUERY 15353 ads')
+        expect(b'NV_END')
+        expect(b'NV_HANDOFF_CLEAN')
+        pid, = expect(b'NV_READY ' + index + b' ([1-9][0-9]*)')
+        if pid in pids:
+            raise ValueError('resolver identity reused')
+        pids.add(pid)
+        expect(b'NV_REAPED ' + index + b' 0')
+    expect(b'NV_HANDOFF_STOPPED')
+    expect(b'NV_MULTIUSER')
+    samples = [[], []]
+    original = False
+    relink = None
+    stop = None
+    for event in events:
+        if event == b'NV_ORIGINAL_KERNEL' and len(samples[0]) == 1 and not original and relink is None:
+            original = True
+        elif event.startswith(b'NV_RELINK ') and relink is None and stop is None and original:
+            relink = event[10:]
+            if not re.fullmatch(rb'[a-f0-9]{64}', relink) or relink == kernel:
+                raise ValueError('missing fresh kernel')
+            after = len(samples[0])
+        elif re.fullmatch(rb'NV_INTERRUPT [0-9]{10}', event) and relink and stop is None:
+            stop = int(event.split()[1])
+            if len(samples[0]) == after or not 0 <= stop - samples[0][-1] <= 15:
+                raise ValueError('missing post-relink service')
+        elif event == b'NV_OBSERVER_DONE':
+            break
+        else:
+            index = int(stop is not None)
+            match = re.fullmatch(rb'NV_SAMPLE ([12]) ([0-9]{10}) NXDOMAIN 192[.]0[.]2[.]11 192[.]0[.]2[.]12', event)
+            if not match or int(match[1]) != index + 1:
+                raise ValueError('bad sample')
+            samples[index].append(int(match[2]))
+    else:
+        raise ValueError('incomplete observer')
+    if next(events, None) is not None or stop is None:
+        raise ValueError('unexpected observer termination')
+    for times, minimum in zip(samples, (120, 60), strict=True):
+        if (not times or times[-1] - times[0] < minimum or
+                any(not 0 <= b - a <= 15 for a, b in zip(times, times[1:]))):
+            raise ValueError('insufficient sampling')
+    recovery = samples[1][0] - stop
+    if not 0 <= recovery <= 60:
+        raise ValueError('recovery outside bound')
+    return states[:2], relink, samples, recovery

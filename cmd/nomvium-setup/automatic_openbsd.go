@@ -5,12 +5,8 @@ package main
 
 import (
 	"crypto/sha256"
-	_ "embed"
 	"fmt"
 )
-
-//go:embed handoff-rc.sh
-var automaticRC []byte
 
 // Write the startup entry last. Only immutable files belong in this list.
 func installAutomatic(member [32]byte, place func(labFile) bool, files []labFile) bool {

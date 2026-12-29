@@ -54,3 +54,37 @@ class HandoffEvidence(unittest.TestCase):
                 LAB['serving'](auto.replace(old, new), boot=pins)
         with self.assertRaises(ValueError):
             LAB['serving'](auto.rsplit(block, 1)[0] + b'NV_HANDOFF_STOPPED', boot=pins)
+
+    def test_persistent_requires_reap_guard_recovery_and_two_windows(self):
+        kernel, manifest, relink, first, clean = [bytes([v]) * 64 for v in b'abcde']
+        ledger = b'SHA256 (/root/nomvium-filter-lab/var/db/nomvium-filter/filter.state) = '
+        rows = [b'NV_KERNEL ' + kernel, b'SHA256 (/root/handoff.sha256) = ' + manifest,
+                ledger + first, b'NV_QUERY 15455 ads', b';; status: NOERROR,',
+                b'ads.lab.example. 60 IN A 192.0.2.10', b'NV_END']
+        for number in [b'1', b'2']:
+            rows.extend([b'NV_QUERY 15353 ads', b';; status: REFUSED,', b'NV_END', b'NV_HANDOFF_CLEAN',
+                         ledger + clean, b'NV_READY ' + number + b' 10' + number, b'NV_REAPED ' + number + b' 0'])
+        rows.extend([b'NV_HANDOFF_STOPPED', b'NV_MULTIUSER'])
+        for index, times in [(1, range(0, 121, 10)), (2, range(125, 186, 10))]:
+            for second in times:
+                if second == 10:
+                    rows.append(b'NV_ORIGINAL_KERNEL')
+                if second == 120:
+                    rows.append(b'NV_RELINK ' + relink)
+                if second == 125:
+                    rows.append(b'NV_INTERRUPT 1700000120')
+                rows.append(f'NV_SAMPLE {index} {1700000000+second} NXDOMAIN 192.0.2.11 192.0.2.12'.encode())
+        rows.extend([ledger + clean, b'NV_OBSERVER_DONE'])
+        data = b'\n'.join(rows)
+        pins = kernel, manifest, first
+        check = LAB['persistent']
+        self.assertEqual(check(data, None, boot=pins)[3], 5)
+        self.assertEqual(check(data.replace(first, clean), clean, boot=(kernel, manifest, clean))[3], 5)
+        for i in range(len(rows)):
+            with self.assertRaises(ValueError, msg=str(i)):
+                check(b'\n'.join(rows[:i] + rows[i+1:]), None, boot=pins)
+        for old, new in [(relink, kernel), (b'102', b'101'), (b'REFUSED', b'NOERROR'),
+                         (b'192.0.2.12', b'192.0.2.10'), (b'REAPED 1 0', b'REAPED 1 1'),
+                         (b'1700000125', b'1700000190'), (b'1700000185', b'1700000184')]:
+            with self.assertRaises(ValueError):
+                check(data.replace(old, new), None, boot=pins)

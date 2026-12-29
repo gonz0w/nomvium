@@ -1133,3 +1133,31 @@ observations establish loopback behavior at the sampled points only.
 The observer intentionally halts this disposable profile. Continuous
 availability, deployed service admission, connected bootstrap, live
 feeds, interrupted-load recovery and LAN/VPN operation remain unqualified.
+
+### Persistent service procedure
+
+Use the [persistent experiment](../milestones/M2/bootweave-commissioning.md#persistent-guarded-dns-experiment)
+with the automatic installation and boot checks above. The `persistent`
+build starts the parent and daemons without a timed stop. Select
+`observed` for this test only. Its rc.local contains the same service
+script followed by a separate observer. Measure the concatenation and
+compare the installer manifest before boot. Each invocation has a fresh
+private status directory. No stale readiness file can signal recovery.
+
+On each boot require login, one successful observer frame, halt and
+verified teardown. The frame contains the service log followed by the
+observer log, not a merged chronology. Check it with `persistent` in
+[handoff_evidence.py](../../tools/native/handoff_evidence.py). Require
+the supervisor to reap the original resolver before starting a different
+child and verify refusal before both loads. The observer uses the fixed
+Unbound control socket to request a clean resolver exit. Only the final
+stop sets the supervisor's shutdown flag.
+
+A sample is a completed group of three loopback A queries. Check every
+status, answer count and address in the guest before recording the
+group. Sleep two seconds between groups. Measure elapsed time in guest
+wall-clock seconds, including query overhead. Report the maximum gap
+within each window and the interval from the stop request to the first
+complete group after replacement. This interval includes detection and
+probing. It is not a measurement of exact downtime. Do not count the
+offline interval between boots as serving time.

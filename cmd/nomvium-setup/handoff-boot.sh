@@ -12,7 +12,7 @@ ifconfig -a > /root/handoff.interfaces
 awk '/^[^[:space:]]/ { if ($1=="lo0:") lo=1; else if ($1 !~ /^(enc0|pflog0|pfsync0):$/) bad=1 } END {exit (!lo || bad)}' /root/handoff.interfaces
 case "$#:${1-}" in
 0:) ifconfig lo0 inet 127.0.0.1/8 ;;
-1:automatic) ifconfig lo0 | grep -q 'inet 127[.]0[.]0[.]1 ' ;;
+1:automatic|1:persistent) ifconfig lo0 | grep -q 'inet 127[.]0[.]0[.]1 ' ;;
 *) exit 64 ;;
 esac
 cd /root
@@ -74,14 +74,6 @@ nsd -d -c /root/lab.conf >/root/auth.log 2>&1 &
 auth=$!
 sleep 2
 kill -0 "$auth"
-unbound -d -p -c /root/guard.conf >/root/resolver.log 2>&1 &
-resolver=$!
-i=0
-until unbound-control -c /root/guard.conf status >/dev/null 2>&1; do
-    i=$((i+1))
-    [ "$i" -le 20 ]
-    sleep 1
-done
 query() {
     echo "NV_QUERY $1 $2"
     dig +time=3 +tries=1 +noall +comments +answer @127.0.0.1 -p "$1" "$2.lab.example." A > /root/reply
@@ -93,10 +85,50 @@ query() {
     echo NV_END
 }
 query 15455 ads NOERROR 192.0.2.10
-query 15353 ads REFUSED ""
-/usr/local/libexec/nomvium-lab-consumer load
-echo NV_HANDOFF_CLEAN
-sha256 "$state"
+start_guarded() {
+    unbound -d -p -c /root/guard.conf >/root/resolver.log 2>&1 &
+    resolver=$!
+    i=0
+    until unbound-control -c /root/guard.conf status >/dev/null 2>&1; do
+        i=$((i+1))
+        [ "$i" -le 20 ]
+        sleep 1
+    done
+    query 15353 ads REFUSED ""
+    /usr/local/libexec/nomvium-lab-consumer load
+    echo NV_HANDOFF_CLEAN
+    sha256 "$state"
+}
+start_guarded
+if [ "${1-}" = persistent ]; then
+    # Remain the sole parent. Only an observed exit permits replacement.
+    [ "${NV_SERVICE_RUN%.*}" = /root/service ]
+    clean=$(sha256 -q "$state")
+    for generation in 1 2; do
+        kill -0 "$auth" "$resolver"
+        [ "$(sha256 -q "$state")" = "$clean" ]
+        echo "NV_READY $generation $resolver"
+        touch "$NV_SERVICE_RUN/ready.$generation"
+        result=0
+        wait "$resolver" || result=$?
+        resolver=
+        [ "$result" -ne 127 ]
+        echo "NV_REAPED $generation $result"
+        if [ -f "$NV_SERVICE_RUN/stop" ]; then
+            [ "$result" -eq 0 ]
+            retire
+            trap - EXIT
+            echo NV_HANDOFF_STOPPED
+            exit 0
+        fi
+        [ "$generation" -eq 1 ]
+        kill -0 "$auth"
+        sha256 -c /root/handoff.sha256
+        [ "$(sha256 -q "$state")" = "$clean" ]
+        start_guarded
+    done
+    exit 1
+fi
 if [ "$#" -eq 1 ]; then
     i=0
     until pgrep -x getty >/dev/null; do

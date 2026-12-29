@@ -1,0 +1,9 @@
+// SPDX-License-Identifier: BSD-3-Clause
+//go:build amd64 && nomvium_installer_lab && nomvium_handoff_lab && nomvium_auto_lab && !nomvium_persistent_lab
+
+package main
+
+import _ "embed"
+
+//go:embed handoff-rc.sh
+var automaticRC []byte

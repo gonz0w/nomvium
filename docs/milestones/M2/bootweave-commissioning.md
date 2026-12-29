@@ -389,3 +389,26 @@ The bounded lab observer then retires the daemons and halts the guest.
 Require verified teardown, the same disk, matching next kernel and
 unchanged Clean on two subsequent cold boots. Hold on any uncertainty.
 This does not qualify an unattended deployment or authorize live service.
+
+### Persistent guarded DNS experiment
+
+For #71 and #177 use the automatic installation boundary on another
+fresh NIC-free wd0. Give the persistent supervisor no test timer or
+halt authority in its script. It must serve independently of management
+and the optional lab observer. On a known resolver exit, reap it before
+one replacement, recheck immutable inputs and the exact Clean ledger,
+require REFUSED under the new guard and replay the fixed load. A second
+exit, uncertain retirement, state change or invalid load stops the run.
+Never repair interrupted publication by replaying it.
+
+The separately selected observed build adds a disposable observer.
+On each of three default boots, check the authoritative control, refusal
+and activation, then sample blocked, exception and private answers for
+at least 120 seconds through kernel relink. Request a controlled resolver
+exit without asking the supervisor to restart. Require a new guarded load,
+the identical Clean digest and all three answers within 60 seconds.
+Sample again for at least 60 seconds. Reject any bad sample or gap over
+15 seconds inside a window. Record the stop-to-recovery interval separately.
+Require explicit teardown, same-disk continuity, relink continuity and
+unchanged Clean on both restarts. The unobserved profile must contain
+no automatic stop or halt. No production, network or soak acceptance.
