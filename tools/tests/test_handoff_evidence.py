@@ -88,3 +88,23 @@ class HandoffEvidence(unittest.TestCase):
                          (b'1700000125', b'1700000190'), (b'1700000185', b'1700000184')]:
             with self.assertRaises(ValueError):
                 check(data.replace(old, new), None, boot=pins)
+
+        # Shift the entire second window. The spans and sample gaps still
+        # pass, so only the independent stop-to-first-answer bound applies.
+        def delayed(delta):
+            changed = data
+            for second in range(185, 124, -10):
+                changed = changed.replace(str(1700000000 + second).encode(),
+                                          str(1700000000 + second + delta).encode())
+            return changed
+
+        self.assertEqual(check(delayed(55), None, boot=pins)[3], 60)
+        with self.assertRaises(ValueError):
+            check(delayed(56), None, boot=pins)
+        with self.assertRaises(ValueError):
+            check(data.replace(b'1700000050', b'1700000056'), None, boot=pins)
+        self.assertEqual(check(data.replace(b'1700000050', b'1700000055'), None, boot=pins)[3], 5)
+        with self.assertRaises(ValueError):
+            check(data.replace(ledger + clean, ledger + manifest, 1), None, boot=pins)
+        with self.assertRaises(ValueError):
+            check(data, clean, boot=pins)

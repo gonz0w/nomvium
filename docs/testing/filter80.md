@@ -1161,3 +1161,30 @@ within each window and the interval from the stop request to the first
 complete group after replacement. This interval includes detection and
 probing. It is not a measurement of exact downtime. Do not count the
 offline interval between boots as serving time.
+
+### Persistent service build at 90200b9
+
+The signed source at `90200b96726df53e7d3dfe2b32c64ab2e7802364`
+passed full make verify including 563 Python tests. Focused race tests
+and OpenBSD amd64 vet and cross-builds passed. Inspection of the two
+cross-built setup binaries found the same service script and driver in
+both. Only the observed member contained the observer script and its
+interruption marker. The service script alone has no scheduled halt.
+The lint gate checks both the standalone service and the concatenated
+rc.local used by the observed build.
+
+The offline OpenBSD builder selected `observed` and signed the package.
+The controller checked 12,264 blocks in the 50,232,320-byte export and
+verified all public ISO files. The installer measurements below bind the
+scripts and both members. The builder halted and was reaped before its
+deadline. Temporary builder disks and redundant staging copies were
+retired after readback. The aggregate preflight counted 46,780,162,048
+bytes plus 22 GB planned peak under a 72 GB budget. These builder checks
+establish media identity only.
+
+| Evidence | SHA-256 |
+| --- | --- |
+| Builder report | `5e5ea1d093a4007e1896a27de8a960ee64d73704d5dc23f1905f627d74290d2b` |
+| Signed package | `35bdbd6e54783fec5bc5a7d200fc5997e86e591652d9a2c07f055163ed7bc5a4` |
+| Installer ISO | `c2cf205a2021956ebe2f7561d7aa54352e7f716e6184ccdf9e6f1cf6273b1f0b` |
+| Expected startup manifest | `241bed663b622896b1aaa702a6733ab4371ef9cba6ece4df3f5d1a920a286256` |
