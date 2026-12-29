@@ -24,6 +24,7 @@ tags=nomvium_installer_lab
 case "$#:${1-}" in
     0:) ;;
     1:persistent) tags=nomvium_installer_lab,nomvium_handoff_lab,nomvium_auto_lab,nomvium_persistent_lab ;;
+    1:crash) tags=nomvium_installer_lab,nomvium_handoff_lab,nomvium_auto_lab,nomvium_persistent_lab,nomvium_observer_lab,nomvium_crash_lab ;;
     1:observed) tags=nomvium_installer_lab,nomvium_handoff_lab,nomvium_auto_lab,nomvium_persistent_lab,nomvium_observer_lab ;;
     1:automatic) tags=nomvium_installer_lab,nomvium_handoff_lab,nomvium_auto_lab ;;
     1:handoff) tags=nomvium_installer_lab,nomvium_handoff_lab ;;

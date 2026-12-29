@@ -108,3 +108,23 @@ class HandoffEvidence(unittest.TestCase):
             check(data.replace(ledger + clean, ledger + manifest, 1), None, boot=pins)
         with self.assertRaises(ValueError):
             check(data, clean, boot=pins)
+
+        proof = [b'NV_SIGKILL 101 103', b'NV_OUTAGE REFUSED_PORT', b'NV_REAPED 1 137', *rows[3:7]]
+        abrupt = data.replace(b'NV_REAPED 1 0', b'\n'.join(proof)).replace(b'NV_INTERRUPT', b'NV_CRASH_REQUEST')
+        self.assertEqual(check(abrupt, None, boot=pins, crash=True)[3], 5)
+        self.assertEqual(check(abrupt.replace(b'REFUSED_PORT', b'TIMEOUT').replace(first, clean),
+                               clean, boot=(kernel, manifest, clean), crash=True)[3], 5)
+        with self.assertRaises(ValueError):
+            check(abrupt, None, boot=pins)
+        with self.assertRaises(ValueError):
+            check(data, None, boot=pins, crash=True)
+        for old, new in [(b'101 103', b'104 103'), (b'101 103', b'101 102'),
+                         (b'101 103', b'101 101'), (b'101 103', b'101 1'),
+                         (b'READY 2 102', b'READY 2 1'), (b'REFUSED_PORT', b'NOERROR'),
+                         (b'REAPED 1 137', b'REAPED 1 0'), (b'NV_CRASH_REQUEST', b'NV_INTERRUPT')]:
+            with self.assertRaises(ValueError):
+                check(abrupt.replace(old, new), None, boot=pins, crash=True)
+        for index in range(len(proof)):
+            with self.assertRaises(ValueError):
+                check(abrupt.replace(b'\n'.join(proof), b'\n'.join(proof[:index]+proof[index+1:])),
+                      None, boot=pins, crash=True)

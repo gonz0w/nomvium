@@ -86,7 +86,11 @@ query() {
 }
 query 15455 ads NOERROR 192.0.2.10
 start_guarded() {
-    unbound -d -p -c /root/guard.conf >/root/resolver.log 2>&1 &
+    if [ "${NV_CRASH_LAB-}" = 1 ] && [ "$launch" = 1 ]; then
+        /usr/local/libexec/nomvium-lab-consumer crash-child >/root/resolver.log 2>&1 &
+    else
+        unbound -d -p -c /root/guard.conf >/root/resolver.log 2>&1 &
+    fi
     resolver=$!
     i=0
     until unbound-control -c /root/guard.conf status >/dev/null 2>&1; do
@@ -99,9 +103,10 @@ start_guarded() {
     echo NV_HANDOFF_CLEAN
     sha256 "$state"
 }
+launch=1
 start_guarded
 if [ "${1-}" = persistent ]; then
-    # Remain the sole parent. Only an observed exit permits replacement.
+    # The crash fixture owns its child until kernel-confirmed retirement.
     [ "${NV_SERVICE_RUN%.*}" = /root/service ]
     clean=$(sha256 -q "$state")
     for generation in 1 2; do
@@ -112,7 +117,13 @@ if [ "${1-}" = persistent ]; then
         result=0
         wait "$resolver" || result=$?
         resolver=
-        [ "$result" -ne 127 ]
+        if [ "${NV_CRASH_LAB-}" = 1 ] && [ "$generation" = 1 ]; then
+            [ "$result" -eq 137 ]
+            [ -s "$NV_SERVICE_RUN/reaped" ]
+            cat "$NV_SERVICE_RUN/reaped"
+        else
+            [ "$result" -ne 127 ]
+        fi
         echo "NV_REAPED $generation $result"
         if [ -f "$NV_SERVICE_RUN/stop" ]; then
             [ "$result" -eq 0 ]
@@ -125,6 +136,17 @@ if [ "${1-}" = persistent ]; then
         kill -0 "$auth"
         sha256 -c /root/handoff.sha256
         [ "$(sha256 -q "$state")" = "$clean" ]
+        if [ "$result" -ne 0 ]; then
+            # No replacement over a responding resolver or a changed authority.
+            if unbound-control -c /root/guard.conf status >/dev/null 2>&1; then
+                exit 1
+            fi
+            unbound-checkconf /root/guard.conf
+            query 15455 ads NOERROR 192.0.2.10
+            sha256 -c /root/handoff.sha256
+            [ "$(sha256 -q "$state")" = "$clean" ]
+        fi
+        launch=2
         start_guarded
     done
     exit 1

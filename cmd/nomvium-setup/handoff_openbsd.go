@@ -149,6 +149,8 @@ func labCommand(ctx context.Context, role string) *exec.Cmd {
 	return cmd
 }
 
+var crashRole func() bool
+
 func runHandoffRole() bool {
 	if len(os.Args) != 2 || os.Args[0] != stockMember || os.Getuid() != 0 || os.Geteuid() != 0 || os.Getgid() != 0 || os.Getegid() != 0 || !stockRoot() {
 		return false
@@ -172,6 +174,8 @@ func runHandoffRole() bool {
 		return false
 	}
 	switch os.Args[1] {
+	case "crash-child":
+		return crashRole != nil && crashRole()
 	case "load":
 		return driveHandoff()
 	case "writer":

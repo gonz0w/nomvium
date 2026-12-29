@@ -412,3 +412,22 @@ Sample again for at least 60 seconds. Reject any bad sample or gap over
 Require explicit teardown, same-disk continuity, relink continuity and
 unchanged Clean on both restarts. The unobserved profile must contain
 no automatic stop or halt. No production, network or soak acceptance.
+
+### Resolver crash experiment
+
+For #71 and #177 repeat the persistent lab experiment on a fresh,
+NIC-free installation. In the explicit crash build only, an extra
+parent owns the first foreground Unbound child. It accepts no PID,
+path to an executable or signal from the observer. After the initial
+window the observer requests one abrupt exit via a private marker.
+Signal only that parent's unreaped child. Require a successful kill
+request and kernel wait status confirming SIGKILL. Never treat a
+numeric exit code alone as crash evidence.
+
+Before replacement require observed loss of resolver service, a live
+NSD control, the same immutable files and exact Clean ledger. Permit
+one sequential replacement per boot. Require the fresh refusal guard
+before loading. Preserve the persistent sampling windows, 15-second
+gap bound, 60-second request-to-correct-group bound, two cold restarts
+and halt checks. Report the gap including the explicit outage probe.
+No power-loss, interrupted-write, redundant DNS or deployment claim.

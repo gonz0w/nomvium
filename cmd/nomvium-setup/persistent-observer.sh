@@ -62,8 +62,13 @@
         echo "NV_RELINK $(sha256 -q /bsd)"
         sample 1
         [ ! -e ready.2 ]
-        echo "NV_INTERRUPT $(date +%s)"
-        unbound-control -c /root/guard.conf stop
+        if [ "${NV_CRASH_LAB-}" = 1 ]; then
+            echo "NV_CRASH_REQUEST $(date +%s)"
+            touch crash
+        else
+            echo "NV_INTERRUPT $(date +%s)"
+            unbound-control -c /root/guard.conf stop
+        fi
         await_file ready.2 60
         window 2 60
         sha256 -c /root/handoff.sha256

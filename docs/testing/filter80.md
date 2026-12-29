@@ -1247,3 +1247,27 @@ The test does not establish uninterrupted service during replacement,
 availability while powered off, crash or interrupted-publication
 recovery, connected bootstrap, feed refresh, live network operation or
 the [personal-use stability gate](stability-gate.md).
+
+### Resolver crash procedure
+
+Use the [crash experiment](../milestones/M2/bootweave-commissioning.md#resolver-crash-experiment)
+on a new target. Select the explicit `crash` builder argument. The startup
+manifest measures the crash selector followed by the persistent service
+and observer. Keep the original one-use installer completion, custody,
+disk and kernel checks. Start three default boots with no media, NIC
+or console input. Require known teardown before each subsequent boot.
+
+The crash-only launcher starts the first foreground Unbound process.
+The observer creates a fixed request after the first sampling window.
+The launcher sends SIGKILL to its own unreaped child, checks the kernel
+wait status and probes the resolver port before reporting the loss.
+Require port refusal or timeout, a matching launcher receipt, exit 137
+and a second successful NSD control. The supervisor must recheck the
+configuration, immutable files and Clean digest before a single direct
+replacement. Both loads require REFUSED before activation.
+
+Pass the combined logs to the persistent evidence checker with
+`crash=True`. Reject controlled stops, ambiguous process identities,
+missing probes or an incomplete window. Count the intentional outage
+separately. Report whole guest seconds from request through the first
+complete three-answer group, including outage detection and verification.

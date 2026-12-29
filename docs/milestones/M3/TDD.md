@@ -288,3 +288,7 @@ profile, with independent console and kernel continuity checks.
 The [persistent guarded DNS experiment](../M2/bootweave-commissioning.md#persistent-guarded-dns-experiment)
 separates service lifetime from observation and bounds recovery and
 availability measurements on the disposable target.
+
+The [resolver crash experiment](../M2/bootweave-commissioning.md#resolver-crash-experiment)
+requires a kernel-confirmed abrupt exit and a verified gap before
+guarded replacement on each of three isolated boots.
