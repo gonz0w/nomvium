@@ -1359,3 +1359,12 @@ A controlled resolver exit on each boot led to guarded replacement
 and correct answers within 2, 2 and 1 guest seconds respectively.
 Clean persisted across both cold restarts. Crash recovery, interrupted
 publication, connected operation and long-duration stability remain open.
+
+[Guarded resolver crash recovery at 3f7dd5d](../testing/filter80.md#resolver-crash-recovery-at-3f7dd5d)
+passed on a new OpenBSD 8.0 amd64 lab installation. The initial
+boot and two cold restarts each confirmed SIGKILL and loss of the
+loopback resolver. Correct three-query groups resumed in 3, 3 and
+2 guest seconds after the requests. All 251 sampled groups passed
+across six windows. Clean persisted. These observations cover bounded
+recovery with an outage. Deployed supervision, interrupted publication,
+connected operation and long-duration stability remain open.

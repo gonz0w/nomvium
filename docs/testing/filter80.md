@@ -1271,3 +1271,70 @@ Pass the combined logs to the persistent evidence checker with
 missing probes or an incomplete window. Count the intentional outage
 separately. Report whole guest seconds from request through the first
 complete three-answer group, including outage detection and verification.
+
+### Resolver crash recovery at 3f7dd5d
+
+On 2026-12-29 UTC we built the explicit crash profile from
+`3f7dd5d0c707bed1b79b60746d4b893b19d5dd89` and installed OpenBSD
+8.0 amd64 on a fresh 14 GiB wd0 under QEMU 11.1.1. The installer
+had three read-only optical inputs and no NIC. It completed all 14
+phases, measured the installed files and exited zero. The media
+digests were unchanged. We checked the disk identity and SHA-256
+between launches. Each default multi-user boot used that disk alone
+with no NIC or console input.
+
+| Boot | Before crash, groups / seconds | After recovery, groups / seconds | Largest gap before / after (s) | Recovery (s) |
+| --- | --- | --- | --- | --- |
+| Initial | 53 / 122 | 29 / 61 | 5 / 3 | 3 |
+| First cold restart | 55 / 120 | 29 / 60 | 3 / 3 | 3 |
+| Second cold restart | 56 / 121 | 29 / 61 | 3 / 3 | 2 |
+
+All 251 groups passed over 545 guest seconds of sampling. Each
+checked NXDOMAIN for ads, 192.0.2.11 for except and 192.0.2.12 for
+private on loopback port 15353. The 753 sampled answers exclude
+six successful direct NSD controls and six required pre-load DNS
+REFUSED responses. Sampling continued across each kernel relink.
+Both cold restarts matched the previous relink.
+
+On every boot the launcher confirmed SIGKILL of its own Unbound
+child by wait status. The subsequent UDP probe got a port refusal
+before replacement. This was an observed outage. The supervisor
+reaped the launcher, checked NSD, configuration, immutable files
+and the Clean ledger, then started one guarded replacement.
+The first load advanced Prepared to Clean. The Clean digest held
+through all replacements, both restarts and each orderly final stop.
+
+Recovery includes loss detection and the first complete correct
+group after the request. The gaps between the last and first
+successful groups across each crash were also 3, 3 and 2 whole
+guest seconds. All recoveries met the 60-second bound and all
+within-window gaps met the 15-second bound.
+
+| Evidence | SHA-256 |
+| --- | --- |
+| Builder report | `54084ca78c3896e7983951322323a1af6a8978634669f492911dd8e2a5dea176` |
+| Installer ISO | `8954b7601b00b30b939754c8b6ef122977e079be25553bddc83b89cea25c0ac5` |
+| Installation report | `a7b7fbc94365cf0718a4ec5767b4bfc143dfc55a70793b7375fb22d1a926c1d3` |
+| Startup manifest | `c208ff12a9daf08a1ebed62f299a9c88c26c25d303d81dadaceaf64591db0ee3` |
+| Prepared | `502b41449598ff828776a10fda063a7b51581ca468866b909b2149eeabe0a38d` |
+| Clean | `f042012d6c597264f3fc719652c5a897534ffa943fdb90c497f608c593a364cd` |
+| Initial boot report | `88928c7bcb735f519c1d537c8d633f8f76746b94d5fb88a8fda8013b92464bcf` |
+| Restart 1 report | `4e4aa13011ded1748eec493e681de7159fedc81d023a973fbcee9b2fd07daa94` |
+| Restart 2 report | `30900460a665369d1c4d9e4db812da7efb982648b83212452caf2dce4024642a` |
+| Final disk | `d4f6719b3a98bbbb7cc56d41d50ec8e6f2c5d1755b7683c560c4546c7f6b0617` |
+
+An earlier scheduling check ended before launch. One shared host
+slot covered the builder, installation and three boots without
+retries. Three unrelated application VMs remained running. Host CPU
+idle samples were 88–92% at acquisition, 61–62% during installation
+and 84–92% after guest teardown. These were spot checks. The final
+pre-boot storage check counted 52,043,907,072 bytes plus 22 GB
+planned peak under 76 GB. All five guests halted and their owners
+verified reaping before deadline. All 15 process IDs were absent.
+Console replay and offline disk readback matched the reports.
+
+This isolated lab result covers one deliberate resolver crash per
+boot. It does not establish uninterrupted availability, recovery
+from power loss or interrupted publication, deployed supervision,
+connected bootstrap, LAN/VPN operation or the
+[personal-use stability gate](stability-gate.md).
