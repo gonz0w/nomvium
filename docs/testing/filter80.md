@@ -1629,3 +1629,17 @@ crashes on each boot. It cannot exclude gaps between observations or
 establish availability while rebooting, simultaneous failures, host
 redundancy, TCP, general DNS traffic, connected bootstrap, LAN/VPN
 operation or the [stability gate](stability-gate.md).
+
+### Bidirectional failover procedure
+
+Select `bidirectional` on the isolated builder and replay all three
+installed boots with `persistent_sequence(..., bidirectional=True)`.
+Require six fresh guarded admissions per boot, distinct launcher and
+child identities, and confirmed loss on ports 15353, 15354, 15353 and
+15354 in order. Require P/S/P/S/P in the five ordinary windows, with
+no switch back during each transition. Require a complete three-query
+group on the survivor strictly inside every confirmed outage. Retain
+the previous sampling bounds, single client attempt, kernel handoff,
+unchanged Clean state and orderly shutdown gates. Restart measurements
+begin after each multiuser startup. The single target cannot serve
+queries while halted.

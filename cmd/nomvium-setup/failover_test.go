@@ -14,23 +14,30 @@ const adsQuery = "\x12\x34\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00\x03ads\x03lab
 func TestForwardFixture(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
-		allow  bool
+		routes string
 		status int
 		route  byte
 		calls  []int
 	}{
-		{"primary", true, 3, 'P', []int{15353}},
-		{"withdrawn", false, 3, 'S', []int{15354}},
-		{"port loss", true, -1, 'S', []int{15353, 15354}},
-		{"guard", true, 5, 'S', []int{15353, 15354}},
-		{"both down", true, -2, 0, []int{15353, 15354}},
-		{"wrong ID", true, -3, 0, []int{15353}},
-		{"wrong question", true, -4, 0, []int{15353}},
-		{"wrong answer visible", true, 2, 'P', []int{15353}},
+		{"standby serving", "SP", 3, 'S', []int{15354}},
+		{"only primary", "P", 3, 'P', []int{15353}},
+		{"withdrawn standby", "P", -1, 0, []int{15353}},
+		{"empty", "", 3, 0, nil},
+		{"invalid", "PP", 3, 0, nil},
+		{"reverse loss", "SP", -1, 'P', []int{15354, 15353}},
+		{"reverse guard", "SP", 5, 'P', []int{15354, 15353}},
+		{"primary", "PS", 3, 'P', []int{15353}},
+		{"withdrawn", "S", 3, 'S', []int{15354}},
+		{"port loss", "PS", -1, 'S', []int{15353, 15354}},
+		{"guard", "PS", 5, 'S', []int{15353, 15354}},
+		{"both down", "PS", -2, 0, []int{15353, 15354}},
+		{"wrong ID", "PS", -3, 0, []int{15353}},
+		{"wrong question", "PS", -4, 0, []int{15353}},
+		{"wrong answer visible", "PS", 2, 'P', []int{15353}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var calls []int
-			reply, route := forwardFixture([]byte(adsQuery), tc.allow, func(port int, q []byte) []byte {
+			reply, route := forwardFixture([]byte(adsQuery), tc.routes, func(port int, q []byte) []byte {
 				calls = append(calls, port)
 				if string(q) != adsQuery {
 					t.Fatal("query changed")
@@ -41,7 +48,7 @@ func TestForwardFixture(t *testing.T) {
 				if tc.status == -2 {
 					return nil
 				}
-				if port == 15353 {
+				if len(calls) == 1 {
 					switch tc.status {
 					case -1:
 						return nil
@@ -68,7 +75,7 @@ func FuzzFixtureQuestion(f *testing.F) {
 	f.Add([]byte{})
 	f.Fuzz(func(t *testing.T, q []byte) {
 		asked := false
-		forwardFixture(q, true, func(port int, wire []byte) []byte {
+		forwardFixture(q, "PS", func(port int, wire []byte) []byte {
 			asked = true
 			if port != 15353 && port != 15354 {
 				t.Fatal(port)

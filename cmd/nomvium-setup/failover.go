@@ -46,30 +46,32 @@ func askResolver(port int, q []byte) []byte {
 	return data[:n]
 }
 
-func forwardFixture(q []byte, admitted bool, ask func(int, []byte) []byte) ([]byte, byte) {
+func forwardFixture(q []byte, routes string, ask func(int, []byte) []byte) ([]byte, byte) {
 	if !fixtureQuestion(q) {
 		return nil, 0
 	}
-	for _, port := range []int{15353, 15354} {
-		primary := port == 15353
-		if primary && !admitted {
-			continue
+	switch routes {
+	case "P", "S", "PS", "SP":
+	default:
+		return nil, 0
+	}
+	for i := 0; i < len(routes); i++ {
+		port := 15353
+		if routes[i] == 'S' {
+			port = 15354
 		}
 		r := ask(port, q)
-		if r == nil && primary {
+		if r == nil {
 			continue
 		}
 		if len(r) < len(q) || len(r) > 512 || !bytes.Equal(r[:2], q[:2]) ||
 			r[2]&0xfa != 0x80 || !bytes.Equal(r[4:6], q[4:6]) || !bytes.Equal(r[12:len(q)], q[12:]) {
 			return nil, 0
 		}
-		if primary && r[3]&15 == 5 {
+		if r[3]&15 == 5 && i+1 < len(routes) {
 			continue
 		}
-		if primary {
-			return r, 'P'
-		}
-		return r, 'S'
+		return r, routes[i]
 	}
 	return nil, 0
 }

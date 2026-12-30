@@ -492,3 +492,19 @@ gap over two whole guest seconds across the transition. Keep all
 persistent window, custody, recovery, cold restart and teardown gates.
 This tests sampled client continuity through primary crashes only.
 Neither reboot downtime nor simultaneous backend losses are covered.
+
+### Alternating active resolvers in the disposable lab
+
+The separate observed `bidirectional` build starts both guarded resolvers
+before publishing the loopback endpoint. An atomic root-owned route file
+lists admitted backends in preference order. The survivor keeps serving
+after a crash, including after the other backend rejoins. Only transport
+loss or REFUSED permits a second attempt against an admitted alternate.
+Unexpected policy answers remain visible to the witness. Each returning
+backend must repeat refusal, full policy load, Clean ledger, immutable
+input and direct three-answer checks before readmission.
+
+The bounded observer requests four active losses (P, S, P, S) per boot.
+Each launcher waits for its own child and probes that child's fixed port.
+This is a lab experiment with one authority, front and host. It cannot
+cover host downtime, loss of both resolvers or loss of the front.

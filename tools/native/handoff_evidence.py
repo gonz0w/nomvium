@@ -78,7 +78,7 @@ def check_queries(output, lines, wanted):
             raise ValueError('unexpected address')
 
 
-def persistent(output, prior, *, boot, crash=False, repeat=False, sustained=False, failover=False):
+def persistent(output, prior, *, boot, crash=False, repeat=False, sustained=False, failover=False, bidirectional=False):
     """Check the separate service and witness logs in their recorded order."""
     kernel, manifest, initial = boot
     if not all(re.fullmatch(rb'[a-f0-9]{64}', pin) for pin in boot):
@@ -88,11 +88,22 @@ def persistent(output, prior, *, boot, crash=False, repeat=False, sustained=Fals
     ledger = re.escape(b'SHA256 (/root/nomvium-filter-lab/var/db/nomvium-filter/filter.state) = ')
     refused = (b'15353', b'ads', b'REFUSED', None)
     control = (b'15455', b'ads', b'NOERROR', b'192.0.2.10')
+    failover = failover or bidirectional
     sustained = sustained or failover
     launches = 5 if sustained else 3 if repeat else 2
     crash = crash or repeat or sustained
     queries = [control, refused] * launches if crash else [control, refused, refused]
-    if failover:
+    if bidirectional:
+        queries = [control]
+        for number in range(1, 7):
+            if number > 2:
+                queries.append(control)
+            port = pair_port(number)
+            queries.extend([(port, b'ads', b'REFUSED', None),
+                            (port, b'ads', b'NXDOMAIN', None),
+                            (port, b'except', b'NOERROR', b'192.0.2.11'),
+                            (port, b'private', b'NOERROR', b'192.0.2.12')])
+    elif failover:
         queries[2:2] = [(b'15354', b'ads', b'REFUSED', None),
                         (b'15354', b'ads', b'NXDOMAIN', None),
                         (b'15354', b'except', b'NOERROR', b'192.0.2.11'),
@@ -114,6 +125,103 @@ def persistent(output, prior, *, boot, crash=False, repeat=False, sustained=Fals
     clean = prior
     expect(b'NV_QUERY 15455 ads')
     expect(b'NV_END')
+    if bidirectional:
+        clean = check_pair(expect, ledger, initial, prior)
+    else:
+        clean = check_single(expect, ledger, initial, prior, launches, failover, crash, sustained)
+    if failover:
+        routes, = expect(b'NV_ROUTES ([PS]+)')
+        expect(b'NV_STANDBY_STOPPED')
+        transitions = [[] for _ in range(4)]
+        offset = 0
+    expect(b'NV_HANDOFF_STOPPED')
+    expect(b'NV_MULTIUSER')
+    samples = [[] for _ in range(launches)]
+    original = False
+    relink = None
+    stops = []
+    request = b'NV_CRASH_REQUEST' if crash else b'NV_INTERRUPT'
+    for event in events:
+        if event == b'NV_ORIGINAL_KERNEL' and len(samples[0]) == 1 and not original and relink is None:
+            original = True
+        elif event.startswith(b'NV_RELINK ') and relink is None and not stops and original:
+            relink = event[10:]
+            if not re.fullmatch(rb'[a-f0-9]{64}', relink) or relink == kernel:
+                raise ValueError('missing fresh kernel')
+            after = len(samples[0])
+        elif re.fullmatch(request + rb' [0-9]{10}', event) and relink and len(stops) < launches - 1:
+            stop = int(event.split()[1])
+            current = samples[len(stops)]
+            if (not current or (not stops and len(current) == after) or
+                    not 0 <= stop - current[-1] <= 15):
+                raise ValueError('missing service before request')
+            stops.append(stop)
+        elif re.fullmatch(ledger + clean, event):
+            expect(b'NV_OBSERVER_DONE')
+            break
+        else:
+            index = len(stops)
+            match = re.fullmatch(rb'NV_(SAMPLE|BRIDGE|COVER) ([1-5]) ([0-9]{10}) NXDOMAIN 192[.]0[.]2[.]11 192[.]0[.]2[.]12', event)
+            if not match:
+                raise ValueError('bad sample')
+            kind, number, timestamp = match.groups()
+            if failover:
+                path = routes[offset:offset+3]
+                offset += 3
+                active = b'SSS' if bidirectional and index % 2 else b'PPP'
+            if kind == b'SAMPLE':
+                if int(number) != index + 1 or (failover and path != active):
+                    raise ValueError('active sample mismatch')
+                samples[index].append(int(timestamp))
+            elif failover and index and int(number) == index and not samples[index]:
+                if kind == b'COVER' and path != (active if bidirectional else b'SSS'):
+                    raise ValueError('missing survivor answers')
+                transitions[index-1].append((int(timestamp), kind == b'COVER', path.decode()))
+            else:
+                raise ValueError('unexpected transition sample')
+    else:
+        raise ValueError('incomplete observer')
+    if next(events, None) is not None or len(stops) != launches - 1:
+        raise ValueError('unexpected observer termination')
+    for times, minimum in zip(samples, [120] + [60] * len(stops), strict=True):
+        if (not times or times[-1] - times[0] < minimum or
+                any(not 0 <= b - a <= 15 for a, b in zip(times, times[1:]))):
+            raise ValueError('insufficient sampling')
+    intervals = [window[0] - stop for window, stop in zip(samples[1:], stops, strict=True)]
+    if any(not 0 <= interval <= 60 for interval in intervals):
+        raise ValueError('recovery outside bound')
+    if failover:
+        if offset != len(routes):
+            raise ValueError('query route count mismatch')
+        for i, group in enumerate(transitions):
+            if bidirectional:
+                old, new = ('S', 'P') if i % 2 else ('P', 'S')
+                if not re.fullmatch(old + '*' + new + '+', ''.join(row[2] for row in group)):
+                    raise ValueError('route reverted during recovery')
+            times = [samples[i][-1], *[row[0] for row in group], samples[i+1][0]]
+            if (not any(row[1] for row in group) or times[1] < stops[i] or
+                    any(not 0 <= b - a <= 2 for a, b in zip(times, times[1:]))):
+                raise ValueError('failover sampling gap or missing coverage')
+        return [initial, clean], relink, samples, intervals, transitions
+    return [initial, clean], relink, samples, intervals if repeat or sustained else intervals[0]
+
+
+def persistent_sequence(frames, *, boot, crash=False, repeat=False, sustained=False, failover=False, bidirectional=False):
+    """Replay one initial boot and two cold restarts from installer pins."""
+    first, restart, again = frames
+    kernel, manifest, initial = boot
+    prior = None
+    results = []
+    for frame in (first, restart, again):
+        result = persistent(frame, prior, boot=(kernel, manifest, initial), crash=crash, repeat=repeat, sustained=sustained, failover=failover,
+                            bidirectional=bidirectional)
+        states, kernel = result[:2]
+        initial = prior = states[-1]
+        results.append(result)
+    return results
+
+
+def check_single(expect, ledger, initial, clean, launches, failover, crash, sustained):
     pids = set()
     for generation in range(1, launches + 1):
         index = str(generation).encode()
@@ -155,87 +263,55 @@ def persistent(output, prior, *, boot, crash=False, repeat=False, sustained=Fals
             expect(b'NV_END')
         else:
             expect(b'NV_REAPED ' + index + b' 0')
-    if failover:
-        routes, = expect(b'NV_ROUTES ([PS]+)')
-        expect(b'NV_STANDBY_STOPPED')
-        transitions = [[] for _ in range(4)]
-        offset = 0
-    expect(b'NV_HANDOFF_STOPPED')
-    expect(b'NV_MULTIUSER')
-    samples = [[] for _ in range(launches)]
-    original = False
-    relink = None
-    stops = []
-    request = b'NV_CRASH_REQUEST' if crash else b'NV_INTERRUPT'
-    for event in events:
-        if event == b'NV_ORIGINAL_KERNEL' and len(samples[0]) == 1 and not original and relink is None:
-            original = True
-        elif event.startswith(b'NV_RELINK ') and relink is None and not stops and original:
-            relink = event[10:]
-            if not re.fullmatch(rb'[a-f0-9]{64}', relink) or relink == kernel:
-                raise ValueError('missing fresh kernel')
-            after = len(samples[0])
-        elif re.fullmatch(request + rb' [0-9]{10}', event) and relink and len(stops) < launches - 1:
-            stop = int(event.split()[1])
-            current = samples[len(stops)]
-            if (not current or (not stops and len(current) == after) or
-                    not 0 <= stop - current[-1] <= 15):
-                raise ValueError('missing service before request')
-            stops.append(stop)
-        elif re.fullmatch(ledger + clean, event):
-            expect(b'NV_OBSERVER_DONE')
-            break
+    return clean
+
+
+def pair_port(number):
+    return b'15353' if number % 2 else b'15354'
+
+
+def check_pair(expect, ledger, initial, clean):
+    pids = {b'1'}
+    members = {}
+
+    def unique(prefix):
+        pid, = expect(prefix + b' ([1-9][0-9]*)')
+        if pid in pids:
+            raise ValueError('duplicate pair identity')
+        pids.add(pid)
+        return pid
+
+    def admit(number):
+        nonlocal clean
+        port = pair_port(number)
+        expect(b'NV_QUERY ' + port + b' ads')
+        expect(b'NV_END')
+        expect(b'NV_HANDOFF_CLEAN')
+        if clean is None:
+            clean, = expect(ledger + b'([a-f0-9]{64})')
+            if clean == initial:
+                raise ValueError('missing Prepared to Clean transition')
         else:
-            index = len(stops)
-            match = re.fullmatch(rb'NV_(SAMPLE|BRIDGE|COVER) ([1-5]) ([0-9]{10}) NXDOMAIN 192[.]0[.]2[.]11 192[.]0[.]2[.]12', event)
-            if not match:
-                raise ValueError('bad sample')
-            kind, number, timestamp = match.groups()
-            if failover:
-                path = routes[offset:offset+3]
-                offset += 3
-            if kind == b'SAMPLE':
-                if int(number) != index + 1 or (failover and path != b'PPP'):
-                    raise ValueError('primary sample mismatch')
-                samples[index].append(int(timestamp))
-            elif failover and index and int(number) == index and not samples[index]:
-                if kind == b'COVER' and path != b'SSS':
-                    raise ValueError('missing standby answers')
-                transitions[index-1].append((int(timestamp), kind == b'COVER', path.decode()))
-            else:
-                raise ValueError('unexpected transition sample')
-    else:
-        raise ValueError('incomplete observer')
-    if next(events, None) is not None or len(stops) != launches - 1:
-        raise ValueError('unexpected observer termination')
-    for times, minimum in zip(samples, [120] + [60] * len(stops), strict=True):
-        if (not times or times[-1] - times[0] < minimum or
-                any(not 0 <= b - a <= 15 for a, b in zip(times, times[1:]))):
-            raise ValueError('insufficient sampling')
-    intervals = [window[0] - stop for window, stop in zip(samples[1:], stops, strict=True)]
-    if any(not 0 <= interval <= 60 for interval in intervals):
-        raise ValueError('recovery outside bound')
-    if failover:
-        if offset != len(routes):
-            raise ValueError('query route count mismatch')
-        for i, group in enumerate(transitions):
-            times = [samples[i][-1], *[row[0] for row in group], samples[i+1][0]]
-            if (not any(row[1] for row in group) or times[1] < stops[i] or
-                    any(not 0 <= b - a <= 2 for a, b in zip(times, times[1:]))):
-                raise ValueError('failover sampling gap or missing coverage')
-        return [initial, clean], relink, samples, intervals, transitions
-    return [initial, clean], relink, samples, intervals if repeat or sustained else intervals[0]
+            expect(ledger + clean)
+        for name in (b'ads', b'except', b'private'):
+            expect(b'NV_QUERY ' + port + b' ' + name)
+            expect(b'NV_END')
+        members[number] = unique(b'NV_ADMIT ' + str(number).encode() + b' ' + port)
 
-
-def persistent_sequence(frames, *, boot, crash=False, repeat=False, sustained=False, failover=False):
-    """Replay one initial boot and two cold restarts from installer pins."""
-    first, restart, again = frames
-    kernel, manifest, initial = boot
-    prior = None
-    results = []
-    for frame in (first, restart, again):
-        result = persistent(frame, prior, boot=(kernel, manifest, initial), crash=crash, repeat=repeat, sustained=sustained, failover=failover)
-        states, kernel = result[:2]
-        initial = prior = states[-1]
-        results.append(result)
-    return results
+    admit(1)
+    admit(2)
+    unique(b'NV_FRONT')
+    for number, delay in enumerate((b'1', b'2', b'4', b'8'), 1):
+        index = str(number).encode()
+        expect(b'NV_READY ' + index + b' ' + members[number])
+        unique(b'NV_SIGKILL ' + members[number])
+        expect(b'NV_OUTAGE (REFUSED_PORT|TIMEOUT)')
+        expect(b'NV_LOST ' + pair_port(number))
+        expect(b'NV_REAPED ' + index + b' 137')
+        expect(b'NV_BACKOFF ' + index + b' ' + delay)
+        expect(b'NV_QUERY 15455 ads')
+        expect(b'NV_END')
+        admit(number + 2)
+    expect(b'NV_READY 5 ' + members[5])
+    expect(b'NV_REAPED 5 0')
+    return clean

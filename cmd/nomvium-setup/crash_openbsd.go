@@ -17,6 +17,8 @@ import (
 	"github.com/gonz0w/nomvium/internal/filtering"
 )
 
+var alternateCrashes bool
+
 func init() {
 	automaticRC = append(crashMode, automaticRC...)
 	crashRole = crashResolver
@@ -40,6 +42,11 @@ func crashResolver() bool {
 		return false
 	}
 	conf := labFile{"/root/guard.conf", 0, 0600, []byte(filtering.LabGuardConfig())}
+	port := 15353
+	if alternateCrashes && (generation == "2" || generation == "4") {
+		conf = labFile{"/root/standby.conf", 0, 0600, standbyConfig}
+		port = 15354
+	}
 	if !conf.intact() {
 		return false
 	}
@@ -69,11 +76,14 @@ func crashResolver() bool {
 				err := child.Process.Kill()
 				waited := child.Wait()
 				if err == nil && confirmedCrash(waited, pid) {
-					outage := probeLoss()
+					outage := probeLoss(port)
 					if outage == "" {
 						return false
 					}
 					record := fmt.Sprintf("NV_SIGKILL %d %d\nNV_OUTAGE %s\n", os.Getpid(), pid, outage)
+					if alternateCrashes {
+						record += fmt.Sprintf("NV_LOST %d\n", port)
+					}
 					proof := labFile{receipt, 0, 0600, []byte(record)}
 					if proof.create() && proof.intact() && syncLabDir(dir) {
 						os.Exit(137)
@@ -94,8 +104,8 @@ func emptyMarker(path string) bool {
 }
 
 // A single fixed UDP query, after kernel-confirmed exit and before replacement.
-func probeLoss() string {
-	c, err := net.DialUDP("udp4", nil, &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 15353})
+func probeLoss(port int) string {
+	c, err := net.DialUDP("udp4", nil, &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: port})
 	if err != nil {
 		return ""
 	}

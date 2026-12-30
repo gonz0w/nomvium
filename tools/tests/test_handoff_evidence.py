@@ -259,3 +259,40 @@ class HandoffEvidence(unittest.TestCase):
                 check(frame.replace(old, new, 1), None, boot=pins, failover=True)
         with self.assertRaises(ValueError):
             check(sustained, None, boot=pins, failover=True)
+
+        pair = rows[:7]
+
+        def admit(number):
+            port = b'15353' if number % 2 else b'15354'
+            pair.extend(line.replace(b'15354', port).replace(b'STANDBY_CLEAN', b'HANDOFF_CLEAN')
+                        for line in standby[:-1])
+            pair.append(b'NV_ADMIT %d %s %d' % (number, port, 100 + number))
+
+        admit(1)
+        admit(2)
+        pair.append(b'NV_FRONT 301')
+        for i in range(1, 5):
+            pair.extend([b'NV_READY %d %d' % (i, 100 + i), b'NV_SIGKILL %d %d' % (100 + i, 200 + i),
+                         b'NV_OUTAGE REFUSED_PORT', b'NV_LOST 15353' if i % 2 else b'NV_LOST 15354',
+                         b'NV_REAPED %d 137' % i, b'NV_BACKOFF %d %d' % (i, 2**(i-1)), *rows[3:7]])
+            admit(i + 2)
+        witness = covered[covered.index(b'NV_MULTIUSER'):]
+        routes = b''
+        for line in witness:
+            if line.startswith((b'NV_SAMPLE ', b'NV_BRIDGE ', b'NV_COVER ')):
+                primary = int(line.split()[1]) % 2 == 1
+                routes += b'PPP' if primary == line.startswith(b'NV_SAMPLE ') else b'SSS'
+        pair.extend([b'NV_READY 5 105', b'NV_REAPED 5 0', b'NV_ROUTES ' + routes,
+                     b'NV_STANDBY_STOPPED', b'NV_HANDOFF_STOPPED', *witness, end])
+        data = b'\n'.join(pair)
+        result = check(data, None, boot=pins, bidirectional=True)
+        self.assertEqual([g[0][2] for g in result[4]], ['SSS', 'PPP', 'SSS', 'PPP'])
+        for old, new in [(b'NV_LOST 15354', b'NV_LOST 15353'), (b'NV_ADMIT 4 15354', b'NV_ADMIT 4 15353'),
+                         (b'NV_READY 2 102', b'NV_READY 2 101'), (b'NV_SIGKILL 104', b'NV_SIGKILL 103'),
+                         (b'15354 106', b'15354 201'), (b'NV_COVER 2', b'NV_BRIDGE 2'),
+                         (b'SSSSSS', b'SSSPSS'), (routes, routes.replace(b'S', b'P')),
+                         (b'NV_QUERY 15354 private', b'NV_QUERY 15353 private')]:
+            with self.assertRaises(ValueError, msg=str(old)):
+                check(data.replace(old, new, 1), None, boot=pins, bidirectional=True)
+        with self.assertRaises(ValueError):
+            check(frame, None, boot=pins, bidirectional=True)

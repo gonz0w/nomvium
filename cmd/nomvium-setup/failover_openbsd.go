@@ -4,7 +4,6 @@
 package main
 
 import (
-	_ "embed"
 	"net"
 	"os"
 	"os/signal"
@@ -17,13 +16,11 @@ import (
 
 const crashLimit = "4"
 
-//go:embed failover-mode.sh
-var crashMode []byte
-
 func init() {
 	config := strings.Replace(filtering.LabGuardConfig(), "port: 15353", "port: 15354", 1)
 	standbyConfig = []byte(strings.Replace(config, "/var/run/unbound.sock", "/var/run/nvstandby.sock", 1))
 	serveFailover = runFront
+	alternateCrashes = bidirectional
 }
 
 // This process has no control socket, policy writer or file creation role.
@@ -63,12 +60,7 @@ func runFront() bool {
 		if !peer.IP.Equal(net.IPv4(127, 0, 0, 1)) || !fixtureQuestion(request[:n]) {
 			continue
 		}
-		var st syscall.Stat_t
-		err = syscall.Lstat("/var/run/nv-primary.ready", &st)
-		if err != nil && err != syscall.ENOENT || err == nil && (st.Uid != 0 || st.Mode&syscall.S_IFMT != syscall.S_IFREG || st.Mode&0022 != 0 || st.Nlink != 1 || st.Size != 0) {
-			return false
-		}
-		reply, route := forwardFixture(request[:n], err == nil, askResolver)
+		reply, route := forwardFixture(request[:n], admittedRoutes(), askResolver)
 		if reply == nil {
 			return false
 		}
@@ -79,4 +71,27 @@ func runFront() bool {
 			return false
 		}
 	}
+}
+
+func admittedRoutes() string {
+	if bidirectional {
+		// A rename during read invalidates the inode check. Re-read the
+		// published file, never the pending one or a cached admission.
+		file := labFile{"/var/run/nv-routes", 0, 0644, nil}
+		for i := 0; i < 3; i++ {
+			if data, ok := file.read(2); ok {
+				return string(data)
+			}
+		}
+		return ""
+	}
+	var st syscall.Stat_t
+	err := syscall.Lstat("/var/run/nv-primary.ready", &st)
+	if err != nil && err != syscall.ENOENT || err == nil && (st.Uid != 0 || st.Mode&syscall.S_IFMT != syscall.S_IFREG || st.Mode&0022 != 0 || st.Nlink != 1 || st.Size != 0) {
+		return ""
+	}
+	if err == nil {
+		return "PS"
+	}
+	return "S"
 }

@@ -62,6 +62,7 @@ resolver=
 standby=
 front=
 admitted=
+paired=
 withdraw() {
     if [ -n "$admitted" ]; then
         rm /var/run/nv-primary.ready
@@ -75,6 +76,10 @@ retire() {
         echo "NV_ROUTES $(cat "$NV_SERVICE_RUN/routes")"
     fi
     withdraw
+    if [ -n "$paired" ]; then
+        rm /var/run/nv-routes
+        paired=
+    fi
     if [ -n "$standby" ]; then
         unbound-control -c /root/standby.conf stop
         wait "$standby"
@@ -152,6 +157,106 @@ start_standby() {
     kill -0 "$front" "$standby"
     echo "NV_FRONT $front $standby"
 }
+# Publish both membership and preference in one rename. Only the
+# surviving resolver remains eligible throughout guard restoration.
+publish_routes() {
+    (set -C; printf '%s' "$1" > /var/run/nv-routes.new)
+    mv /var/run/nv-routes.new /var/run/nv-routes
+    paired=yes
+}
+pair_load() {
+    case "$1" in
+        1|3|5) config=/root/guard.conf; port=15353; role=load ;;
+        2|4|6) config=/root/standby.conf; port=15354; role=standby ;;
+        *) exit 1 ;;
+    esac
+    [ ! -e "$NV_SERVICE_RUN/stop" ]
+    sha256 -c /root/handoff.sha256
+    if [ "$1" -gt 1 ]; then
+        [ "$(sha256 -q "$state")" = "$clean" ]
+    fi
+    if unbound-control -c "$config" status >/dev/null 2>&1; then
+        exit 1
+    fi
+    unbound-checkconf "$config"
+    if [ "$1" -le 4 ]; then
+        NV_CRASH_GENERATION=$1
+        export NV_CRASH_GENERATION
+        /usr/local/libexec/nomvium-lab-consumer crash-child >"/root/$role.log" 2>&1 &
+    else
+        unbound -d -p -c "$config" >"/root/$role.log" 2>&1 &
+    fi
+    member=$!
+    if [ "$role" = load ]; then resolver=$member; else standby=$member; fi
+    i=0
+    until unbound-control -c "$config" status >/dev/null 2>&1; do
+        i=$((i+1))
+        [ "$i" -le 20 ]
+        sleep 1
+    done
+    query "$port" ads REFUSED ""
+    /usr/local/libexec/nomvium-lab-consumer "$role"
+    if [ "$1" -eq 1 ]; then clean=$(sha256 -q "$state"); fi
+    echo NV_HANDOFF_CLEAN
+    sha256 "$state"
+    query "$port" ads NXDOMAIN ""
+    query "$port" except NOERROR 192.0.2.11
+    query "$port" private NOERROR 192.0.2.12
+    kill -0 "$member" "$auth"
+    sha256 -c /root/handoff.sha256
+    [ "$(sha256 -q "$state")" = "$clean" ]
+    echo "NV_ADMIT $1 $port $member"
+}
+if [ "${NV_BIDIRECTIONAL-}" = 1 ]; then
+    [ "${1-}:$NV_FAILOVER:$NV_CRASH_LAB:$NV_RECOVER" = persistent:1:4:1 ]
+    [ "${NV_SERVICE_RUN%.*}" = /root/service ]
+    [ ! -e /var/run/nv-routes ] && [ ! -L /var/run/nv-routes ] || exit 1
+    pair_load 1
+    pair_load 2
+    publish_routes PS
+    /usr/local/libexec/nomvium-lab-consumer front >"$NV_SERVICE_RUN/routes" &
+    front=$!
+    sleep 1
+    echo "NV_FRONT $front"
+    delay=1
+    for generation in 1 2 3 4 5; do
+        kill -0 "$front" "$resolver" "$standby" "$auth"
+        [ "$(sha256 -q "$state")" = "$clean" ]
+        case "$generation" in
+            1|3|5) active=$resolver; survivor=S ;;
+            2|4) active=$standby; survivor=P ;;
+        esac
+        echo "NV_READY $generation $active"
+        touch "$NV_SERVICE_RUN/ready.$generation"
+        result=0
+        wait "$active" || result=$?
+        if [ "$survivor" = S ]; then resolver=; else standby=; fi
+        publish_routes "$survivor"
+        if [ "$generation" -eq 5 ]; then
+            [ "$result" -eq 0 ]
+            [ -f "$NV_SERVICE_RUN/stop" ]
+            echo "NV_REAPED 5 0"
+            retire
+            trap - EXIT
+            echo NV_HANDOFF_STOPPED
+            exit 0
+        fi
+        [ "$result" -eq 137 ]
+        [ -s "$NV_SERVICE_RUN/reaped.$generation" ]
+        cat "$NV_SERVICE_RUN/reaped.$generation"
+        echo "NV_REAPED $generation $result"
+        echo "NV_BACKOFF $generation $delay"
+        touch "$NV_SERVICE_RUN/offline.$generation"
+        sleep "$delay"
+        rm "$NV_SERVICE_RUN/offline.$generation"
+        delay=$((delay*2))
+        kill -0 "$auth" "$front"
+        query 15455 ads NOERROR 192.0.2.10
+        pair_load "$((generation+2))"
+        if [ "$survivor" = S ]; then publish_routes SP; else publish_routes PS; fi
+    done
+    exit 1
+fi
 crashes=0
 failover=${NV_FAILOVER-0}
 last=2
