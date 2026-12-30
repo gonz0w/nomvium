@@ -1,5 +1,12 @@
 # SPDX-License-Identifier: BSD-3-Clause
+import contextlib
 import copy
+import io
+import json
+import tempfile
+import threading
+import time
+from unittest.mock import MagicMock, patch
 from pathlib import Path
 import runpy
 import unittest
@@ -56,6 +63,11 @@ class CrossHost(unittest.TestCase):
             changed[1][col] = value
             with self.assertRaises(ValueError):
                 replay(changed, routes, events)
+        late_end = events[:-1] + [('end', rows[-1][1] + 2_000_000_001)]
+        early_start = [('both', -2_000_000_001)] + events[1:]
+        for edges in (late_end, early_start):
+            with self.assertRaisesRegex(ValueError, 'bad event sequence'):
+                replay(rows, routes, edges)
         early = events.copy()
         pos = next(i for i, event in enumerate(early) if event[0] == 'settledP')
         early[pos] = ('settledP', early[pos+1][1] - 1)
@@ -73,10 +85,6 @@ class CrossHost(unittest.TestCase):
                     W['validate'](i, bad)
 
     def test_rolling_order(self):
-        import contextlib
-        import tempfile
-        from unittest.mock import patch
-
         timeline = []
         now = 0
 
@@ -84,7 +92,11 @@ class CrossHost(unittest.TestCase):
             def __init__(self, host):
                 self.host = host
 
-            def wait(self, event, _):
+            def wait(self, event, timeout):
+                self_delay = {'ONLINE': 75, 'RELINKED': 105, 'RECOVERED': 9}[event]
+                if self_delay > timeout:
+                    raise TimeoutError(event)
+                sleep(self_delay)
                 timeline.append((event, self.host))
 
             def send(self, token):
@@ -97,7 +109,7 @@ class CrossHost(unittest.TestCase):
                 pass
 
             def finish(self):
-                pass
+                sleep(18)
 
         def health(host):
             timeline.append(('probe', host))
@@ -106,10 +118,11 @@ class CrossHost(unittest.TestCase):
             nonlocal now
             now += seconds
 
-        def observer(_port, _log, done):
-            done.wait(3)
+        def observer(_port, _log, sampling):
+            sampling.finish.wait(5)
 
-        def launch(host, _cycle, _deadline):
+        def launch(host, _cycle, _deadline, remaining):
+            self.assertGreater(remaining(), 0)
             return contextlib.nullcontext(Guest(host))
 
         campaign = W['campaign']
@@ -117,11 +130,161 @@ class CrossHost(unittest.TestCase):
               patch.dict(campaign.__globals__, observe=observer),
               patch.object(W['time'], 'monotonic', side_effect=lambda: now),
               patch.object(W['time'], 'sleep', side_effect=sleep),
-              patch('builtins.print')):
-            campaign(launch, 0, Path(folder), health)
-        self.assertEqual(sum(kind == 'probe' for kind, _ in timeline), 26)
+              contextlib.redirect_stdout(io.StringIO())):
+            events = campaign(launch, 0, Path(folder), health)
+            self.assertEqual(events[-1][0], 'end')
+            self.assertGreater(now, 1650)
+            self.assertLess(now, W['PAIR'])
+            records = [json.loads(line) for line in (Path(folder) / 'clock').read_text().splitlines()]
+            self.assertEqual([r['kind'] for r in records], ['startup', 'sampling', 'teardown', 'closed'])
+            self.assertEqual(records[0]['deadline'], 360)
+            self.assertEqual(records[0]['pair_end'], 3300)
+            self.assertEqual(records[1]['deadline'], 150 + 2700)
+            self.assertTrue(records[2]['joined'])
+        self.assertEqual(''.join(h for k, h in timeline if k == 'probe'),
+                         'PS' + ('SPPS' + 'SPP' + 'PSS') * 2 + 'SPPS')
+        self.assertEqual([h for k, h in timeline if k == 'crash'], list('PSPSPS'))
+        self.assertEqual([h for k, h in timeline if k == 'stop'], list('PSPSPS'))
         self.assertEqual(sum(kind == 'RELINKED' for kind, _ in timeline), 6)
         online = [i for i, (kind, _) in enumerate(timeline) if kind == 'ONLINE']
         for idx in online[2:]:
             host = timeline[idx][1]
             self.assertEqual(timeline[idx+1:idx+4], [('probe', host), ('RELINKED', host), ('probe', host)])
+
+    def test_abort_joins_before_owners_and_keeps_inflight_miss(self):
+        # Force an abort with a real observer thread blocked in its first recv.
+        entered = threading.Event()
+        transport = MagicMock()
+        client = transport.return_value.__enter__.return_value
+        client.send.side_effect = len
+        order = []
+        control = []
+
+        def receive(_):
+            entered.set()
+            if not control[0].finish.wait(3):
+                raise AssertionError('no abort')
+            order.append('timeout')
+            raise TimeoutError('in-flight miss')
+
+        def observe(port, log, sampling):
+            control.append(sampling)
+            W['observe'](port, log, sampling)
+
+        @contextlib.contextmanager
+        def launch(host, cycle, deadline, remaining):
+            try:
+                yield MagicMock()
+            finally:
+                order.append(host)
+                self.assertFalse(any(t.name == 'crosshost-client' for t in threading.enumerate()))
+
+        def fail(_):
+            self.assertTrue(entered.wait(3))
+            raise TimeoutError('campaign deadline')
+
+        client.recv.side_effect = receive
+        campaign = W['campaign']
+        with (tempfile.TemporaryDirectory() as folder,
+              patch.dict(campaign.__globals__, observe=observe),
+              patch.object(W['socket'], 'socket', transport),
+              patch.object(W['time'], 'sleep', side_effect=fail),
+              self.assertRaises(ExceptionGroup) as raised):
+            try:
+                campaign(launch, 0, Path(folder), lambda _: None)
+            finally:
+                record = json.loads((Path(folder) / 'clock').read_text().splitlines()[-1])
+                self.assertEqual(record['kind'], 'abort')
+                self.assertTrue(record['joined'])
+                self.assertLessEqual(record['latched'], record['ns'])
+        self.assertEqual([str(e) for e in raised.exception.exceptions],
+                         ['campaign deadline', 'in-flight miss'])
+        self.assertEqual(order, ['timeout', 'S', 'P'])
+        client.send.assert_called_once()
+
+    def test_abort_between_queries_and_normal_drain(self):
+        for abort, expected in [(True, 1), (False, 3)]:
+            sampling = W['Sampling'](time.monotonic() + 5)
+            transport = MagicMock()
+            client = transport.return_value.__enter__.return_value
+            client.send.side_effect = len
+
+            def receive(_):
+                if not abort:
+                    sampling.finish.set()
+                else:
+                    sampling.abort()
+                return bytes.fromhex(response(client.send.call_count - 1))
+
+            client.recv.side_effect = receive
+            with tempfile.TemporaryDirectory() as folder, patch.object(W['socket'], 'socket', transport):
+                output = Path(folder) / 'queries'
+                W['observe'](0, output, sampling)
+                self.assertEqual(len(output.read_text().splitlines()), expected)
+                self.assertEqual(client.send.call_count, expected)
+
+    def test_latch_after_pacing_and_client_limit(self):
+        sampling = W['Sampling'](time.monotonic() + 5)
+        client = MagicMock()
+        sampling.abort()
+        self.assertFalse(sampling.send(client, b'x'))
+        with self.assertRaisesRegex(TimeoutError, 'client limit'):
+            W['Sampling'](time.monotonic() - 1).send(client, b'x')
+        client.send.assert_not_called()
+
+    def test_startup_deadline_clips_wait_and_refuses_late_probe(self):
+        now = 0
+        guest = MagicMock()
+        health = MagicMock()
+
+        def launch(host, cycle, deadline, remaining):
+            nonlocal now
+            now = 355
+            self.assertEqual(remaining(), 5)
+            return contextlib.nullcontext(guest)
+
+        with (tempfile.TemporaryDirectory() as folder,
+              patch.object(W['time'], 'monotonic', side_effect=lambda: now),
+              self.assertRaisesRegex(TimeoutError, 'campaign deadline')):
+            W['campaign'](launch, 0, Path(folder), health)
+        guest.wait.assert_called_once_with('ONLINE', 5)
+        health.assert_not_called()
+
+    def test_abort_after_rolling_return_joins_before_both_live_owners(self):
+        now = 0
+        stops = []
+        probes = []
+        joined = threading.Event()
+
+        def sleep(seconds):
+            nonlocal now
+            now += seconds
+            if len(probes) == 22:  # second settled S, before the last round
+                now = W['SAMPLING'] + 1
+
+        def observe(_port, _log, sampling):
+            if not sampling.finish.wait(5):
+                raise AssertionError('client did not receive abort')
+            joined.set()
+
+        @contextlib.contextmanager
+        def launch(host, cycle, deadline, remaining):
+            try:
+                yield MagicMock()
+            finally:
+                stops.append((host, cycle, joined.is_set()))
+
+        campaign = W['campaign']
+        with (tempfile.TemporaryDirectory() as folder,
+              patch.dict(campaign.__globals__, observe=observe),
+              patch.object(W['time'], 'monotonic', side_effect=lambda: now),
+              patch.object(W['time'], 'sleep', side_effect=sleep),
+              contextlib.redirect_stdout(io.StringIO())):
+            with self.assertRaisesRegex(TimeoutError, 'campaign deadline'):
+                campaign(launch, 0, Path(folder), probes.append)
+            events = (Path(folder) / 'events').read_text().splitlines()
+            self.assertEqual(json.loads(events[-1])[0], 'settledS')
+            self.assertEqual(len(events), 38)
+        self.assertEqual(stops, [('P', 0, False), ('S', 0, False),
+                                 ('P', 1, False), ('S', 1, False),
+                                 ('S', 2, True), ('P', 2, True)])

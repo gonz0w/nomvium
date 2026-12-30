@@ -1407,3 +1407,10 @@ failure and deployed availability remain unqualified.
 initial resolver crashes and the first guest's cold outage. Query 5,063
 timed out during second-guest shutdown. Rolling continuity, later rounds
 and the subsequent readiness and endpoint changes remain unqualified.
+
+[Cross-host attempt at 7036604](../testing/filter80.md#cross-host-attempt-at-7036604)
+**failed** on two fresh OpenBSD 8.0 amd64 installations. Four of six
+crash recoveries and four cold returns preceded the paired deadline.
+The last post-relink observation and third round were incomplete.
+Query 21,061 timed out during cleanup. The timing and client shutdown
+correction remains portable only. Cross-host availability is unqualified.

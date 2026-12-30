@@ -1801,3 +1801,70 @@ The front now records a missed ID and backend timings and stays
 available for later requests. A missed reply still fails the witness.
 These changes have host-only coverage. A fresh independently reviewed
 campaign is required for cross-host acceptance.
+
+### Cross-host attempt at 7036604
+
+The one-shot OpenBSD 8.0 amd64 follow-up at signed
+`7036604c90a313b876d755bceae7c62ff04e3530` **failed**. It used two
+independent fresh 14 GiB installations. Both 2 GiB, two-CPU builders
+completed all nine operations without a NIC. Both installations passed
+public-media review, private readback, enrollment, kernel, eight-file
+manifest and non-login observer checks. These are component results.
+
+The witness hit its 1,650-second controller deadline during the last
+11-second post-relink pause after S returned. The clock began before
+either host started. First paired preflight to both online took 145.243 s.
+The next 1,488.855 s reached the fourth settled event. Even without
+recovery time, another 121 + 61 + 61 s of observation would have exceeded
+both the controller limit and the separate 1,600-second client limit.
+The 175-minute overall approval and individual 1,800-second guest owners
+had time remaining.
+
+Independent replay verified 21,060 matching replies, 7,020 complete
+triples and a largest consecutive completion gap of 809,464,209 ns in
+that prefix. Four confirmed crash intervals each had 26 survivor triples.
+Four fully reaped intervals had 48, 47, 49 and 47. Only 66 of 78 direct
+replies were recorded. The third crash round and end marker were absent.
+The final two guests were reaped without orderly halt. All ten guest
+lifetimes had verified teardown. The front exited zero.
+
+On exception the old stack unwound guest owners ahead of client stop.
+Query 21,061 logged MISS and timed out. Its send began 7.048 s after
+S teardown completed and 27.392 ms before P teardown completed. This is
+a real unanswered request during cleanup. Exact transport failure times
+were unavailable. It does not establish an earlier interruption or
+explain the prior query 5,063 timeout. Neither attempt qualifies.
+
+| Retained local receipt | SHA-256 |
+| --- | --- |
+| First failure and release | `73ee2e92d9c17c5d308e8ede73cda640369595d8587df50c1096110ccb7488ff` |
+| Second failure and teardown | `19b91f0330267a8f25e21a3117634c55e69ea99c2b98fc6ca089fb588ad11f84` |
+
+### Cross-host witness timing
+
+The proposed fresh attempt has a 10,500-second outer limit. Reserve
+5,400 s for preparation, 3,300 s for the paired controller and 1,800 s
+for evidence and closure. Retain 1,710 s builder and installer limits,
+1,800 s per guest and the 1,810 s admission reserve. Refuse a launch
+that cannot fit the remaining preparation or outer budget. Never borrow
+cleanup time. Preserve the private evidence, source and storage gates.
+
+Within the pair, allow 360 s for initial startup, 2,700 s for the single
+continuous client and 240 s for shutdown. The sampling allowance includes
+three rounds at 390 s each, four rolling windows at 360 s each and 90 s
+of margin. Keep shorter operation limits. A launch adapter receives
+`(host, cycle, lifetime_deadline, remaining)`. Use the live remaining
+seconds to cap or refuse blocking setup, connection, inventory and
+readback work. Bound cleanup independently even on failure. Record phase
+deadlines, the abort latch and join outcome alongside socket, direct,
+route, event, guest and owner evidence.
+
+An abort must block new sends, retain the result of an in-flight request
+and join the observer before exceptional owner cleanup. A normal stop
+finishes the current triple. Planned rolling stops are always sampled.
+Require the complete original three rounds, six active crashes, four
+rolling reboots and 26 ordered direct triples in one run. Retain the
+two-second timeout and completion-gap limit, including the observation
+edges. Any miss, deadline, missing join, missing receipt or incomplete
+ledger fails. Prior runs confer no credit. This correction has portable
+coverage only and grants no new native attempt.

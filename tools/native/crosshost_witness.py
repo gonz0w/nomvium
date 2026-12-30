@@ -1,8 +1,11 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Single-attempt lab client and read-only cross-host evidence checks."""
+import concurrent.futures
+import contextlib
 import json
 import socket
 import struct
+import threading
 import time
 
 NAMES = (b'ads', b'except', b'private')
@@ -30,26 +33,59 @@ def validate(index, reply):
             raise ValueError('wrong policy answer')
 
 
-def observe(port, log, done):
+STARTUP = 360
+SAMPLING = 2700
+TEARDOWN = 240
+PAIR = STARTUP + SAMPLING + TEARDOWN
+OWNER = 1800
+
+
+class Sampling:
+    """Finish a triple on success. On abort serialize the latch with every send."""
+
+    def __init__(self, deadline):
+        self.deadline = deadline
+        self.finish = threading.Event()
+        self.lock = threading.Lock()
+        self.aborted = None
+
+    def abort(self):
+        with self.lock:
+            self.aborted = time.monotonic_ns()
+            self.finish.set()
+
+    def send(self, client, q):
+        with self.lock:
+            if self.aborted is not None:
+                return False
+            if time.monotonic() >= self.deadline:
+                raise TimeoutError('client limit')
+            if client.send(q) != len(q):
+                raise ValueError('short send')
+            return True
+
+
+def observe(port, log, sampling):
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as client, log.open('x') as out:
         client.settimeout(2)
         client.connect(('127.0.0.1', port))
-        start = time.monotonic_ns()
+        last = time.monotonic_ns()
         for index in range(60000):
-            if index % 3 == 0:
-                if done.is_set():
-                    return
-                time.sleep(0.2)
+            if index % 3 == 0 and sampling.finish.wait(0.2):
+                return
             begin = time.monotonic_ns()
-            q = question(index)
-            if client.send(q) != len(q):
-                raise ValueError('short send')
+            if not sampling.send(client, question(index)):
+                return
+            # Never cancel a received or outstanding query on abort.
             data = client.recv(513)
             end = time.monotonic_ns()
             print(json.dumps([begin, end, data.hex()]), file=out, flush=True)
             validate(index, data)
-            if end - start > 1600 * 10**9:
-                break
+            if end - last > 2 * 10**9:
+                raise TimeoutError('client gap')
+            if time.monotonic() >= sampling.deadline:
+                raise TimeoutError('client limit')
+            last = end
         raise TimeoutError('client limit')
 
 
@@ -81,7 +117,8 @@ def replay(rows, routes, events):
     expected.append('end')
     if ([name for name, _ in events] != expected or
             any(a >= b for (_, a), (_, b) in zip(events, events[1:])) or
-            events[0][1] > rows[0][0] or events[-1][1] < last):
+            events[0][1] > rows[0][0] or rows[0][1] - events[0][1] > 2 * ns or
+            not 0 <= events[-1][1] - last <= 2 * ns):
         raise ValueError('bad event sequence')
 
     def covered(lo, hi, path):
@@ -133,23 +170,26 @@ def replay(rows, routes, events):
 
 
 def campaign(launch, port, root, health):
-    """Drive reviewed one-use owners. Keep probing through every teardown and boot."""
-    import concurrent.futures
-    import contextlib
-    import threading
-
+    """Keep sampling across every planned transition, never across abort cleanup."""
     events = []
-    done = threading.Event()
     online = {}
+    owners = {}
     client = None
-    deadline = time.monotonic() + 1650
+    started = time.monotonic()
+    pair_end = started + PAIR
+    phase_end = started + STARTUP
 
-    def check():
-        if time.monotonic() >= deadline:
-            raise TimeoutError('campaign deadline')
+    def remaining():
+        return max(0, min([phase_end, *owners.values()]) - time.monotonic())
+
+    def check(reserve=0):
         if client is not None and client.done():
             client.result()
             raise ValueError('client stopped')
+        left = remaining()
+        if left <= reserve:
+            raise TimeoutError('campaign deadline')
+        return left
 
     def mark(name):
         check()
@@ -161,68 +201,130 @@ def campaign(launch, port, root, health):
     def pause(seconds):
         until = time.monotonic() + seconds
         while time.monotonic() < until:
-            check()
-            time.sleep(0.25)
+            time.sleep(min(0.25, check()))
+        check()
 
-    with (root / 'events').open('x') as timeline, contextlib.ExitStack() as stack:
-        pool = stack.enter_context(concurrent.futures.ThreadPoolExecutor(max_workers=1))
-        stack.callback(done.set)
+    def wait(host, token, timeout):
+        online[host][1].wait(token, min(timeout, check()))
+        check()
 
-        def start(host, cycle):
-            owner = stack.enter_context(contextlib.ExitStack())
-            guest = owner.enter_context(launch(host, cycle, deadline))
-            online[host] = owner, guest
-            guest.wait('ONLINE', 180)
-            health(host)
+    def probe(host):
+        check(10)  # Three bounded three-second health reads.
+        health(host)
+        check()
 
-        def stop(host):
-            owner, guest = online.pop(host)
-            guest.send('stop')
-            guest.finish()
-            owner.close()
+    def start(host, cycle):
+        check(30)
+        owner = stack.enter_context(contextlib.ExitStack())
+        owners[host] = time.monotonic() + OWNER
+        # The serial connection survives phase changes. Give the adapter the
+        # lifetime cap and a live phase limit for its own blocking operations.
+        guest = owner.enter_context(launch(host, cycle, min(pair_end, owners[host]), remaining))
+        online[host] = owner, guest
+        wait(host, 'ONLINE', 180)
+        probe(host)
 
+    def stop(host):
+        owner, guest = online.pop(host)
+        check(2)
+        guest.send('stop')
+        check(90)
+        guest.finish()
+        owner.close()
+        check()
+        del owners[host]
+
+    def record(kind, **fields):
+        print(json.dumps(dict(kind=kind, ns=time.monotonic_ns(), **fields)), file=clock, flush=True)
+
+    with ((root / 'events').open('x') as timeline, (root / 'clock').open('x') as clock,
+          contextlib.ExitStack() as stack):
+        record('startup', started=started, deadline=phase_end, pair_end=pair_end)
         for host in 'PS':
             start(host, 0)
-        for cycle in range(3):
-            mark('both')
-            if not cycle:
-                client = pool.submit(observe, port, root / 'queries', done)
-            pause(121)
-            for host in 'PS':
-                guest = online[host][1]
-                if not cycle:
-                    guest.wait('RELINKED', 360)
-                health('S' if host == 'P' else 'P')
-                mark('crash' + host)
-                guest.send('crash')
-                guest.loss()
-                mark('lost' + host)
-                guest.rejoin()
-                mark('rejoin' + host)
-                guest.wait('RECOVERED', 55)
-                health(host)
-                mark('ready' + host)
-                pause(61)
-            if cycle < 2:
+        check()
+        phase_end = min(time.monotonic() + SAMPLING, pair_end - TEARDOWN)
+        sampling = Sampling(phase_end)
+        record('sampling', deadline=phase_end)
+        mark('both')
+        client = concurrent.futures.Future()
+
+        def run_client():
+            try:
+                observe(port, root / 'queries', sampling)
+            except BaseException as exc:
+                client.set_exception(exc)
+            else:
+                client.set_result(None)
+
+        def join(timeout):
+            worker.join(timeout)
+            if worker.is_alive():
+                raise TimeoutError('client join unconfirmed')
+            client.result()
+
+        # Explicit join inside the owner stack, including later cold boots.
+        worker = threading.Thread(target=run_client, name='crosshost-client', daemon=True)
+        worker.start()
+        try:
+            for cycle in range(3):
+                if cycle:
+                    mark('both')
+                pause(121)
                 for host in 'PS':
-                    health('S' if host == 'P' else 'P')
-                    mark('stop' + host)
-                    stop(host)
-                    mark('halt' + host)
-                    pause(10)
-                    mark('boot' + host)
-                    start(host, cycle+1)
-                    mark('online' + host)
-                    # An early direct answer cannot authorize the peer's
-                    # shutdown. Keep sampling the survivor through relink.
-                    online[host][1].wait('RELINKED', 360)
-                    health(host)
-                    mark('settled' + host)
-                    pause(11)
-        done.set()
-        client.result(timeout=10)
-        client = None
-        mark('end')
+                    guest = online[host][1]
+                    if not cycle:
+                        wait(host, 'RELINKED', 360)
+                    probe('S' if host == 'P' else 'P')
+                    mark('crash' + host)
+                    check(2)
+                    guest.send('crash')
+                    check(15)
+                    guest.loss()
+                    mark('lost' + host)
+                    check(15)
+                    guest.rejoin()
+                    mark('rejoin' + host)
+                    wait(host, 'RECOVERED', 55)
+                    probe(host)
+                    mark('ready' + host)
+                    pause(61)
+                if cycle < 2:
+                    for host in 'PS':
+                        probe('S' if host == 'P' else 'P')
+                        mark('stop' + host)
+                        stop(host)
+                        mark('halt' + host)
+                        pause(10)
+                        mark('boot' + host)
+                        start(host, cycle+1)
+                        mark('online' + host)
+                        wait(host, 'RELINKED', 360)
+                        probe(host)
+                        mark('settled' + host)
+                        pause(11)
+            sampling.finish.set()
+            join(min(10, remaining()))
+            client = None
+            mark('end')
+        except BaseException as cause:
+            sampling.abort()
+            # Capture the latch before joining, but never let a failed clock
+            # write skip the join or erase a concurrent receive failure.
+            try:
+                if client is not None:
+                    join(10)
+            except BaseException as pending:
+                if pending is not cause:
+                    raise BaseExceptionGroup('controller and client failed', [cause, pending])
+                raise
+            finally:
+                record('abort', cause=type(cause).__name__, latched=sampling.aborted,
+                       joined=not worker.is_alive())
+            raise
+        phase_end = min(pair_end, time.monotonic() + TEARDOWN)
+        record('teardown', deadline=phase_end, joined=True)
         for host in 'PS':
             stop(host)
+        record('closed')
     return events
