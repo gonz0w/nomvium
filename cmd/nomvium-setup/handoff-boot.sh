@@ -60,6 +60,7 @@ unbound-checkconf /root/guard.conf
 auth=
 resolver=
 standby=
+standby_launcher=
 front=
 admitted=
 paired=
@@ -70,8 +71,10 @@ withdraw() {
     fi
 }
 retire() {
+    failed=0
     if [ -n "$front" ]; then
-        kill -TERM "$front" && wait "$front" || exit 1
+        kill -TERM "$front" || failed=1
+        wait "$front" || failed=1
         front=
         echo "NV_ROUTES $(cat "$NV_SERVICE_RUN/routes")"
     fi
@@ -81,19 +84,27 @@ retire() {
         paired=
     fi
     if [ -n "$standby" ]; then
-        unbound-control -c /root/standby.conf stop
-        wait "$standby"
+        if [ -n "$standby_launcher" ]; then
+            # A failed run must wake the launcher that owns the child wait.
+            kill -TERM "$standby" || failed=1
+            wait "$standby" || failed=1
+        else
+            unbound-control -c /root/standby.conf stop
+            wait "$standby"
+            echo NV_STANDBY_STOPPED
+        fi
         standby=
-        echo NV_STANDBY_STOPPED
     fi
     if [ -n "$resolver" ]; then
-        kill -TERM "$resolver" && wait "$resolver" || exit 1
+        kill -TERM "$resolver" || failed=1
+        wait "$resolver" || failed=1
         resolver=
     fi
     if [ -n "$auth" ]; then
         kill -TERM "$auth" && wait "$auth" || exit 1
         auth=
     fi
+    [ "$failed" -eq 0 ]
 }
 trap retire EXIT
 nsd -d -c /root/lab.conf >/root/auth.log 2>&1 &
@@ -187,7 +198,13 @@ pair_load() {
         unbound -d -p -c "$config" >"/root/$role.log" 2>&1 &
     fi
     member=$!
-    if [ "$role" = load ]; then resolver=$member; else standby=$member; fi
+    if [ "$role" = load ]; then
+        resolver=$member
+    else
+        standby=$member
+        standby_launcher=
+        if [ "$1" -le 4 ]; then standby_launcher=yes; fi
+    fi
     i=0
     until unbound-control -c "$config" status >/dev/null 2>&1; do
         i=$((i+1))

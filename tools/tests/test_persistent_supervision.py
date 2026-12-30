@@ -71,3 +71,20 @@ exec 3>&1 >/dev/null
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn('start 1', result.stdout)
                 self.assertNotIn('start 2', result.stdout)
+
+    def test_failure_wakes_both_crash_launchers_and_reaps_authority(self):
+        driver = Path(__file__).resolve().parents[2] / 'cmd/nomvium-setup/handoff-boot.sh'
+        script = driver.read_text()
+        cleanup = script[script.index('auth=\n'):script.index('trap retire EXIT')]
+        stubs = """
+set -eu
+kill() { echo "signal $2"; }
+wait() { echo "wait $1"; [ "$1" = 33 ]; }
+stub_control() { exit 77; }
+"""
+        result = subprocess.run(['/bin/sh', '-c', stubs + cleanup.replace('unbound-', 'stub_') +
+                                 'standby=11; standby_launcher=yes; resolver=22; auth=33; retire'],
+                                env={'PATH': ''}, capture_output=True, text=True, timeout=3)
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout.splitlines(), ['signal 11', 'wait 11', 'signal 22',
+                                                      'wait 22', 'signal 33', 'wait 33'])
