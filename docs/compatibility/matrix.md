@@ -1401,3 +1401,9 @@ three boots, including 945 queries during confirmed outages. Each survivor
 retained traffic after its peer rejoined. This covers sampled service for
 three fixture questions on each boot. Service during host reboot, dual
 failure and deployed availability remain unqualified.
+
+[Cross-host attempt at e9fa4de](../testing/filter80.md#cross-host-attempt-at-e9fa4de)
+**failed** on OpenBSD 8.0 amd64. Two independent guests covered both
+initial resolver crashes and the first guest's cold outage. Query 5,063
+timed out during second-guest shutdown. Rolling continuity, later rounds
+and the subsequent readiness and endpoint changes remain unqualified.

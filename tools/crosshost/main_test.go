@@ -69,3 +69,25 @@ func FuzzPayload(f *testing.F) {
 		}
 	})
 }
+
+func TestMissLeavesServiceAvailable(t *testing.T) {
+	var p pair
+	var log bytes.Buffer
+	r, err := p.handle([]byte(ads), &log, func(int, []byte) []byte { return nil })
+	if err != nil || r != nil || !bytes.HasPrefix(log.Bytes(), []byte("4660 MISS ")) || p.standby {
+		t.Fatal(err, log.String())
+	}
+	log.Reset()
+	r, err = p.handle([]byte(ads), &log, func(port int, q []byte) []byte {
+		if port == 15353 {
+			return nil
+		}
+		response := bytes.Clone(q)
+		response[2] = 0x81
+		response[3] = 3
+		return response
+	})
+	if err != nil || r == nil || log.String() != "4660 S\n" || !p.standby {
+		t.Fatal(err, log.String())
+	}
+}

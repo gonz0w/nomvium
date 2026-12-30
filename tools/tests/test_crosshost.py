@@ -39,7 +39,7 @@ class CrossHost(unittest.TestCase):
             if cycle < 2:
                 for a, b in ('PS', 'SP'):
                     window('stop' + a, a, 1)
-                    for name in ('halt', 'boot', 'online'):
+                    for name in ('halt', 'boot', 'online', 'settled'):
                         window(name + a, b, 10)
         window('end', 'P', 0)
         replay = W['replay']
@@ -56,7 +56,10 @@ class CrossHost(unittest.TestCase):
             changed[1][col] = value
             with self.assertRaises(ValueError):
                 replay(changed, routes, events)
-        for changed in (events[:-1], events[1:], events[:9] + events[17:]):
+        early = events.copy()
+        pos = next(i for i, event in enumerate(early) if event[0] == 'settledP')
+        early[pos] = ('settledP', early[pos+1][1] - 1)
+        for changed in (early, events[:pos] + events[pos+1:], events[:-1], events[1:], events[:9] + events[17:]):
             with self.assertRaises(ValueError):
                 replay(rows, routes, changed)
 
@@ -68,3 +71,57 @@ class CrossHost(unittest.TestCase):
                 bad[offset] ^= 2
                 with self.assertRaises(ValueError):
                     W['validate'](i, bad)
+
+    def test_rolling_order(self):
+        import contextlib
+        import tempfile
+        from unittest.mock import patch
+
+        timeline = []
+        now = 0
+
+        class Guest:
+            def __init__(self, host):
+                self.host = host
+
+            def wait(self, event, _):
+                timeline.append((event, self.host))
+
+            def send(self, token):
+                timeline.append((token, self.host))
+
+            def loss(self):
+                pass
+
+            def rejoin(self):
+                pass
+
+            def finish(self):
+                pass
+
+        def health(host):
+            timeline.append(('probe', host))
+
+        def sleep(seconds):
+            nonlocal now
+            now += seconds
+
+        def observer(_port, _log, done):
+            done.wait(3)
+
+        def launch(host, _cycle, _deadline):
+            return contextlib.nullcontext(Guest(host))
+
+        campaign = W['campaign']
+        with (tempfile.TemporaryDirectory() as folder,
+              patch.dict(campaign.__globals__, observe=observer),
+              patch.object(W['time'], 'monotonic', side_effect=lambda: now),
+              patch.object(W['time'], 'sleep', side_effect=sleep),
+              patch('builtins.print')):
+            campaign(launch, 0, Path(folder), health)
+        self.assertEqual(sum(kind == 'probe' for kind, _ in timeline), 26)
+        self.assertEqual(sum(kind == 'RELINKED' for kind, _ in timeline), 6)
+        online = [i for i, (kind, _) in enumerate(timeline) if kind == 'ONLINE']
+        for idx in online[2:]:
+            host = timeline[idx][1]
+            self.assertEqual(timeline[idx+1:idx+4], [('probe', host), ('RELINKED', host), ('probe', host)])

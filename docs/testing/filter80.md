@@ -1731,3 +1731,73 @@ through startup, a two-second maximum completion gap, one stable UDP
 destination, unique IDs, correct policy and exact route accounting.
 Reject early switches, reversion, missing groups or incomplete logs.
 Replay each guest's relink and ledger chain with `crosshost_boot`.
+
+### Cross-host attempt at e9fa4de
+
+**Failed on query 5,063.** The single 2026-12-30 UTC campaign used
+`e9fa4def47d2b44275e1d31f72668b9eb1ac157a` on two fresh OpenBSD 8.0
+amd64 guests. Both NIC-free installations completed all 14 phases
+and exited zero. Each used its own issuer, package, ISO, 14 GiB disk,
+kernel and Prepared ledger. Both eight-file manifests matched. The
+two installed guests each had a single private virtio segment, no
+installation media and no route beyond the synthetic client.
+
+The 5,062 completed queries over 362.515 seconds matched their IDs,
+routes and expected policy answers. They include 1,687 whole groups
+and the first answer of the next group. The external client used one
+UDP destination and no retry. Another 27 direct health answers passed
+separately. Both first-boot logs passed activation, wait, UDP loss,
+guarded reactivation, ledger, relink and shutdown checks.
+
+| Interval | Duration (s) | Whole client groups | Survivor |
+| --- | --- | --- | --- |
+| Confirmed P resolver loss | 6.012 | 25 | S |
+| Confirmed S resolver loss | 6.010 | 26 | P |
+| P fully reaped before boot request | 10.132 | 47 | S |
+| P boot request through online check | 64.349 | 308 | S |
+
+The route trace was P × 1,707, S × 963, P × 978, S × 1,407 and
+P × 7. After P returned and passed direct checks, the controller
+requested S shutdown. P answered queries 5,056–5,062. The last took
+513 ms. The next single-attempt query timed out at the two-second
+client limit. The front exited nonzero without a corresponding route.
+Its terminal diagnostic was not retained. The exact cause is unresolved.
+S halted normally. The bounded owner reaped P during failure cleanup
+without a clean guest halt. Its restart has no passing boot receipt.
+No second guest restart or subsequent round ran. No retry was attempted.
+
+| SHA-256 evidence | P | S |
+| --- | --- | --- |
+| Builder | `3104bcef1e0a10170543e12812871b1c1a281b38c1000cd78dc6bb394bc6f5bd` | `5e6462463bf767aef2e74cf502db2c71616cba41e9362dcc75cc30aca6d38edd` |
+| Installer ISO | `97023f7b00dcae0f3019ec61d0ade3d98cd8f4633cca92c812c66d00c925e0f2` | `847df04ee8b26d9a438a0f7fd6629186cba8277d8aa887573129b35af4d9c9e6` |
+| Installation | `2e0037730c776df6f0f0609b24f99746324afe152428a275cfc7593a439fe502` | `27c44a8078ac9f3ab4441c2b6b5987dd271f550c64c0316b8ead999482e0a432` |
+| Startup | `aec853bd1015354b4f9b095cd21c9e5df4125fefd120d7bfcec6f256b04969dc` | `b7e450a60a36fa371ea7212fbc0dc3cb4bfef3c7852e74ea27383d6ffd9062dd` |
+| First boot | `458fddca3e864e18567ed9d56f16d453df11cc8882f4fefb56f74ae22000b4f4` | `2bfa1bd2c67ba92a97ab6e3225b1cb283a7363d74ee78a16e44bfd31121bed19` |
+| Retained disk | `361eb9ae1795c55c8688d5d65712878fb01bdd44eb450ffa18af9d438807adaa` | `b4ac8f34fc4f5d68277dcc6828a9fd352c1f2c55829ad020592b98c6bc2b1308` |
+
+| Additional evidence | SHA-256 |
+| --- | --- |
+| Aborted P restart | `ad00734bdfa26a347337bf6af9324ecdf7e525e8998d0d4ef5b33221d36d950f` |
+| Client replies | `e35a7dbceb4806d34ca2c3ca446b5cdb4c76bda77aad5c365b0df39a54427a7f` |
+| Routes | `1bdd37a8e8acf77cd7ac52d07ee2adebad906952ae4fc5e5d0286b386203784b` |
+| Timeline | `dac7ee3b3c6f66cad21b3a76f8b158db9ec141d04258db6aaa10c8757dd295c5` |
+| Direct probes | `f28f344ae702d8ddb82d894215bfe2918a2c9ad6356e983f80fd38647e1810fb` |
+
+The exclusive slot covered seven guest lifetimes. Three unrelated
+application guests remained up. Host CPU idle samples ranged from
+74–80% at admission with a busy filesystem event process, and 80–81%
+before paired execution. Pre-export allocation peaked at 76,476,538,880
+bytes plus 26 GB planned peak under 110 GB. Both 12,283-block exports
+verified. All 22 tracked processes and media handles were absent at
+release. Temporary builder copies were retired. The #396 lab owner
+retains the private failure evidence and disks pending resolution and
+review of the failure.
+
+The follow-up changes require a returning guest to complete kernel
+relink and fresh direct checks before its peer can stop. Sampling must
+continue through relink and at least ten more seconds. This adds four
+three-question health checks to a complete run, for 78 direct answers.
+The front now records a missed ID and backend timings and stays
+available for later requests. A missed reply still fails the witness.
+These changes have host-only coverage. A fresh independently reviewed
+campaign is required for cross-host acceptance.

@@ -187,12 +187,12 @@ func run() error {
 		if !peer.IP.Equal(net.IPv4(127, 0, 0, 1)) || !labdns.Question(q[:n]) {
 			continue
 		}
-		r, path := service.answer(q[:n], func(port int, b []byte) []byte { return links[port-15353].ask(b) })
-		if r == nil {
-			return fmt.Errorf("no validated backend response")
-		}
-		if _, err = fmt.Printf("%d %c\n", big.Uint16(q[:2]), path); err != nil {
+		r, err := service.handle(q[:n], os.Stdout, func(port int, b []byte) []byte { return links[port-15353].ask(b) })
+		if err != nil {
 			return err
+		}
+		if r == nil {
+			continue
 		}
 		if _, err = c.WriteToUDP(r, peer); err != nil {
 			return err
@@ -204,4 +204,28 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
+}
+
+func (service *pair) handle(q []byte, log io.Writer, ask func(int, []byte) []byte) ([]byte, error) {
+	begin := time.Now()
+	var attempts [2]time.Duration
+	r, path := service.answer(q, func(port int, b []byte) []byte {
+		i := port - 15353
+		start := time.Now()
+		answer := ask(port, b)
+		attempts[i] = time.Since(start)
+		return answer
+	})
+	if r == nil {
+		// Keep serving. Never manufacture a policy answer or count
+		// this miss as a response. Replay must reject the record.
+		if _, err := fmt.Fprintf(log, "%d MISS %d %d %d\n", big.Uint16(q[:2]), attempts[0], attempts[1], time.Since(begin)); err != nil {
+			return nil, err
+		}
+		return nil, nil
+	}
+	if _, err := fmt.Fprintf(log, "%d %c\n", big.Uint16(q[:2]), path); err != nil {
+		return nil, err
+	}
+	return r, nil
 }

@@ -77,7 +77,7 @@ def replay(rows, routes, events):
             expected.extend(kind + path for kind in ('crash', 'lost', 'rejoin', 'ready'))
         if cycle < 2:
             for path in 'PS':
-                expected.extend(kind + path for kind in ('stop', 'halt', 'boot', 'online'))
+                expected.extend(kind + path for kind in ('stop', 'halt', 'boot', 'online', 'settled'))
     expected.append('end')
     if ([name for name, _ in events] != expected or
             any(a >= b for (_, a), (_, b) in zip(events, events[1:])) or
@@ -120,6 +120,10 @@ def replay(rows, routes, events):
             if hi - lo < 10*ns:
                 raise ValueError('missing cold interval')
             covered(hi, ready, other)
+            settled = events[i+4][1]
+            if events[i+5][1] - settled < 10*ns:
+                raise ValueError('no post-relink observation')
+            covered(settled, events[i+5][1], other)
             restarts.append(count)
         active = other
     if any(p != active for p in paths[cursor:]):
@@ -186,7 +190,8 @@ def campaign(launch, port, root, health):
             pause(121)
             for host in 'PS':
                 guest = online[host][1]
-                guest.wait('RELINKED', 360)
+                if not cycle:
+                    guest.wait('RELINKED', 360)
                 health('S' if host == 'P' else 'P')
                 mark('crash' + host)
                 guest.send('crash')
@@ -208,7 +213,12 @@ def campaign(launch, port, root, health):
                     mark('boot' + host)
                     start(host, cycle+1)
                     mark('online' + host)
-                    pause(10)
+                    # An early direct answer cannot authorize the peer's
+                    # shutdown. Keep sampling the survivor through relink.
+                    online[host][1].wait('RELINKED', 360)
+                    health(host)
+                    mark('settled' + host)
+                    pause(11)
         done.set()
         client.result(timeout=10)
         client = None
