@@ -315,3 +315,70 @@ def check_pair(expect, ledger, initial, clean):
     expect(b'NV_READY 5 ' + members[5])
     expect(b'NV_REAPED 5 0')
     return clean
+
+
+def crosshost_boot(output, prior, *, boot):
+    """Replay one guest's full activation, confirmed crash, rejoin and stop."""
+    kernel, manifest, initial = boot
+    if any(not re.fullmatch(rb'[a-f0-9]{64}', pin) for pin in boot) or (prior and initial != prior):
+        raise ValueError('wrong boot chain')
+    lines = output.replace(b'\r', b'').splitlines()
+    events = iter(line for line in lines if line.startswith((b'NV_', b'SHA256 ')))
+    ledger = re.escape(b'SHA256 (/root/nomvium-filter-lab/var/db/nomvium-filter/filter.state) = ')
+
+    def expect(pattern):
+        match = re.fullmatch(pattern, next(events, b''))
+        if not match:
+            raise ValueError('unexpected cross-host event')
+        return match.groups()
+
+    expect(b'NV_KERNEL ' + kernel)
+    expect(re.escape(b'SHA256 (/root/handoff.sha256) = ' + manifest))
+    expect(ledger + initial)
+    queries = [(b'15455', b'ads', b'NOERROR', b'192.0.2.10'),
+               (b'15353', b'ads', b'REFUSED', None),
+               (b'15353', b'ads', b'NXDOMAIN', None),
+               (b'15353', b'except', b'NOERROR', b'192.0.2.11'),
+               (b'15353', b'private', b'NOERROR', b'192.0.2.12')]
+    check_queries(b'\n'.join(lines), lines, queries * 2)
+    clean = prior
+    identities = {b'1'}
+
+    def unique(pattern):
+        pid, = expect(pattern + b' ([1-9][0-9]*)')
+        if pid in identities:
+            raise ValueError('reused process')
+        identities.add(pid)
+        return pid
+
+    for number in (b'1', b'2'):
+        for index, (port, name, _, _) in enumerate(queries):
+            expect(b'NV_QUERY ' + port + b' ' + name)
+            expect(b'NV_END')
+            if index == 1:
+                expect(b'NV_HANDOFF_CLEAN')
+                if clean is None:
+                    clean, = expect(ledger + b'([a-f0-9]{64})')
+                    if clean == initial:
+                        raise ValueError('no first activation')
+                else:
+                    expect(ledger + clean)
+        if number == b'1':
+            unique(b'NV_LINK')
+        owner = unique(b'NV_READY ' + number)
+        if number == b'1':
+            unique(b'NV_SIGKILL ' + owner)
+            expect(b'NV_OUTAGE (REFUSED_PORT|TIMEOUT)')
+            expect(b'NV_REAPED 1 137')
+    expect(b'NV_REAPED 2 0')
+    expect(b'NV_LINK_STOPPED')
+    expect(b'NV_HANDOFF_STOPPED')
+    expect(b'NV_MULTIUSER')
+    expect(b'NV_ORIGINAL_KERNEL')
+    relink, = expect(b'NV_RELINK ([a-f0-9]{64})')
+    expect(b'NV_CRASH_REQUEST')
+    expect(ledger + clean)
+    expect(b'NV_OBSERVER_DONE')
+    if relink == kernel or next(events, None) is not None:
+        raise ValueError('wrong relink or extra events')
+    return clean, relink

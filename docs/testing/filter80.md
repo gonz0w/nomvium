@@ -1708,3 +1708,26 @@ while this single host is rebooting. Loss of both backends, the
 front or authority, general DNS, TCP, connected bootstrap, LAN/VPN
 operation and the [stability gate](stability-gate.md) remain outside
 this result.
+
+### Cross-host procedure
+
+Prepare two independent signed `crosshost` installations. Pin both
+eight-file manifests, binaries, disks, Prepared states and kernels before
+either installed boot. Run the source-matched `tools/crosshost` endpoint
+in a fresh private directory with two QEMU Unix stream links. Attach
+only one respective installed disk, one fixed-MAC virtio link and a second
+private serial channel to each guest. Keep every guest under the ordinary
+bounded owner. Verify inventories before resuming. Do not reuse a failed
+attempt or substitute a clone.
+
+Run `tools/native/crosshost_witness.py` with the measured owners. For
+each of three rounds, observe both online for at least 120 seconds, then
+crash P and S in sequence with at least 60 seconds after each guarded
+return. Before the next round stop and cold boot P, then S, maintaining
+a fully reaped interval of at least ten seconds each. Require all six
+kernel-confirmed losses and four complete cold outages to have whole
+three-query groups on the survivor. Require uninterrupted sampling
+through startup, a two-second maximum completion gap, one stable UDP
+destination, unique IDs, correct policy and exact route accounting.
+Reject early switches, reversion, missing groups or incomplete logs.
+Replay each guest's relink and ledger chain with `crosshost_boot`.

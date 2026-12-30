@@ -25,6 +25,7 @@ case "$#:${1-}" in
     0:) ;;
     1:persistent) tags=nomvium_installer_lab,nomvium_handoff_lab,nomvium_auto_lab,nomvium_persistent_lab ;;
     1:crash) tags=nomvium_installer_lab,nomvium_handoff_lab,nomvium_auto_lab,nomvium_persistent_lab,nomvium_observer_lab,nomvium_crash_lab ;;
+    1:crosshost) tags=nomvium_installer_lab,nomvium_handoff_lab,nomvium_auto_lab,nomvium_persistent_lab,nomvium_observer_lab,nomvium_crash_lab,nomvium_crosshost_lab ;;
     1:repeat) tags=nomvium_installer_lab,nomvium_handoff_lab,nomvium_auto_lab,nomvium_persistent_lab,nomvium_observer_lab,nomvium_crash_lab,nomvium_repeat_lab ;;
     1:sustained) tags=nomvium_installer_lab,nomvium_handoff_lab,nomvium_auto_lab,nomvium_persistent_lab,nomvium_observer_lab,nomvium_crash_lab,nomvium_sustained_lab ;;
     1:failover) tags=nomvium_installer_lab,nomvium_handoff_lab,nomvium_auto_lab,nomvium_persistent_lab,nomvium_observer_lab,nomvium_crash_lab,nomvium_sustained_lab,nomvium_failover_lab ;;

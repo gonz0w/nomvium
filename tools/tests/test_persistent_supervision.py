@@ -16,6 +16,7 @@ class PersistentSupervision(unittest.TestCase):
         loop = loop.replace('/root/service', './service').replace('unbound-', 'stub_')
         fixtures = r"""
 set -eu
+crosshost=0
 auth=1
 state=ledger
 NV_SERVICE_RUN=./service.test
@@ -78,6 +79,7 @@ exec 3>&1 >/dev/null
         cleanup = script[script.index('auth=\n'):script.index('trap retire EXIT')]
         stubs = """
 set -eu
+crosshost=0
 kill() { echo "signal $2"; }
 wait() { echo "wait $1"; [ "$1" = 33 ]; }
 stub_control() { exit 77; }

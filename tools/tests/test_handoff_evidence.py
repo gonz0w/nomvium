@@ -296,3 +296,21 @@ class HandoffEvidence(unittest.TestCase):
                 check(data.replace(old, new, 1), None, boot=pins, bidirectional=True)
         with self.assertRaises(ValueError):
             check(frame, None, boot=pins, bidirectional=True)
+
+        # A cross-host guest uses one backend and rejoins only after direct policy checks.
+        direct = [line.replace(b'15354', b'15353').replace(b'STANDBY_CLEAN', b'HANDOFF_CLEAN')
+                  for line in standby[:-1]]
+        guest = b'\n'.join([*rows[:7], *direct, b'NV_LINK 301', b'NV_READY 1 101',
+                            b'NV_SIGKILL 101 201', b'NV_OUTAGE REFUSED_PORT', b'NV_REAPED 1 137',
+                            *rows[3:7], *direct, b'NV_READY 2 102', b'NV_REAPED 2 0',
+                            b'NV_LINK_STOPPED', b'NV_HANDOFF_STOPPED', b'NV_MULTIUSER',
+                            b'NV_ORIGINAL_KERNEL', b'NV_RELINK ' + relink, b'NV_CRASH_REQUEST', end])
+        replay = LAB['crosshost_boot']
+        self.assertEqual(replay(guest, None, boot=pins), (clean, relink))
+        self.assertEqual(replay(guest.replace(first, clean), clean, boot=(kernel, manifest, clean)), (clean, relink))
+        for old, new in [(b'NV_LINK 301', b'NV_LINK 101'), (b'NV_READY 2 102', b'NV_READY 2 201'),
+                         (b'NV_SIGKILL 101', b'NV_SIGKILL 102'), (b'NV_LINK_STOPPED', b''),
+                         (b'NV_OUTAGE REFUSED_PORT', b''), (b'NV_CRASH_REQUEST', b''),
+                         (relink, kernel), (b'REFUSED,', b'NOERROR,')]:
+            with self.assertRaises(ValueError):
+                replay(guest.replace(old, new, 1), None, boot=pins)

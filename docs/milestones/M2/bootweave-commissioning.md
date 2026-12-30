@@ -508,3 +508,28 @@ The bounded observer requests four active losses (P, S, P, S) per boot.
 Each launcher waits for its own child and probes that child's fixed port.
 This is a lab experiment with one authority, front and host. It cannot
 cover host downtime, loss of both resolvers or loss of the front.
+
+### Cross-host guarded DNS research for #71 and #177
+
+The explicitly requested offline experiment uses two independent fresh
+installations. Each has a different one-use issuer, image, disk, kernel
+chain and filter ledger. Installation stays NIC-free. Installed boots
+add one private virtio link per guest, terminating on a separate Unix
+stream in a private directory. No guest can reach the other guest, a
+host network interface or a default route. Each static segment reuses
+192.0.2.1 and 192.0.2.53 with fixed Ethernet neighbors. No bridge, TAP,
+host forwarding, external resolver or live network is involved.
+
+The separate `crosshost` builder profile runs one Unbound and one
+independent fixture authority per guest. A privilege-dropped UDP relay
+only accepts the three literal A questions from the fixed witness peer
+after refusal, full activation, Clean ledger and direct policy checks.
+A dedicated non-login serial channel accepts only the observer's ordered
+crash and stop tokens. DNS input cannot request either operation.
+
+A separate unprivileged lab front on ephemeral IPv4 loopback sends
+requests over the two isolated links. On transport loss or REFUSED it
+tries the other host once. A successful survivor stays preferred across
+peer reactivation. The external single-attempt client stays alive during
+guest teardown and boot. This design tests whole-guest failover, without
+claiming redundancy of the front, client, physical host or site.

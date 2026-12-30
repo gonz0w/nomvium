@@ -9,7 +9,16 @@ umask 022
 [ "$(id -u)" = 0 ]
 [ "$(mount | awk '$3=="/"{print $1}')" = /dev/wd0a ]
 ifconfig -a > /root/handoff.interfaces
-awk '/^[^[:space:]]/ { if ($1=="lo0:") lo=1; else if ($1 !~ /^(enc0|pflog0|pfsync0):$/) bad=1 } END {exit (!lo || bad)}' /root/handoff.interfaces
+crosshost=${NV_CROSSHOST-0}
+if [ "$crosshost" = 1 ]; then
+    [ "${1-}:$NV_CRASH_LAB" = persistent:1 ]
+    awk '/^[^[:space:]]/ { if ($1=="lo0:") lo++; else if ($1=="vio0:") link++; else if ($1 !~ /^(enc0|pflog0|pfsync0):$/) bad=1 } END {exit (lo!=1 || link!=1 || bad)}' /root/handoff.interfaces
+    ifconfig vio0 | grep -q 'lladdr 52:54:00:39:60:53'
+    ifconfig vio0 inet 192.0.2.53/24 up
+    arp -s 192.0.2.1 52:54:00:39:60:01
+else
+    awk '/^[^[:space:]]/ { if ($1=="lo0:") lo=1; else if ($1 !~ /^(enc0|pflog0|pfsync0):$/) bad=1 } END {exit (!lo || bad)}' /root/handoff.interfaces
+fi
 case "$#:${1-}" in
 0:) ifconfig lo0 inet 127.0.0.1/8 ;;
 1:automatic|1:persistent) ifconfig lo0 | grep -q 'inet 127[.]0[.]0[.]1 ' ;;
@@ -76,7 +85,11 @@ retire() {
         kill -TERM "$front" || failed=1
         wait "$front" || failed=1
         front=
-        echo "NV_ROUTES $(cat "$NV_SERVICE_RUN/routes")"
+        if [ "$crosshost" = 1 ]; then
+            echo NV_LINK_STOPPED
+        else
+            echo "NV_ROUTES $(cat "$NV_SERVICE_RUN/routes")"
+        fi
     fi
     withdraw
     if [ -n "$paired" ]; then
@@ -308,6 +321,23 @@ if [ "${1-}" = persistent ]; then
             (set -C; : > /var/run/nv-primary.ready)
             admitted=yes
         fi
+        if [ "${crosshost-0}" = 1 ]; then
+            query 15353 ads NXDOMAIN ""
+            query 15353 except NOERROR 192.0.2.11
+            query 15353 private NOERROR 192.0.2.12
+            sha256 -c /root/handoff.sha256
+            [ "$(sha256 -q "$state")" = "$clean" ]
+            if [ "$generation" = 1 ]; then
+                [ ! -e /var/run/nv-primary.ready ]
+                /usr/local/libexec/nomvium-lab-consumer front >"$NV_SERVICE_RUN/link" &
+                front=$!
+                sleep 1
+                echo "NV_LINK $front"
+            fi
+            kill -0 "$front" "$resolver" "$auth"
+            (set -C; : > /var/run/nv-primary.ready)
+            admitted=yes
+        fi
         echo "NV_READY $generation $resolver"
         if [ "$continuous" -eq 0 ] || [ "$generation" -le "$((crashes+1))" ]; then
             touch "$NV_SERVICE_RUN/ready.$generation"
@@ -315,7 +345,7 @@ if [ "${1-}" = persistent ]; then
         result=0
         wait "$resolver" || result=$?
         resolver=
-        if [ "$failover" = 1 ]; then
+        if [ "$failover" = 1 ] || [ "${crosshost-0}" = 1 ]; then
             withdraw
         fi
         if [ "$generation" -le "$crashes" ]; then
@@ -326,6 +356,11 @@ if [ "${1-}" = persistent ]; then
             [ "$result" -ne 127 ]
         fi
         echo "NV_REAPED $generation $result"
+        if [ "${crosshost-0}" = 1 ] && [ "$generation" = 1 ]; then
+            echo NV_OFFLINE >/dev/tty00
+            sleep 6
+            echo NV_REJOIN >/dev/tty00
+        fi
         if [ -f "$NV_SERVICE_RUN/stop" ]; then
             [ "$result" -eq 0 ]
             retire
