@@ -1385,3 +1385,11 @@ in 4–11 guest seconds including backoff. All 517 sampled groups passed
 over 1,095 seconds and Clean survived both cold restarts. Native
 evidence covers the observed lab profile with 12 measured outages.
 Connected bootstrap, deployed supervision and soak acceptance remain open.
+
+[Guarded failover at 5725a08](../testing/filter80.md#guarded-failover-at-5725a08)
+passed on a fresh OpenBSD 8.0 amd64 lab installation. All 2,895
+single-attempt queries to one loopback UDP endpoint succeeded across
+12 primary resolver crashes on three boots. The standby served 1,327
+answers. Evidence covers three synthetic A questions, with a complete
+standby group during every confirmed primary outage. Reboot downtime,
+dual failure, general DNS and deployed availability remain unqualified.

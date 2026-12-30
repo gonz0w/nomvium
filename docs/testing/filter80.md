@@ -1554,3 +1554,78 @@ the first subsequent primary group. Report transition samples
 separately. Recovery intervals here measure the return to the primary,
 not client outage duration. The listener handles only the three lab
 questions. No TCP, general forwarding or redundant-host claim.
+
+### Guarded failover at 5725a08
+
+On 2026-12-30 UTC we installed the failover profile from
+`5725a08d5f19bead3e0abd35501d858f672d8a27` on a fresh 14 GiB wd0
+under OpenBSD 8.0 amd64 and QEMU 11.1.1. All 14 installer phases
+completed and the original supervisor exited zero. The binaries,
+primary and standby configurations, scripts, nine-file manifest and
+kernel passed readback. All optical inputs were unchanged. Each
+unattended multi-user boot used the same disk alone without a NIC,
+installation media or console input.
+
+**All 2,895 single-attempt client queries succeeded** through the
+same UDP endpoint at 127.0.0.1 port 15355. Every group required
+NXDOMAIN for ads, 192.0.2.11 for except and 192.0.2.12 for private.
+The primary answered 1,568 queries and the standby answered 1,327.
+These counts exclude direct resolver checks and outage probes.
+
+| Boot | Normal groups | Transition groups | Standby answers | Sample span (s) | Primary return (s) |
+| --- | --- | --- | --- | --- | --- |
+| Initial | 173 | 157 | 464 | 393 | 4, 5, 7, 11 |
+| First cold restart | 171 | 143 | 424 | 390 | 3, 5, 6, 9 |
+| Second cold restart | 172 | 149 | 439 | 391 | 4, 5, 7, 10 |
+
+Each boot included four kernel-confirmed primary SIGKILLs. All 12
+direct probes observed UDP port refusal on the primary. During
+the transitions, the observer sent 449 three-query groups without
+waiting for primary readiness. Of these, 282 started and finished
+inside confirmed primary outages and used the standby for all three
+answers. The counts of those groups per crash were 6/12/26/53,
+5/12/25/49 and 5/12/25/52 respectively. The largest gap between
+completed groups across each transition was one whole guest second,
+including the adjacent normal groups. Each primary return interval
+runs from request through the first normal group after readmission.
+It includes 1/2/4/8 seconds of backoff and guarded reactivation.
+
+All 516 normal groups used the primary. The initial windows spanned
+122, 121 and 121 seconds through relink. Each post-recovery window
+had 29 groups over 61–62 seconds. The largest normal gap was four
+seconds. Normal windows totaled 1,098 guest seconds. The three
+first-to-last spans including transitions totaled 1,174 seconds.
+
+All 18 activations refused before loading. The standby passed direct
+policy checks before listener startup. Prepared advanced to Clean
+once and its digest held across standby loads, primary replacements,
+stops and both restarts. Both cold boots matched the previous kernel
+relink. Console replay matched every interval, route and sample.
+All five guests halted and were reaped before deadline. All 15 host
+process IDs and guest media handles were absent. Final disk readback
+matched the last report.
+
+| Evidence | SHA-256 |
+| --- | --- |
+| Builder report | `863be4c5e405aa510a5c31af1c19e591f40f7b68d7680ee17c7085cbfa5c0fb9` |
+| Installer ISO | `322d6d6b38396a7ca316f6966a38112763a1901ddf8a521684f9df73c38df0d5` |
+| Installation report | `ca77f213b890909dbec0a5ffd1ba42b50d84c0921452735ca8fa7326c7fcdbd2` |
+| Startup manifest | `8c0bce43919a8067bc73f72d5ce10ba2a9047311da45596af11f3e78add5cd65` |
+| Prepared | `bbb4c55d3d8c93517a9fa334a32943109632f9e7cc3e3890ba517ec8969bbd2c` |
+| Clean | `67b4f9a3abb2204f0a637d777abd5454c7de436be315a6144797c92d44814872` |
+| Initial boot report | `794431ba2c6de8c7564466930ac8d4a578162dd70fb35315c7c9d091bdc8f7fc` |
+| Restart 1 report | `b5304119ae985eda68363e228830d87009ffdbd7d024d9f380451e8e0a8f6d31` |
+| Restart 2 report | `869387b9a742cb801ddadbd01b919b7468442f5a975aa7527431cdf04d75c7ec` |
+| Final disk | `d33d058c5ada1d5fa7ecea70b4f21435bfaef831a8ad730ccf5518bf878126e8` |
+
+One exclusive validation slot covered the campaign without retries.
+Three unrelated application guests remained running. CPU idle spot
+checks were 79–81% at acquisition and 84–86% after teardown.
+Pre-export storage was 66,295,324,672 bytes plus 22 GB planned peak
+under 92 GB. All 12,283 public export blocks verified.
+
+This establishes uninterrupted sampled answers during primary
+crashes on each boot. It cannot exclude gaps between observations or
+establish availability while rebooting, simultaneous failures, host
+redundancy, TCP, general DNS traffic, connected bootstrap, LAN/VPN
+operation or the [stability gate](stability-gate.md).
