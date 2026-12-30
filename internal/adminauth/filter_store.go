@@ -43,6 +43,7 @@ type filterPolicy struct {
 	Profile          string                     `json:"profile"`
 	ClientScope      string                     `json:"client_scope"`
 	ResolverConfig   string                     `json:"resolver_config_sha256"`
+	ResolverMode     string                     `json:"resolver_mode,omitempty"`
 	UpdaterUID       uint32                     `json:"updater_uid"`
 	UpdaterGID       uint32                     `json:"updater_gid"`
 	UpdaterSHA256    string                     `json:"updater_sha256"`
@@ -56,6 +57,9 @@ type filterPolicy struct {
 }
 
 func (p *filterPolicy) compilerPolicy() (filtering.Policy, error) {
+	if p != nil && p.ResolverMode != "" && p.ResolverMode != filtering.StockResolverMode {
+		return filtering.Policy{}, ErrConfiguration
+	}
 	if p == nil || p.Version != 1 || !identifier(p.Reference) || !identifier(p.Incarnation) || !digestText(p.Profile) || !digestText(p.ClientScope) || !digestText(p.ResolverConfig) || !digestText(p.UpdaterSHA256) || p.UpdaterUID == 0 || p.UpdaterGID == 0 || len(p.Sources) < 1 || len(p.Sources) > filtering.MaxSources || len(p.Private) < 1 || len(p.Private) > 128 || len(p.Infrastructure) > 128 {
 		return filtering.Policy{}, ErrConfiguration
 	}
@@ -92,6 +96,7 @@ type filterState struct {
 	Policy        string               `json:"policy"`
 	Incarnation   string               `json:"incarnation"`
 	Phase         string               `json:"phase"`
+	Slot          string               `json:"slot,omitempty"`
 	Operation     string               `json:"operation,omitempty"`
 	MaxGeneration uint32               `json:"max_generation"`
 	AckGeneration uint32               `json:"ack_generation"`
@@ -107,8 +112,36 @@ type filterState struct {
 	Failure       string               `json:"failure,omitempty"`
 	Settlement    string               `json:"settlement,omitempty"`
 	Previous      *filterPrevious      `json:"previous,omitempty"`
+	Initial       *filterInitial       `json:"initial,omitempty"`
 }
+
+// Initial is desired seed data, never an active-slot or native acknowledgement.
+type filterInitial struct {
+	Candidate filtering.Candidate `json:"candidate"`
+	Manual    string              `json:"manual_sha256"`
+	Sources   []filtering.Receipt `json:"sources"`
+}
+type filterEnrollment struct {
+	Version     uint8          `json:"v"`
+	Policy      string         `json:"policy"`
+	Incarnation string         `json:"incarnation"`
+	Profile     string         `json:"profile"`
+	Initial     *filterInitial `json:"initial,omitempty"`
+}
+
+func (i *filterInitial) valid(p *filterPolicy) bool {
+	return i != nil && p != nil && p.ResolverMode == filtering.StockResolverMode &&
+		i.Candidate.Generation == 1 && i.Candidate.Slot == "a" && i.Candidate.Records <= filtering.MaxRecords &&
+		validFilterArtifact(i.Candidate.Catalog) && i.Candidate.Catalog.Bytes >= int64(len(filtering.CatalogHeader)) &&
+		validFilterArtifact(i.Candidate.RPZ) && i.Candidate.RPZ.Bytes > 0 && digestText(i.Manual) && validFilterSources(i.Sources, p)
+}
+func (e *filterEnrollment) valid(p *filterPolicy, policy string) bool {
+	return e != nil && p != nil && e.Version == 1 && e.Policy == policy && e.Incarnation == p.Incarnation && e.Profile == p.Profile && (e.Initial == nil || e.Initial.valid(p))
+}
+
 type filterPrevious struct {
+	Slot string `json:"slot,omitempty"`
+
 	Generation uint32             `json:"generation"`
 	Catalog    filtering.Artifact `json:"catalog"`
 	RPZ        filtering.Artifact `json:"rpz"`
@@ -129,9 +162,39 @@ func (s *filterState) validManifest(policy filtering.Policy, m filtering.Manifes
 	}
 	return false
 }
+
+// Slot validation binds data only; it cannot establish current native state.
+func (s *filterState) resolverSlots(p *filterPolicy) bool {
+	if s == nil || p == nil {
+		return false
+	}
+	if p.ResolverMode == "" {
+		return s.Phase != "Prepared" && s.Phase != "Loading" && s.Slot == "" && (s.Previous == nil || s.Previous.Slot == "") && (s.Pending == nil || s.Pending.Slot == "")
+	}
+	if p.ResolverMode != filtering.StockResolverMode {
+		return false
+	}
+	if s.Phase == "Prepared" || s.Phase == "Loading" {
+		return s.Slot == "" && s.Initial.valid(p) && s.Pending == nil && s.Previous == nil
+	}
+	next, ok := filtering.OtherStockSlot(s.Slot)
+	return ok && (s.Previous == nil || s.Previous.Slot == next) && (s.Pending == nil || s.Pending.Slot == next)
+}
+
 func (s *filterState) validate(p *filterPolicy, policy string) bool {
 	compiler, err := p.compilerPolicy()
-	if err != nil || s == nil || s.Version != 1 || s.Policy != policy || s.Incarnation != p.Incarnation ||
+	if err != nil || !s.resolverSlots(p) {
+		return false
+	}
+	if s.Phase == "Prepared" || s.Phase == "Loading" {
+		return s.Initial.valid(p) && s.Version == 1 && s.Policy == policy && s.Incarnation == p.Incarnation && s.MaxGeneration == 1 && s.AckGeneration == 0 &&
+			s.Catalog == (filtering.Artifact{}) && s.RPZ == (filtering.Artifact{}) && len(s.Sources) == 0 && s.AckManual == "" &&
+			s.Operation == "" && s.Manifest == nil && s.Manual == "" && s.LastAttempt == 0 && s.LastSuccess == 0 && s.Failure == "" && s.Settlement == ""
+	}
+	if s.Initial != nil {
+		return false
+	}
+	if s == nil || s.Version != 1 || s.Policy != policy || s.Incarnation != p.Incarnation ||
 		s.MaxGeneration == 0 || s.AckGeneration == 0 || s.AckGeneration > s.MaxGeneration ||
 		!validFilterArtifact(s.Catalog) || !validFilterArtifact(s.RPZ) || s.RPZ.Bytes == 0 ||
 		s.LastSuccess > s.LastAttempt || compiler.ValidateReceipts(s.Sources) != nil ||
@@ -213,14 +276,9 @@ func openFilterStore(files ownerFiles) (*filterStore, error) {
 	}
 	// Enrollment binds this externally commissioned cold-recovery identity and
 	// immutable policy. It cannot detect unannounced image rollback/live cloning.
-	var enrollment struct {
-		Version     uint8  `json:"v"`
-		Policy      string `json:"policy"`
-		Incarnation string `json:"incarnation"`
-		Profile     string `json:"profile"`
-	}
+	var enrollment filterEnrollment
 	b, e = d.readNode(9, filterStateLimit)
-	if e != nil || publisherJSON(b, filterStateLimit, &enrollment) != nil || enrollment.Version != 1 || enrollment.Policy != s.policyHash || enrollment.Incarnation != p.Incarnation || enrollment.Profile != p.Profile || !d.consistent(false) || !d.nextAbsent() {
+	if e != nil || publisherJSON(b, filterStateLimit, &enrollment) != nil || !enrollment.valid(&p, s.policyHash) || !s.initialMatches(&enrollment) || !d.consistent(false) || !d.nextAbsent() {
 		return fail()
 	}
 	s.enrollmentHash = publisherDigest(b)
@@ -271,7 +329,12 @@ func (s *filterStore) updatingCurrent() bool {
 // directories can rotate. Never reopen or acquire another writer here.
 func (s *filterStore) writerCurrent() bool {
 	d := s.disk
-	if d.uncertain || d.held[7] < 0 || !s.matchesCommit(*s.state) {
+	return d.outcome == checkpointConfirmed && s.ledgerCurrent()
+}
+
+func (s *filterStore) ledgerCurrent() bool {
+	d := s.disk
+	if d.uncertain || d.held[7] < 0 || s.state == nil || !s.matchesLedger(*s.state) {
 		return false
 	}
 	for i, name := range filterNames() {
@@ -285,7 +348,7 @@ func (s *filterStore) writerCurrent() bool {
 }
 
 func (s *filterState) acknowledged() filterPrevious {
-	return filterPrevious{Generation: s.AckGeneration, Catalog: s.Catalog, RPZ: s.RPZ, Manual: s.AckManual}
+	return filterPrevious{Slot: s.Slot, Generation: s.AckGeneration, Catalog: s.Catalog, RPZ: s.RPZ, Manual: s.AckManual}
 }
 
 // Standalone validation also accepts historical Clean records. Only the
@@ -296,7 +359,7 @@ func (s *filterState) acceptsCompletion(next filterState) bool {
 		success = s.LastSuccess
 	}
 	return next.Phase == "Clean" && next.MaxGeneration == s.MaxGeneration &&
-		next.AckGeneration == s.Pending.Generation && next.Catalog == s.Pending.Catalog &&
+		next.Slot == s.Pending.Slot && next.AckGeneration == s.Pending.Generation && next.Catalog == s.Pending.Catalog &&
 		next.RPZ == s.Pending.RPZ && next.AckManual == s.Manual &&
 		slices.Equal(next.Sources, s.Manifest.Sources) &&
 		next.Previous != nil && *next.Previous == s.acknowledged() &&
@@ -328,12 +391,27 @@ func (s *filterStore) put(next filterState) error {
 	// Startup may supply Clean. Only this writer's own confirmed Updating
 	// or Pending can authorize further writes, even a rejection or restore.
 	switch s.state.Phase {
+	case "Prepared":
+		expected := *s.state
+		expected.Phase = "Loading"
+		if !s.matchesLedger(*s.state) || !sameFilterState(expected, next) {
+			return ErrUnavailable
+		}
+	case "Loading":
+		if !s.writerCurrent() || s.state.Initial == nil {
+			return ErrUnavailable
+		}
+		i := s.state.Initial
+		expected := filterState{Version: 1, Policy: s.policyHash, Incarnation: s.policy.Incarnation, Phase: "Clean", Slot: "a", MaxGeneration: 1, AckGeneration: 1, Catalog: i.Candidate.Catalog, RPZ: i.Candidate.RPZ, Sources: i.Sources, AckManual: i.Manual, Settlement: next.Settlement}
+		if !sameFilterState(expected, next) {
+			return ErrUnavailable
+		}
 	case "Clean":
-		if !s.matchesLedger(*s.state) {
+		if next.Slot != s.state.Slot || !s.matchesLedger(*s.state) {
 			return ErrUnavailable
 		}
 	case "Updating":
-		if !s.matchesCommit(*s.state) {
+		if next.Slot != s.state.Slot || !s.matchesCommit(*s.state) {
 			return ErrUnavailable
 		}
 	case "Pending":
@@ -388,4 +466,44 @@ func (s *filterStore) put(next filterState) error {
 }
 func (s *filterStore) ready() bool {
 	return s != nil && s.disk != nil && s.policy != nil && s.state != nil && !s.disk.uncertain && s.disk.held[7] >= 0 && s.state.validate(s.policy, s.policyHash) && s.state.Phase == "Clean" && s.state.MaxGeneration < math.MaxUint32
+}
+func (s *filterStore) initialMatches(e *filterEnrollment) bool {
+	if s == nil || s.state == nil || e == nil {
+		return false
+	}
+	if s.state.Initial == nil {
+		return true
+	}
+	left, err := json.Marshal(s.state.Initial)
+	right, err2 := json.Marshal(e.Initial)
+	return err == nil && err2 == nil && bytes.Equal(left, right)
+}
+
+// Compile both feed/manual updates from the same held current state. Failed
+// attempts burn generations; only the durable active slot chooses its opposite.
+func (s *filterStore) compilerPolicy() (filtering.Policy, error) {
+	if s == nil || s.policy == nil || s.state == nil || s.disk == nil || s.disk.uncertain || s.disk.held[7] < 0 || s.state.Phase != "Updating" || !s.state.validate(s.policy, s.policyHash) {
+		return filtering.Policy{}, ErrUnavailable
+	}
+	p, err := s.policy.compilerPolicy()
+	if err != nil {
+		return filtering.Policy{}, err
+	}
+	if s.policy.ResolverMode == filtering.StockResolverMode {
+		var ok bool
+		p.RPZSlot, ok = filtering.OtherStockSlot(s.state.Slot)
+		if !ok {
+			return filtering.Policy{}, ErrUnavailable
+		}
+	}
+	return p, nil
+}
+func validFilterSources(receipts []filtering.Receipt, p *filterPolicy) bool {
+	policy, err := p.compilerPolicy()
+	return err == nil && policy.ValidateReceipts(receipts) == nil
+}
+func sameFilterState(a, b filterState) bool {
+	l, e := json.Marshal(a)
+	r, e2 := json.Marshal(b)
+	return e == nil && e2 == nil && bytes.Equal(l, r)
 }

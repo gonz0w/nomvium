@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: BSD-3-Clause
 # Native source-package recipe only. Portable checks never invoke pkg_create.
-PACKAGE= nomvium-0.0.0
+PACKAGE= nomvium-0.0.0.tgz
 ROOT= ${.CURDIR}/../..
 WORK= ${.CURDIR}/.source-package
 STAGE= ${WORK}/root
@@ -37,4 +37,5 @@ source-package:
 	libspec=$$(basename "$$1" | sed 's/^libc\.so\./c./'); \
 	if ! printf '%s\n' "$$libspec" | grep -Eq '^c\.[0-9]+\.[0-9]+$$'; then exit 77; fi; \
 	python3 '${ROOT}/packaging/openbsd/check-stage.py' PLIST '${STAGE}'; \
-	pkg_create -B '${STAGE}' -p /usr/local -d DESCR -f PLIST -W "$$libspec" -P 'local/nomvium-nsd:=:nomvium-nsd-4.15.2p0' -D COMMENT='Private DNS and filtering appliance source candidate' -D FULLPKGPATH=local/nomvium -D PORTSDIR=/usr/ports '${WORK}/${PACKAGE}'
+	pkg_create -B '${STAGE}' -p /usr/local -A "$$(uname -m)" -d DESCR -f PLIST -W "$$libspec" -P 'local/nomvium-nsd:=:nomvium-nsd-4.15.2p0' -D COMMENT='Private DNS and filtering appliance source candidate' -D FULLPKGPATH=local/nomvium -D PORTSDIR=/usr/ports '${WORK}/${PACKAGE}'
+	@test -s '${WORK}/${PACKAGE}'

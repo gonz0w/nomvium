@@ -1,5 +1,53 @@
 # Compatibility and evidence
 
+## Installer and recovery boundaries
+
+An earlier fixture for the [Bootweave adapter](../../packaging/openbsd/bootweave.py) was checked
+with the pinned 304b6dc builder, an OpenBSD amd64 setup command in a
+synthetic archive and a synthetic public key. The builder accepted the
+measured member and rejected a different digest. This establishes no
+signature or native package installation. The [unattended lab](../testing/filter80.md)
+uses test-only media and separate chroots for interrupted and acknowledged
+state. Its host pin applies only to the synthetic run. The installed kernel
+and virtio disk differ from Bootweave's installer ramdisk and wd0.
+The [binding experiment](../milestones/M2/bootweave-commissioning.md#consumer-binding-experiment-for-71)
+uses a one-attempt host signer and an independently measured test launcher.
+The [package and media admission checks](../testing/filter80.md#stock-package-phase-and-media-admission)
+intercept the native verifier and ramdisk builder in portable tests.
+A signed lab package can exercise stock preparation, checksum and local
+package installation independently of the actual release pair.
+The [stock setup test](../testing/filter80.md#native-package-and-stock-setup-function-test)
+uses a signed test package and a bounded tty00 exchange across the stock
+hook's output redirections. Testing the pinned functions separately does
+not verify the running installer ramdisk, supervisor or target acquisition. Production admission stays
+closed. The fixed test helper sequence checks real
+control replies without qualifying installed child ownership or resources.
+
+## OpenBSD 8.0 filter component
+
+The [NIC-free diagnostic](../testing/filter80.md#native-diagnostic-evidence)
+confirmed installed refusal and exercised real stock DNS on two cold boots.
+The failed standby remained expired. The product correctly rejects that
+observation. Fresh installation authority, unattended startup, recovery of
+uncertain product state and resource qualification remain open.
+
+## Guarded VM filter startup
+
+macOS tests exercised the [protected consumer](../milestones/M3/stock-startup.md)
+with synthetic files and intercepted process calls. They observed refusal on
+partial placement and ledger replacement, a Prepared to Loading to Clean
+transition, and a new owner reloading the same generation without a refresh.
+The C entry fixture checks fixed roles and arguments. These intercepted tests alone provide no guest or live DNS evidence.
+
+## Offline VM filter seed
+
+The [OpenBSD updater data mode](../milestones/M3/OFFLINE-SEED.md) cross-builds
+for amd64 and arm64. A macOS fixture exercised the shared file handling with
+local synthetic lists, exact manual bytes, protected names, bad inputs,
+readback mismatch and refusal of a replaced file or existing destination.
+Only the tagged OpenBSD updater exposes the command. Native operation, trusted
+placement, package installation and guarded resolver startup remain unverified.
+
 ## Foreground filtered resolver
 
 The [serve command](../../tools/filter-preview/README.md#serve-dns) ran on
@@ -1213,3 +1261,156 @@ transaction/store source and default M behavior. OpenBSD analysis-only artifacts
 retain operational bodies but always abort before product operations; none ran.
 Retained mapped-image accounting still exceeds the unchanged aggregate cap. No
 native memory/resource, publication, cleanup or runtime acceptance is established.
+
+## Native package and companion boundary
+
+The [build and installation packet](../testing/filter80.md#native-packages-and-lab-companion)
+separates native build results, lab-signed artifacts and installed command
+observations. A successfully verified site measures the setup member and
+supplied default-name closure. The signed supervisor must still run under
+RAMDISK_CD and acquire the authorized target before actual commissioning.
+A guarded refusal from an installed role is a negative check only.
+
+The [858dda8 native result](../testing/filter80.md#native-build-evidence-at-858dda8)
+covers a built static supervisor, two installed amd64 packages and a
+verified lab companion. Both media-free boots exercised the installed
+refusals and separate recovery fixtures. All 19 DNS checks used base
+daemons. Positive installed startup and end-to-end recovery remain open.
+
+The [stock installer tests](../testing/filter80.md#stock-installer-custody-on-openbsd-80-amd64)
+booted the signed lab supervisor under RAMDISK_CD on two separately
+confirmed blank targets. Stock extraction passed. The automatic layout
+ran out of /usr space during kernel relinking. With
+[more space for /usr](../testing/filter80.md#fresh-target-with-a-larger-usr)
+the second guest completed relinking and verified /bsd. Both runs matched
+the package registrations, archived package digests and installed setup
+digest. Bootweave reported incomplete installation or commissioning both
+times. Consumer custody, target release and unattended recovery remain
+unqualified.
+
+The [one-use launch experiment](../testing/filter80.md#one-use-launch-proof)
+requires a cooperating test parent and a host key pinned before boot.
+The default stock supervisor lacks this preamble. The installed setup, account
+transition, unattended service and recovery gates stay closed.
+
+The [0190160 native experiment](../testing/filter80.md#launch-proof-result-at-0190160)
+passed launch and controller verification, synthetic placement, target
+acknowledgement and the stock hook postcheck under the test parent.
+Two media-free boots preserved both fixture ledgers and passed the
+scheduled DNS checks. No installed commissioning or serving claim follows.
+
+The [626ac62 stock relay result](../testing/filter80.md#stock-relay-result-at-626ac62)
+passed the C commissioning exchange with a held clone root and a signed
+test consumer. Two media-free lab boots preserved both fixture ledgers.
+The [original installer experiment](../testing/filter80.md#original-installer-experiment-at-f6ec0d5)
+records a profile-specific native Bootweave verification pass and 54
+signal fixture failures on another profile. The real installer reached
+the held target after the original proof. Ramdisk space ran out and site
+observation was unconfirmed. The [fresh 0c772cd run](../testing/filter80.md#interactive-site-verification-at-0c772cd)
+verified ramdisk space, console settings, the existing optical device and
+the synthetic site under the held grant. The interactive lab image lacks
+upgrade and autoinstall. Enrollment, unattended product startup and recovery
+remain open.
+
+On OpenBSD 8.0 amd64 the [protected management attempt](../testing/filter80.md#protected-management-attempt-at-67a16a7)
+reached the held target, then cd2 timed out twice and RAMDISK_CD panicked.
+No management enrollment was observed in that attempt. The cause remains
+unknown.
+
+The management lab source now checks the public sector before reading
+the private sector. Injected reads cover a mismatched fixture, failed
+console output and lost custody between sectors. A [fresh OpenBSD 8.0 amd64 installation](../testing/filter80.md#management-enrollment-at-caa9061)
+observed the public match, both sector reads and a verified generation-one
+management checkpoint. This single interactive lab run withheld completion.
+Installed admission, filtering, unattended startup and recovery remain open.
+
+The [99bf92d guarded startup run](../testing/filter80.md#guarded-filter-startup-at-99bf92d)
+verified protected seed preparation, first load and two media-free restarts
+on a separate OpenBSD 8.0 amd64 clone. All 19 loopback DNS checks passed,
+including guard refusal during failed standby reloads. The installed
+commands still refused. Original installer handoff and deployed service
+startup remain unqualified.
+
+The [continuous handoff lab profile](../milestones/M2/bootweave-commissioning.md#continuous-disposable-handoff-experiment)
+adds a separately tagged setup and a manually invoked guarded boot driver.
+Portable checks cover the optical inputs, fixed controls and observation
+order. A successful supervisor exit and a fresh media-free boot on that
+exact disk are required before claiming a continuous native result.
+
+[266b7a1 on OpenBSD 8.0 amd64](../testing/filter80.md#continuous-handoff-at-266b7a1)
+met that lab requirement. The original installer exited zero after
+management enrollment and filter preparation. Two media-free boots of
+the same wd0 passed all ten loopback observations, including refusal
+before each load. Clean persisted across restart. Startup was manual
+in single-user mode. Installed service and network qualification remain held.
+
+[Automatic lab startup at f8135f4](../testing/filter80.md#automatic-startup-at-f8135f4)
+passed on a new OpenBSD 8.0 amd64 installation. The initial default
+multi-user boot and two cold restarts passed 18 loopback DNS checks
+without media or console input. Both restarts preserved Clean and
+matched the preceding kernel relink. The isolated observer stopped
+the service and halted after each run. Deployed startup, availability,
+connected bootstrap and LAN/VPN qualification remain held.
+
+[Persistent lab service at 90200b9](../testing/filter80.md#persistent-service-recovery-at-90200b9)
+passed on a fresh OpenBSD 8.0 amd64 target. Three unattended boots
+produced 255 correct three-query groups across six sampling windows.
+A controlled resolver exit on each boot led to guarded replacement
+and correct answers within 2, 2 and 1 guest seconds respectively.
+Clean persisted across both cold restarts. Crash recovery, interrupted
+publication, connected operation and long-duration stability remain open.
+
+[Guarded resolver crash recovery at 3f7dd5d](../testing/filter80.md#resolver-crash-recovery-at-3f7dd5d)
+passed on a new OpenBSD 8.0 amd64 lab installation. The initial
+boot and two cold restarts each confirmed SIGKILL and loss of the
+loopback resolver. Correct three-query groups resumed in 3, 3 and
+2 guest seconds after the requests. All 251 sampled groups passed
+across six windows. Clean persisted. These observations cover bounded
+recovery with an outage. Deployed supervision, interrupted publication,
+connected operation and long-duration stability remain open.
+
+[Repeated crash recovery at f5248f4](../testing/filter80.md#repeated-resolver-crashes-at-f5248f4)
+passed on a fresh OpenBSD 8.0 amd64 lab installation. Two confirmed
+Unbound crashes per boot caused six observed loopback outages. The
+first complete correct groups returned within 2–4 guest seconds of
+each request. All 342 groups passed across 730 sampled seconds.
+Clean held across both cold restarts and all six replacements.
+The experiment ends after the second replacement on each boot.
+Continuous availability and deployment qualification remain open.
+
+[Continuing guarded recovery at baa2259](../testing/filter80.md#sustained-recovery-at-baa2259)
+passed four confirmed resolver crashes on each of three unattended
+boots of a fresh OpenBSD 8.0 amd64 target. Correct groups resumed
+in 4–11 guest seconds including backoff. All 517 sampled groups passed
+over 1,095 seconds and Clean survived both cold restarts. Native
+evidence covers the observed lab profile with 12 measured outages.
+Connected bootstrap, deployed supervision and soak acceptance remain open.
+
+[Guarded failover at 5725a08](../testing/filter80.md#guarded-failover-at-5725a08)
+passed on a fresh OpenBSD 8.0 amd64 lab installation. All 2,895
+single-attempt queries to one loopback UDP endpoint succeeded across
+12 primary resolver crashes on three boots. The standby served 1,327
+answers. Evidence covers three synthetic A questions, with a complete
+standby group during every confirmed primary outage. Reboot downtime,
+dual failure, general DNS and deployed availability remain unqualified.
+
+[Bidirectional failover at 17adbfc](../testing/filter80.md#bidirectional-failover-at-17adbfc)
+passed on a fresh OpenBSD 8.0 amd64 installation. All 3,087 single-attempt
+loopback UDP queries succeeded through 12 alternating resolver crashes on
+three boots, including 945 queries during confirmed outages. Each survivor
+retained traffic after its peer rejoined. This covers sampled service for
+three fixture questions on each boot. Service during host reboot, dual
+failure and deployed availability remain unqualified.
+
+[Cross-host attempt at e9fa4de](../testing/filter80.md#cross-host-attempt-at-e9fa4de)
+**failed** on OpenBSD 8.0 amd64. Two independent guests covered both
+initial resolver crashes and the first guest's cold outage. Query 5,063
+timed out during second-guest shutdown. Rolling continuity, later rounds
+and the subsequent readiness and endpoint changes remain unqualified.
+
+[Cross-host attempt at 7036604](../testing/filter80.md#cross-host-attempt-at-7036604)
+**failed** on two fresh OpenBSD 8.0 amd64 installations. Four of six
+crash recoveries and four cold returns preceded the paired deadline.
+The last post-relink observation and third round were incomplete.
+Query 21,061 timed out during cleanup. The timing and client shutdown
+correction remains portable only. Cross-host availability is unqualified.

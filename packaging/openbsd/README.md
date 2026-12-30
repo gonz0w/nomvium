@@ -29,7 +29,7 @@ the [Go release metadata](https://go.dev/dl/?mode=json&include=all).
 The package recipe itself stays offline. This is not a broader board/media
 support claim: each supported device still needs its exact native qualification.
 
-- `nomvium-0.0.0.tgz`: fixed C entry and eight Go command images, plus this
+- `nomvium-0.0.0.tgz`: fixed C entry and ten Go command images, plus this
   versioned commissioning contract and Nomvium/Go notices (including Go's bundled
   x/crypto, x/net, x/sys and x/text notices from the same build tool's GOROOT).
   Builds are offline with the pinned local
@@ -93,16 +93,64 @@ require each listed command to be untagged. The compile-only build also checks e
 before reusing the temporary output path.
 
 Run `make package-openbsd-go-check` for the compile-only check included in
-`make verify`. It builds the eight Go commands for amd64 and arm64 with the
+`make verify`. It builds the ten Go commands for amd64 and arm64 with the
 same role list, tags and compiler options as the package recipe. The check uses
 the pinned local Go toolchain offline and discards its temporary output. Native
 C compilation, packaging, and installed behavior require separate evidence.
 
-The candidate version names are development inputs, not a released version or
-positive dependency closure. Package bytes and bit reproducibility have not been
-produced/verified. No package tool, native configure/build/probe or role image has
-been executed. A future native build effects packet must cover actual compiler/
-configure probes, owned process cleanup and library/package observation.
+The [native lab build](../../docs/testing/filter80.md#native-build-evidence-at-858dda8)
+produced and installed both amd64 packages. Build NSD first. On an offline
+builder without a ports tree, have the build owner sign, verify and install
+that exact dependency with pkg_add before invoking the main source-package
+target as the unprivileged builder. Verify its installed identity with
+`pkg_info -e nomvium-nsd-4.15.2p0`. Preserve any failed stage and use a
+fresh one after correcting a missing dependency. These steps are external
+to both recipes. The development versions and disposable keys carry no
+release authority. Bit reproducibility and product qualification remain open.
+
+## First filter data for the VM
+
+The existing source-tagged updater can [prepare an offline seed](../../docs/milestones/M3/OFFLINE-SEED.md)
+as a nonroot user. Keep the per-instance plan, feeds, manual rules and resulting
+files outside the public package. The [protected placement and guarded startup source](../../docs/milestones/M3/stock-startup.md) includes a separate resolver owner. Installed qualification remains held. Management enrollment alone cannot load this data.
+
+## Bootweave setup transport
+
+Use the [build-host adapter](bootweave.py) with the reviewed
+[stock_site.site_set](https://github.com/gonz0w/bootweave/blob/304b6dc2c058af43d89306082c9a69433e8d03cd/tools/stock_site.py)
+function. Pass independently authenticated archive bytes, SHA-256 pins,
+trust domains, the separately pinned consumer public key tuple and the
+measured setup digest to `assemble`. The root package is
+`nomvium-0.0.0.tgz`. Bootweave checks its unique setup member against the
+digest. No private site input belongs in the builder or public arguments.
+
+On the trusted OpenBSD build host, supply exactly the two fixed archives
+above as immutable bytes, both with consumer authority. Obtain the public
+key filename, bytes and SHA-256 pin independently. The adapter runs
+`/usr/bin/signify -zV` on private copies before either archive is parsed.
+Budget private temporary space for both archives. Use the resulting site
+in the separately signed Bootweave companion. Keep signing material off
+the build path.
+
+For final preparation call `prepare_installer` with the same inputs and the
+trusted [stock ramdisk prepare function](https://github.com/gonz0w/bootweave/blob/304b6dc2c058af43d89306082c9a69433e8d03cd/tools/stock-ramdisk.py).
+Use both functions from the reviewed revision in a trusted build process.
+Supply the independently verified native supervisor bytes and SHA-256,
+absolute paths for media, companion public key, stock install.sub and a
+private output parent, plus the companion key and signed manifest pins.
+The stock tool verifies the media and matches the regenerated site and
+supervisor before staging the overlay. Only public artifacts enter this
+step. A successful return cannot confirm target identity or permission to
+boot. The signed lab pair is separate from release approval and installed qualification.
+
+The [setup command](../../cmd/nomvium-setup/channel.go) has no arguments.
+Its channel implementation checks an original supervisor admission before
+requesting a single held root on descriptor 7. It verifies the chroot,
+requires placement and retirement before confirmation and checks the final
+echo and EOF. No live issuer binds the supervisor, fresh target and one-use
+inputs yet. The installed command exits 77 before asking for a grant. It
+cannot commission a target or start a service. The VM's socket-pair tests
+exercise the transport separately. See the [native experiment](../../docs/testing/filter80.md).
 
 ## Production commissioning ABI1, bounded initial stage
 
@@ -197,3 +245,12 @@ Each command attempts its fixed success line once. A reported write error or
 short count returns exit 77. A lost reply cannot undo a durable write. Require
 the exact line and successful exit, keep the target offline on any ambiguity
 and never retry enrollment to recover a missing reply.
+
+## Native package measurements
+
+Both recipes pass the native machine to pkg_create with -A. The stock site
+builder requires a matching architecture in each packing list. Record the
+actual unsigned archive hashes and the staged setup digest before signing.
+The [native companion test](../../docs/testing/filter80.md#native-packages-and-lab-companion)
+uses separate, disposable package and companion keys. Its output is for
+the isolated test only. It grants no release or target authority.

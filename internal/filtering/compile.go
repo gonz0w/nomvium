@@ -19,6 +19,7 @@ import (
 type Policy struct {
 	Sources                           []Source
 	ProtectedSuffixes, ProtectedNames []string
+	RPZSlot                           string `json:",omitempty"`
 }
 type Artifact struct {
 	Bytes  int64
@@ -28,6 +29,7 @@ type Candidate struct {
 	Generation   uint32
 	Records      uint64
 	Catalog, RPZ Artifact
+	Slot         string `json:"slot,omitempty"`
 }
 
 // CatalogHeader distinguishes complete retained feed state from the old
@@ -35,6 +37,11 @@ type Candidate struct {
 const CatalogHeader = "NVFILTER2\n"
 
 func (p Policy) valid() bool {
+	if p.RPZSlot != "" {
+		if _, _, ok := StockSlot(p.RPZSlot); !ok {
+			return false
+		}
+	}
 	if len(p.Sources) < 1 || len(p.Sources) > MaxSources || len(p.ProtectedSuffixes) > 256 || len(p.ProtectedNames) > 256 {
 		return false
 	}
@@ -315,6 +322,7 @@ func (p Policy) ValidateManifest(m Manifest) error {
 // override revision. Outputs are unpublished staging on failure. No native call,
 // process admission, freshness/HTTPS or durable publication is implied.
 func Compile(p Policy, m Manifest, runs []io.Reader, manual io.Reader, catalog, rpz io.Writer, generation uint32) (Candidate, error) {
+
 	var empty Candidate
 	if generation == 0 || manual == nil || catalog == nil || rpz == nil || len(m.Runs) != len(runs) {
 		return empty, ErrInput
@@ -609,6 +617,14 @@ func CompileRetained(p Policy, receipts []Receipt, expected Artifact, current, m
 }
 
 func compile(p Policy, feeds feedStream, manual io.Reader, catalog, rpz io.Writer, generation uint32) (Candidate, error) {
+	origin := "nomvium-rpz."
+	if p.RPZSlot != "" {
+		var ok bool
+		origin, _, ok = StockSlot(p.RPZSlot)
+		if !ok {
+			return Candidate{}, ErrInput
+		}
+	}
 	var empty Candidate
 	mr := &manualReader{lines: newLines(manual, MaxArtifactBytes, fileBlockBytes)}
 	if _, err := mr.next(); err != nil {
@@ -618,7 +634,7 @@ func compile(p Policy, feeds feedStream, manual io.Reader, catalog, rpz io.Write
 	if err := cw.header(CatalogHeader); err != nil {
 		return empty, err
 	}
-	if err := rw.header(fmt.Sprintf("$ORIGIN nomvium-rpz.\n$TTL 60\n@ IN SOA localhost. hostmaster.localhost. ( %d 60 60 86400 60 )\n@ IN NS localhost.\n", generation)); err != nil {
+	if err := rw.header(fmt.Sprintf("$ORIGIN %s\n$TTL 60\n@ IN SOA localhost. hostmaster.localhost. ( %d 60 60 86400 60 )\n@ IN NS localhost.\n", origin, generation)); err != nil {
 		return empty, err
 	}
 	protections := p.protections()
@@ -671,7 +687,7 @@ func compile(p Policy, feeds feedStream, manual io.Reader, catalog, rpz io.Write
 		// A relative QNAME trigger is suffixed by the RPZ zone. Reject a
 		// domain that cannot fit DNS's owner limit; never emit an invalid zone
 		// or silently drop an otherwise accepted block.
-		if len(name)+len("nomvium-rpz.") > 254 {
+		if len(name)+len(origin) > 254 {
 			return empty, ErrInput
 		}
 		owner := strings.TrimSuffix(name, ".")
@@ -699,7 +715,7 @@ func compile(p Policy, feeds feedStream, manual io.Reader, catalog, rpz io.Write
 	if err != nil {
 		return empty, err
 	}
-	return Candidate{generation, count, catalogArtifact, rpzArtifact}, nil
+	return Candidate{generation, count, catalogArtifact, rpzArtifact, p.RPZSlot}, nil
 }
 
 // ResolverFragment is fixed policy source, not an installed configuration or

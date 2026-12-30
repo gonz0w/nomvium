@@ -172,6 +172,10 @@ func runFilterUpdate(ctx context.Context, s *filterStore, job filterUpdateIO, na
 	if discard || filtering.ContextErr(ctx) != nil || !reportMatches() || !s.state.validManifest(policy, manifest) {
 		return reject()
 	}
+	policy, e = s.compilerPolicy()
+	if e != nil {
+		return reject()
+	}
 	var candidate filtering.Candidate
 	var manualHash string
 	if manualEdit {
@@ -246,6 +250,7 @@ func runFilterUpdate(ctx context.Context, s *filterStore, job filterUpdateIO, na
 	state.Phase = "Clean"
 	previous := state.acknowledged()
 	state.Previous = &previous
+	state.Slot = candidate.Slot
 	state.AckGeneration = candidate.Generation
 	state.Catalog = candidate.Catalog
 	state.RPZ = candidate.RPZ

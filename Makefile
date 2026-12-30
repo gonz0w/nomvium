@@ -14,6 +14,9 @@ check: storage-git-check
 
 lint:
 	.tools/bin/shellcheck tools/check-repo.sh tools/go.sh packaging/openbsd/build-go.sh tools/native/*.sh tools/internal/bootstrapauthority/image-stage.sh .githooks/pre-commit .githooks/commit-msg
+	.tools/bin/shellcheck cmd/nomvium-setup/handoff-boot.sh cmd/nomvium-setup/handoff-rc.sh cmd/nomvium-setup/persistent-rc.sh
+	cat cmd/nomvium-setup/persistent-rc.sh cmd/nomvium-setup/persistent-observer.sh | .tools/bin/shellcheck -
+	cat cmd/nomvium-setup/crash-mode.sh cmd/nomvium-setup/persistent-rc.sh cmd/nomvium-setup/persistent-observer.sh | .tools/bin/shellcheck -
 
 test: storage-preflight
 	python3 -B tools/run_retained.py python-tools -- .tools/venv/bin/python3 -m unittest discover -s tools/tests -v

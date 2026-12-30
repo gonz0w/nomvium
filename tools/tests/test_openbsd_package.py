@@ -27,6 +27,8 @@ class OpenBSDPackageTests(unittest.TestCase):
             "/usr/local/libexec/nomvium-filter-publisher",
             "/usr/local/libexec/nomvium-publication-enroll",
             "/usr/local/libexec/nomvium-management",
+            "/usr/local/libexec/nomvium-resolver-owner",
+            "/usr/local/libexec/nomvium-setup",
             "/usr/local/libexec/nomvium-filter-management",
             "/usr/local/libexec/nomvium-feed-updater",
             "/usr/local/libexec/nomvium-commission",
@@ -44,7 +46,7 @@ class OpenBSDPackageTests(unittest.TestCase):
                                  (ROOT / "native/entry/entry.c").read_text()))
         self.assertEqual(targets - members, {
             "/usr/local/sbin/nsd-checkzone", "/usr/local/sbin/nsd-control",
-            "/usr/sbin/unbound-control",
+            "/usr/sbin/unbound-control", "/usr/sbin/unbound",
         })
         self.assertIn("sbin/nsd-control", (PACK / "nsd/PLIST").read_text())
         self.assertIn("sbin/nsd-checkzone", (PACK / "nsd/PLIST").read_text())
@@ -218,6 +220,12 @@ class OpenBSDPackageTests(unittest.TestCase):
                 self.assertIn(guard, text)
                 self.assertLess(text.rindex("install -m "), text.index(guard))
                 self.assertLess(text.index(guard), text.index("pkg_create -B"))
+                self.assertRegex(text, r"(?m)^PACKAGE= nomvium[-.a-z0-9]+\.tgz$")
+                output = "'${WORK}/${PACKAGE}'"
+                command = text.split("pkg_create -B", 1)[1].splitlines()[0]
+                self.assertIn(' -A "$$(uname -m)" ', command)
+                self.assertTrue(command.endswith(output))
+                self.assertIn("@test -s " + output, text)
 
     def test_closed_stage_rejects_member_type_mode_and_inventory_drift(self):
         contract = (PACK / "commissioning.json").read_bytes()

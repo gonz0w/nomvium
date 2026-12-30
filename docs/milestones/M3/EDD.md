@@ -657,3 +657,20 @@ required; no issuer is added. Manual jobs carry the feed's last attempt, last
 success and source-rejection result through Updating, Pending and completion.
 Manual outcomes are reported through the manual transaction result and its
 durable phase. The next daily feed attempt updates its own health record.
+
+The [continuous disposable handoff experiment](../M2/bootweave-commissioning.md#continuous-disposable-handoff-experiment)
+defines the separate lab outcome, design and acceptance checks for one
+held installation through media-free guarded loading. Installed admission
+and all production qualification requirements remain unchanged.
+
+The [automatic guarded DNS experiment](../M2/bootweave-commissioning.md#automatic-guarded-dns-experiment)
+adds default multi-user startup and two cold restarts to this isolated
+profile, with independent console and kernel continuity checks.
+
+The [persistent guarded DNS experiment](../M2/bootweave-commissioning.md#persistent-guarded-dns-experiment)
+separates service lifetime from observation and bounds recovery and
+availability measurements on the disposable target.
+
+The [resolver crash experiment](../M2/bootweave-commissioning.md#resolver-crash-experiment)
+requires a kernel-confirmed abrupt exit and a verified gap before
+guarded replacement on each of three isolated boots.

@@ -1,0 +1,6 @@
+#!/bin/sh
+# SPDX-License-Identifier: BSD-3-Clause
+NV_CRASH_LAB=4
+NV_RECOVER=1
+NV_FAILOVER=1
+export NV_CRASH_LAB NV_RECOVER NV_FAILOVER

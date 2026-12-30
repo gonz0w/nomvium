@@ -19,6 +19,11 @@ drop; it preserves its private protocol fd3, never P's installation lease.
 P/helpers preserve no incoming fd3. P entry creates the lease handoff itself.
 Darwin's descriptor adapter refuses; host compilation is not target execution.
 
+The resolver owner accepts no arguments. Its foreground daemon uses the fixed
+Unbound configuration and separate resource limits. Control commands admit
+only the [guard and two-slot operations](../../docs/milestones/M3/stock-startup.md).
+The installed gate remains closed for these roles.
+
 The Go process backend now starts only this fixed entry with the derived role.
 Its private binding requires P's qualified inherited installation window and
 verified entry digest. `publisher_install.go` retains P's raw lease/ancestry FDs

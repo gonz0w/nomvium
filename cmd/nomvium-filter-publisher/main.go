@@ -11,12 +11,15 @@ import (
 
 func main() {
 	manual := len(os.Args) == 2 && os.Args[1] == "--manual"
-	if len(os.Args) != 1 && !manual {
+	initial := len(os.Args) == 2 && os.Args[1] == "--initial"
+	if len(os.Args) != 1 && !manual && !initial {
 		fmt.Fprintln(os.Stderr, "filter publisher takes no request-selected arguments")
 		os.Exit(2)
 	}
 	var e error
-	if manual {
+	if initial {
+		e = adminauth.RunInitialFilterPublisher(context.Background(), os.Stdout)
+	} else if manual {
 		e = adminauth.RunManualFilterPublisher(context.Background(), os.Stdin, os.Stdout)
 	} else {
 		e = adminauth.RunFilterPublisher(context.Background(), os.Stdout)
