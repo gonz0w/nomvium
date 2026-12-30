@@ -1643,3 +1643,68 @@ the previous sampling bounds, single client attempt, kernel handoff,
 unchanged Clean state and orderly shutdown gates. Restart measurements
 begin after each multiuser startup. The single target cannot serve
 queries while halted.
+
+### Bidirectional failover at 17adbfc
+
+On 2026-12-30 UTC, a fresh 14 GiB OpenBSD 8.0 amd64 installation
+from signed `17adbfc2f67e6b31dd8c1c43887f87d776a0553c` passed the
+14 installer phases and supervisor exit check. Readback matched the
+binaries, both configurations, scripts, nine-file manifest and kernel.
+All three unattended multi-user boots used only that disk with no NIC.
+
+**All 3,087 single-attempt client queries succeeded** at 127.0.0.1
+UDP port 15355. The primary answered 1,948 and the standby 1,139.
+Every group checked ads NXDOMAIN, except 192.0.2.11 and private
+192.0.2.12. Counts exclude direct checks and loss probes.
+
+| Boot | Primary answers | Standby answers | Transition groups | Groups inside each outage | Span (s) | Rejoin intervals (s) |
+| --- | --- | --- | --- | --- | --- | --- |
+| Initial | 656 | 379 | 172 | 6/14/28/56 | 392 | 4, 4, 7, 11 |
+| First cold restart | 635 | 379 | 165 | 7/14/28/56 | 391 | 4, 4, 6, 9 |
+| Second cold restart | 657 | 381 | 173 | 6/14/29/57 | 392 | 3, 4, 7, 11 |
+
+On every boot the active resolver crashed in P/S/P/S order.
+All 12 SIGKILLs had kernel wait confirmation and direct UDP port
+refusal. The survivor served all 315 groups bracketed by confirmed
+outages, with 104 groups on S and 211 on P. Across 510 transition
+groups, the largest recorded gap between group completions was one
+guest second including the adjacent normal groups. Each rejoin
+interval measures request to first normal group after guarded
+readmission, including 1/2/4/8 seconds of backoff. The survivor
+remained preferred until the next crash.
+
+The 519 normal groups followed P/S/P/S/P. Each initial window ran
+122 seconds through kernel relink. Each subsequent window ran 61–62
+seconds. Normal windows totaled 1,100 seconds with a maximum recorded
+gap of three seconds. All 18 admissions passed pre-load refusal and
+direct policy checks. Prepared advanced to Clean once and remained
+unchanged. Both restarts matched the previous relink. Replay matched
+every group, route, kernel, ledger and disk handoff.
+
+| Evidence | SHA-256 |
+| --- | --- |
+| Builder report | `aecc9cd6228dbc72c8a75b5afc3defa5dd788f606f89e03aed6f5dee4dfd68c0` |
+| Installer ISO | `6aa06416d8b238182328c7fc90fc5b094044476028c0599da6ba96c1909f6420` |
+| Installation report | `4286d2122beb986a286f53e8e42a6771270363ef45c863e49a5ee7f825d4d834` |
+| Startup manifest | `721323cf20fb74817a2547b82f52457e303a88d8fefd2cc0e686516909a6dd54` |
+| Prepared | `748a9f22d038d7bc78bf993d4e80262bf3e0ee9e2c1055bc9175f2fb7abc5b55` |
+| Clean | `302cd5abe02f177bd1b3e7fa846c10747e28264bef0c72fa9edb29096fd4436d` |
+| Initial boot report | `d05a1e9e8a9d2e98777e285a08e9ee97cdbb9d0c46a6690c6c628feee52e28f0` |
+| Restart 1 report | `90a73ef58bbddbdb78c73bbf326bdc747c52dc736c1dc03531aba99f1714adfe` |
+| Restart 2 report | `2fc7d16549258af7f6adf6a487d7f549299d93b6fdb1575df37b295bd90803d4` |
+| Final disk | `efb6f3453b8d602aae92951ee2d5bbf14eaca103115d638b452d398e1c80e1fa` |
+
+All 12,283 export blocks verified. Pre-export storage was
+69,689,860,096 bytes plus 22 GB planned peak under 96 GB. The
+exclusive campaign ran once alongside three unrelated application
+guests. CPU idle spot checks ranged from 81–86% at admission and
+84–88% after teardown. All five guests halted and were reaped within
+deadline. All 15 host processes and guest media handles were absent.
+The final disk matched the report.
+
+These samples cover individual resolver crashes on each boot.
+They cannot exclude gaps between observations or establish service
+while this single host is rebooting. Loss of both backends, the
+front or authority, general DNS, TCP, connected bootstrap, LAN/VPN
+operation and the [stability gate](stability-gate.md) remain outside
+this result.

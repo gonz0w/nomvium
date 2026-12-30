@@ -1393,3 +1393,11 @@ single-attempt queries to one loopback UDP endpoint succeeded across
 answers. Evidence covers three synthetic A questions, with a complete
 standby group during every confirmed primary outage. Reboot downtime,
 dual failure, general DNS and deployed availability remain unqualified.
+
+[Bidirectional failover at 17adbfc](../testing/filter80.md#bidirectional-failover-at-17adbfc)
+passed on a fresh OpenBSD 8.0 amd64 installation. All 3,087 single-attempt
+loopback UDP queries succeeded through 12 alternating resolver crashes on
+three boots, including 945 queries during confirmed outages. Each survivor
+retained traffic after its peer rejoined. This covers sampled service for
+three fixture questions on each boot. Service during host reboot, dual
+failure and deployed availability remain unqualified.
