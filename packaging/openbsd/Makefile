@@ -28,6 +28,9 @@ source-package:
 	for module in crypto net sys text; do \
 	install -m 0444 "$$toolroot/src/vendor/golang.org/x/$$module/$$notice" '${STAGE}/usr/local/share/doc/nomvium/'"$$notice.Go-x-$$module"; \
 	done; done
+	# Only inspect a closed stage. Recheck the inventory after metadata inspection.
+	python3 '${ROOT}/packaging/openbsd/check-stage.py' PLIST '${STAGE}'
+	python3 '${ROOT}/packaging/openbsd/check-go-images.py' "$$(uname -m)" '${STAGE}/usr/local'
 	# Development version, not a release pin. Actual +CONTENTS/ABI/signatures and
 	# full local dependency/base-library allocation remain native qualification.
 	@set -e; set -- /usr/lib/libc.so.*; { test "$$#" = 1 && test -f "$$1" && test ! -L "$$1"; } || exit 77; \

@@ -44,6 +44,9 @@ build_role() {
         [ ! -e "$output" ] && [ ! -L "$output" ] || exit 77
     fi
     "$go" build -mod=readonly -p=2 -buildvcs=false -trimpath "$@" -o "$output" "./cmd/${member##*/}"
+    if [ "$mode" = check ]; then
+        python3 "$package_dir/check-go-images.py" "$GOARCH" "$output" "$member"
+    fi
     printf 'compiled OpenBSD/%s %s\n' "$GOARCH" "$member"
 }
 

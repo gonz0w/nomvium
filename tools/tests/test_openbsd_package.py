@@ -4,10 +4,12 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 PACK = ROOT / "packaging/openbsd"
@@ -71,6 +73,83 @@ class OpenBSDPackageTests(unittest.TestCase):
             "libexec/nomvium-publication-enroll": "nomvium_publisher",
             "libexec/nomvium-feed-updater": "nomvium_filter_source",
         })
+
+    def test_appliance_roles_follow_source_inventory(self):
+        owner = "libexec/nomvium-resolver-owner"
+        setup = "libexec/nomvium-setup"
+        for members in ([], [owner + ".other", setup + ".other"], [owner], [setup], [owner, setup]):
+            with self.subTest(members=members), mock.patch.object(
+                    Path, "read_text", return_value="\n".join(members) + "\n"):
+                roles = runpy.run_path(str(PACK / "check-go-images.py"))["ROLES"]
+                for member in (owner, setup):
+                    self.assertEqual(member in roles, member in members)
+                    if member in roles:
+                        self.assertIsNone(roles[member])
+
+    def test_go_images_match_each_package_slot_before_archive_creation(self):
+        checker = runpy.run_path(str(PACK / "check-go-images.py"))
+        recipe = (PACK / "Makefile").read_text()
+        self.assertLess(recipe.index("check-stage.py"), recipe.index("check-go-images.py"))
+        self.assertLess(recipe.index("check-go-images.py"), recipe.rindex("check-stage.py"))
+        self.assertLess(recipe.rindex("check-stage.py"), recipe.index("pkg_create -B"))
+        roles = re.findall(r"^    build_role (\S+)(?: -tags=(\S+))?$",
+                           (PACK / "build-go.sh").read_text(), re.M)
+        self.assertEqual(checker["ROLES"], {name: tag or None for name, tag in roles})
+        with tempfile.TemporaryDirectory() as temp:
+            prefix = Path(temp)
+            module = "github.com/gonz0w/nomvium"
+            images = {}
+            for member, tag in roles:
+                path = prefix / member
+                path.parent.mkdir(exist_ok=True)
+                path.write_bytes(bytes.fromhex("7f454c460201010c 0000000000000000 02003e00"))
+                settings = {
+                    "-buildmode": "exe", "-compiler": "gc", "-trimpath": "true",
+                    "GOOS": "openbsd", "GOARCH": "amd64", "GOAMD64": "v1", "CGO_ENABLED": "0",
+                }
+                if tag:
+                    settings["-tags"] = tag
+                images[path] = {
+                    "GoVersion": "go" + (ROOT / ".go-version").read_text().strip(),
+                    "Path": module + "/cmd/" + path.name, "Main": {"Path": module},
+                    "Settings": [{"Key": k, "Value": v} for k, v in settings.items()],
+                }
+
+            def inspect(command, **kwargs):
+                self.assertEqual(command[:-1], [ROOT / ".tools/go/bin/go", "version", "-m", "-json"])
+                return subprocess.CompletedProcess(command, 0, json.dumps(images[command[-1]]))
+
+            with mock.patch.object(subprocess, "run", side_effect=inspect) as read:
+                check = checker["main"]
+                check(["amd64", str(prefix)])
+                self.assertEqual(read.call_count, len(roles))
+                publisher = prefix / "libexec/nomvium-filter-publisher"
+                updater = prefix / "libexec/nomvium-feed-updater"
+                original = images[publisher]
+                settings = original["Settings"]
+                for fault, replacement in {
+                    "swapped": images[updater],
+                    "same tag": images[prefix / "libexec/nomvium-publisher"],
+                    "old SDK": dict(original, GoVersion="go1.27.3"),
+                    "missing tag": dict(original, Settings=settings[:-1]),
+                    "duplicate": dict(original, Settings=settings + settings[:1]),
+                    "extra tag": dict(original, Settings=settings[:-1] + [
+                        {"Key": "-tags", "Value": "nomvium_publisher,nomvium_linksize"}]),
+                    "wrong target": dict(original, Settings=[
+                        dict(row, Value="arm64") if row["Key"] == "GOARCH" else row
+                        for row in settings]),
+                }.items():
+                    with self.subTest(fault=fault):
+                        images[publisher] = replacement
+                        with self.assertRaisesRegex(SystemExit, "nomvium-filter-publisher"):
+                            check(["amd64", str(prefix)])
+                images[publisher] = original
+                read.reset_mock()
+                for header in (b"", publisher.read_bytes()[:18] + bytes((183, 0))):
+                    publisher.write_bytes(header)
+                    with self.assertRaisesRegex(SystemExit, "nomvium-filter-publisher"):
+                        check(["amd64", str(publisher), "libexec/nomvium-filter-publisher"])
+                read.assert_not_called()
 
     def test_native_recipe_architectures_have_pinned_go_archives(self):
         pins = json.loads((ROOT / "tools/go-artifacts.json").read_text())

@@ -74,6 +74,24 @@ records the stock resolver direction. The package on this branch still pins
 the patched NSD dependency described above. Stock integration and native
 qualification remain open.
 
+After the inventory check and before archive creation, the
+[Go image check](check-go-images.py) reads all packaged Go commands at their final
+staged paths. It compares ELF class, byte order, OpenBSD ABI, executable type
+and machine with the target. The pinned SDK reads embedded build information
+without running the commands. Each slot requires its own main package, module,
+SDK version and exact build settings, including role tags, disabled cgo,
+trimmed paths and the amd64 v1 or arm64 v8.0 baseline. A mismatch stops
+packaging. Inspect the retained stage and build inputs before a fresh build.
+Review the expected settings when upgrading the SDK.
+
+This detects accidental substitutions in a trusted private build. Embedded
+metadata can be copied or forged. The check supplies no artifact authentication,
+C entry or NSD validation, loader evidence or installed qualification.
+
+When the source inventory includes the resolver owner or setup command,
+require each listed command to be untagged. The compile-only build also checks each image
+before reusing the temporary output path.
+
 Run `make package-openbsd-go-check` for the compile-only check included in
 `make verify`. It builds the ten Go commands for amd64 and arm64 with the
 same role list, tags and compiler options as the package recipe. The check uses
