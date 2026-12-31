@@ -1436,3 +1436,11 @@ ledger still acknowledges the seed in A. After simulated publisher exit,
 cold startup refuses and restart leaves the original child alone. The
 test checks the retained RPZ and ledger bytes. It does not establish
 which policy answers DNS queries or prove durability across a power loss.
+
+`TestStockRefreshControl` connects the file publisher to the stock
+controller for two consecutive updates and guarded restarts. It checks
+the command order and settlement digest in both slot directions. On
+the first update, a bad reply at any of the seven steps or a change to
+the ledger, new RPZ or configuration stops publication with Pending
+retained. The fixture supplies synthetic process results and replies.
+Actual Unbound behavior, cache contents and DNS answers remain unverified.
