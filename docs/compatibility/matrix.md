@@ -1420,3 +1420,12 @@ guests. All 22,083 single-attempt UDP queries and 78 direct checks passed
 across six resolver crashes and four rolling reboots. Both guests shared
 one Mac and one front end. The earlier timeout on query 5,063 remains
 unexplained. Connected bootstrap and deployed availability remain open.
+
+The [first refresh after guarded startup](../milestones/M3/TDD.md)
+has an intercepted regression in `TestResolverSeedFirstRefresh`. After a
+malformed feed and an early retry, restart still loads the local seed with
+no successful feed timestamp. At the daily boundary, generation three
+loads from slot B and the seed remains in A. The test uses temporary
+policy files, a simulated ledger and clock inputs, and intercepted process,
+sync and settlement calls. It exercises no live download, scheduler or
+native resolver.
