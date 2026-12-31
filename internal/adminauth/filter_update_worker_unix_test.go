@@ -152,7 +152,7 @@ func (c *resolverCycle) connectUpdater(job *filterUpdaterJob, turn refreshTurn, 
 	channel.consume = func(frame []byte) error {
 		req, err := filtering.ReadWorkerRequest(bytes.NewReader(frame))
 		want := filtering.Binding{Policy: s.policyHash, Incarnation: s.policy.Incarnation, Generation: turn.generation}
-		if err != nil || req.Binding != want || len(req.Sources) != 1 || !slices.Equal(req.Sources, s.policy.Sources) ||
+		if err != nil || req.Binding != want || len(req.Sources) != len(turn.feeds) || !slices.Equal(req.Sources, s.policy.Sources) ||
 			len(writers) != filtering.MaxSources || !s.updatingCurrent() {
 			t.Fatal("wrong updater request or reservation", err)
 		}
@@ -160,19 +160,28 @@ func (c *resolverCycle) connectUpdater(job *filterUpdaterJob, turn refreshTurn, 
 		for i, w := range writers {
 			runs[i] = w
 		}
-		raw := turn.feed
-		if fault == "malformed" {
-			raw = "||unsupported.example^\n"
+		inputs := make([]filtering.Input, len(req.Sources))
+		for i, source := range req.Sources {
+			raw := turn.feeds[i]
+			if fault == "malformed" && i == len(inputs)-1 {
+				raw = "||unsupported.example^\n"
+			}
+			inputs[i] = filtering.Input{Source: source.Source, Reader: strings.NewReader(raw)}
 		}
-		manifest, err := filtering.Prepare([]filtering.Input{{Source: req.Sources[0].Source, Reader: strings.NewReader(raw)}}, runs)
+		manifest, err := filtering.Prepare(inputs, runs)
 		response := filtering.WorkerResponse{Version: 1, Binding: req.Binding, Kind: "Rejected"}
 		if err == nil {
 			response.Kind, response.Manifest = "Compiled", &manifest
 		} else if fault != "malformed" {
 			t.Fatal(err)
 		}
-		if fault == "stale-worker" {
+		switch fault {
+		case "stale-worker":
 			response.Binding.Generation--
+		case "missing-receipt":
+			manifest.Sources = manifest.Sources[:1]
+		case "reversed-receipts":
+			slices.Reverse(manifest.Sources)
 		}
 		return filtering.WriteWorkerResponse(&channel.Buffer, response)
 	}

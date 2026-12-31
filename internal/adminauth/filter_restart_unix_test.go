@@ -43,9 +43,9 @@ func TestStockCurrentStartupCommands(t *testing.T) {
 	}
 }
 
-func currentCompileFixture(t *testing.T, slot string) (*filterStore, string, string, filtering.Candidate) {
+func currentCompileFixture(t *testing.T, slot string, extra ...filtering.EnrolledSource) (*filterStore, string, string, filtering.Candidate) {
 	t.Helper()
-	s, _ := newFilterStoreFixture(t)
+	s, _ := filterStoreWithRoles(t, false, extra...)
 	s.policy.ResolverMode = filtering.StockResolverMode
 	pb, _ := json.Marshal(s.policy)
 	s.policyHash = publisherDigest(pb)
@@ -56,6 +56,14 @@ func currentCompileFixture(t *testing.T, slot string) (*filterStore, string, str
 	s.state.Sources[0].Names = 2
 	s.state.Sources[0].Bytes = 24
 	catalog := "NVFILTER2\nads.example.\t01\texcept\nother.example.\t00\tmanual\nx.home.arpa.\t01\tprotected\n"
+	if len(extra) != 0 {
+		if len(extra) != 1 || extra[0].Source.Format != "hosts" {
+			t.Fatal("expected one extra hosts feed")
+		}
+		raw := []byte(":: ads.example\n")
+		s.state.Sources[1] = filtering.Receipt{Source: extra[0].Source, Bytes: int64(len(raw)), SHA256: publisherDigest(raw), Names: 1}
+		catalog = strings.Replace(catalog, "01\texcept", "03\texcept", 1)
+	}
 	manual := "ads.example.\texcept\nother.example.\tblock\n"
 	s.state.Catalog = filtering.Artifact{Bytes: int64(len(catalog)), SHA256: publisherDigest([]byte(catalog))}
 	s.state.AckManual = publisherDigest([]byte(manual))
@@ -124,9 +132,9 @@ func (f *currentStoreFiles) close(fd int) error {
 	}
 	return f.filterFilesFixture.close(fd)
 }
-func currentFilesFixture(t *testing.T, slot string, previous bool) (*filterStore, *currentStoreFiles, *filterCurrentCalls, map[string]string) {
+func currentFilesFixture(t *testing.T, slot string, previous bool, extra ...filtering.EnrolledSource) (*filterStore, *currentStoreFiles, *filterCurrentCalls, map[string]string) {
 	t.Helper()
-	s, cat, manual, _ := currentCompileFixture(t, slot)
+	s, cat, manual, _ := currentCompileFixture(t, slot, extra...)
 	disk := s.disk.files.(*filterFilesFixture)
 	f := &currentStoreFiles{filterFilesFixture: disk, failClose: -1, closeCalls: make(map[int]int)}
 	s.disk.files = f
