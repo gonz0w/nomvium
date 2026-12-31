@@ -12,6 +12,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/gonz0w/nomvium/internal/filtering"
 )
 
 // Exercise publication through the stock controller. Reuse the guarded
@@ -38,8 +40,8 @@ func TestStockRefreshControl(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 			defer cancel()
 			for _, turn := range []refreshTurn{
-				{"a", "b", "nomvium-rpz-a.\tserial 1\nnomvium-rpz-b.\tserial 2\n", 2, 100, "ads.example\nfirst.example\nx.home.arpa\n"},
-				{"b", "a", "nomvium-rpz-a.\tserial 3\nnomvium-rpz-b.\tserial 2\n", 3, 86500, "ads.example\nsecond.example\nfeeds.example\n"},
+				{"a", "b", "nomvium-rpz-a.\tserial 1\nnomvium-rpz-b.\tserial 2\n", 2, 100, []string{"ads.example\nfirst.example\nx.home.arpa\n"}},
+				{"b", "a", "nomvium-rpz-a.\tserial 3\nnomvium-rpz-b.\tserial 2\n", 3, 86500, []string{"ads.example\nsecond.example\nfeeds.example\n"}},
 			} {
 				c.checkRefreshTurn(ctx, turn, tc)
 				if tc.name != "both-directions" {
@@ -56,7 +58,7 @@ func TestStockRefreshRetry(t *testing.T) {
 			c := resolverCycleFixtureMode(t, true)
 			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 			defer cancel()
-			first := refreshTurn{"a", "b", "nomvium-rpz-a.\tserial 1\nnomvium-rpz-b.\tserial 2\n", 2, 100, "ads.example\nfirst.example\n"}
+			first := refreshTurn{"a", "b", "nomvium-rpz-a.\tserial 1\nnomvium-rpz-b.\tserial 2\n", 2, 100, []string{"ads.example\nfirst.example\n"}}
 			c.checkRefreshTurn(ctx, first, refreshFault{})
 			settled := c.owner.active.control.root.state
 			rollback := *settled.Previous
@@ -65,7 +67,7 @@ func TestStockRefreshRetry(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			rejected := refreshTurn{"b", "a", "", 3, 86500, "rejected.example\n"}
+			rejected := refreshTurn{"b", "a", "", 3, 86500, []string{"rejected.example\n"}}
 			c.checkRefreshTurn(ctx, rejected, refreshFault{name: fault})
 			for _, now := range []uint64{86499, 172899} {
 				c.checkRefreshTurn(ctx, refreshTurn{now: now}, refreshFault{name: "early"})
@@ -75,10 +77,44 @@ func TestStockRefreshRetry(t *testing.T) {
 				current.Previous == nil || *current.Previous != rollback || current.acknowledged() != settled.acknowledged() {
 				t.Fatal("lost active policy or rollback after rejection", err)
 			}
-			retry := refreshTurn{"b", "a", "nomvium-rpz-a.\tserial 4\nnomvium-rpz-b.\tserial 2\n", 4, 172900, "second.example\nfeeds.example\n"}
+			retry := refreshTurn{"b", "a", "nomvium-rpz-a.\tserial 4\nnomvium-rpz-b.\tserial 2\n", 4, 172900, []string{"second.example\nfeeds.example\n"}}
 			c.checkRefreshTurn(ctx, retry, refreshFault{})
 		})
 	}
+}
+
+func TestStockRefreshMultiSource(t *testing.T) {
+	hosts := filtering.EnrolledSource{Source: filtering.Source{ID: "two", Format: "hosts"}, URL: "https://hosts.example/list"}
+	c := resolverCycleWithFault(t, true, "", hosts)
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	checkCatalog := func(want string, domains, aliases uint64) {
+		t.Helper()
+		state := c.owner.active.control.root.state
+		data, err := os.ReadFile(filepath.Join(c.paths[filterNames()[6]], "filter.catalog"))
+		if err != nil || string(data) != want || state.Catalog.SHA256 != publisherDigest(data) ||
+			len(state.Sources) != 2 || state.Sources[0].Names != domains || state.Sources[1].Names != aliases {
+			t.Fatalf("unexpected catalog %q or receipts %+v: %v", data, state.Sources, err)
+		}
+	}
+	first := refreshTurn{"a", "b", "nomvium-rpz-a.\tserial 1\nnomvium-rpz-b.\tserial 2\n", 2, 100,
+		[]string{"FIRST.example.\r\nfirst.example\nads.example\n", "0.0.0.0 first.example ADS.example hosts.example x.home.arpa\n"}}
+	c.checkRefreshTurn(ctx, first, refreshFault{})
+	const merged = "NVFILTER2\nads.example.\t03\texcept\nfirst.example.\t03\tfeed\nhosts.example.\t02\tprotected\nother.example.\t00\tmanual\nx.home.arpa.\t02\tprotected\n"
+	checkCatalog(merged, 3, 4)
+
+	// A valid replacement from source one cannot publish on its own.
+	for i, fault := range []string{"malformed", "missing-receipt", "reversed-receipts"} {
+		rejected := refreshTurn{"b", "a", "", 3 + uint32(i), 86500 + uint64(i)*86400,
+			[]string{"partial.example\n", ":: replacement.example\n"}}
+		c.checkRefreshTurn(ctx, rejected, refreshFault{name: fault})
+		checkCatalog(merged, 3, 4)
+	}
+
+	retry := refreshTurn{"b", "a", "nomvium-rpz-a.\tserial 6\nnomvium-rpz-b.\tserial 2\n", 6, 345700,
+		[]string{"ads.example\nfeeds.example\n", ":: second.example"}}
+	c.checkRefreshTurn(ctx, retry, refreshFault{})
+	checkCatalog("NVFILTER2\nads.example.\t01\texcept\nfeeds.example.\t01\tprotected\nother.example.\t00\tmanual\nsecond.example.\t02\tfeed\n", 2, 1)
 }
 
 type refreshFault struct {
@@ -90,7 +126,7 @@ type refreshTurn struct {
 	from, to, serials string
 	generation        uint32
 	now               uint64
-	feed              string
+	feeds             []string
 }
 
 func (c *resolverCycle) checkRefreshTurn(ctx context.Context, turn refreshTurn, tc refreshFault) {
@@ -211,7 +247,8 @@ func (c *resolverCycle) checkRefreshTurn(ctx context.Context, turn refreshTurn, 
 			t.Fatalf("workspace not disposed: err=%v trace=%v", err, c.files.trace)
 		}
 	}
-	if tc.name == "malformed" || tc.name == "stale-worker" {
+	switch tc.name {
+	case "malformed", "stale-worker", "missing-receipt", "reversed-receipts":
 		if err != ErrInput || starts != 0 || control.count != 0 || c.files.lockHeld ||
 			!slices.Equal(c.files.trace, []string{"Updating", "Clean"}) || s.state.Failure != "source-rejected" ||
 			s.state.acknowledged() != prior || !slices.Equal(s.state.Sources, receipts) ||
@@ -250,8 +287,14 @@ func (c *resolverCycle) checkRefreshTurn(ctx context.Context, turn refreshTurn, 
 		s.state.LastAttempt != turn.now || s.state.Failure != "" ||
 		s.state.Slot != turn.to || s.state.AckGeneration != turn.generation || s.state.Previous == nil ||
 		*s.state.Previous != prior || s.state.Settlement != publisherDigest(transcript) || s.state.LastSuccess != turn.now ||
-		len(s.state.Sources) != 1 || s.state.Sources[0].SHA256 != publisherDigest([]byte(turn.feed)) || s.state.Sources[0].Bytes != int64(len(turn.feed)) {
+		len(s.state.Sources) != len(turn.feeds) {
 		t.Fatalf("switch to %s: err=%v starts=%d trace=%v", turn.to, err, starts, c.files.trace)
+	}
+	for i, raw := range turn.feeds {
+		r := s.state.Sources[i]
+		if r.Source != s.policy.Sources[i].Source || r.SHA256 != publisherDigest([]byte(raw)) || r.Bytes != int64(len(raw)) {
+			t.Fatalf("wrong source receipt at index %d: %+v", i, r)
+		}
 	}
 	c.checkRefreshRestart(ctx, s)
 	// The manual block persists, the exception suppresses ads.example,

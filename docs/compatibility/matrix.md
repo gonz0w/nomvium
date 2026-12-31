@@ -1461,3 +1461,12 @@ A backward clock and a retry one second early leave the ledger untouched.
 The next daily attempt skips the rejected generation, switches back to A
 and clears the rejection. These checks use the same intercepted processes
 and synthetic feeds. Native scheduling and DNS responses remain unverified.
+
+The [two-source refresh test](../../internal/adminauth/filter_update_control_unix_test.go)
+passes a domain list and a hosts file through the framed updater fixture.
+After restart it checks the ordered raw receipts, duplicate counts and
+catalog source masks. A malformed hosts file, missing receipt or reversed
+receipt order preserves the last acknowledged catalog without starting
+resolver control. The next valid pair replaces the prior contributions
+and switches back to A. These synthetic inputs exercise publication and
+restart without testing HTTPS retrieval or native resolver behavior.
