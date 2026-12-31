@@ -1,0 +1,209 @@
+// SPDX-License-Identifier: BSD-3-Clause
+//go:build openbsd || darwin
+
+package adminauth
+
+import (
+	"bytes"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/gonz0w/nomvium/internal/filtering"
+)
+
+type filterChannelFixture struct {
+	bytes.Buffer
+	consume     func([]byte) error
+	onDeadline  func()
+	beforeRead  func() error
+	beforeWrite func() error
+	deadline    time.Time
+	closeCount  int
+	writes      int
+	fault       string
+}
+
+func (c *filterChannelFixture) Write(b []byte) (int, error) {
+	c.writes++
+	if c.beforeWrite != nil {
+		if e := c.beforeWrite(); e != nil {
+			return 0, e
+		}
+	}
+	if e := c.consume(b); e != nil {
+		return 0, e
+	}
+	return len(b), nil
+}
+func (c *filterChannelFixture) Read(b []byte) (int, error) {
+	if c.beforeRead != nil {
+		if e := c.beforeRead(); e != nil {
+			return 0, e
+		}
+	}
+	n, err := c.Buffer.Read(b)
+	if c.fault == "reply-error" && n > 0 && c.Buffer.Len() == 0 {
+		return n, os.ErrDeadlineExceeded
+	}
+	return n, err
+}
+func (c *filterChannelFixture) Close() error {
+	c.closeCount++
+	if c.closeCount != 1 {
+		panic("repeated privatechannel close")
+	}
+	if c.fault == "close" || c.fault == "setup-cancel-close" {
+		return ErrUnavailable
+	}
+	return nil
+}
+func (c *filterChannelFixture) SetDeadline(t time.Time) error {
+	if t.IsZero() {
+		return ErrInput
+	}
+	c.deadline = t
+	if c.onDeadline != nil {
+		c.onDeadline()
+	}
+	return nil
+}
+
+// Only for handles on test-owned temporary files retained after assertions.
+func closeFilterWorkFixture(t *testing.T, work *filterWork) {
+	t.Helper()
+	if work == nil {
+		return
+	}
+	closeFile := func(item *filterHeldFile) {
+		if !item.attempted {
+			if err := item.close(); err != nil {
+				t.Error(err)
+			}
+		}
+	}
+	for _, group := range [][]filterHeldFile{work.writers, work.readers} {
+		for i := range group {
+			closeFile(&group[i])
+		}
+	}
+	for _, item := range []*filterHeldFile{&work.catalog, &work.rpz, &work.manualNext, &work.manual, &work.currentCatalog, &work.dirSync, &work.baseSync} {
+		closeFile(item)
+	}
+	if work.dir != nil && !work.dirCloseTried {
+		if err := work.dir.Close(); err != nil {
+			t.Error(err)
+		}
+	}
+	if work.base != nil && !work.baseCloseTried {
+		if err := work.base.Close(); err != nil {
+			t.Error(err)
+		}
+	}
+}
+
+// The fixture policy enrolls a distinct updater image. All other image
+// observations continue through the guarded resolver fixture.
+type refreshQualification struct{ *sequentialStockQualification }
+
+func (q refreshQualification) executableDigest(path string) (string, error) {
+	if path == filterUpdaterPath {
+		return strings.Repeat("d", 64), nil
+	}
+	return q.sequentialStockQualification.executableDigest(path)
+}
+
+// Intercept process creation, transport, metadata and sync. The publisher
+// writes its real request, closes its write ends and consumes the runs
+// produced through the simulated child's inherited descriptors.
+func (c *resolverCycle) connectUpdater(job *filterUpdaterJob, turn refreshTurn, fault string) *filterChannelFixture {
+	t := c.t
+	t.Helper()
+	s := job.root
+	base := c.paths[filterNames()[6]]
+	manual := filepath.Join(c.paths[filterNames()[2]], "filter.manual")
+	job.workCalls = &filterWorkCalls{
+		openBase:   func() (*os.Root, error) { return os.OpenRoot(base) },
+		statBase:   func() (os.FileInfo, error) { return os.Stat(base) },
+		openManual: func() (*os.File, error) { return os.Open(manual) },
+		manualStat: func() (os.FileInfo, error) { return os.Lstat(manual) },
+		facts:      c.owner.currentCalls().facts,
+		sync:       func(*os.File) error { return nil },
+	}
+	channel := &filterChannelFixture{}
+	var writers []*os.File
+	closeWriters := func() {
+		for _, f := range writers {
+			if err := f.Close(); err != nil {
+				t.Error(err)
+			}
+		}
+		writers = nil
+	}
+	t.Cleanup(func() {
+		closeWriters()
+		closeFilterWorkFixture(t, job.work)
+	})
+	channel.consume = func(frame []byte) error {
+		req, err := filtering.ReadWorkerRequest(bytes.NewReader(frame))
+		want := filtering.Binding{Policy: s.policyHash, Incarnation: s.policy.Incarnation, Generation: turn.generation}
+		if err != nil || req.Binding != want || len(req.Sources) != 1 || !slices.Equal(req.Sources, s.policy.Sources) ||
+			len(writers) != filtering.MaxSources || !s.updatingCurrent() {
+			t.Fatal("wrong updater request or reservation", err)
+		}
+		var runs [filtering.MaxSources]io.Writer
+		for i, w := range writers {
+			runs[i] = w
+		}
+		raw := turn.feed
+		if fault == "malformed" {
+			raw = "||unsupported.example^\n"
+		}
+		manifest, err := filtering.Prepare([]filtering.Input{{Source: req.Sources[0].Source, Reader: strings.NewReader(raw)}}, runs)
+		response := filtering.WorkerResponse{Version: 1, Binding: req.Binding, Kind: "Rejected"}
+		if err == nil {
+			response.Kind, response.Manifest = "Compiled", &manifest
+		} else if fault != "malformed" {
+			t.Fatal(err)
+		}
+		if fault == "stale-worker" {
+			response.Binding.Generation--
+		}
+		return filtering.WriteWorkerResponse(&channel.Buffer, response)
+	}
+	calls := c.owner.calls.control.publisherOSCalls
+	calls.pair = func() (publisherDeadlineChannel, *os.File, error) {
+		f, err := os.OpenFile(os.DevNull, os.O_RDWR, 0)
+		return channel, f, err
+	}
+	calls.start = func(path string, args []string, attr *os.ProcAttr) (*os.Process, error) {
+		if path != publisherEntryPath || !slices.Equal(args, []string{publisherEntryPath, "feed-updater"}) ||
+			len(attr.Files) != 4+filtering.MaxSources || attr.Sys == nil || attr.Sys.Credential == nil || attr.Sys.Credential.Uid != s.policy.UpdaterUID ||
+			attr.Sys.Credential.Gid != s.policy.UpdaterGID || len(writers) != 0 || !s.updatingCurrent() {
+			t.Fatal("unexpected updater launch")
+		}
+		for _, f := range attr.Files[4:] {
+			fd, err := syscall.Dup(int(f.Fd()))
+			if err != nil {
+				t.Fatal(err)
+			}
+			writers = append(writers, os.NewFile(uintptr(fd), "fixture-updater"))
+		}
+		return &os.Process{Pid: 321}, nil
+	}
+	calls.wait4 = func(pid int, status *syscall.WaitStatus, _ int, _ *syscall.Rusage) (int, error) {
+		if pid != 321 || len(writers) != filtering.MaxSources {
+			t.Fatal("unexpected updater wait")
+		}
+		closeWriters()
+		*status = 0
+		return pid, nil
+	}
+	job.calls = &calls
+	return channel
+}

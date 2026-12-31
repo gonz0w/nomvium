@@ -1444,3 +1444,12 @@ the first update, a bad reply at any of the seven steps or a change to
 the ledger, new RPZ or configuration stops publication with Pending
 retained. The fixture supplies synthetic process results and replies.
 Actual Unbound behavior, cache contents and DNS answers remain unverified.
+
+The same test now passes two different synthetic feeds through the
+updater job, framed request and response, temporary run files and
+sealed workspace. It checks the published rules after each restart,
+including the retained manual block and exception. Malformed input and
+a stale worker reply leave the prior receipts intact and remove the
+workspace. Control failures retain the runs and sealed artifacts for
+recovery. File metadata, sync, worker launch and transport are simulated.
+The test does not fetch feeds or establish installed updater authority.
