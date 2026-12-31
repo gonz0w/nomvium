@@ -50,6 +50,37 @@ func TestStockRefreshControl(t *testing.T) {
 	}
 }
 
+func TestStockRefreshRetry(t *testing.T) {
+	for _, fault := range []string{"malformed", "stale-worker"} {
+		t.Run(fault, func(t *testing.T) {
+			c := resolverCycleFixtureMode(t, true)
+			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+			defer cancel()
+			first := refreshTurn{"a", "b", "nomvium-rpz-a.\tserial 1\nnomvium-rpz-b.\tserial 2\n", 2, 100, "ads.example\nfirst.example\n"}
+			c.checkRefreshTurn(ctx, first, refreshFault{})
+			settled := c.owner.active.control.root.state
+			rollback := *settled.Previous
+			activePath := filepath.Join(c.paths["/var/unbound/nomvium"], "filter-b.rpz")
+			active, err := os.ReadFile(activePath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			rejected := refreshTurn{"b", "a", "", 3, 86500, "rejected.example\n"}
+			c.checkRefreshTurn(ctx, rejected, refreshFault{name: fault})
+			for _, now := range []uint64{86499, 172899} {
+				c.checkRefreshTurn(ctx, refreshTurn{now: now}, refreshFault{name: "early"})
+			}
+			current := c.owner.active.control.root.state
+			if data, err := os.ReadFile(activePath); err != nil || !bytes.Equal(active, data) ||
+				current.Previous == nil || *current.Previous != rollback || current.acknowledged() != settled.acknowledged() {
+				t.Fatal("lost active policy or rollback after rejection", err)
+			}
+			retry := refreshTurn{"b", "a", "nomvium-rpz-a.\tserial 4\nnomvium-rpz-b.\tserial 2\n", 4, 172900, "second.example\nfeeds.example\n"}
+			c.checkRefreshTurn(ctx, retry, refreshFault{})
+		})
+	}
+}
+
 type refreshFault struct {
 	name string
 	stop int // Inject a control fault at this command, zero for no control fault.
@@ -160,7 +191,17 @@ func (c *resolverCycle) checkRefreshTurn(ctx context.Context, turn refreshTurn, 
 	}
 	control.calls = &helpers
 	c.files.trace = nil
+	before := bytes.Clone(c.files.nodes[filterNames()[8]].data)
 	err = inv.run(ctx)
+	if tc.name == "early" {
+		s.disk.closeLock()
+		if err != ErrUnavailable || job.work != nil || channel.writes != 0 || starts != 0 ||
+			len(c.files.trace) != 0 || c.files.lockHeld || !bytes.Equal(before, c.files.nodes[filterNames()[8]].data) {
+			t.Fatalf("premature retry at %d: err=%v trace=%v", turn.now, err, c.files.trace)
+		}
+		c.checkRefreshRestart(ctx, s)
+		return
+	}
 	if !job.terminal || job.charged != 0 || channel.writes != 1 || channel.closeCount != 1 {
 		t.Fatalf("worker handoff failed: err=%v trace=%v", err, c.files.trace)
 	}
@@ -174,9 +215,11 @@ func (c *resolverCycle) checkRefreshTurn(ctx context.Context, turn refreshTurn, 
 		if err != ErrInput || starts != 0 || control.count != 0 || c.files.lockHeld ||
 			!slices.Equal(c.files.trace, []string{"Updating", "Clean"}) || s.state.Failure != "source-rejected" ||
 			s.state.acknowledged() != prior || !slices.Equal(s.state.Sources, receipts) ||
-			s.state.LastAttempt != turn.now || s.state.LastSuccess != success {
+			s.state.LastAttempt != turn.now || s.state.LastSuccess != success ||
+			s.state.MaxGeneration != turn.generation || s.state.Settlement != proof {
 			t.Fatalf("rejected worker reached publication: err=%v trace=%v", err, c.files.trace)
 		}
+		c.checkRefreshRestart(ctx, s)
 		return
 	}
 	if tc.stop != 0 {
@@ -204,15 +247,13 @@ func (c *resolverCycle) checkRefreshTurn(ctx context.Context, turn refreshTurn, 
 	}
 	if err != nil || starts != len(want) || control.count != starts || control.known() != nil ||
 		!slices.Equal(c.files.trace, []string{"Updating", "Pending", "Clean"}) || c.files.lockHeld ||
+		s.state.LastAttempt != turn.now || s.state.Failure != "" ||
 		s.state.Slot != turn.to || s.state.AckGeneration != turn.generation || s.state.Previous == nil ||
 		*s.state.Previous != prior || s.state.Settlement != publisherDigest(transcript) || s.state.LastSuccess != turn.now ||
 		len(s.state.Sources) != 1 || s.state.Sources[0].SHA256 != publisherDigest([]byte(turn.feed)) || s.state.Sources[0].Bytes != int64(len(turn.feed)) {
 		t.Fatalf("switch to %s: err=%v starts=%d trace=%v", turn.to, err, starts, c.files.trace)
 	}
-	if err := c.owner.restart(ctx, c.owner.requestRestart(), c.stock, c.requests); err != nil ||
-		!sameFilterState(*s.state, *c.owner.active.control.root.state) {
-		t.Fatal("guarded restart lost the settled generation", err)
-	}
+	c.checkRefreshRestart(ctx, s)
 	// The manual block persists, the exception suppresses ads.example,
 	// and neither private names nor the feed host may become triggers.
 	triggers := "first.example CNAME .\nother.example CNAME .\n"
@@ -222,5 +263,15 @@ func (c *resolverCycle) checkRefreshTurn(ctx context.Context, turn refreshTurn, 
 	data, err := os.ReadFile(filepath.Join(c.paths["/var/unbound/nomvium"], "filter-"+turn.to+".rpz"))
 	if err != nil || bytes.Count(data, []byte(" CNAME ")) != 2 || !bytes.HasSuffix(data, []byte(triggers)) {
 		t.Fatalf("unexpected slot %s triggers: %q, %v", turn.to, data, err)
+	}
+}
+
+func (c *resolverCycle) checkRefreshRestart(ctx context.Context, s *filterStore) {
+	c.t.Helper()
+	ledger := bytes.Clone(c.files.nodes[filterNames()[8]].data)
+	if err := c.owner.restart(ctx, c.owner.requestRestart(), c.stock, c.requests); err != nil ||
+		!c.owner.active.loaded || !sameFilterState(*s.state, *c.owner.active.control.root.state) ||
+		!bytes.Equal(ledger, c.files.nodes[filterNames()[8]].data) {
+		c.t.Fatal("guarded restart changed the refresh ledger", err)
 	}
 }

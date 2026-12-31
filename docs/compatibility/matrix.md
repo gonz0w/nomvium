@@ -1453,3 +1453,11 @@ a stale worker reply leave the prior receipts intact and remove the
 workspace. Control failures retain the runs and sealed artifacts for
 recovery. File metadata, sync, worker launch and transport are simulated.
 The test does not fetch feeds or establish installed updater authority.
+
+[Stock refresh retry](../../internal/adminauth/filter_update_control_unix_test.go)
+also starts with a successful feed publication. After malformed input or
+a stale reply, guarded restarts preserve the active RPZ and rollback.
+A backward clock and a retry one second early leave the ledger untouched.
+The next daily attempt skips the rejected generation, switches back to A
+and clears the rejection. These checks use the same intercepted processes
+and synthetic feeds. Native scheduling and DNS responses remain unverified.
