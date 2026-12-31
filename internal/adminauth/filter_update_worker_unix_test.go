@@ -209,6 +209,33 @@ func (c *resolverCycle) connectUpdater(job *filterUpdaterJob, turn refreshTurn, 
 		if pid != 321 || len(writers) != filtering.MaxSources {
 			t.Fatal("unexpected updater wait")
 		}
+		// The reply has already committed to the original run bytes. Model
+		// final writes on the inherited descriptors before the child exits.
+		switch fault {
+		case "short-run", "extra-run", "changed-run", "two-runs":
+			const first = "ads.example.\t0\n"
+			const second = first + "second.example.\t0\n"
+			want := []filtering.RunReceipt{
+				{Bytes: int64(len(first)), SHA256: publisherDigest([]byte(first)), Rows: 1},
+				{Bytes: int64(len(second)), SHA256: publisherDigest([]byte(second)), Rows: 2},
+			}
+			if !slices.Equal(job.manifest.Runs, want) {
+				t.Fatalf("unexpected compacted runs: %+v", job.manifest.Runs)
+			}
+			var err error
+			switch fault {
+			case "short-run":
+				err = writers[1].Truncate(int64(len(first)))
+			case "extra-run":
+				_, err = writers[2].WriteString(first)
+			case "changed-run":
+				// Preserve length, ordering, syntax and source index.
+				_, err = writers[1].WriteAt([]byte("silver"), int64(len(first)))
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
 		closeWriters()
 		*status = 0
 		return pid, nil

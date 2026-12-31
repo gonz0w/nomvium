@@ -1470,3 +1470,13 @@ receipt order preserves the last acknowledged catalog without starting
 resolver control. The next valid pair replaces the prior contributions
 and switches back to A. These synthetic inputs exercise publication and
 restart without testing HTTPS retrieval or native resolver behavior.
+
+The [stock run handoff test](../../internal/adminauth/filter_update_control_unix_test.go)
+uses 250,002 synthetic names to cross the sort boundary before duplicate
+removal. It checks the two compacted run receipts and changes the inherited
+files after the worker reply. Short or undeclared output stops before manual
+input and compiler output open. A same-length replacement reaches compilation
+and fails before publication. Guarded restarts retain the acknowledgement.
+The clean retry publishes the second run's trigger and retains the raw count.
+The fixture intercepts worker exit and resolver commands. This provides no
+native resource or capacity qualification.

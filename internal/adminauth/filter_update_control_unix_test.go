@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -115,6 +116,29 @@ func TestStockRefreshMultiSource(t *testing.T) {
 		[]string{"ads.example\nfeeds.example\n", ":: second.example"}}
 	c.checkRefreshTurn(ctx, retry, refreshFault{})
 	checkCatalog("NVFILTER2\nads.example.\t01\texcept\nfeeds.example.\t01\tprotected\nother.example.\t00\tmanual\nsecond.example.\t02\tfeed\n", 2, 1)
+}
+
+func TestStockRefreshRunHandoff(t *testing.T) {
+	c := resolverCycleFixtureMode(t, true)
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	first := refreshTurn{"a", "b", "nomvium-rpz-a.\tserial 1\nnomvium-rpz-b.\tserial 2\n", 2, 100, []string{"first.example\n"}}
+	c.checkRefreshTurn(ctx, first, refreshFault{})
+
+	// The row bound applies before compaction. The exception straddles the
+	// chunk boundary and only the second run contains the new trigger.
+	raw := strings.Repeat("ads.example\n", 250000) + "ads.example\nsecond.example\n"
+	for i, fault := range []string{"short-run", "extra-run", "changed-run", "two-runs"} {
+		turn := refreshTurn{"b", "a", "nomvium-rpz-a.\tserial 6\nnomvium-rpz-b.\tserial 2\n",
+			3 + uint32(i), 86500 + uint64(i)*86400, []string{raw}}
+		c.checkRefreshTurn(ctx, turn, refreshFault{name: fault})
+	}
+	state := c.owner.active.control.root.state
+	data, err := os.ReadFile(filepath.Join(c.paths[filterNames()[6]], "filter.catalog"))
+	const want = "NVFILTER2\nads.example.\t01\texcept\nother.example.\t00\tmanual\nsecond.example.\t01\tfeed\n"
+	if err != nil || string(data) != want || state.Catalog.SHA256 != publisherDigest(data) || state.Sources[0].Names != 250002 {
+		t.Fatalf("unexpected merged catalog %q or source count %+v: %v", data, state.Sources, err)
+	}
 }
 
 type refreshFault struct {
@@ -248,7 +272,15 @@ func (c *resolverCycle) checkRefreshTurn(ctx context.Context, turn refreshTurn, 
 		}
 	}
 	switch tc.name {
-	case "malformed", "stale-worker", "missing-receipt", "reversed-receipts":
+	case "short-run", "extra-run", "changed-run", "two-runs":
+		compiled := tc.name == "changed-run" || tc.name == "two-runs"
+		if !job.success || !job.work.retired || job.work.manual.attempted != compiled ||
+			job.work.catalog.attempted != compiled || job.work.rpz.attempted != compiled {
+			t.Fatalf("%s: unexpected compiler handoff after worker retirement", tc.name)
+		}
+	}
+	switch tc.name {
+	case "malformed", "stale-worker", "missing-receipt", "reversed-receipts", "short-run", "extra-run", "changed-run":
 		if err != ErrInput || starts != 0 || control.count != 0 || c.files.lockHeld ||
 			!slices.Equal(c.files.trace, []string{"Updating", "Clean"}) || s.state.Failure != "source-rejected" ||
 			s.state.acknowledged() != prior || !slices.Equal(s.state.Sources, receipts) ||
