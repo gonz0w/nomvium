@@ -465,31 +465,6 @@ func TestFilterActualResolverFiles(t *testing.T) {
 				}
 			}
 			n := &filterResolverNative{root: s, settlement: q, calls: calls}
-			cleanupFixture := func(owner *filterResolverNative) {
-				// These are handles on the test's temporary files.
-				for i := range owner.targets {
-					target := &owner.targets[i]
-					if target.root == nil {
-						continue
-					}
-					if !target.created.attempted {
-						if err := target.created.close(); err != nil {
-							t.Error(err)
-						}
-					}
-					if err := target.dir.close(); err != nil {
-						t.Error(err)
-					}
-					if err := target.root.Close(); err != nil {
-						t.Error(err)
-					}
-				}
-				if owner.configRoot != nil {
-					if err := owner.configRoot.Close(); err != nil {
-						t.Error(err)
-					}
-				}
-			}
 			j := &filterJobFixture{store: s}
 			var job filterUpdateIO = j
 			const suffixBytes = 65536
@@ -546,7 +521,7 @@ func TestFilterActualResolverFiles(t *testing.T) {
 					n2 := &filterResolverNative{root: s, settlement: q, calls: calls}
 					e = runFilterRefresh(ctx, s, &filterJobFixture{store: s}, n2, 200000)
 					if e != nil {
-						t.Cleanup(func() { cleanupFixture(n2) })
+						t.Cleanup(func() { cleanupResolverFixture(t, n2) })
 					}
 					backup, readErr := os.ReadFile(armedBackup)
 					if e == nil || s.state.Phase != "Pending" || s.state.AckGeneration != 8 || q.calls != 1 ||
@@ -579,7 +554,7 @@ func TestFilterActualResolverFiles(t *testing.T) {
 				t.Fatalf("partial/uncertain install acknowledged: err=%v phase=%s generation=%d", e, s.state.Phase, s.state.AckGeneration)
 			}
 			if driftCase {
-				t.Cleanup(func() { cleanupFixture(n) })
+				t.Cleanup(func() { cleanupResolverFixture(t, n) })
 				wantCalls := 1
 				if rotationDrift || beforeRotation || midRotation || afterCatalog {
 					wantCalls = 0

@@ -176,6 +176,9 @@ func TestStockFilterInactiveFilePublication(t *testing.T) {
 			}}}
 			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 			defer cancel()
+			if fault != "first" && fault != "prior" {
+				t.Cleanup(func() { cleanupResolverFixture(t, n) })
+			}
 			err := runFilterRefresh(ctx, s, &filterJobFixture{store: s}, n, 100000)
 			if fault == "first" || fault == "prior" {
 				if err != nil || s.state.Slot != "b" || s.state.Previous == nil || s.state.Previous.Slot != "a" || q.calls != 1 {
@@ -197,5 +200,32 @@ func TestStockFilterInactiveFilePublication(t *testing.T) {
 				t.Fatal("active RPZ modified by staging")
 			}
 		})
+	}
+}
+
+func cleanupResolverFixture(t *testing.T, owner *filterResolverNative) {
+	t.Helper()
+	// These are handles on the test's temporary files.
+	for i := range owner.targets {
+		target := &owner.targets[i]
+		if target.root == nil {
+			continue
+		}
+		if !target.created.attempted {
+			if err := target.created.close(); err != nil {
+				t.Error(err)
+			}
+		}
+		if err := target.dir.close(); err != nil {
+			t.Error(err)
+		}
+		if err := target.root.Close(); err != nil {
+			t.Error(err)
+		}
+	}
+	if owner.configRoot != nil {
+		if err := owner.configRoot.Close(); err != nil {
+			t.Error(err)
+		}
 	}
 }
