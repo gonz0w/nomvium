@@ -907,3 +907,101 @@ func TestResolverSeedSurvivesReopen(t *testing.T) {
 		t.Fatal("lost cold seed or changed freshness")
 	}
 }
+
+// Supply the actual seed rules to both the compiler and the file adapter.
+// The ordinary feed fixture uses a different manual exception.
+type seedRefreshJob struct {
+	*filterJobFixture
+	rules []byte
+}
+
+func (j *seedRefreshJob) manual() (io.Reader, error) { return bytes.NewReader(j.rules), nil }
+func (j *seedRefreshJob) artifacts(c filtering.Candidate) (io.Reader, io.Reader, filterManualReader, error) {
+	catalog, rpz, _, err := j.filterJobFixture.artifacts(c)
+	return catalog, rpz, bytes.NewReader(j.rules), err
+}
+
+func TestResolverSeedFirstRefresh(t *testing.T) {
+	c := resolverCycleFixtureMode(t, true)
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	calls := c.owner.currentCalls()
+	files := calls.filterResolverCalls
+	files.statPath = calls.lstat
+	files.sync = func(*os.File) error { return nil }
+	settlement := &stockFileSettlementFixture{}
+	initial := c.owner.active.control.root.state
+	seed := initial.acknowledged()
+	receipts := slices.Clone(initial.Sources)
+	if seed.Generation != 1 || seed.Slot != "a" {
+		t.Fatal("missing guarded seed")
+	}
+	for _, step := range []struct {
+		now   uint64
+		fault string
+		want  error
+	}{
+		{100, "element-rule", ErrInput},
+		{86499, "", ErrUnavailable},
+		{86500, "", nil},
+	} {
+		s, err := openFilterStore(c.files)
+		if err != nil {
+			t.Fatal(step.now, err)
+		}
+		rules, err := os.ReadFile(filepath.Join(c.paths[filterNames()[2]], "filter.manual"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		job := &seedRefreshJob{&filterJobFixture{store: s, fault: step.fault}, rules}
+		native := &filterResolverNative{root: s, settlement: settlement, calls: &files}
+		c.files.trace = nil
+		if err := runFilterRefresh(ctx, s, job, native, step.now); err != step.want {
+			t.Fatalf("at %d got %v, want %v, ledger %v", step.now, err, step.want, c.files.trace)
+		}
+		switch step.want {
+		case ErrUnavailable:
+			s.disk.closeLock()
+			if len(job.trace) != 0 || len(c.files.trace) != 0 {
+				t.Fatal("early retry performed work")
+			}
+		case ErrInput:
+			if !slices.Equal(c.files.trace, []string{"Updating", "Clean"}) || job.closed != 1 {
+				t.Fatal("source rejection did not retire cleanly")
+			}
+		case nil:
+			if !slices.Equal(c.files.trace, []string{"Updating", "Pending", "Clean"}) || job.closed != 1 {
+				t.Fatal("missing publication transition")
+			}
+		}
+		if c.files.lockHeld {
+			t.Fatal("writer retained after known outcome")
+		}
+		ledger := bytes.Clone(c.files.nodes[filterNames()[8]].data)
+		if err := c.owner.restart(ctx, c.owner.requestRestart(), c.stock, c.requests); err != nil {
+			t.Fatal("guarded restart", step.now, err)
+		}
+		state := c.owner.active.control.root.state
+		if !c.owner.active.loaded || !bytes.Equal(ledger, c.files.nodes[filterNames()[8]].data) ||
+			state.Phase != "Clean" || state.AckManual != seed.Manual {
+			t.Fatal("restart changed the acknowledgement or manual policy")
+		}
+		if step.want != nil {
+			if state.acknowledged() != seed || !slices.Equal(state.Sources, receipts) || state.Previous != nil || state.MaxGeneration != 2 ||
+				state.LastAttempt != 100 || state.LastSuccess != 0 || state.Failure != "source-rejected" || settlement.calls != 0 {
+				t.Fatal("lost seed or claimed freshness before first successful refresh")
+			}
+		} else if state.AckGeneration != 3 || state.Slot != "b" || state.Previous == nil || *state.Previous != seed ||
+			state.LastAttempt != step.now || state.LastSuccess != step.now || state.Failure != "" ||
+			!slices.Equal(state.Sources, job.manifest.Sources) || settlement.calls != 1 {
+			t.Fatal("wrong refreshed policy, provenance or rollback generation")
+		}
+	}
+	// The new feed adds two triggers alongside the seed's manual block.
+	// Neither the private name nor the enrolled feed host may become a trigger.
+	rpz, err := os.ReadFile(filepath.Join(c.paths["/var/unbound/nomvium"], "filter-b.rpz"))
+	want := "alias.ads.example CNAME .\nother.example CNAME .\ntarget.ads.example CNAME .\n"
+	if err != nil || bytes.Count(rpz, []byte(" CNAME ")) != 3 || !bytes.HasSuffix(rpz, []byte(want)) {
+		t.Fatalf("unexpected refreshed triggers: %q, %v", rpz, err)
+	}
+}
