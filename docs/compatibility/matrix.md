@@ -1429,3 +1429,10 @@ loads from slot B and the seed remains in A. The test uses temporary
 policy files, a simulated ledger and clock inputs, and intercepted process,
 sync and settlement calls. It exercises no live download, scheduler or
 native resolver.
+
+`TestResolverInterruptedSeedRefresh` covers four interruptions after
+Pending in the same fixture. Even when slot B has been installed, the
+ledger still acknowledges the seed in A. After simulated publisher exit,
+cold startup refuses and restart leaves the original child alone. The
+test checks the retained RPZ and ledger bytes. It does not establish
+which policy answers DNS queries or prove durability across a power loss.

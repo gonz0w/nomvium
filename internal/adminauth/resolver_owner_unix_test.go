@@ -921,6 +921,21 @@ func (j *seedRefreshJob) artifacts(c filtering.Candidate) (io.Reader, io.Reader,
 	return catalog, rpz, bytes.NewReader(j.rules), err
 }
 
+func (c *resolverCycle) seedRefreshJob(fault string) (*filterStore, *seedRefreshJob) {
+	t := c.t
+	t.Helper()
+	s, err := openFilterStore(c.files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rules, err := os.ReadFile(filepath.Join(c.paths[filterNames()[2]], "filter.manual"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	job := &seedRefreshJob{&filterJobFixture{store: s, fault: fault}, rules}
+	return s, job
+}
+
 func TestResolverSeedFirstRefresh(t *testing.T) {
 	c := resolverCycleFixtureMode(t, true)
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
@@ -945,15 +960,7 @@ func TestResolverSeedFirstRefresh(t *testing.T) {
 		{86499, "", ErrUnavailable},
 		{86500, "", nil},
 	} {
-		s, err := openFilterStore(c.files)
-		if err != nil {
-			t.Fatal(step.now, err)
-		}
-		rules, err := os.ReadFile(filepath.Join(c.paths[filterNames()[2]], "filter.manual"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		job := &seedRefreshJob{&filterJobFixture{store: s, fault: step.fault}, rules}
+		s, job := c.seedRefreshJob(step.fault)
 		native := &filterResolverNative{root: s, settlement: settlement, calls: &files}
 		c.files.trace = nil
 		if err := runFilterRefresh(ctx, s, job, native, step.now); err != step.want {
@@ -1003,5 +1010,103 @@ func TestResolverSeedFirstRefresh(t *testing.T) {
 	want := "alias.ads.example CNAME .\nother.example CNAME .\ntarget.ads.example CNAME .\n"
 	if err != nil || bytes.Count(rpz, []byte(" CNAME ")) != 3 || !bytes.HasSuffix(rpz, []byte(want)) {
 		t.Fatalf("unexpected refreshed triggers: %q, %v", rpz, err)
+	}
+}
+
+// Unlike malformed input, interruption after Pending cannot restore Clean.
+// Keep the same temporary policy files even when simulating publisher exit.
+func TestResolverInterruptedSeedRefresh(t *testing.T) {
+	for _, tc := range []struct {
+		name                string
+		settlements, closes int
+	}{
+		{"stage-sync", 0, 0},
+		{"settlement", 1, 0},
+		{"cleanup", 1, 1},
+		{"clean-readback", 1, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := resolverCycleFixtureMode(t, true)
+			o, old := c.owner, c.owner.active
+			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+			defer cancel()
+			s, job := c.seedRefreshJob("")
+			seed, writer := s.state.acknowledged(), s.disk.held[7]
+			calls := o.currentCalls().filterResolverCalls
+			calls.statPath = o.currentCalls().lstat
+			calls.sync = func(f *os.File) error {
+				if tc.name == "stage-sync" && filepath.Base(f.Name()) == "filter-b.rpz.next" {
+					return ErrUnavailable
+				}
+				return nil
+			}
+			settlement := &stockFileSettlementFixture{fail: tc.name == "settlement"}
+			native := &filterResolverNative{root: s, settlement: settlement, calls: &calls}
+			switch tc.name {
+			case "stage-sync", "settlement":
+				t.Cleanup(func() { cleanupResolverFixture(t, native) })
+			case "cleanup":
+				job.fault = "close"
+			case "clean-readback":
+				c.files.faultPhase, c.files.fault = "Clean", "stage-read"
+			}
+			c.files.trace = nil
+			err := runFilterRefresh(ctx, s, job, native, 100)
+			if err != ErrUnavailable || settlement.calls != tc.settlements || job.closed != tc.closes ||
+				!c.files.lockHeld || s.disk.held[7] != writer || c.files.lockFD != writer || s.ready() {
+				t.Fatalf("err=%v settlements=%d closes=%d locked=%t", err, settlement.calls, job.closed, c.files.lockHeld)
+			}
+			ledger := bytes.Clone(c.files.nodes[filterNames()[8]].data)
+			var pending filterState
+			if json.Unmarshal(ledger, &pending) != nil || pending.Phase != "Pending" || pending.Pending == nil ||
+				pending.Pending.Generation != 2 || pending.Pending.Slot != "b" || pending.acknowledged() != seed ||
+				pending.LastAttempt != 100 || pending.LastSuccess != 0 || !sameFilterState(pending, *s.state) {
+				t.Fatal("lost Pending candidate or advanced the seed acknowledgement")
+			}
+			name := "filter-b.rpz"
+			if tc.name == "stage-sync" {
+				name += ".next"
+			}
+			path := filepath.Join(c.paths["/var/unbound/nomvium"], name)
+			checkFiles := func() {
+				t.Helper()
+				data, err := os.ReadFile(path)
+				if err != nil || publisherDigest(data) != pending.Pending.RPZ.SHA256 ||
+					!bytes.Equal(ledger, c.files.nodes[filterNames()[8]].data) {
+					t.Fatal("candidate or Pending evidence changed", err)
+				}
+			}
+			checkFiles()
+			stage := c.files.nodes[filterNext]
+			if (stage != nil) != (tc.name == "clean-readback") {
+				t.Fatal("unexpected final ledger stage")
+			}
+			var staged []byte
+			if stage != nil {
+				staged = bytes.Clone(stage.data)
+				var clean filterState
+				if json.Unmarshal(staged, &clean) != nil || !pending.acceptsCompletion(clean) {
+					t.Fatal("missing proposed Clean completion")
+				}
+			}
+			// Only the in-memory descriptor table disappears at process exit.
+			// Do not call the product's unlock path or grant recovery authority.
+			after := &filterFilesFixture{nodes: c.files.nodes, fd: make(map[int]*filterNode), next: c.files.next}
+			c.filesSource = after
+			opening := o.openStartupStore()
+			if (opening.err != nil) != (stage != nil) || opening.prepareStartup(o.currentCalls()) == nil ||
+				opening.current != nil || opening.seed != nil || !opening.reject() {
+				t.Fatal("cold startup did not refuse unresolved publication cleanly", opening.err)
+			}
+			if err := o.restart(ctx, o.requestRestart(), c.stock, c.requests); err != ErrUnavailable ||
+				o.active != old || !old.loaded || old.frozen || o.uncertain || c.starts != 1 || c.stops != 0 || c.helpers != 9 {
+				t.Fatal("restart disturbed the original resolver", err)
+			}
+			if len(after.trace) != 0 || len(after.fd) != 0 || after.lockHeld || after.nodes[filterNext] != stage ||
+				stage != nil && !bytes.Equal(stage.data, staged) {
+				t.Fatal("refusal wrote a ledger, discarded staging or leaked a descriptor")
+			}
+			checkFiles()
+		})
 	}
 }
