@@ -10,7 +10,7 @@ import unittest
 
 HERE = Path(__file__).resolve().parents[1]
 POLICY = """runner = "tools/run_retained.py"
-keep = 3
+keep = 2
 budget_bytes = 16000000
 peak_bytes = 1000000
 reserve_bytes = 1000000
@@ -52,16 +52,82 @@ class RunnerTests(unittest.TestCase):
         self.assertNotIn("private-argument", ledger.read_text())
         return json.loads(ledger.read_bytes())["state"]["reports"]
 
+    def legacy(self, suite="reader"):
+        # Construct a real v1 ledger with the old limits and a prior retirement.
+        setup = """
+import os, tomllib
+import run_retained as runner
+import retention as rt
+group = dict(suite="reader", platform=os.uname().sysname, arch=os.uname().machine,
+             command="nomvium/reader")
+policy = tomllib.loads(open("retention.toml").read())
+policy.pop("runner")
+policy["keep"] = 3
+store = runner.prepare(group, policy)
+group["suite"] = %r
+for code in (17, 0, 0, 0, 0, 0, -15):
+    def execute(log, scratch):
+        log.write(b"diagnostic")
+        return code
+    result = rt.run(store, execute, source="fixture", policy=policy, **group)
+    if code == 0 and len(rt.inspect(store)["reports"]) == 2:
+        rt.set_hold(store, result["id"], True, "investigation")
+rt.retire(store, rt.inspect(store)["plan"])
+""" % suite
+        subprocess.run([sys.executable, "-B", "-c", "import sys; sys.path.insert(0,'tools')\n" + setup],
+                       cwd=self.root, env=self.options["env"], check=True, timeout=10)
+        return self.reports(suite)
+
+    def migrate(self, status=0):
+        p = subprocess.run([sys.executable, "-B", str(self.script), "--migrate", "reader"],
+                           timeout=10, **self.options)
+        self.assertEqual(p.returncode, status, p.stderr)
+        if status == 0:
+            return json.loads(p.stderr.removeprefix(b"retention "))
+
+    def test_explicit_migration_preserves_receipts_holds_and_window(self):
+        rows = self.legacy()
+        self.check("open('started','w').close()", 125)
+        self.assertFalse((self.base / "started").exists())
+        receipt = self.migrate()
+        self.assertEqual((receipt["previous_keep"], receipt["keep"]), (3, 2))
+        self.assertEqual(receipt["retired"], [rows[3]["id"]])
+        rows[3]["retired"] = True
+        self.assertEqual(self.reports(), rows)
+        self.assertEqual(self.migrate()["retired"], [])
+        self.check()
+        self.assertEqual([i for i, row in enumerate(self.reports()) if row["retired"]], [2, 3, 4])
+        for i in (0, 1, 6):
+            self.assertEqual((self.store / (rows[i]["id"] + ".log")).read_bytes(), b"diagnostic")
+
+    def test_migration_rejects_foreign_suite(self):
+        rows = self.legacy("writer")
+        self.migrate(125)
+        self.assertEqual(self.reports("writer"), rows)
+
+    def test_migration_refuses_drift_before_rebinding(self):
+        rows = self.legacy()
+        ledger = self.store / "cycles.json"
+        before = ledger.read_bytes()
+        self.policy.write_text(POLICY.replace("16000000", "17000000"))
+        self.migrate(125)
+        self.assertEqual(ledger.read_bytes(), before)
+        self.policy.write_text(POLICY)
+        (self.store / (rows[0]["id"] + ".log")).write_bytes(b"DIAGNOSTIC")
+        self.migrate(125)
+        self.assertEqual(ledger.read_bytes(), before)
+        self.assertTrue((self.store / (rows[3]["id"] + ".log")).exists())
+
     def test_window_holds_and_cleanup(self):
         p = self.check("import os,sys; print(os.environ['FIXTURE']); "
                        "print('problem', file=sys.stderr); sys.exit(17)", 17)
         self.assertEqual(p.stdout, b"value\n")
         self.assertEqual(p.stderr, b"problem\n")
         self.check(group="writer")
-        for _ in range(4):
+        for _ in range(3):
             p = self.check()
         rows = self.reports()
-        self.assertEqual(len(rows), 5)
+        self.assertEqual(len(rows), 4)
         self.assertEqual([i for i, r in enumerate(rows) if r["retired"]], [1])
         self.assertEqual([r["exit_code"] for r in rows if r["hold"]], [17])
         self.assertIn(rows[1]["id"].encode(), p.stderr)
@@ -74,14 +140,14 @@ class RunnerTests(unittest.TestCase):
 
     def test_capacity_and_binding_stop_before_child(self):
         for policy in (POLICY.replace("16000000", "1000000"),
-                       POLICY.replace("keep = 3", "keep = 2"),
+                       POLICY.replace("keep = 2", "keep = 3"),
                        POLICY.replace("run_retained.py", "other.py")):
             self.policy.write_text(policy)
             self.check("open('started','w').close()", 125)
             self.assertFalse((self.base / "started").exists())
 
     def test_interrupt_does_not_evict_or_leave_writer(self):
-        for _ in range(3):
+        for _ in range(2):
             self.check()
         code = "import os,time; print(os.getpid(),flush=True); time.sleep(30)"
         with subprocess.Popen(self.command(code), **self.options) as p:
@@ -105,11 +171,11 @@ class RunnerTests(unittest.TestCase):
         self.check("raise SystemExit(130)", 130)
         rows = self.reports()
         self.assertEqual([r["result"] for r in rows if r["hold"]], ["interrupted"] * 2)
-        self.assertEqual(len(list(self.store.iterdir())), 6)
+        self.assertEqual(len(list(self.store.iterdir())), 5)
         self.assertFalse(any(r["retired"] for r in rows))
 
     def test_changed_log_stops_retirement(self):
-        for _ in range(3):
+        for _ in range(2):
             self.check()
         first = self.reports()[0]["id"]
         log = self.store / (first + ".log")
@@ -151,7 +217,7 @@ class RunnerTests(unittest.TestCase):
         second = self.base / "second"
         shutil.copytree(self.root, second)
         self.script = second / "tools" / self.script.name
-        for _ in range(4):
+        for _ in range(3):
             self.check()
         rows = self.reports()
         self.assertEqual([r["id"] for r in rows if r["hold"]], [first])

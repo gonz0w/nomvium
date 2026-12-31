@@ -56,13 +56,34 @@ and existing evidence under their own policies. The reviewed source of
 [BSD license](../../.agent-temper/LICENSE). The [local adapter](../../tools/run_retained.py)
 uses the existing storage guard and [limits](../../retention.toml).
 
-For each suite, host OS and architecture, retain the last three completed
+For each suite, host OS and architecture, retain the last two completed
 passes or failures in the user's private `$HOME/.temper-test-logs-v1` project
 store across checkouts. Use a persistent home outside Git. Each store retains
 a compact `cycles.json` ledger. It holds failures and interruptions.
 An interruption does not advance the window. Only newly managed, verified,
 unheld expired logs may retire automatically after a fresh matching preview.
 Record the retired IDs and storage measurements printed to stderr.
+
+### Transition from three cycles
+
+The owner's 2026-12-31 workspace policy sets a two-cycle window. After review,
+finish active runs and coordinate all checkouts sharing the store. Inspect
+the compact reports, preserve useful diagnostics and confirm holds first.
+For each existing suite on its original host OS and architecture, run
+`python3 -B tools/run_retained.py --migrate SUITE` with its exact Make suite
+name (for example, `python-tools`). New suites start at two automatically.
+Ordinary runs refuse a mismatched policy before starting the child.
+
+Migration checks the private store, identity, checksums and unchanged byte
+limits under lock. It saves the policy without dropping reports or hold
+decisions, then uses a matching retirement plan for expired unheld logs.
+Keep the printed receipt. A clean retry at two rechecks the current ledger.
+On drift, contention or partial deletion, stop and reconcile before retrying.
+Older three-cycle runners will refuse the changed store. Keep the compatible
+runner when rolling back other code. Retired detail cannot be reconstructed
+from the ledger. Never reset the store or switch homes to evade a refusal.
+
+### Protection and limits
 
 Use only approved diagnostics. Do not share raw logs. Keep commands and exact
 source changes with the review evidence. HEAD identifies the checkout base.
