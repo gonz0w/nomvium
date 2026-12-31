@@ -1077,36 +1077,51 @@ func TestResolverInterruptedSeedRefresh(t *testing.T) {
 				}
 			}
 			checkFiles()
-			stage := c.files.nodes[filterNext]
-			if (stage != nil) != (tc.name == "clean-readback") {
-				t.Fatal("unexpected final ledger stage")
+			if o.active != old || c.starts != 1 || c.stops != 0 || c.helpers != 9 {
+				t.Fatal("interruption disturbed the original resolver")
 			}
-			var staged []byte
-			if stage != nil {
-				staged = bytes.Clone(stage.data)
-				var clean filterState
-				if json.Unmarshal(staged, &clean) != nil || !pending.acceptsCompletion(clean) {
-					t.Fatal("missing proposed Clean completion")
-				}
-			}
-			// Only the in-memory descriptor table disappears at process exit.
-			// Do not call the product's unlock path or grant recovery authority.
-			after := &filterFilesFixture{nodes: c.files.nodes, fd: make(map[int]*filterNode), next: c.files.next}
-			c.filesSource = after
-			opening := o.openStartupStore()
-			if (opening.err != nil) != (stage != nil) || opening.prepareStartup(o.currentCalls()) == nil ||
-				opening.current != nil || opening.seed != nil || !opening.reject() {
-				t.Fatal("cold startup did not refuse unresolved publication cleanly", opening.err)
-			}
-			if err := o.restart(ctx, o.requestRestart(), c.stock, c.requests); err != ErrUnavailable ||
-				o.active != old || !old.loaded || old.frozen || o.uncertain || c.starts != 1 || c.stops != 0 || c.helpers != 9 {
-				t.Fatal("restart disturbed the original resolver", err)
-			}
-			if len(after.trace) != 0 || len(after.fd) != 0 || after.lockHeld || after.nodes[filterNext] != stage ||
-				stage != nil && !bytes.Equal(stage.data, staged) {
-				t.Fatal("refusal wrote a ledger, discarded staging or leaked a descriptor")
-			}
+			c.checkPendingRestart(ctx, pending, tc.name == "clean-readback")
 			checkFiles()
 		})
+	}
+}
+
+func (c *resolverCycle) checkPendingRestart(ctx context.Context, pending filterState, wantStage bool) {
+	t := c.t
+	t.Helper()
+	o, old := c.owner, c.owner.active
+	starts, stops, helpers := c.starts, c.stops, c.helpers
+	ledger := bytes.Clone(c.files.nodes[filterNames()[8]].data)
+	stage := c.files.nodes[filterNext]
+	if (stage != nil) != wantStage {
+		t.Fatal("unexpected final ledger stage")
+	}
+	var staged []byte
+	if stage != nil {
+		staged = bytes.Clone(stage.data)
+		var clean filterState
+		if json.Unmarshal(staged, &clean) != nil || !pending.acceptsCompletion(clean) {
+			t.Fatal("missing proposed Clean completion")
+		}
+	}
+	// Only the in-memory descriptor table disappears at process exit.
+	// Do not call the product's unlock path or grant recovery authority.
+	after := &filterFilesFixture{nodes: c.files.nodes, fd: make(map[int]*filterNode), next: c.files.next}
+	c.filesSource = after
+	opening := o.openStartupStore()
+	if (opening.err != nil) != (stage != nil) || opening.prepareStartup(o.currentCalls()) == nil ||
+		opening.current != nil || opening.seed != nil || !opening.reject() {
+		t.Fatal("cold startup did not refuse unresolved publication cleanly", opening.err)
+	}
+	if err := o.restart(ctx, o.requestRestart(), c.stock, c.requests); err != ErrUnavailable ||
+		o.active != old || !old.loaded || old.frozen || o.uncertain || c.starts != starts || c.stops != stops || c.helpers != helpers {
+		t.Fatal("restart disturbed the original resolver", err)
+	}
+	if len(after.trace) != 0 || len(after.fd) != 0 || after.lockHeld || after.nodes[filterNext] != stage ||
+		stage != nil && !bytes.Equal(stage.data, staged) {
+		t.Fatal("refusal wrote a ledger, discarded staging or leaked a descriptor")
+	}
+	if !bytes.Equal(ledger, after.nodes[filterNames()[8]].data) {
+		t.Fatal("restart refusal changed Pending")
 	}
 }

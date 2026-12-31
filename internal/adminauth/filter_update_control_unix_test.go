@@ -53,6 +53,27 @@ func TestStockRefreshControl(t *testing.T) {
 	}
 }
 
+func TestStockRefreshInterruptedReturn(t *testing.T) {
+	for _, fault := range []refreshFault{
+		{"disable-standby", 1}, {"reload", 2}, {"stale-serial", 3}, {"enable", 4},
+		{"disable-active", 5}, {"requests", 6}, {"cache", 7}, {"clean-readback", 0},
+	} {
+		t.Run(fault.name, func(t *testing.T) {
+			c := resolverCycleFixtureMode(t, true)
+			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+			defer cancel()
+			first := refreshTurn{"a", "b", "nomvium-rpz-a.\tserial 1\nnomvium-rpz-b.\tserial 2\n", 2, 100, []string{"first.example\n"}}
+			c.checkRefreshTurn(ctx, first, refreshFault{})
+			old := c.owner.active
+			back := refreshTurn{"b", "a", "nomvium-rpz-a.\tserial 3\nnomvium-rpz-b.\tserial 2\n", 3, 86500, []string{"second.example\n"}}
+			c.checkRefreshTurn(ctx, back, fault)
+			if c.owner.active != old || c.starts != 2 || c.stops != 1 || c.helpers != 18 {
+				t.Fatal("interruption disturbed the loaded B lifetime")
+			}
+		})
+	}
+}
+
 func TestStockRefreshRetry(t *testing.T) {
 	for _, fault := range []string{"malformed", "stale-worker"} {
 		t.Run(fault, func(t *testing.T) {
@@ -230,6 +251,9 @@ func (c *resolverCycle) checkRefreshTurn(ctx context.Context, turn refreshTurn, 
 			switch tc.name {
 			case "stale-serial":
 				reply = "nomvium-rpz-a.\tserial 2\nnomvium-rpz-b.\tserial 1\n"
+				if turn.to == "a" {
+					reply = "nomvium-rpz-a.\tserial 1\nnomvium-rpz-b.\tserial 2\n"
+				}
 			case "ledger-after-serial":
 				c.files.nodes[filterNames()[8]].facts.inode++
 			case "slot-after-enable":
@@ -251,6 +275,9 @@ func (c *resolverCycle) checkRefreshTurn(ctx context.Context, turn refreshTurn, 
 	}
 	control.calls = &helpers
 	c.files.trace = nil
+	if tc.name == "clean-readback" {
+		c.files.faultPhase, c.files.fault = "Clean", "stage-read"
+	}
 	before := bytes.Clone(c.files.nodes[filterNames()[8]].data)
 	err = inv.run(ctx)
 	if tc.name == "early" {
@@ -291,19 +318,51 @@ func (c *resolverCycle) checkRefreshTurn(ctx context.Context, turn refreshTurn, 
 		c.checkRefreshRestart(ctx, s)
 		return
 	}
-	if tc.stop != 0 {
-		t.Cleanup(func() { cleanupResolverFixture(t, native) })
+	staged := tc.name == "clean-readback"
+	if tc.stop != 0 || staged {
+		commands := tc.stop
+		trace := []string{"Updating", "Pending"}
+		if staged {
+			commands = len(want)
+			trace = append(trace, "Clean")
+		} else {
+			t.Cleanup(func() { cleanupResolverFixture(t, native) })
+		}
 		var durable filterState
-		if err != ErrUnavailable || starts != tc.stop || control.count != starts ||
-			!slices.Equal(c.files.trace, []string{"Updating", "Pending"}) || !c.files.lockHeld ||
+		if err != ErrUnavailable || starts != commands || control.count != starts ||
+			!slices.Equal(c.files.trace, trace) || !c.files.lockHeld ||
 			c.files.lockFD != writer || s.disk.held[7] != writer ||
 			json.Unmarshal(c.files.nodes[filterNames()[8]].data, &durable) != nil || !sameFilterState(durable, *s.state) ||
 			s.state.Phase != "Pending" || s.state.acknowledged() != prior || s.state.Settlement != proof ||
 			s.state.LastSuccess != success || !slices.Equal(s.state.Sources, receipts) ||
-			job.closed || job.work.closed || job.work.guard() != nil || !job.work.stableRuns() {
+			durable.Pending == nil || durable.Manifest == nil || durable.LastAttempt != turn.now ||
+			durable.Pending.Generation != turn.generation || durable.Pending.Slot != turn.to {
 			t.Fatalf("failed control advanced publication: err=%v starts=%d trace=%v", err, starts, c.files.trace)
 		}
-		if _, err := job.work.stageEntries(); err != nil || durable.Pending == nil {
+		if turn.to == "a" {
+			c.checkPendingRestart(ctx, durable, staged)
+			db, manual, rpz := c.paths[filterNames()[6]], c.paths[filterNames()[2]], c.paths["/var/unbound/nomvium"]
+			for path, digest := range map[string]string{
+				filepath.Join(db, "filter.catalog"):             durable.Pending.Catalog.SHA256,
+				filepath.Join(db, "filter.catalog.previous"):    prior.Catalog.SHA256,
+				filepath.Join(manual, "filter.manual"):          durable.Manual,
+				filepath.Join(manual, "filter.manual.previous"): prior.Manual,
+				filepath.Join(rpz, "filter-a.rpz"):              durable.Pending.RPZ.SHA256,
+				filepath.Join(rpz, "filter-b.rpz"):              prior.RPZ.SHA256,
+			} {
+				data, err := os.ReadFile(path)
+				if err != nil || publisherDigest(data) != digest {
+					t.Fatal("lost candidate or rollback file", path, err)
+				}
+			}
+		}
+		if staged {
+			return
+		}
+		if job.closed || job.work.closed || job.work.guard() != nil || !job.work.stableRuns() {
+			t.Fatal("lost pending workspace or runs")
+		}
+		if _, err := job.work.stageEntries(); err != nil {
 			t.Fatal("lost pending workspace", err)
 		}
 		for name, digest := range map[string]string{"catalog": durable.Pending.Catalog.SHA256, "rpz": durable.Pending.RPZ.SHA256} {
