@@ -1412,5 +1412,11 @@ and the subsequent readiness and endpoint changes remain unqualified.
 **failed** on two fresh OpenBSD 8.0 amd64 installations. Four of six
 crash recoveries and four cold returns preceded the paired deadline.
 The last post-relink observation and third round were incomplete.
-Query 21,061 timed out during cleanup. The timing and client shutdown
-correction remains portable only. Cross-host availability is unqualified.
+Query 21,061 timed out during cleanup.
+
+[Cross-host run at 9077ba8](../testing/filter80.md#cross-host-result-at-9077ba8)
+**passed the bounded lab procedure** on two fresh OpenBSD 8.0 amd64
+guests. All 22,083 single-attempt UDP queries and 78 direct checks passed
+across six resolver crashes and four rolling reboots. Both guests shared
+one Mac and one front end. The earlier timeout on query 5,063 remains
+unexplained. Connected bootstrap and deployed availability remain open.

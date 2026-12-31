@@ -1866,5 +1866,47 @@ Require the complete original three rounds, six active crashes, four
 rolling reboots and 26 ordered direct triples in one run. Retain the
 two-second timeout and completion-gap limit, including the observation
 edges. Any miss, deadline, missing join, missing receipt or incomplete
-ledger fails. Prior runs confer no credit. This correction has portable
-coverage only and grants no new native attempt.
+ledger fails. Prior runs confer no credit. The timing change alone grants
+no new native attempt.
+
+### Cross-host result at 9077ba8
+
+On 2026-12-30 two fresh OpenBSD 8.0 amd64 installations on one Mac
+completed all three rounds in a single attempt. The signed candidate
+`9077ba891a353710cb97c07a9051259c5ad607da` used base
+`bebe2ea97732c413de168420254c52918ee319ad`. The [#396](https://github.com/gonz0w/nomvium/pull/396)
+squash `ac5b48e` has the same tree, `edbb49ecff360dee7e02c612894206253d21387a`.
+
+The client received 22,083 correct single-attempt UDP replies over
+1,565.602 seconds. P served 12,973 and S served 9,110. The largest
+completion gap was 811,178,291 ns against the two-second limit. All
+78 direct checks passed. Each count below includes only complete
+blocked, excepted and private query triples on the surviving guest.
+
+| Round | P resolver down | S resolver down | P guest fully stopped | S guest fully stopped |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 25 | 25 | 48 | 47 |
+| 2 | 25 | 26 | 48 | 47 |
+| 3 | 25 | 25 | No reboot planned | No reboot planned |
+
+Independent review replayed all six boot chains. The client joined
+before final shutdown. All ten guest lifetimes closed and all 26 tracked
+processes were absent. The one-use attempt and temporary storage allowance
+ended. Both earlier failures remain on record. The cause of the timeout
+on query 5,063 is still unknown.
+
+For offline verification, check the 44 file hashes in the retained
+campaign receipt. Pass the decoded query and event rows and the route
+lines after the endpoint header to `crosshost_witness.replay` in
+`queries, routes, events` order. Compare every returned field with the
+report. Validate the direct replies separately starting at index 60,000.
+
+| Retained local file | SHA-256 |
+| --- | --- |
+| campaign-receipt.json | `42d2496d5a8b727e21aef8385ec3e24deca5a49d4f436173a10a182d7d6b9d31` |
+| report.json | `0138f75f44b90071139e67c66c4a8c4ca3ba885607b4f08a85d1d570b0911f37` |
+
+The two guests shared one lab front end and one physical host. These
+samples cover synthetic policy responses during individual failures.
+Connected bootstrap, loss of the front end or physical host, daily feed
+updates and deployed availability remain unqualified.
