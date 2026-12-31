@@ -47,63 +47,6 @@ func (q *filterQualificationFixture) executableDigest(path string) (string, erro
 }
 func (q *filterQualificationFixture) manualAdmission(*filterStore, *os.File) error { return nil }
 
-type filterChannelFixture struct {
-	bytes.Buffer
-	consume     func([]byte) error
-	onDeadline  func()
-	beforeRead  func() error
-	beforeWrite func() error
-	deadline    time.Time
-	closeCount  int
-	writes      int
-	fault       string
-}
-
-func (c *filterChannelFixture) Write(b []byte) (int, error) {
-	c.writes++
-	if c.beforeWrite != nil {
-		if e := c.beforeWrite(); e != nil {
-			return 0, e
-		}
-	}
-	if e := c.consume(b); e != nil {
-		return 0, e
-	}
-	return len(b), nil
-}
-func (c *filterChannelFixture) Read(b []byte) (int, error) {
-	if c.beforeRead != nil {
-		if e := c.beforeRead(); e != nil {
-			return 0, e
-		}
-	}
-	n, err := c.Buffer.Read(b)
-	if c.fault == "reply-error" && n > 0 && c.Buffer.Len() == 0 {
-		return n, os.ErrDeadlineExceeded
-	}
-	return n, err
-}
-func (c *filterChannelFixture) Close() error {
-	c.closeCount++
-	if c.closeCount != 1 {
-		panic("repeated privatechannel close")
-	}
-	if c.fault == "close" || c.fault == "setup-cancel-close" {
-		return ErrUnavailable
-	}
-	return nil
-}
-func (c *filterChannelFixture) SetDeadline(t time.Time) error {
-	if t.IsZero() {
-		return ErrInput
-	}
-	c.deadline = t
-	if c.onDeadline != nil {
-		c.onDeadline()
-	}
-	return nil
-}
-
 func changeFilterWorkspace(t *testing.T, base, change string) {
 	t.Helper()
 	dir := filepath.Join(base, "work-8")

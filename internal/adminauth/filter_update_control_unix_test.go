@@ -4,6 +4,7 @@
 package adminauth
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"os"
@@ -19,6 +20,8 @@ import (
 func TestStockRefreshControl(t *testing.T) {
 	for _, tc := range []refreshFault{
 		{"both-directions", 0},
+		{"malformed", 0},
+		{"stale-worker", 0},
 		{"disable-standby", 1},
 		{"reload", 2},
 		{"stale-serial", 3},
@@ -35,11 +38,11 @@ func TestStockRefreshControl(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 			defer cancel()
 			for _, turn := range []refreshTurn{
-				{"a", "b", "nomvium-rpz-a.\tserial 1\nnomvium-rpz-b.\tserial 2\n", 2, 100},
-				{"b", "a", "nomvium-rpz-a.\tserial 3\nnomvium-rpz-b.\tserial 2\n", 3, 86500},
+				{"a", "b", "nomvium-rpz-a.\tserial 1\nnomvium-rpz-b.\tserial 2\n", 2, 100, "ads.example\nfirst.example\nx.home.arpa\n"},
+				{"b", "a", "nomvium-rpz-a.\tserial 3\nnomvium-rpz-b.\tserial 2\n", 3, 86500, "ads.example\nsecond.example\nfeeds.example\n"},
 			} {
 				c.checkRefreshTurn(ctx, turn, tc)
-				if tc.stop != 0 {
+				if tc.name != "both-directions" {
 					break
 				}
 			}
@@ -49,23 +52,29 @@ func TestStockRefreshControl(t *testing.T) {
 
 type refreshFault struct {
 	name string
-	stop int // Number of commands permitted before refusal, zero for success.
+	stop int // Inject a control fault at this command, zero for no control fault.
 }
 
 type refreshTurn struct {
 	from, to, serials string
 	generation        uint32
 	now               uint64
+	feed              string
 }
 
 func (c *resolverCycle) checkRefreshTurn(ctx context.Context, turn refreshTurn, tc refreshFault) {
 	t := c.t
 	t.Helper()
 	until, _ := ctx.Deadline()
-	s, job := c.seedRefreshJob("")
+	s, err := openFilterStore(c.files)
+	if err != nil {
+		t.Fatal(err)
+	}
 	writer := s.disk.held[7]
 	prior, proof, success := s.state.acknowledged(), s.state.Settlement, s.state.LastSuccess
-	control, err := newStockFilterControl(s, c.owner.installation, c.stock, until)
+	receipts := slices.Clone(s.state.Sources)
+	q := refreshQualification{c.stock}
+	control, err := newStockFilterControl(s, c.owner.installation, q, until)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,8 +93,22 @@ func (c *resolverCycle) checkRefreshTurn(ctx context.Context, turn refreshTurn, 
 	}
 	var transcript []byte
 	starts := 0
+	files := c.owner.currentCalls().filterResolverCalls
+	files.statPath = c.owner.currentCalls().lstat
+	files.sync = func(*os.File) error { return nil }
+	native := &filterResolverNative{root: s, settlement: control, calls: &files}
+	var cell filterInvocationCell
+	inv, err := cell.start(s, c.owner.installation, q, native, until, turn.now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	job := inv.job
+	channel := c.connectUpdater(job, turn, tc.name)
 	helpers := *c.owner.calls.control
 	helpers.start = func(path string, argv []string, attr *os.ProcAttr) (*os.Process, error) {
+		if !job.terminal || !job.success || job.charged != 0 || !job.work.retired || channel.closeCount != 1 {
+			t.Fatal("control before updater retirement")
+		}
 		if starts >= len(want) || tc.stop != 0 && starts >= tc.stop {
 			t.Fatalf("unexpected command %v", argv)
 		}
@@ -136,12 +159,26 @@ func (c *resolverCycle) checkRefreshTurn(ctx context.Context, turn refreshTurn, 
 		return &os.Process{Pid: 200 + starts}, nil
 	}
 	control.calls = &helpers
-	files := c.owner.currentCalls().filterResolverCalls
-	files.statPath = c.owner.currentCalls().lstat
-	files.sync = func(*os.File) error { return nil }
-	native := &filterResolverNative{root: s, settlement: control, calls: &files}
 	c.files.trace = nil
-	err = runFilterRefresh(ctx, s, job, native, turn.now)
+	err = inv.run(ctx)
+	if !job.terminal || job.charged != 0 || channel.writes != 1 || channel.closeCount != 1 {
+		t.Fatalf("worker handoff failed: err=%v trace=%v", err, c.files.trace)
+	}
+	work := filepath.Join(c.paths[filterNames()[6]], job.work.name)
+	if tc.stop == 0 {
+		if _, statErr := os.Lstat(work); !os.IsNotExist(statErr) || !job.closed || !job.work.closed {
+			t.Fatalf("workspace not disposed: err=%v trace=%v", err, c.files.trace)
+		}
+	}
+	if tc.name == "malformed" || tc.name == "stale-worker" {
+		if err != ErrInput || starts != 0 || control.count != 0 || c.files.lockHeld ||
+			!slices.Equal(c.files.trace, []string{"Updating", "Clean"}) || s.state.Failure != "source-rejected" ||
+			s.state.acknowledged() != prior || !slices.Equal(s.state.Sources, receipts) ||
+			s.state.LastAttempt != turn.now || s.state.LastSuccess != success {
+			t.Fatalf("rejected worker reached publication: err=%v trace=%v", err, c.files.trace)
+		}
+		return
+	}
 	if tc.stop != 0 {
 		t.Cleanup(func() { cleanupResolverFixture(t, native) })
 		var durable filterState
@@ -150,19 +187,40 @@ func (c *resolverCycle) checkRefreshTurn(ctx context.Context, turn refreshTurn, 
 			c.files.lockFD != writer || s.disk.held[7] != writer ||
 			json.Unmarshal(c.files.nodes[filterNames()[8]].data, &durable) != nil || !sameFilterState(durable, *s.state) ||
 			s.state.Phase != "Pending" || s.state.acknowledged() != prior || s.state.Settlement != proof ||
-			s.state.LastSuccess != success || job.closed != 0 {
+			s.state.LastSuccess != success || !slices.Equal(s.state.Sources, receipts) ||
+			job.closed || job.work.closed || job.work.guard() != nil || !job.work.stableRuns() {
 			t.Fatalf("failed control advanced publication: err=%v starts=%d trace=%v", err, starts, c.files.trace)
+		}
+		if _, err := job.work.stageEntries(); err != nil || durable.Pending == nil {
+			t.Fatal("lost pending workspace", err)
+		}
+		for name, digest := range map[string]string{"catalog": durable.Pending.Catalog.SHA256, "rpz": durable.Pending.RPZ.SHA256} {
+			data, err := os.ReadFile(filepath.Join(work, name))
+			if err != nil || publisherDigest(data) != digest {
+				t.Fatal("lost sealed artifact", name, err)
+			}
 		}
 		return
 	}
 	if err != nil || starts != len(want) || control.count != starts || control.known() != nil ||
 		!slices.Equal(c.files.trace, []string{"Updating", "Pending", "Clean"}) || c.files.lockHeld ||
 		s.state.Slot != turn.to || s.state.AckGeneration != turn.generation || s.state.Previous == nil ||
-		*s.state.Previous != prior || s.state.Settlement != publisherDigest(transcript) || s.state.LastSuccess != turn.now || job.closed != 1 {
+		*s.state.Previous != prior || s.state.Settlement != publisherDigest(transcript) || s.state.LastSuccess != turn.now ||
+		len(s.state.Sources) != 1 || s.state.Sources[0].SHA256 != publisherDigest([]byte(turn.feed)) || s.state.Sources[0].Bytes != int64(len(turn.feed)) {
 		t.Fatalf("switch to %s: err=%v starts=%d trace=%v", turn.to, err, starts, c.files.trace)
 	}
 	if err := c.owner.restart(ctx, c.owner.requestRestart(), c.stock, c.requests); err != nil ||
 		!sameFilterState(*s.state, *c.owner.active.control.root.state) {
 		t.Fatal("guarded restart lost the settled generation", err)
+	}
+	// The manual block persists, the exception suppresses ads.example,
+	// and neither private names nor the feed host may become triggers.
+	triggers := "first.example CNAME .\nother.example CNAME .\n"
+	if turn.to == "a" {
+		triggers = "other.example CNAME .\nsecond.example CNAME .\n"
+	}
+	data, err := os.ReadFile(filepath.Join(c.paths["/var/unbound/nomvium"], "filter-"+turn.to+".rpz"))
+	if err != nil || bytes.Count(data, []byte(" CNAME ")) != 2 || !bytes.HasSuffix(data, []byte(triggers)) {
+		t.Fatalf("unexpected slot %s triggers: %q, %v", turn.to, data, err)
 	}
 }
