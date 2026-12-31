@@ -118,5 +118,5 @@ at handoff. Preserve active work, dependencies and existing cleanup permissions.
 
 The owner approved [bounded host test log retention](https://github.com/gonz0w/nomvium/issues/347).
 Follow the [runner rules](docs/engineering/storage.md#host-test-logs) and
-[log limits](retention.toml) for the three-cycle window. This applies only to
+[log limits](retention.toml) for the two-cycle window. This applies only to
 newly managed host logs. Keep all existing evidence and native holds.
