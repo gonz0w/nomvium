@@ -1627,3 +1627,15 @@ retires the worker and releases its charge but retains the original writer,
 Updating record and workspace. Cold startup and guarded restart refuse the
 stage. Its identity, metadata and bytes remain unchanged, and the original
 resolver keeps the acknowledged policy. Native recovery remains unqualified.
+
+`TestStockRefreshBusyRestart` and the intercepted interrupted update tests
+exercise restart while the publisher still holds the named lock. The fixture
+translates a same-lock conflict into the nonblocking lock error. The owner
+reports busy after one attempt, coalesces duplicate requests, drains the
+queued notice and preserves the original writer, descriptor set and resolver.
+A spent request cannot displace a fresh request. After Clean unlock the
+fresh request replaces the resolver once without changing the ledger. After
+simulated publisher exit, Updating and Pending still refuse startup and
+restart, preserving ledger and stage bytes. The contention check excludes
+a replaced lock name because it refers to a different file. Native locking,
+signal delivery and recovery remain unqualified.
