@@ -973,6 +973,93 @@ func TestStockRefreshLaunchCancellation(t *testing.T) {
 	}
 }
 
+func TestStockRefreshLoadInterruption(t *testing.T) {
+	// Keep the expected prefix independent of startupStockCommands.
+	commands := []string{
+		"local_zone . refuse", "rpz_disable nomvium-rpz-a.", "rpz_disable nomvium-rpz-b.",
+		"auth_zone_reload nomvium-rpz-a.", "list_auth_zones", "rpz_enable nomvium-rpz-a.",
+		"flush_requestlist", "flush_zone .", "local_zone_remove .",
+	}
+	for _, fault := range []string{"reply", "cancel", "wait", "release"} {
+		for index, command := range commands {
+			t.Run(fault+"/"+command, func(t *testing.T) {
+				c := resolverCycleWithRoles(t, true, "", true)
+				ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+				defer cancel()
+				o := c.owner
+				old := o.active
+				request := c.queueAcrossRotation(ctx)
+				checkPublished := c.publishedRotationCheck()
+				calls := o.calls.control
+				start, wait, release := calls.start, calls.wait4, calls.release
+				helpers := c.helpers
+				var seen []string
+				waits, releases := 0, 0
+				calls.start = func(path string, argv []string, attr *os.ProcAttr) (*os.Process, error) {
+					if len(argv) < 5 || argv[2] != "-c" || argv[3] != filterControlConfig {
+						t.Fatal("unexpected helper arguments", argv)
+					}
+					seen = append(seen, strings.Join(argv[4:], " "))
+					if len(seen) == index+1 && fault == "reply" {
+						c.fault = "new-command"
+					}
+					return start(path, argv, attr)
+				}
+				calls.wait4 = func(pid int, status *syscall.WaitStatus, flags int, usage *syscall.Rusage) (int, error) {
+					waits++
+					if waits == index+1 && fault == "wait" {
+						return -1, syscall.ECHILD
+					}
+					return wait(pid, status, flags, usage)
+				}
+				calls.release = func(p *os.Process) error {
+					releases++
+					if releases == index+1 {
+						switch fault {
+						case "cancel":
+							cancel()
+						case "release":
+							return ErrUnavailable
+						}
+					}
+					return release(p)
+				}
+				err := o.restart(ctx, request, c.stock, c.requests)
+				next := o.active
+				if err != ErrUnavailable || !o.uncertain || !old.fullyRetired() || o.previous != old ||
+					next == old || !next.uncertain || !next.frozen || !next.loadAttempted || next.loaded ||
+					c.starts != 2 || c.stops != 1 || o.transitioning || o.pending != nil || len(c.requests) != 0 ||
+					o.requestRestart() != nil || o.restart(t.Context(), request, c.stock, c.requests) != ErrNativeQualification {
+					t.Fatal("interrupted load acknowledged or allowed another restart", err)
+				}
+				wantReleases := index + 1
+				if fault == "wait" {
+					wantReleases--
+				}
+				control := next.control
+				if !slices.Equal(seen, commands[:index+1]) || c.helpers != helpers+index+1 ||
+					waits != index+1 || releases != wantReleases || (ctx.Err() == context.Canceled) != (fault == "cancel") ||
+					control == nil || control.count != index+1 || !control.uncertain {
+					t.Fatalf("unexpected helper sequence %v, waits=%d releases=%d", seen, waits, releases)
+				}
+				if next.opening == nil || next.borrowed == nil || next.borrowed != control.root ||
+					!c.files.lockHeld || c.files.lockFD != control.root.disk.held[7] || c.files.fd[c.files.lockFD] != c.files.nodes[filterNames()[7]] {
+					t.Fatal("interrupted load lost the writer")
+				}
+				for i, a := range control.history[:control.count] {
+					unknown := i == index && (fault == "wait" || fault == "release")
+					if a == nil || !a.setupKnown || a.terminal == unknown || (a.charged != 0) != unknown ||
+						a.original.unknown != unknown || a.original.reaped != (i != index || fault != "wait") ||
+						a.original.released == unknown {
+						t.Fatal("wrong retirement or resource charge for helper", i)
+					}
+				}
+				checkPublished()
+			})
+		}
+	}
+}
+
 func TestResolverSequentialCancellationPriority(t *testing.T) {
 	for _, when := range []string{"before-request", "before-stop", "after-stop", "after-ordinal", "before-start"} {
 		t.Run(when, func(t *testing.T) {
