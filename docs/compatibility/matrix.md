@@ -1607,3 +1607,14 @@ protected rules or starting resolver control. Before and after restart
 refusal the tests check the held directory, its files and the original name,
 including any replacement marker or link. These host fixtures do not qualify
 native OpenBSD recovery.
+
+The intercepted feed and management exit tests also replace one ledger
+input at process release while preserving its bytes. Each role receives a
+valid, truncated, repeated or deadline-ending reply. Replacing the lock
+prevents confirmed retirement and keeps the resource charge. Replacing the
+ledger, policy, enrollment or ledger directory allows retirement and releases
+the charge. In all 40 cases the publisher retains the original writer,
+Updating bytes and workspace without opening protected rules or starting
+resolver control. The tests check the replacement and workspace before
+and after restart refusal. These cases simulate file identities and worker
+release. Native OpenBSD recovery remains unqualified.
