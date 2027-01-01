@@ -1597,3 +1597,13 @@ released, but the publisher cannot confirm run identity. It retains the
 charge, writer and Updating record without opening protected rules or
 starting resolver control. The fixture checks the held readers and remaining
 files before and after restart refusal. Native recovery remains unqualified.
+
+The feed and management exit tests move the workspace at simulated process
+release. The original name stays absent, names a new directory with a marker
+file, or becomes a symbolic link that resolves to the held directory. Each
+case runs with a valid reply and three delivery failures. In all 24 cases
+the publisher keeps the writer, charge and Updating record without opening
+protected rules or starting resolver control. Before and after restart
+refusal the tests check the held directory, its files and the original name,
+including any replacement marker or link. These host fixtures do not qualify
+native OpenBSD recovery.

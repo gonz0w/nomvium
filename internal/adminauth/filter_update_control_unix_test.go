@@ -150,7 +150,9 @@ func workerHandoffFaults(feed bool) []refreshFault {
 		if reply != "" {
 			faults = append(faults, refreshFault{name: reply})
 		}
-		faults = append(faults, refreshFault{name: reply, workspace: "extra-member"})
+		for _, change := range []string{"extra-member", "directory-missing", "directory-replaced", "directory-link"} {
+			faults = append(faults, refreshFault{name: reply, workspace: change})
+		}
 		if feed {
 			for _, change := range []string{"missing-used", "missing-unused", "replaced-used", "replaced-unused"} {
 				faults = append(faults, refreshFault{name: reply, workspace: change})
@@ -499,8 +501,13 @@ func (c *resolverCycle) checkStockTurn(ctx context.Context, turn refreshTurn, tc
 				if !job.terminal || !job.success || !w.retired || job.charged != 0 || !job.closed || !job.uncertain || !w.closed || !w.uncertain {
 					t.Fatal("unexpected file did not stop disposal after confirmed worker exit")
 				}
-			} else if job.terminal || job.charged == 0 || !job.child.uncertain || job.closed || w.closed || w.retired || w.guard() != nil {
-				t.Fatal("lost run identity did not retain workspace and charge after process release")
+			} else {
+				if job.terminal || job.charged == 0 || !job.child.uncertain || job.closed || w.closed || w.retired {
+					t.Fatal("lost workspace identity did not retain workspace and charge after process release")
+				}
+				if (w.guard() != nil) != strings.HasPrefix(tc.workspace, "directory-") {
+					t.Fatal("unexpected workspace directory identity")
+				}
 			}
 			checkMembers()
 		} else {
@@ -740,7 +747,10 @@ func (c *resolverCycle) changeWorkspace(work *filterWork, feed bool, change stri
 		}
 		want["run0"] = "second.example.\t0\n"
 	}
-	if change == "extra-member" {
+	var checkName func()
+	if strings.HasPrefix(change, "directory-") {
+		dir, checkName = c.moveWorkspace(work, dir, change)
+	} else if change == "extra-member" {
 		want["unexpected"] = "unowned"
 		if err := os.WriteFile(filepath.Join(dir, "unexpected"), []byte(want["unexpected"]), 0600); err != nil {
 			t.Fatal(err)
@@ -773,6 +783,90 @@ func (c *resolverCycle) changeWorkspace(work *filterWork, feed bool, change stri
 			}
 		}
 	}
+	checkFiles := c.checkWorkspaceFiles(dir, want)
+	return func() {
+		if checkName != nil {
+			checkName()
+		}
+		for i, held := range heldRuns {
+			if info, err := work.readers[i].file.Stat(); err != nil || !os.SameFile(held, info) {
+				t.Fatal("lost held run", i, err)
+			}
+		}
+		checkFiles()
+	}
+}
+
+// Move the original without closing the publisher's directory handle. A link
+// back to it resolves to the same inode, but must fail the named entry check.
+func (c *resolverCycle) moveWorkspace(work *filterWork, path, change string) (string, func()) {
+	t := c.t
+	t.Helper()
+	held, err := work.dir.Stat(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	moved := path + ".held"
+	if err := os.Rename(path, moved); err != nil {
+		t.Fatal(err)
+	}
+	var checkReplacement func()
+	switch change {
+	case "directory-missing":
+	case "directory-replaced":
+		if err := os.Mkdir(path, 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(path, "marker"), []byte("unowned"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		checkReplacement = c.checkWorkspaceFiles(path, map[string]string{"marker": "unowned"})
+	case "directory-link":
+		if err := os.Symlink(filepath.Base(moved), path); err != nil {
+			t.Fatal(err)
+		}
+		if target, err := os.Stat(path); err != nil || !os.SameFile(target, held) {
+			t.Fatal("link does not resolve to held workspace", err)
+		}
+	default:
+		t.Fatal("unexpected workspace fault", change)
+	}
+	named, err := os.Lstat(path)
+	if change == "directory-missing" {
+		if !os.IsNotExist(err) {
+			t.Fatal("workspace name still present", err)
+		}
+	} else if err != nil || os.SameFile(named, held) {
+		t.Fatal("expected different workspace entry", err)
+	}
+	return moved, func() {
+		if info, err := work.dir.Stat("."); err != nil || !os.SameFile(info, held) {
+			t.Fatal("lost held workspace", err)
+		}
+		if info, err := os.Lstat(moved); err != nil || !os.SameFile(info, held) {
+			t.Fatal("lost moved workspace", err)
+		}
+		current, err := os.Lstat(path)
+		if change == "directory-missing" {
+			if !os.IsNotExist(err) {
+				t.Fatal("missing name recreated", err)
+			}
+			return
+		}
+		if err != nil || !os.SameFile(current, named) {
+			t.Fatal("replacement entry changed", err)
+		}
+		if checkReplacement != nil {
+			checkReplacement()
+		} else if dest, err := os.Readlink(path); err != nil || dest != filepath.Base(moved) {
+			t.Fatal("workspace link changed", err)
+		}
+	}
+}
+
+func (c *resolverCycle) checkWorkspaceFiles(dir string, want map[string]string) func() {
+	t := c.t
+	t.Helper()
 	original := make(map[string]os.FileInfo)
 	for name := range want {
 		info, err := os.Lstat(filepath.Join(dir, name))
@@ -782,11 +876,6 @@ func (c *resolverCycle) changeWorkspace(work *filterWork, feed bool, change stri
 		original[name] = info
 	}
 	return func() {
-		for i, held := range heldRuns {
-			if info, err := work.readers[i].file.Stat(); err != nil || !os.SameFile(held, info) {
-				t.Fatal("lost held run", i, err)
-			}
-		}
 		entries, err := os.ReadDir(dir)
 		if err != nil || len(entries) != len(want) {
 			t.Fatal("workspace inventory changed", err)
