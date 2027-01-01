@@ -1715,6 +1715,14 @@ status and failed release remain uncertain. All nine cases check that no
 load helper runs, replay fails and the ledger and six artifact digests stay
 intact. Native process identity, cancellation and recovery remain unqualified.
 
+`TestStockRefreshReplacementSerial` checks nine intercepted zone lists
+after a feed switches A to B and a manual exception returns to A. Reordered
+zones and valid metadata allow generation 3 on A to load. The original,
+rollback and future serials, a match only on B, a missing serial, duplicate A
+and a malformed B stop the sequence at `list_auth_zones`. The helper retires
+but the writer stays held on rejection. Both paths preserve the ledger and
+all six artifacts and refuse request replay. Native control remains unqualified.
+
 `TestStockRefreshLoadInterruption` checks 135 intercepted cases from guard
 installation through guard removal after slot reuse. A bad reply or
 cancellation during a successful helper release leaves that helper retired.
