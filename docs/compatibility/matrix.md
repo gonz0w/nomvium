@@ -1570,3 +1570,11 @@ the prior policy across restart. A valid reply delivered one byte at a time
 with EOF on the last byte succeeds on retry. Feed refresh waits for its daily
 deadline. An immediate manual retry leaves that deadline unchanged. These
 fixtures do not establish native channel behavior.
+
+The same two tests pair each of the three delivery failures with a failed
+wait, process release or channel close. All 18 intercepted combinations
+confirm the reader encountered the fault. Neither role supplies compiler
+inputs or starts resolver control. The publisher reports unavailable and
+keeps the writer, resource charge and workspace in Updating. Restart refuses
+the unresolved operation and preserves the prior policy. The feed run remains
+intact and the manual workspace stays empty. No native processes were used.

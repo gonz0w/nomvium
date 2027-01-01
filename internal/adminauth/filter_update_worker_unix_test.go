@@ -19,14 +19,17 @@ import (
 
 type filterChannelFixture struct {
 	bytes.Buffer
-	consume     func([]byte) error
-	onDeadline  func()
-	beforeRead  func() error
-	beforeWrite func() error
-	deadline    time.Time
-	closeCount  int
-	writes      int
-	fault       string
+	consume       func([]byte) error
+	onDeadline    func()
+	beforeRead    func() error
+	beforeWrite   func() error
+	deadline      time.Time
+	frameSize     int
+	sawReplyFault bool
+	failClose     bool
+	closeCount    int
+	writes        int
+	fault         string
 }
 
 func (c *filterChannelFixture) Write(b []byte) (int, error) {
@@ -51,10 +54,14 @@ func (c *filterChannelFixture) Read(b []byte) (int, error) {
 		b = b[:1]
 	}
 	n, err := c.Buffer.Read(b)
+	if (c.fault == "reply-short" && err == io.EOF) || (c.fault == "reply-repeat" && n > 0 && c.Buffer.Len() < c.frameSize) {
+		c.sawReplyFault = true
+	}
 	if c.fault == "fragmented-eof" && n > 0 && c.Buffer.Len() == 0 {
 		return n, io.EOF
 	}
 	if c.fault == "reply-error" && n > 0 && c.Buffer.Len() == 0 {
+		c.sawReplyFault = true
 		return n, os.ErrDeadlineExceeded
 	}
 	return n, err
@@ -64,7 +71,7 @@ func (c *filterChannelFixture) Close() error {
 	if c.closeCount != 1 {
 		panic("repeated privatechannel close")
 	}
-	if c.fault == "close" || c.fault == "setup-cancel-close" {
+	if c.failClose || c.fault == "close" || c.fault == "setup-cancel-close" {
 		return ErrUnavailable
 	}
 	return nil
@@ -143,7 +150,8 @@ func (c *resolverCycle) connectWork(job *filterUpdaterJob) {
 // Intercept process creation, transport, metadata and sync. The publisher
 // writes its real request, closes its write ends and consumes the runs
 // produced through the simulated child's inherited descriptors.
-func (c *resolverCycle) connectUpdater(job *filterUpdaterJob, turn refreshTurn, fault string) *filterChannelFixture {
+func (c *resolverCycle) connectUpdater(job *filterUpdaterJob, turn refreshTurn, tc refreshFault) *filterChannelFixture {
+	fault := tc.name
 	c.connectWork(job)
 	t, s := c.t, job.root
 	t.Helper()
@@ -225,16 +233,17 @@ func (c *resolverCycle) connectUpdater(job *filterUpdaterJob, turn refreshTurn, 
 		}
 		// The reply has already committed to the original run bytes. Model
 		// final writes on the inherited descriptors before the child exits.
-		switch fault {
-		case "exit-nonzero", "exit-signal", "wait-unknown", "release-unknown", "close-unknown":
+		if fault == "exit-nonzero" || fault == "exit-signal" || (tc.unresolvedExit() && !tc.invalidReply()) {
 			const run = "second.example.\t0\n"
 			if len(job.manifest.Runs) != 1 || job.manifest.Runs[0].SHA256 != publisherDigest([]byte(run)) ||
 				len(job.manifest.Sources) != 1 || job.manifest.Sources[0].SHA256 != publisherDigest([]byte(turn.feeds[0])) {
 				t.Fatal("worker fault preceded the compiled reply")
 			}
-			if fault == "wait-unknown" {
-				return 0, syscall.ECHILD
-			}
+		}
+		if tc.retirement == "wait-unknown" {
+			return 0, syscall.ECHILD
+		}
+		switch fault {
 		case "short-run", "extra-run", "changed-run", "two-runs":
 			const first = "ads.example.\t0\n"
 			const second = first + "second.example.\t0\n"

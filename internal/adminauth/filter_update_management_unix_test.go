@@ -21,7 +21,7 @@ import (
 
 func TestStockRefreshManagementExit(t *testing.T) {
 	for _, fault := range workerHandoffFaults() {
-		t.Run(fault.name, func(t *testing.T) {
+		t.Run(fault.handoffName(), func(t *testing.T) {
 			c := resolverCycleWithRoles(t, true, "", true)
 			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 			defer cancel()
@@ -378,9 +378,10 @@ func (c *resolverCycle) connectManagement(ctx context.Context, job *filterUpdate
 			t.Fatal("management wait preceded the authenticated edit")
 		}
 		*status = 0
-		switch fault.name {
-		case "wait-unknown":
+		if fault.retirement == "wait-unknown" {
 			return 0, syscall.ECHILD
+		}
+		switch fault.name {
 		case "stale-edit", "exit-nonzero":
 			*status = 1 << 8
 		case "exit-signal":
