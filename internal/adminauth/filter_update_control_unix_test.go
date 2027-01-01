@@ -144,13 +144,18 @@ func TestStockRefreshMultiSource(t *testing.T) {
 	checkCatalog("NVFILTER2\nads.example.\t01\texcept\nfeeds.example.\t01\tprotected\nother.example.\t00\tmanual\nsecond.example.\t02\tfeed\n", 2, 1)
 }
 
-func workerHandoffFaults() []refreshFault {
+func workerHandoffFaults(feed bool) []refreshFault {
 	faults := []refreshFault{{name: "exit-nonzero"}, {name: "exit-signal"}}
 	for _, reply := range []string{"", "reply-short", "reply-repeat", "reply-error"} {
 		if reply != "" {
 			faults = append(faults, refreshFault{name: reply})
 		}
-		faults = append(faults, refreshFault{name: reply, extraMember: true})
+		faults = append(faults, refreshFault{name: reply, workspace: "extra-member"})
+		if feed {
+			for _, change := range []string{"missing-used", "missing-unused", "replaced-used", "replaced-unused"} {
+				faults = append(faults, refreshFault{name: reply, workspace: change})
+			}
+		}
 		for _, retirement := range []string{"wait-unknown", "release-unknown", "close-unknown"} {
 			faults = append(faults, refreshFault{name: reply, retirement: retirement})
 		}
@@ -159,19 +164,17 @@ func workerHandoffFaults() []refreshFault {
 }
 
 func (f refreshFault) handoffName() string {
-	if f.extraMember {
-		if f.name == "" {
-			return "extra-member"
-		}
-		return f.name + "/extra-member"
+	suffix := f.retirement
+	if f.workspace != "" {
+		suffix = f.workspace
 	}
 	if f.name == "" {
-		return f.retirement
+		return suffix
 	}
-	if f.retirement == "" {
+	if suffix == "" {
 		return f.name
 	}
-	return f.name + "/" + f.retirement
+	return f.name + "/" + suffix
 }
 
 func (f refreshFault) invalidReply() bool {
@@ -186,11 +189,11 @@ func (f refreshFault) retryDelivery() refreshFault {
 }
 
 func (f refreshFault) needsRecovery() bool {
-	return f.extraMember || f.retirement != ""
+	return f.workspace != "" || f.retirement != ""
 }
 
 func TestStockRefreshWorkerExit(t *testing.T) {
-	for _, fault := range workerHandoffFaults() {
+	for _, fault := range workerHandoffFaults(true) {
 		t.Run(fault.handoffName(), func(t *testing.T) {
 			c := resolverCycleFixtureMode(t, true)
 			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
@@ -262,10 +265,10 @@ func TestStockRefreshRunHandoff(t *testing.T) {
 }
 
 type refreshFault struct {
-	extraMember bool
-	retirement  string // Independent failure after reading the reply.
-	name        string
-	stop        int // Inject a control fault at this command, zero for no control fault.
+	workspace  string
+	retirement string // Independent failure after reading the reply.
+	name       string
+	stop       int // Inject a control fault at this command, zero for no control fault.
 }
 
 type refreshTurn struct {
@@ -383,13 +386,13 @@ func (c *resolverCycle) checkStockTurn(ctx context.Context, turn refreshTurn, tc
 		job.calls.release = func(*os.Process) error { return ErrUnavailable }
 	}
 	var checkMembers func()
-	if tc.extraMember {
+	if tc.workspace != "" {
 		release := job.calls.release
 		job.calls.release = func(proc *os.Process) error {
 			if err := release(proc); err != nil {
 				return err
 			}
-			checkMembers = c.insertUnexpectedMember(job.work, edit == nil)
+			checkMembers = c.changeWorkspace(job.work, edit == nil, tc.workspace)
 			return nil
 		}
 		job.workCalls.manualStat = func() (os.FileInfo, error) {
@@ -486,12 +489,18 @@ func (c *resolverCycle) checkStockTurn(ctx context.Context, turn refreshTurn, tc
 			job.work.manual.attempted || job.work.catalog.attempted || job.work.rpz.attempted {
 			t.Fatalf("unexpected worker handoff: err=%v starts=%d", err, starts)
 		}
-		if tc.extraMember {
-			if checkMembers == nil || !job.terminal || !job.success || !job.work.retired || job.charged != 0 ||
-				!job.closed || !job.uncertain || !job.work.closed || !job.work.uncertain ||
-				job.work.manual.file != nil || job.work.currentCatalog.file != nil || job.work.manualNext.file != nil ||
-				job.work.catalog.file != nil || job.work.rpz.file != nil {
-				t.Fatal("workspace drift did not stop publication after confirmed worker exit")
+		if tc.workspace != "" {
+			w := job.work
+			if checkMembers == nil || !job.osChild.reaped || !job.osChild.released || job.osChild.unknown || !job.child.channelClosed ||
+				w.manual.file != nil || w.currentCatalog.file != nil || w.manualNext.file != nil || w.catalog.file != nil || w.rpz.file != nil {
+				t.Fatal("workspace drift reached protected inputs or outputs or missed worker release")
+			}
+			if tc.workspace == "extra-member" {
+				if !job.terminal || !job.success || !w.retired || job.charged != 0 || !job.closed || !job.uncertain || !w.closed || !w.uncertain {
+					t.Fatal("unexpected file did not stop disposal after confirmed worker exit")
+				}
+			} else if job.terminal || job.charged == 0 || !job.child.uncertain || job.closed || w.closed || w.retired || w.guard() != nil {
+				t.Fatal("lost run identity did not retain workspace and charge after process release")
 			}
 			checkMembers()
 		} else {
@@ -520,7 +529,7 @@ func (c *resolverCycle) checkStockTurn(ctx context.Context, turn refreshTurn, tc
 			t.Fatal("unresolved update changed feed attempt or failure")
 		}
 		c.checkUnresolvedRestart(ctx, durable, false)
-		if tc.extraMember {
+		if tc.workspace != "" {
 			checkMembers()
 			return
 		}
@@ -710,19 +719,59 @@ func (c *resolverCycle) checkRefreshRestart(ctx context.Context, s *filterStore)
 
 // Simulate directory drift after the worker exits. Check both identity and
 // contents after disposal and restart have been refused.
-func (c *resolverCycle) insertUnexpectedMember(work *filterWork, feed bool) func() {
+func (c *resolverCycle) changeWorkspace(work *filterWork, feed bool, change string) func() {
 	t := c.t
 	t.Helper()
 	dir := filepath.Join(c.paths[filterNames()[6]], work.name)
-	want := map[string]string{"unexpected": "unowned"}
+	want := make(map[string]string)
+	heldRuns := make([]os.FileInfo, len(work.readers))
 	if feed {
+		if len(work.readers) != filtering.MaxSources {
+			t.Fatal("incomplete run inventory")
+		}
 		for i := 0; i < filtering.MaxSources; i++ {
-			want["run"+strconv.Itoa(i)] = ""
+			name := "run" + strconv.Itoa(i)
+			info, err := work.readers[i].file.Stat()
+			if err != nil {
+				t.Fatal(err)
+			}
+			heldRuns[i] = info
+			want[name] = ""
 		}
 		want["run0"] = "second.example.\t0\n"
 	}
-	if err := os.WriteFile(filepath.Join(dir, "unexpected"), []byte(want["unexpected"]), 0600); err != nil {
-		t.Fatal(err)
+	if change == "extra-member" {
+		want["unexpected"] = "unowned"
+		if err := os.WriteFile(filepath.Join(dir, "unexpected"), []byte(want["unexpected"]), 0600); err != nil {
+			t.Fatal(err)
+		}
+	} else {
+		// Move the original outside the workspace, keeping its link count and
+		// the publisher's held descriptor intact. A replacement has identical bytes.
+		index := 0
+		if strings.HasSuffix(change, "-unused") {
+			index = filtering.MaxSources - 1
+		}
+		name := "run" + strconv.Itoa(index)
+		path := filepath.Join(dir, name)
+		data, err := os.ReadFile(path)
+		if err != nil || string(data) != want[name] {
+			t.Fatal("unexpected original run contents", err)
+		}
+		if err := os.Rename(path, filepath.Join(t.TempDir(), name)); err != nil {
+			t.Fatal(err)
+		}
+		if strings.HasPrefix(change, "missing-") {
+			delete(want, name)
+		} else {
+			if err := os.WriteFile(path, data, 0600); err != nil {
+				t.Fatal(err)
+			}
+			replacement, err := os.Lstat(path)
+			if err != nil || os.SameFile(heldRuns[index], replacement) {
+				t.Fatal("expected a distinct replacement", err)
+			}
+		}
 	}
 	original := make(map[string]os.FileInfo)
 	for name := range want {
@@ -733,6 +782,11 @@ func (c *resolverCycle) insertUnexpectedMember(work *filterWork, feed bool) func
 		original[name] = info
 	}
 	return func() {
+		for i, held := range heldRuns {
+			if info, err := work.readers[i].file.Stat(); err != nil || !os.SameFile(held, info) {
+				t.Fatal("lost held run", i, err)
+			}
+		}
 		entries, err := os.ReadDir(dir)
 		if err != nil || len(entries) != len(want) {
 			t.Fatal("workspace inventory changed", err)

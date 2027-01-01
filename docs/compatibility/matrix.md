@@ -1587,3 +1587,13 @@ the acknowledged policy intact. No protected rule lookup or resolver control
 starts. Before and after restart refusal, all eight cases check the identity
 and contents of the unexpected file and, for feed updates, all eight run files.
 These are intercepted host tests. Native recovery remains unqualified.
+
+In `TestStockRefreshWorkerExit`, the release callback moves either the
+populated run or the last empty endpoint outside the workspace. It leaves
+the name absent or installs a byte-identical copy with a different file
+identity. Each change runs against a valid, truncated, repeated and
+deadline-ending reply. In all 16 cases the simulated process is reaped and
+released, but the publisher cannot confirm run identity. It retains the
+charge, writer and Updating record without opening protected rules or
+starting resolver control. The fixture checks the held readers and remaining
+files before and after restart refusal. Native recovery remains unqualified.
