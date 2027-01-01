@@ -286,6 +286,7 @@ func TestStockRefreshRunHandoff(t *testing.T) {
 }
 
 type refreshFault struct {
+	busyRestart bool // Inject a restart at every ledger rename.
 	reservation string
 	workspace   string
 	retirement  string // Independent failure after reading the reply.
@@ -341,6 +342,30 @@ func (c *resolverCycle) checkStockTurn(ctx context.Context, turn refreshTurn, tc
 			checkHealth(&durable)
 		}
 		defer func() { c.files.afterRename = nil }()
+	}
+	var spent *resolverRestartRequest
+	var observed []string
+	if tc.busyRestart {
+		previous := c.files.afterRename
+		defer func() { c.files.afterRename = previous }()
+		c.files.afterRename = func(phase string) {
+			if previous != nil {
+				previous(phase)
+			}
+			ledger := bytes.Clone(c.files.nodes[filterNames()[8]].data)
+			spent = c.checkBusyRestart(ctx)
+			if !bytes.Equal(ledger, c.files.nodes[filterNames()[8]].data) {
+				t.Fatal("busy restart changed the ledger", phase)
+			}
+			observed = append(observed, phase)
+		}
+	}
+	checkRestart := func() {
+		t.Helper()
+		if tc.busyRestart && (spent == nil || !slices.Equal(observed, c.files.trace)) {
+			t.Fatalf("restart phases %v, expected %v", observed, c.files.trace)
+		}
+		c.checkRefreshRestart(ctx, s, spent)
 	}
 	control, err := newStockFilterControl(s, c.owner.installation, q, until)
 	if err != nil {
@@ -523,7 +548,7 @@ func (c *resolverCycle) checkStockTurn(ctx context.Context, turn refreshTurn, tc
 			len(c.files.trace) != 0 || c.files.lockHeld || !bytes.Equal(before, c.files.nodes[filterNames()[8]].data) {
 			t.Fatalf("premature retry at %d: err=%v trace=%v", turn.now, err, c.files.trace)
 		}
-		c.checkRefreshRestart(ctx, s)
+		checkRestart()
 		return
 	}
 	if tc.invalidReply() && (!channel.sawReplyFault || job.edit != nil || len(job.manifest.Sources) != 0 || len(job.manifest.Runs) != 0) {
@@ -649,7 +674,7 @@ func (c *resolverCycle) checkStockTurn(ctx context.Context, turn refreshTurn, tc
 			t.Fatalf("rejected manual edit reached publication: err=%v trace=%v", err, c.files.trace)
 		}
 		checkHealth(s.state)
-		c.checkRefreshRestart(ctx, s)
+		checkRestart()
 		return
 	}
 	switch tc.name {
@@ -661,7 +686,7 @@ func (c *resolverCycle) checkStockTurn(ctx context.Context, turn refreshTurn, tc
 			s.state.MaxGeneration != turn.generation || s.state.Settlement != proof {
 			t.Fatalf("rejected worker reached publication: err=%v trace=%v", err, c.files.trace)
 		}
-		c.checkRefreshRestart(ctx, s)
+		checkRestart()
 		return
 	}
 	staged := tc.name == "clean-readback"
@@ -756,7 +781,7 @@ func (c *resolverCycle) checkStockTurn(ctx context.Context, turn refreshTurn, tc
 			t.Fatalf("wrong source receipt at index %d: %+v", i, r)
 		}
 	}
-	c.checkRefreshRestart(ctx, s)
+	checkRestart()
 	c.checkSlotTriggers(turn.to, triggers)
 }
 
@@ -770,10 +795,12 @@ func (c *resolverCycle) checkSlotTriggers(slot, triggers string) {
 	}
 }
 
-func (c *resolverCycle) checkRefreshRestart(ctx context.Context, s *filterStore) {
+func (c *resolverCycle) checkRefreshRestart(ctx context.Context, s *filterStore, spent *resolverRestartRequest) {
 	c.t.Helper()
 	ledger := bytes.Clone(c.files.nodes[filterNames()[8]].data)
-	if err := c.owner.restart(ctx, c.owner.requestRestart(), c.stock, c.requests); err != nil ||
+	old, starts, stops := c.owner.active, c.starts, c.stops
+	if err := c.retryRestart(ctx, spent); err != nil ||
+		c.owner.active == old || !old.fullyRetired() || c.starts != starts+1 || c.stops != stops+1 ||
 		!c.owner.active.loaded || !sameFilterState(*s.state, *c.owner.active.control.root.state) ||
 		!bytes.Equal(ledger, c.files.nodes[filterNames()[8]].data) {
 		c.t.Fatal("guarded restart changed the refresh ledger", err)
