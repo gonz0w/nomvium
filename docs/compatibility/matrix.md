@@ -1521,3 +1521,11 @@ guarded restarts. All three keep the protected catalog reason and emit no
 RPZ trigger when the feed lists, withdraws and relists them. Their source
 bits follow the feed. Children of the two exact hosts and `x.plan.` remain
 blocked. These checks inspect generated files without querying a live resolver.
+
+The [exact-name test](../../internal/adminauth/filter_update_management_unix_test.go)
+checks generated RPZ triggers after authenticated edits and guarded restarts.
+When the overlap between two feeds moves from the alias to its target, the
+exception stays on the alias. A separate target exception survives replacing
+the alias exception with a block. Removing the target exception restores its
+trigger. The alias child remains blocked throughout. The fixture uses independent
+names and intercepted commands. Native CNAME traversal remains unverified.
