@@ -73,6 +73,70 @@ func checkManualException(t *testing.T, fault refreshFault) {
 	checkRules(prefix + "next.example.\t01\tfeed\nother.example.\t00\tmanual\n")
 }
 
+func TestStockRefreshManualRemoval(t *testing.T) {
+	hosts := filtering.EnrolledSource{Source: filtering.Source{ID: "two", Format: "hosts"}, URL: "https://hosts.example/list"}
+	c := resolverCycleWithRoles(t, true, "", true, hosts)
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	check := func(manual, catalog string) {
+		t.Helper()
+		state := c.owner.active.control.root.state
+		for _, file := range []struct{ dir, name, want, digest string }{
+			{filterNames()[2], "filter.manual", manual, state.AckManual},
+			{filterNames()[6], "filter.catalog", "NVFILTER2\n" + catalog, state.Catalog.SHA256},
+		} {
+			data, err := os.ReadFile(filepath.Join(c.paths[file.dir], file.name))
+			if err != nil || string(data) != file.want || publisherDigest(data) != file.digest {
+				t.Fatalf("unexpected %s after restart: %q, %v", file.name, data, err)
+			}
+		}
+	}
+
+	const (
+		ads    = "ads.example.\texcept\n"
+		first  = "first.example.\texcept\n"
+		other  = "other.example.\tblock\n"
+		block  = "other.example.\t00\tmanual\n"
+		shared = "ads.example.\t03\texcept\nfirst.example.\t03\texcept\n" + block
+		second = "second.example.\t01\tfeed\n"
+	)
+	initial := refreshTurn{"a", "b", "nomvium-rpz-a.\tserial 1\nnomvium-rpz-b.\tserial 2\n", 2, 100,
+		[]string{"ads.example\nfirst.example\n", ":: first.example ads.example\n"}}
+	c.checkRefreshTurn(ctx, initial, refreshFault{})
+	check(ads+other, "ads.example.\t03\texcept\nfirst.example.\t03\tfeed\n"+block)
+	exclude := filtering.ManualEdit{Name: "first.example.", Action: "except"}
+	c.checkStockTurn(ctx, refreshTurn{"b", "a", "nomvium-rpz-a.\tserial 3\nnomvium-rpz-b.\tserial 2\n", 3, 101, nil},
+		refreshFault{}, &exclude, "other.example CNAME .\n")
+	check(ads+first+other, shared)
+
+	// Neither exception may lose a source bit on a partial replacement.
+	replacement := []string{"second.example\n", ":: first.example\n"}
+	c.checkRefreshTurn(ctx, refreshTurn{"a", "b", "", 4, 86500, replacement}, refreshFault{name: "malformed"})
+	check(ads+first+other, shared)
+	const triggers = "other.example CNAME .\nsecond.example CNAME .\n"
+	c.checkStockTurn(ctx, refreshTurn{"a", "b", "nomvium-rpz-a.\tserial 3\nnomvium-rpz-b.\tserial 5\n", 5, 172900, replacement},
+		refreshFault{}, nil, triggers)
+	check(ads+first+other, "ads.example.\t00\texcept\nfirst.example.\t02\texcept\n"+block+second)
+
+	// Removing each override must reveal only the latest accepted sources.
+	remove := func(turn refreshTurn, name, want string) {
+		t.Helper()
+		c.checkStockTurn(ctx, turn, refreshFault{}, &filtering.ManualEdit{Name: name, Action: "remove"}, want)
+	}
+	remove(refreshTurn{"b", "a", "nomvium-rpz-a.\tserial 6\nnomvium-rpz-b.\tserial 5\n", 6, 172901, nil}, "ads.example.", triggers)
+	check(first+other, "first.example.\t02\texcept\n"+block+second)
+	remove(refreshTurn{"a", "b", "nomvium-rpz-a.\tserial 6\nnomvium-rpz-b.\tserial 7\n", 7, 172902, nil}, "first.example.", "first.example CNAME .\n"+triggers)
+	check(other, "first.example.\t02\tfeed\n"+block+second)
+	remove(refreshTurn{"b", "a", "nomvium-rpz-a.\tserial 8\nnomvium-rpz-b.\tserial 7\n", 8, 172903, nil}, "other.example.", "first.example CNAME .\nsecond.example CNAME .\n")
+	check("", "first.example.\t02\tfeed\n"+second)
+
+	// A later feed can reintroduce a name without reviving its old exception.
+	returning := refreshTurn{"a", "b", "nomvium-rpz-a.\tserial 8\nnomvium-rpz-b.\tserial 9\n", 9, 259300,
+		[]string{"ads.example\n", ":: ads.example first.example\n"}}
+	c.checkStockTurn(ctx, returning, refreshFault{}, nil, "ads.example CNAME .\nfirst.example CNAME .\n")
+	check("", "ads.example.\t03\tfeed\nfirst.example.\t02\tfeed\n")
+}
+
 type stockManualQualification struct {
 	refreshQualification
 	store *filterStore

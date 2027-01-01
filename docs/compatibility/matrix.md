@@ -1505,3 +1505,12 @@ the unresolved edit. The checks retain the rejected feed attempt, receipts,
 candidate exception and rollback files, including the sealed manual input
 on command failure. Worker launches and resolver control are
 intercepted. Installed role admission and native DNS behavior remain unverified.
+
+The same intercepted fixture exercises authenticated rule removal across
+overlapping domains and hosts feeds. A malformed replacement leaves both
+source bits on each exception. After a complete retry, removing the exceptions
+drops a withdrawn name and restores the hosts-only trigger. Removing the last
+manual block leaves an empty manual file. At the next daily boundary both
+feeds restore the withdrawn name as one trigger with two source bits. Each
+successful publication checks the catalog, manual file and RPZ after guarded
+restart. No installed resolver or live feed was used.
