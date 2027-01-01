@@ -143,20 +143,28 @@ func TestStockRefreshMultiSource(t *testing.T) {
 	checkCatalog("NVFILTER2\nads.example.\t01\texcept\nfeeds.example.\t01\tprotected\nother.example.\t00\tmanual\nsecond.example.\t02\tfeed\n", 2, 1)
 }
 
+func workerExitFaults() []refreshFault {
+	return []refreshFault{{name: "exit-nonzero"}, {name: "exit-signal"}, {name: "wait-unknown"}, {name: "release-unknown"}, {name: "close-unknown"}}
+}
+
+func (f refreshFault) unresolvedExit() bool {
+	return f.name == "wait-unknown" || f.name == "release-unknown" || f.name == "close-unknown"
+}
+
 func TestStockRefreshWorkerExit(t *testing.T) {
-	for _, fault := range []string{"exit-nonzero", "exit-signal", "wait-unknown", "release-unknown"} {
-		t.Run(fault, func(t *testing.T) {
+	for _, fault := range workerExitFaults() {
+		t.Run(fault.name, func(t *testing.T) {
 			c := resolverCycleFixtureMode(t, true)
 			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 			defer cancel()
 			first := refreshTurn{"a", "b", "nomvium-rpz-a.\tserial 1\nnomvium-rpz-b.\tserial 2\n", 2, 100, []string{"first.example\n"}}
 			c.checkRefreshTurn(ctx, first, refreshFault{})
 			next := refreshTurn{"b", "a", "", 3, 86500, []string{"second.example\n"}}
-			c.checkRefreshTurn(ctx, next, refreshFault{name: fault})
+			c.checkRefreshTurn(ctx, next, fault)
 			c.checkRestartedRules("ads.example.\texcept\nother.example.\tblock\n",
 				"ads.example.\t00\texcept\nfirst.example.\t01\tfeed\nother.example.\t00\tmanual\n")
 			c.checkSlotTriggers("b", "first.example CNAME .\nother.example CNAME .\n")
-			if fault == "wait-unknown" || fault == "release-unknown" {
+			if fault.unresolvedExit() {
 				return
 			}
 			c.checkRefreshTurn(ctx, refreshTurn{now: 172899}, refreshFault{name: "early"})
@@ -303,9 +311,15 @@ func (c *resolverCycle) checkStockTurn(ctx context.Context, turn refreshTurn, tc
 		if err := inv.bindManual(management, management.input); err != nil {
 			t.Fatal(err)
 		}
-		channel = c.connectManagement(ctx, job, turn, *edit, tc.name == "stale-edit")
+		channel = c.connectManagement(ctx, job, turn, *edit, tc.name)
 	} else {
 		channel = c.connectUpdater(job, turn, tc.name)
+	}
+	if tc.name == "close-unknown" {
+		channel.fault = "close"
+	}
+	if tc.name == "release-unknown" {
+		job.calls.release = func(*os.Process) error { return ErrUnavailable }
 	}
 	helpers := *c.owner.calls.control
 	helpers.start = func(path string, argv []string, attr *os.ProcAttr) (*os.Process, error) {
@@ -387,11 +401,13 @@ func (c *resolverCycle) checkStockTurn(ctx context.Context, turn refreshTurn, tc
 		c.checkRefreshRestart(ctx, s)
 		return
 	}
-	if tc.name == "wait-unknown" || tc.name == "release-unknown" {
+	if tc.unresolvedExit() {
+		closeFailed := tc.name == "close-unknown"
 		var durable filterState
 		if err != ErrUnavailable || starts != 0 || control.count != 0 || channel.writes != 1 || channel.closeCount != 1 ||
-			job.terminal || job.charged == 0 || !job.child.uncertain || !job.osChild.unknown ||
-			job.osChild.reaped != (tc.name == "release-unknown") || job.osChild.released ||
+			job.terminal || job.charged == 0 || !job.child.uncertain || job.osChild.unknown != !closeFailed ||
+			job.osChild.reaped != (tc.name != "wait-unknown") || job.osChild.released != closeFailed ||
+			(job.child.channel != nil) != closeFailed ||
 			job.closed || job.work.closed || job.work.retired || job.work.guard() != nil ||
 			job.work.manual.attempted || job.work.catalog.attempted || job.work.rpz.attempted {
 			t.Fatalf("unexpected worker retirement or handoff: err=%v starts=%d", err, starts)
@@ -399,10 +415,25 @@ func (c *resolverCycle) checkStockTurn(ctx context.Context, turn refreshTurn, tc
 		if !c.files.lockHeld || c.files.lockFD != writer || s.disk.held[7] != writer ||
 			!slices.Equal(c.files.trace, []string{"Updating"}) || !s.updatingCurrent() ||
 			json.Unmarshal(c.files.nodes[filterNames()[8]].data, &durable) != nil || !sameFilterState(durable, *s.state) ||
-			durable.Phase != "Updating" || durable.MaxGeneration != turn.generation || durable.LastAttempt != turn.now ||
+			durable.Phase != "Updating" || durable.MaxGeneration != turn.generation ||
 			durable.acknowledged() != prior || durable.Settlement != proof || durable.LastSuccess != success ||
-			durable.Failure != "" || !slices.Equal(durable.Sources, receipts) {
+			!slices.Equal(durable.Sources, receipts) {
 			t.Fatalf("unconfirmed retirement lost its reservation: err=%v trace=%v", err, c.files.trace)
+		}
+		if edit != nil {
+			checkHealth(&durable)
+			if durable.Operation != "Manual" || job.work.manualNext.attempted || job.work.currentCatalog.attempted {
+				t.Fatal("uncertain management exit reached manual compilation")
+			}
+			c.checkUnresolvedRestart(ctx, durable, false)
+			entries, err := os.ReadDir(filepath.Join(c.paths[filterNames()[6]], job.work.name))
+			if err != nil || len(entries) != 0 {
+				t.Fatal("expected retained empty manual workspace", err)
+			}
+			return
+		}
+		if durable.LastAttempt != turn.now || durable.Failure != "" {
+			t.Fatal("unconfirmed updater exit changed feed attempt or failure")
 		}
 		c.checkUnresolvedRestart(ctx, durable, false)
 		data, readErr := os.ReadFile(filepath.Join(c.paths[filterNames()[6]], job.work.name, "run0"))
@@ -422,7 +453,8 @@ func (c *resolverCycle) checkStockTurn(ctx context.Context, turn refreshTurn, tc
 	}
 	switch tc.name {
 	case "exit-nonzero", "exit-signal":
-		if job.success || !job.work.retired || job.work.manual.attempted || job.work.catalog.attempted || job.work.rpz.attempted {
+		if job.success || !job.work.retired || job.work.manual.attempted || job.work.catalog.attempted || job.work.rpz.attempted ||
+			job.work.currentCatalog.attempted || job.work.manualNext.attempted {
 			t.Fatal("unsuccessful worker reached compilation or did not retire")
 		}
 	case "partial-run":
@@ -436,16 +468,17 @@ func (c *resolverCycle) checkStockTurn(ctx context.Context, turn refreshTurn, tc
 			t.Fatalf("%s: unexpected compiler handoff after worker retirement", tc.name)
 		}
 	}
-	switch tc.name {
-	case "stale-edit":
+	if edit != nil && (tc.name == "stale-edit" || tc.name == "exit-nonzero" || tc.name == "exit-signal") {
 		if err != ErrInput || starts != 0 || control.count != 0 || c.files.lockHeld ||
 			!slices.Equal(c.files.trace, []string{"Updating", "Clean"}) ||
 			s.state.acknowledged() != prior || s.state.MaxGeneration != turn.generation || s.state.Settlement != proof {
-			t.Fatalf("stale manual edit reached publication: err=%v trace=%v", err, c.files.trace)
+			t.Fatalf("rejected manual edit reached publication: err=%v trace=%v", err, c.files.trace)
 		}
 		checkHealth(s.state)
 		c.checkRefreshRestart(ctx, s)
 		return
+	}
+	switch tc.name {
 	case "exit-nonzero", "exit-signal", "partial-run", "malformed", "stale-worker", "missing-receipt", "reversed-receipts", "short-run", "extra-run", "changed-run":
 		if err != ErrInput || starts != 0 || control.count != 0 || c.files.lockHeld ||
 			!slices.Equal(c.files.trace, []string{"Updating", "Clean"}) || s.state.Failure != "source-rejected" ||

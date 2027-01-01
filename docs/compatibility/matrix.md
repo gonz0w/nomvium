@@ -1550,5 +1550,14 @@ publisher receives a compiled reply. Confirmed unsuccessful exits discard
 the workspace and allow a complete retry one day later. Unconfirmed retirement
 retains the writer, resource charge and run file in Updating. Simulated
 publisher exit leaves the ledger intact. Cold startup and guarded restart
-refuse that state. All four cases preserve the prior policy without starting
+refuse that state. All five cases, including channel close failure, preserve the prior policy without starting
 resolver control. No real process was launched or signalled.
+
+The [management exit test](../../internal/adminauth/filter_update_management_unix_test.go)
+uses a synthetic authenticated edit after a failed daily refresh. A nonzero
+exit or signal prevents publication. An immediate edit retry succeeds and
+the feed still becomes eligible at its original daily deadline. Failed wait,
+release or channel close retains the empty manual workspace and the failed
+feed attempt in Updating. Restart refuses the unresolved edit. For both roles
+a failed channel close after process release retains the writer and charge.
+These cases intercept process and channel operations without installed execution.
