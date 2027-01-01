@@ -50,6 +50,51 @@ func checkPublicationRestart(t *testing.T, timing refreshRestartTiming) {
 		"ads.example.\t00\texcept\nfirst.example.\t01\texcept\nother.example.\t00\tmanual\n")
 }
 
+// The slot name alone cannot identify the policy when a restart spans
+// two switches. Keep one request pending through both writer lifetimes.
+func TestStockRefreshSlotRotation(t *testing.T) {
+	for _, last := range []string{"feed", "manual"} {
+		t.Run(last, func(t *testing.T) {
+			c := resolverCycleWithRoles(t, true, "", true)
+			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+			defer cancel()
+			old := c.owner.active
+			request := c.owner.observeRestart(syscall.SIGUSR1)
+			if request == nil || old.control.root.state.Slot != "a" || old.control.root.state.AckGeneration != 1 {
+				t.Fatal("expected queued restart on original slot A")
+			}
+			c.requests <- syscall.SIGUSR1
+			first := refreshTurn{"a", "b", "nomvium-rpz-a.\tserial 1\nnomvium-rpz-b.\tserial 2\n", 2, 100, []string{"first.example\n"}}
+			c.checkRefreshTurn(ctx, first, refreshFault{restart: keepRestartQueued})
+			c.checkRefreshTurn(ctx, refreshTurn{generation: 3, now: 86500, feeds: []string{"bad.example\n"}},
+				refreshFault{name: "malformed", restart: keepRestartQueued})
+			if c.owner.pending != request || c.owner.active != old || c.starts != 1 || c.stops != 0 {
+				t.Fatal("restart ran before slot reuse")
+			}
+
+			back := refreshTurn{"b", "a", "nomvium-rpz-a.\tserial 4\nnomvium-rpz-b.\tserial 2\n", 4, 86501, nil}
+			finish := refreshFault{restart: consumeQueuedRestart}
+			if last == "feed" {
+				back.now, back.feeds = 172900, []string{"second.example\n"}
+				c.checkRefreshTurn(ctx, back, finish)
+				c.checkRestartedRules("ads.example.\texcept\nother.example.\tblock\n",
+					"ads.example.\t00\texcept\nother.example.\t00\tmanual\nsecond.example.\t01\tfeed\n")
+			} else {
+				edit := filtering.ManualEdit{Name: "first.example.", Action: "except"}
+				c.checkStockTurn(ctx, back, finish, &edit, "other.example CNAME .\n")
+				c.checkRestartedRules("ads.example.\texcept\nfirst.example.\texcept\nother.example.\tblock\n",
+					"ads.example.\t00\texcept\nfirst.example.\t01\texcept\nother.example.\t00\tmanual\n")
+			}
+			state := c.owner.active.control.root.state
+			if state.Slot != "a" || state.AckGeneration != 4 || state.Previous == nil || state.Previous.Slot != "b" ||
+				c.starts != 2 || c.stops != 1 || !old.fullyRetired() {
+				t.Fatal("queued restart did not load the new slot A revision exactly once")
+			}
+			c.checkSlotTriggers("b", "first.example CNAME .\nother.example CNAME .\n")
+		})
+	}
+}
+
 func TestStockRefreshQueuedRefusal(t *testing.T) {
 	faults := interruptedReturnFaults()
 	for _, f := range workerHandoffFaults(false) {

@@ -291,6 +291,8 @@ type refreshRestartTiming int
 const (
 	restartAtRename refreshRestartTiming = iota + 1 // Zero requests a fresh restart after unlock.
 	restartQueuedBeforeWriter
+	keepRestartQueued
+	consumeQueuedRestart
 )
 
 type refreshFault struct {
@@ -322,7 +324,13 @@ func (c *resolverCycle) checkStockTurn(ctx context.Context, turn refreshTurn, tc
 	t := c.t
 	t.Helper()
 	var queued *resolverRestartRequest
-	if tc.restart == restartQueuedBeforeWriter {
+	switch tc.restart {
+	case keepRestartQueued, consumeQueuedRestart:
+		queued = c.owner.pending
+		if queued == nil || queued.life != c.owner.active || c.files.lockHeld || len(c.requests) != 1 {
+			t.Fatal("missing restart carried across publications")
+		}
+	case restartQueuedBeforeWriter:
 		queued = c.owner.observeRestart(syscall.SIGUSR1)
 		if queued == nil || c.files.lockHeld || len(c.requests) != 0 {
 			t.Fatal("expected a restart request before publication")
@@ -380,6 +388,14 @@ func (c *resolverCycle) checkStockTurn(ctx context.Context, turn refreshTurn, tc
 		t.Helper()
 		if tc.restart == restartAtRename && (spent == nil || !slices.Equal(observed, c.files.trace)) {
 			t.Fatalf("restart phases %v, expected %v", observed, c.files.trace)
+		}
+		if tc.restart == keepRestartQueued {
+			if c.files.lockHeld || c.owner.pending != queued || c.owner.active != queued.life ||
+				!queued.life.loaded || queued.life.frozen || c.owner.uncertain || c.owner.transitioning ||
+				len(c.requests) != 1 || c.owner.requestRestart() != nil {
+				t.Fatal("publication disturbed the serving lifetime or queued request")
+			}
+			return
 		}
 		c.checkRefreshRestart(ctx, s, spent, queued)
 	}
