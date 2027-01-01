@@ -977,13 +977,93 @@ func TestStockRefreshLaunchCancellation(t *testing.T) {
 	}
 }
 
-func TestStockRefreshLoadInterruption(t *testing.T) {
-	// Keep the expected prefix independent of startupStockCommands.
-	commands := []string{
+// Keep the expected prefix independent of startupStockCommands.
+func replacementLoadCommands() []string {
+	return []string{
 		"local_zone . refuse", "rpz_disable nomvium-rpz-a.", "rpz_disable nomvium-rpz-b.",
 		"auth_zone_reload nomvium-rpz-a.", "list_auth_zones", "rpz_enable nomvium-rpz-a.",
 		"flush_requestlist", "flush_zone .", "local_zone_remove .",
 	}
+}
+
+func TestStockRefreshReplacementSerial(t *testing.T) {
+	const (
+		current  = "nomvium-rpz-a.\tserial 3\n"
+		previous = "nomvium-rpz-b.\tserial 2\n"
+		original = "nomvium-rpz-a.\tserial 1\n"
+	)
+	for _, tc := range []struct {
+		name, reply string
+		accept      bool
+	}{
+		{"reordered", previous + current, true},
+		{"metadata", "nomvium-rpz-a.\tserial 3\t since 0 2026-01-01T00:00:00\n" + previous, true},
+		{"original", original + previous, false},
+		{"rollback", "nomvium-rpz-a.\tserial 2\n" + previous, false},
+		{"future", "nomvium-rpz-a.\tserial 4\n" + previous, false},
+		{"wrong-slot", "nomvium-rpz-b.\tserial 3\n" + original, false},
+		{"missing", "nomvium-rpz-a.\tno serial\n" + previous, false},
+		{"duplicate", current + original, false},
+		{"invalid-peer", current + "nomvium-rpz-b.\tserial 02\n", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := resolverCycleWithRoles(t, true, "", true)
+			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+			defer cancel()
+			o := c.owner
+			old := o.active
+			request := c.queueAcrossRotation(ctx)
+			checkPublished := c.publishedRotationCheck()
+			var commands []string
+			start := o.calls.control.start
+			o.calls.control.start = func(path string, argv []string, attr *os.ProcAttr) (*os.Process, error) {
+				if len(argv) < 5 {
+					t.Fatal("missing control command")
+				}
+				command := strings.Join(argv[4:], " ")
+				commands = append(commands, command)
+				if command == "list_auth_zones" {
+					c.alterReply = func(string) string { return tc.reply }
+					defer func() { c.alterReply = nil }()
+				}
+				return start(path, argv, attr)
+			}
+			err := o.restart(ctx, request, c.stock, c.requests)
+			next := o.active
+			want := replacementLoadCommands()
+			if !tc.accept {
+				want = want[:5]
+			}
+			if !slices.Equal(commands, want) || next.control == nil || next.control.count != len(want) ||
+				c.starts != 2 || c.stops != 1 || next == old || !old.fullyRetired() ||
+				o.pending != nil || len(c.requests) != 0 || o.transitioning || !next.loadAttempted || next.loaded != tc.accept {
+				t.Fatal("unexpected replacement load", commands, err)
+			}
+			for _, a := range next.control.history[:len(want)] {
+				if a == nil || !a.terminal || a.charged != 0 {
+					t.Fatal("successful helper did not retire")
+				}
+			}
+			if tc.accept {
+				if err != nil || o.uncertain || next.uncertain || c.files.lockHeld ||
+					next.control.root.state.Slot != "a" || next.control.root.state.AckGeneration != 3 {
+					t.Fatal("current serial did not load cleanly", err)
+				}
+			} else if err != ErrUnavailable || !o.uncertain || !next.uncertain || !next.frozen ||
+				!c.files.lockHeld || next.borrowed == nil || next.borrowed != next.control.root || c.files.lockFD != next.borrowed.disk.held[7] ||
+				o.requestRestart() != nil {
+				t.Fatal("rejected serial lost writer or allowed restart", err)
+			}
+			if o.restart(ctx, request, c.stock, c.requests) == nil {
+				t.Fatal("consumed restart replayed")
+			}
+			checkPublished()
+		})
+	}
+}
+
+func TestStockRefreshLoadInterruption(t *testing.T) {
+	commands := replacementLoadCommands()
 	for _, fault := range []string{"reply", "empty", "truncated", "repeated", "limit", "oversize", "cancel", "wait", "release", "exit", "signal", "wrong-pid", "stopped", "partial", "partial-running"} {
 		for index, command := range commands {
 			t.Run(fault+"/"+command, func(t *testing.T) {
