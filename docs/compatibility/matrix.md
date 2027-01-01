@@ -1668,3 +1668,12 @@ duplicate notice drains and replay cannot displace a fresh request, which
 also refuses. The original resolver retains its acknowledged policy and
 slot B triggers. Ledger and stage bytes remain intact. Native recovery,
 signal delivery and daemon behavior remain unqualified.
+
+`TestStockRefreshSlotRotation` holds one intercepted restart request across
+a successful feed, a rejected feed and a second publication. Slot A returns
+at generation 4 after slot B held generation 2. A replacement feed clears
+the failure and changes the feed trigger. A manual exception instead
+preserves feed health and removes the exact trigger. Both paths check the
+loaded ledger, manual rules, source masks, active triggers and prior B
+triggers. One replacement drains the duplicate and rejects replay. The
+fixture controls ordering and does not qualify native scheduling or DNS.
