@@ -1561,3 +1561,12 @@ release or channel close retains the empty manual workspace and the failed
 feed attempt in Updating. Restart refuses the unresolved edit. For both roles
 a failed channel close after process release retains the writer and charge.
 These cases intercept process and channel operations without installed execution.
+
+The intercepted `TestStockRefreshWorkerExit` and `TestStockRefreshManagementExit`
+cases also truncate a worker reply by one byte, repeat the frame or return a
+deadline error with the final bytes. Despite successful worker exit, each
+case rejects the reply before compilation or resolver control and preserves
+the prior policy across restart. A valid reply delivered one byte at a time
+with EOF on the last byte succeeds on retry. Feed refresh waits for its daily
+deadline. An immediate manual retry leaves that deadline unchanged. These
+fixtures do not establish native channel behavior.

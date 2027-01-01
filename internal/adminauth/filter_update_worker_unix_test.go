@@ -47,7 +47,13 @@ func (c *filterChannelFixture) Read(b []byte) (int, error) {
 			return 0, e
 		}
 	}
+	if c.fault == "fragmented-eof" && len(b) > 1 {
+		b = b[:1]
+	}
 	n, err := c.Buffer.Read(b)
+	if c.fault == "fragmented-eof" && n > 0 && c.Buffer.Len() == 0 {
+		return n, io.EOF
+	}
 	if c.fault == "reply-error" && n > 0 && c.Buffer.Len() == 0 {
 		return n, os.ErrDeadlineExceeded
 	}
