@@ -95,6 +95,108 @@ func TestStockRefreshSlotRotation(t *testing.T) {
 	}
 }
 
+func (c *resolverCycle) queueAcrossRotation(ctx context.Context) *resolverRestartRequest {
+	t := c.t
+	t.Helper()
+	request := c.owner.observeRestart(syscall.SIGUSR1)
+	if request == nil {
+		t.Fatal("expected a queued restart")
+	}
+	c.requests <- syscall.SIGUSR1
+	hold := refreshFault{restart: keepRestartQueued}
+	first := refreshTurn{"a", "b", "nomvium-rpz-a.\tserial 1\nnomvium-rpz-b.\tserial 2\n", 2, 100, []string{"first.example\n"}}
+	c.checkRefreshTurn(ctx, first, hold)
+	back := refreshTurn{"b", "a", "nomvium-rpz-a.\tserial 3\nnomvium-rpz-b.\tserial 2\n", 3, 101, nil}
+	edit := filtering.ManualEdit{Name: "first.example.", Action: "except"}
+	c.checkStockTurn(ctx, back, hold, &edit, "other.example CNAME .\n")
+	return request
+}
+
+// Intercept only the checks between opening the latest policy and stopping
+// the original resolver. Delegate successful checks to the stock fixture.
+type restartGateFixture struct {
+	*sequentialStockQualification
+	fault  string
+	cancel context.CancelFunc
+	calls  []string
+}
+
+func (q *restartGateFixture) resourceEnvelope() (filterResourceEnvelope, error) {
+	q.calls = append(q.calls, "resources")
+	e, err := q.sequentialStockQualification.resourceEnvelope()
+	switch q.fault {
+	case "resources":
+		return filterResourceEnvelope{}, ErrNativeQualification
+	case "changed":
+		e.p.nofile++
+	}
+	return e, err
+}
+
+func (q *restartGateFixture) admission(s *filterStore, i *publisherInstallation) error {
+	q.calls = append(q.calls, "admission")
+	if q.fault == "admission" {
+		return ErrNativeQualification
+	}
+	return q.sequentialStockQualification.admission(s, i)
+}
+
+func (q *restartGateFixture) stockProfile(s *filterStore) error {
+	q.calls = append(q.calls, "profile")
+	if q.fault == "profile" {
+		return ErrNativeQualification
+	}
+	if q.fault == "cancel" {
+		q.cancel()
+	}
+	return q.sequentialStockQualification.stockProfile(s)
+}
+
+func TestStockRefreshRestartGates(t *testing.T) {
+	for _, tc := range []struct {
+		fault string
+		calls []string
+		want  error
+	}{
+		{"resources", []string{"resources"}, ErrNativeQualification},
+		{"changed", []string{"resources"}, ErrNativeQualification},
+		{"admission", []string{"resources", "admission"}, ErrNativeQualification},
+		{"profile", []string{"resources", "admission", "profile"}, ErrNativeQualification},
+		{"cancel", []string{"resources", "admission", "profile"}, context.Canceled},
+	} {
+		t.Run(tc.fault, func(t *testing.T) {
+			c := resolverCycleWithRoles(t, true, "", true)
+			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+			defer cancel()
+			o := c.owner
+			old, ordinal := o.active, o.ordinal
+			request := c.queueAcrossRotation(ctx)
+			ledger := bytes.Clone(c.files.nodes[filterNames()[8]].data)
+			var want filterState
+			if json.Unmarshal(ledger, &want) != nil || want.Phase != "Clean" || want.Slot != "a" || want.AckGeneration != 3 {
+				t.Fatal("missing rotated Clean revision")
+			}
+			attempt, stop := context.WithCancel(ctx)
+			defer stop()
+			q := &restartGateFixture{sequentialStockQualification: c.stock, fault: tc.fault, cancel: stop}
+			helpers := c.helpers
+			err := o.restart(attempt, request, q, c.requests)
+			if err != tc.want || !slices.Equal(q.calls, tc.calls) {
+				t.Fatalf("restart checks %v, result %v", q.calls, err)
+			}
+			if o.active != old || o.ordinal != ordinal || !old.loaded || old.frozen || old.opening != nil ||
+				o.uncertain || o.transitioning || o.pending != nil || len(c.requests) != 0 || c.helpers != helpers ||
+				c.starts != 1 || c.stops != 0 || c.files.lockHeld || len(c.files.fd) != 0 ||
+				!bytes.Equal(ledger, c.files.nodes[filterNames()[8]].data) {
+				t.Fatal("refusal disturbed the original resolver, retained resources or changed the ledger")
+			}
+			c.checkRefreshRestart(ctx, &want, request, nil)
+			c.checkSlotTriggers("a", "other.example CNAME .\n")
+			c.checkSlotTriggers("b", "first.example CNAME .\nother.example CNAME .\n")
+		})
+	}
+}
+
 func TestStockRefreshRevisionDrift(t *testing.T) {
 	for _, pair := range []struct{ dir, current, previous string }{
 		{filterNames()[6], "filter.catalog", "filter.catalog.previous"},
@@ -107,17 +209,7 @@ func TestStockRefreshRevisionDrift(t *testing.T) {
 				ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 				defer cancel()
 				old := c.owner.active
-				request := c.owner.observeRestart(syscall.SIGUSR1)
-				if request == nil {
-					t.Fatal("expected a queued restart")
-				}
-				c.requests <- syscall.SIGUSR1
-				hold := refreshFault{restart: keepRestartQueued}
-				first := refreshTurn{"a", "b", "nomvium-rpz-a.\tserial 1\nnomvium-rpz-b.\tserial 2\n", 2, 100, []string{"first.example\n"}}
-				c.checkRefreshTurn(ctx, first, hold)
-				back := refreshTurn{"b", "a", "nomvium-rpz-a.\tserial 3\nnomvium-rpz-b.\tserial 2\n", 3, 101, nil}
-				edit := filtering.ManualEdit{Name: "first.example.", Action: "except"}
-				c.checkStockTurn(ctx, back, hold, &edit, "other.example CNAME .\n")
+				request := c.queueAcrossRotation(ctx)
 
 				// Substitute actual bytes from the other revision on the same inode.
 				other := pair.previous
