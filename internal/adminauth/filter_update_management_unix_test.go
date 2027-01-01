@@ -19,6 +19,39 @@ import (
 	"github.com/gonz0w/nomvium/internal/filtering"
 )
 
+func TestStockRefreshManagementExit(t *testing.T) {
+	for _, fault := range workerExitFaults() {
+		t.Run(fault.name, func(t *testing.T) {
+			c := resolverCycleWithRoles(t, true, "", true)
+			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+			defer cancel()
+			first := refreshTurn{"a", "b", "nomvium-rpz-a.\tserial 1\nnomvium-rpz-b.\tserial 2\n", 2, 100, []string{"first.example\n"}}
+			c.checkRefreshTurn(ctx, first, refreshFault{})
+			c.checkRefreshTurn(ctx, refreshTurn{generation: 3, now: 86500, feeds: []string{"bad.example\n"}}, refreshFault{name: "malformed"})
+
+			// A valid edit and confirmed logout alone cannot authorize publication.
+			edit := filtering.ManualEdit{Name: "first.example.", Action: "except"}
+			c.checkStockTurn(ctx, refreshTurn{generation: 4, now: 86501}, fault, &edit, "")
+			c.checkRestartedRules("ads.example.\texcept\nother.example.\tblock\n",
+				"ads.example.\t00\texcept\nfirst.example.\t01\tfeed\nother.example.\t00\tmanual\n")
+			c.checkSlotTriggers("b", "first.example CNAME .\nother.example CNAME .\n")
+			if fault.unresolvedExit() {
+				return
+			}
+
+			// A confirmed failure spends only the manual generation. Retry the
+			// same edit immediately and keep the original feed retry deadline.
+			retry := refreshTurn{"b", "a", "nomvium-rpz-a.\tserial 5\nnomvium-rpz-b.\tserial 2\n", 5, 86502, nil}
+			c.checkStockTurn(ctx, retry, refreshFault{}, &edit, "other.example CNAME .\n")
+			c.checkRefreshTurn(ctx, refreshTurn{now: 172899}, refreshFault{name: "early"})
+			next := refreshTurn{"a", "b", "nomvium-rpz-a.\tserial 5\nnomvium-rpz-b.\tserial 6\n", 6, 172900, []string{"first.example\n"}}
+			c.checkStockTurn(ctx, next, refreshFault{}, nil, "other.example CNAME .\n")
+			c.checkRestartedRules("ads.example.\texcept\nfirst.example.\texcept\nother.example.\tblock\n",
+				"ads.example.\t00\texcept\nfirst.example.\t01\texcept\nother.example.\t00\tmanual\n")
+		})
+	}
+}
+
 func TestStockRefreshManualException(t *testing.T) {
 	checkManualException(t, refreshFault{})
 }
@@ -281,7 +314,8 @@ func (q *stockManualQualification) executableDigest(path string) (string, error)
 
 // Intercept the M process boundary. Use the real one-request CLI handler
 // with a synthetic login and the publisher's framed current revision.
-func (c *resolverCycle) connectManagement(ctx context.Context, job *filterUpdaterJob, turn refreshTurn, edit filtering.ManualEdit, stale bool) *filterChannelFixture {
+func (c *resolverCycle) connectManagement(ctx context.Context, job *filterUpdaterJob, turn refreshTurn, edit filtering.ManualEdit, fault string) *filterChannelFixture {
+	stale := fault == "stale-edit"
 	t, s := c.t, job.root
 	t.Helper()
 	c.connectWork(job)
@@ -340,9 +374,17 @@ func (c *resolverCycle) connectManagement(ctx context.Context, job *filterUpdate
 		if pid != 322 || !completed {
 			t.Fatal("unexpected management wait")
 		}
+		if !stale && (job.edit == nil || *job.edit != edit) {
+			t.Fatal("management wait preceded the authenticated edit")
+		}
 		*status = 0
-		if stale {
+		switch fault {
+		case "wait-unknown":
+			return 0, syscall.ECHILD
+		case "stale-edit", "exit-nonzero":
 			*status = 1 << 8
+		case "exit-signal":
+			*status = syscall.WaitStatus(syscall.SIGTERM)
 		}
 		return pid, nil
 	}

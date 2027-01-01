@@ -220,7 +220,7 @@ func (c *resolverCycle) connectUpdater(job *filterUpdaterJob, turn refreshTurn, 
 		// The reply has already committed to the original run bytes. Model
 		// final writes on the inherited descriptors before the child exits.
 		switch fault {
-		case "exit-nonzero", "exit-signal", "wait-unknown", "release-unknown":
+		case "exit-nonzero", "exit-signal", "wait-unknown", "release-unknown", "close-unknown":
 			const run = "second.example.\t0\n"
 			if len(job.manifest.Runs) != 1 || job.manifest.Runs[0].SHA256 != publisherDigest([]byte(run)) ||
 				len(job.manifest.Sources) != 1 || job.manifest.Sources[0].SHA256 != publisherDigest([]byte(turn.feeds[0])) {
@@ -262,9 +262,6 @@ func (c *resolverCycle) connectUpdater(job *filterUpdaterJob, turn refreshTurn, 
 			*status = syscall.WaitStatus(syscall.SIGTERM)
 		}
 		return pid, nil
-	}
-	if fault == "release-unknown" {
-		calls.release = func(*os.Process) error { return ErrUnavailable }
 	}
 	job.calls = &calls
 	return channel
