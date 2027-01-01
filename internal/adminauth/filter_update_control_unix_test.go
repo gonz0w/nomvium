@@ -397,7 +397,7 @@ func (c *resolverCycle) checkStockTurn(ctx context.Context, turn refreshTurn, tc
 			}
 			return
 		}
-		c.checkRefreshRestart(ctx, s, spent, queued)
+		c.checkRefreshRestart(ctx, s.state, spent, queued)
 	}
 	control, err := newStockFilterControl(s, c.owner.installation, q, until)
 	if err != nil {
@@ -827,7 +827,7 @@ func (c *resolverCycle) checkSlotTriggers(slot, triggers string) {
 	}
 }
 
-func (c *resolverCycle) checkRefreshRestart(ctx context.Context, s *filterStore, spent, queued *resolverRestartRequest) {
+func (c *resolverCycle) checkRefreshRestart(ctx context.Context, want *filterState, spent, queued *resolverRestartRequest) {
 	c.t.Helper()
 	ledger := bytes.Clone(c.files.nodes[filterNames()[8]].data)
 	old, starts, stops := c.owner.active, c.starts, c.stops
@@ -845,7 +845,7 @@ func (c *resolverCycle) checkRefreshRestart(ctx context.Context, s *filterStore,
 	}
 	if err != nil || c.owner.pending != nil || len(c.requests) != 0 || c.owner.uncertain || c.owner.transitioning ||
 		c.owner.active == old || !old.fullyRetired() || c.starts != starts+1 || c.stops != stops+1 ||
-		!c.owner.active.loaded || !sameFilterState(*s.state, *c.owner.active.control.root.state) ||
+		!c.owner.active.loaded || !sameFilterState(*want, *c.owner.active.control.root.state) ||
 		!bytes.Equal(ledger, c.files.nodes[filterNames()[8]].data) {
 		c.t.Fatal("guarded restart changed the refresh ledger", err)
 	}

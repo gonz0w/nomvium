@@ -95,6 +95,76 @@ func TestStockRefreshSlotRotation(t *testing.T) {
 	}
 }
 
+func TestStockRefreshRevisionDrift(t *testing.T) {
+	for _, pair := range []struct{ dir, current, previous string }{
+		{filterNames()[6], "filter.catalog", "filter.catalog.previous"},
+		{filterNames()[2], "filter.manual", "filter.manual.previous"},
+		{"/var/unbound/nomvium", "filter-a.rpz", "filter-b.rpz"},
+	} {
+		for _, name := range []string{pair.current, pair.previous} {
+			t.Run(name, func(t *testing.T) {
+				c := resolverCycleWithRoles(t, true, "", true)
+				ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+				defer cancel()
+				old := c.owner.active
+				request := c.owner.observeRestart(syscall.SIGUSR1)
+				if request == nil {
+					t.Fatal("expected a queued restart")
+				}
+				c.requests <- syscall.SIGUSR1
+				hold := refreshFault{restart: keepRestartQueued}
+				first := refreshTurn{"a", "b", "nomvium-rpz-a.\tserial 1\nnomvium-rpz-b.\tserial 2\n", 2, 100, []string{"first.example\n"}}
+				c.checkRefreshTurn(ctx, first, hold)
+				back := refreshTurn{"b", "a", "nomvium-rpz-a.\tserial 3\nnomvium-rpz-b.\tserial 2\n", 3, 101, nil}
+				edit := filtering.ManualEdit{Name: "first.example.", Action: "except"}
+				c.checkStockTurn(ctx, back, hold, &edit, "other.example CNAME .\n")
+
+				// Substitute actual bytes from the other revision on the same inode.
+				other := pair.previous
+				if name == pair.previous {
+					other = pair.current
+				}
+				path := filepath.Join(c.paths[pair.dir], name)
+				original, err := os.ReadFile(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				mixed, err := os.ReadFile(filepath.Join(c.paths[pair.dir], other))
+				if err != nil || bytes.Equal(original, mixed) {
+					t.Fatal("expected distinct revision artifacts", err)
+				}
+				ledger := bytes.Clone(c.files.nodes[filterNames()[8]].data)
+				var want filterState
+				if json.Unmarshal(ledger, &want) != nil || want.Phase != "Clean" || want.Slot != "a" || want.AckGeneration != 3 {
+					t.Fatal("missing rotated Clean revision")
+				}
+				if err := os.WriteFile(path, mixed, 0o600); err != nil {
+					t.Fatal(err)
+				}
+				o := c.owner
+				if err := o.restart(ctx, request, c.stock, c.requests); err != ErrUnavailable ||
+					o.active != old || !old.loaded || old.frozen || old.opening != nil || o.uncertain || o.transitioning ||
+					o.pending != nil || len(c.requests) != 0 || c.starts != 1 || c.stops != 0 || c.files.lockHeld || len(c.files.fd) != 0 {
+					t.Fatal("mixed revision disturbed the serving resolver", err)
+				}
+				if data, err := os.ReadFile(path); err != nil || !bytes.Equal(data, mixed) || !bytes.Equal(ledger, c.files.nodes[filterNames()[8]].data) {
+					t.Fatal("refusal changed the artifact or ledger", err)
+				}
+
+				// Only the fixture restores the file. Retry must reopen the latest revision.
+				if err := os.WriteFile(path, original, 0o600); err != nil {
+					t.Fatal(err)
+				}
+				c.checkRefreshRestart(ctx, &want, request, nil)
+				c.checkSlotTriggers("a", "other.example CNAME .\n")
+				c.checkSlotTriggers("b", "first.example CNAME .\nother.example CNAME .\n")
+				c.checkRestartedRules("ads.example.\texcept\nfirst.example.\texcept\nother.example.\tblock\n",
+					"ads.example.\t00\texcept\nfirst.example.\t01\texcept\nother.example.\t00\tmanual\n")
+			})
+		}
+	}
+}
+
 func TestStockRefreshQueuedRefusal(t *testing.T) {
 	faults := interruptedReturnFaults()
 	for _, f := range workerHandoffFaults(false) {
