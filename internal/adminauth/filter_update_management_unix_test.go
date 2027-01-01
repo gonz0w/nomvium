@@ -19,6 +19,28 @@ import (
 	"github.com/gonz0w/nomvium/internal/filtering"
 )
 
+func TestStockRefreshPublicationRetry(t *testing.T) {
+	c := resolverCycleWithRoles(t, true, "", true)
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	busy := refreshFault{busyRestart: true}
+	first := refreshTurn{"a", "b", "nomvium-rpz-a.\tserial 1\nnomvium-rpz-b.\tserial 2\n", 2, 100, []string{"first.example\n"}}
+	c.checkRefreshTurn(ctx, first, busy)
+	c.checkRefreshTurn(ctx, refreshTurn{generation: 3, now: 86500, feeds: []string{"bad.example\n"}},
+		refreshFault{name: "malformed", busyRestart: true})
+
+	edit := filtering.ManualEdit{Name: "first.example.", Action: "except"}
+	c.checkStockTurn(ctx, refreshTurn{generation: 4, now: 86501}, refreshFault{name: "reply-short", busyRestart: true}, &edit, "")
+	c.checkSlotTriggers("b", "first.example CNAME .\nother.example CNAME .\n")
+	retry := refreshTurn{"b", "a", "nomvium-rpz-a.\tserial 5\nnomvium-rpz-b.\tserial 2\n", 5, 86502, nil}
+	c.checkStockTurn(ctx, retry, busy, &edit, "other.example CNAME .\n")
+	c.checkRefreshTurn(ctx, refreshTurn{now: 172899}, refreshFault{name: "early"})
+	next := refreshTurn{"a", "b", "nomvium-rpz-a.\tserial 5\nnomvium-rpz-b.\tserial 6\n", 6, 172900, []string{"first.example\n"}}
+	c.checkStockTurn(ctx, next, busy, nil, "other.example CNAME .\n")
+	c.checkRestartedRules("ads.example.\texcept\nfirst.example.\texcept\nother.example.\tblock\n",
+		"ads.example.\t00\texcept\nfirst.example.\t01\texcept\nother.example.\t00\tmanual\n")
+}
+
 func TestStockRefreshManagementExit(t *testing.T) {
 	for _, fault := range workerHandoffFaults(false) {
 		t.Run(fault.handoffName(), func(t *testing.T) {

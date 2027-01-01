@@ -1639,3 +1639,13 @@ simulated publisher exit, Updating and Pending still refuse startup and
 restart, preserving ledger and stage bytes. The contention check excludes
 a replaced lock name because it refers to a different file. Native locking,
 signal delivery and recovery remain unqualified.
+
+`TestStockRefreshPublicationRetry` injects a restart after each intercepted
+ledger rename, including Clean before unlock. A successful feed, a malformed
+feed, a short manual reply, the retried exception and the next scheduled
+feed exercise both publication and rejection. Each conflict preserves the
+writer, serving resolver and ledger bytes. After unlock the last spent
+request cannot displace a fresh request, which retires the old resolver
+once and loads the resulting state. The manual retry preserves the feed
+deadline and the exception survives refresh. This fixture does not qualify
+native lock timing, signals or daemon behavior.
