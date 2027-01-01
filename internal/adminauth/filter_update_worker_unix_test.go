@@ -233,7 +233,7 @@ func (c *resolverCycle) connectUpdater(job *filterUpdaterJob, turn refreshTurn, 
 		}
 		// The reply has already committed to the original run bytes. Model
 		// final writes on the inherited descriptors before the child exits.
-		if fault == "exit-nonzero" || fault == "exit-signal" || (tc.unresolvedExit() && !tc.invalidReply()) {
+		if fault == "exit-nonzero" || fault == "exit-signal" || (tc.needsRecovery() && !tc.invalidReply()) {
 			const run = "second.example.\t0\n"
 			if len(job.manifest.Runs) != 1 || job.manifest.Runs[0].SHA256 != publisherDigest([]byte(run)) ||
 				len(job.manifest.Sources) != 1 || job.manifest.Sources[0].SHA256 != publisherDigest([]byte(turn.feeds[0])) {
