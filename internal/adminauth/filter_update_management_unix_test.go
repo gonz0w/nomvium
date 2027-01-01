@@ -20,6 +20,19 @@ import (
 )
 
 func TestStockRefreshManualException(t *testing.T) {
+	checkManualException(t, refreshFault{})
+}
+
+func TestStockRefreshInterruptedManualException(t *testing.T) {
+	for _, fault := range interruptedReturnFaults() {
+		t.Run(fault.name, func(t *testing.T) {
+			checkManualException(t, fault)
+		})
+	}
+}
+
+func checkManualException(t *testing.T, fault refreshFault) {
+	t.Helper()
 	c := resolverCycleWithRoles(t, true, "", true)
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
@@ -33,21 +46,26 @@ func TestStockRefreshManualException(t *testing.T) {
 	edit := filtering.ManualEdit{Name: "first.example.", Action: "except"}
 	c.checkStockTurn(ctx, refreshTurn{generation: 4, now: 86501}, refreshFault{name: "stale-edit"}, &edit, "")
 	manual := refreshTurn{"b", "a", "nomvium-rpz-a.\tserial 5\nnomvium-rpz-b.\tserial 2\n", 5, 86502, nil}
-	c.checkStockTurn(ctx, manual, refreshFault{}, &edit, "other.example CNAME .\n")
+	c.checkStockTurn(ctx, manual, fault, &edit, "other.example CNAME .\n")
 	checkRules := func(wantCatalog string) {
 		t.Helper()
 		data, err := os.ReadFile(filepath.Join(c.paths[filterNames()[2]], "filter.manual"))
 		if err != nil || string(data) != "ads.example.\texcept\nfirst.example.\texcept\nother.example.\tblock\n" ||
-			c.owner.active.control.root.state.AckManual != publisherDigest(data) {
+			(fault.name == "" && c.owner.active.control.root.state.AckManual != publisherDigest(data)) {
 			t.Fatal("manual exception was not retained", err)
 		}
 		catalog, err := os.ReadFile(filepath.Join(c.paths[filterNames()[6]], "filter.catalog"))
-		if err != nil || string(catalog) != wantCatalog || c.owner.active.control.root.state.Catalog.SHA256 != publisherDigest(catalog) {
+		if err != nil || string(catalog) != wantCatalog || (fault.name == "" && c.owner.active.control.root.state.Catalog.SHA256 != publisherDigest(catalog)) {
 			t.Fatalf("wrong feed provenance after manual edit: %q, %v", catalog, err)
 		}
 	}
 	const prefix = "NVFILTER2\nads.example.\t00\texcept\nfirst.example.\t01\texcept\n"
 	checkRules(prefix + "other.example.\t00\tmanual\n")
+	// Pending files belong to the proposed revision. The loaded resolver
+	// still acknowledges the previous manual rules and catalog.
+	if fault.name != "" {
+		return
+	}
 	c.checkRefreshTurn(ctx, refreshTurn{now: 172899}, refreshFault{name: "early"})
 	retry := refreshTurn{"a", "b", "nomvium-rpz-a.\tserial 5\nnomvium-rpz-b.\tserial 6\n", 6, 172900,
 		[]string{"first.example\nnext.example\n"}}
