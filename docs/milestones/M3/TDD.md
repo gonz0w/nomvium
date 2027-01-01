@@ -207,6 +207,7 @@ Freeze independent literal expectations before implementation:
 | Feed request ends with a joined EOF and failure | skip preparation and send no response |
 | Feed or manual reply returns a deadline error with the complete payload | wait, release and close once, reject before compiler input or Pending, preserve last-good policy and reclaim verified staging |
 | Feed or manual worker exits successfully after a truncated or repeated reply | reject before compilation or resolver control, retain the prior policy across restart and accept a valid retry delivered one byte at a time with EOF on its final byte |
+| Truncated, repeated or deadline-ending reply plus failed wait, process release or channel close for either role | report unavailable, keep Updating, writer, resource charge and workspace, refuse restart and preserve acknowledged policy |
 | Manual job original wait/Release or resolver settlement failure | no acknowledgement; retain writer and charges on uncertainty |
 | Missing, replaced or unexpected workspace member, or a detached configured base directory at cleanup | refuse before removing any stage file and keep the owner for recovery |
 | Unexpected workspace member at feed or manual child retirement | do not open the protected rules or create compiler outputs. Keep Updating, the writer and the workspace |

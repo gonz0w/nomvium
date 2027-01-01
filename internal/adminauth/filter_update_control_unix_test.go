@@ -22,19 +22,19 @@ import (
 // command expectations and original-child history.
 func TestStockRefreshControl(t *testing.T) {
 	for _, tc := range []refreshFault{
-		{"both-directions", 0},
-		{"malformed", 0},
-		{"stale-worker", 0},
-		{"disable-standby", 1},
-		{"reload", 2},
-		{"stale-serial", 3},
-		{"enable", 4},
-		{"disable-active", 5},
-		{"requests", 6},
-		{"cache", 7},
-		{"ledger-after-serial", 3},
-		{"slot-after-enable", 4},
-		{"config-after-flush", 7},
+		{name: "both-directions"},
+		{name: "malformed"},
+		{name: "stale-worker"},
+		{name: "disable-standby", stop: 1},
+		{name: "reload", stop: 2},
+		{name: "stale-serial", stop: 3},
+		{name: "enable", stop: 4},
+		{name: "disable-active", stop: 5},
+		{name: "requests", stop: 6},
+		{name: "cache", stop: 7},
+		{name: "ledger-after-serial", stop: 3},
+		{name: "slot-after-enable", stop: 4},
+		{name: "config-after-flush", stop: 7},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c := resolverCycleFixtureMode(t, true)
@@ -55,8 +55,8 @@ func TestStockRefreshControl(t *testing.T) {
 
 func interruptedReturnFaults() []refreshFault {
 	return []refreshFault{
-		{"disable-standby", 1}, {"reload", 2}, {"stale-serial", 3}, {"enable", 4},
-		{"disable-active", 5}, {"requests", 6}, {"cache", 7}, {"clean-readback", 0},
+		{name: "disable-standby", stop: 1}, {name: "reload", stop: 2}, {name: "stale-serial", stop: 3}, {name: "enable", stop: 4},
+		{name: "disable-active", stop: 5}, {name: "requests", stop: 6}, {name: "cache", stop: 7}, {name: "clean-readback"},
 	}
 }
 
@@ -144,10 +144,26 @@ func TestStockRefreshMultiSource(t *testing.T) {
 }
 
 func workerHandoffFaults() []refreshFault {
-	return []refreshFault{
-		{name: "exit-nonzero"}, {name: "exit-signal"}, {name: "wait-unknown"}, {name: "release-unknown"}, {name: "close-unknown"},
-		{name: "reply-short"}, {name: "reply-repeat"}, {name: "reply-error"},
+	faults := []refreshFault{{name: "exit-nonzero"}, {name: "exit-signal"}}
+	for _, reply := range []string{"", "reply-short", "reply-repeat", "reply-error"} {
+		if reply != "" {
+			faults = append(faults, refreshFault{name: reply})
+		}
+		for _, retirement := range []string{"wait-unknown", "release-unknown", "close-unknown"} {
+			faults = append(faults, refreshFault{name: reply, retirement: retirement})
+		}
 	}
+	return faults
+}
+
+func (f refreshFault) handoffName() string {
+	if f.name == "" {
+		return f.retirement
+	}
+	if f.retirement == "" {
+		return f.name
+	}
+	return f.name + "/" + f.retirement
 }
 
 func (f refreshFault) invalidReply() bool {
@@ -162,12 +178,12 @@ func (f refreshFault) retryDelivery() refreshFault {
 }
 
 func (f refreshFault) unresolvedExit() bool {
-	return f.name == "wait-unknown" || f.name == "release-unknown" || f.name == "close-unknown"
+	return f.retirement != ""
 }
 
 func TestStockRefreshWorkerExit(t *testing.T) {
 	for _, fault := range workerHandoffFaults() {
-		t.Run(fault.name, func(t *testing.T) {
+		t.Run(fault.handoffName(), func(t *testing.T) {
 			c := resolverCycleFixtureMode(t, true)
 			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 			defer cancel()
@@ -238,8 +254,9 @@ func TestStockRefreshRunHandoff(t *testing.T) {
 }
 
 type refreshFault struct {
-	name string
-	stop int // Inject a control fault at this command, zero for no control fault.
+	retirement string // Independent failure after reading the reply.
+	name       string
+	stop       int // Inject a control fault at this command, zero for no control fault.
 }
 
 type refreshTurn struct {
@@ -327,10 +344,9 @@ func (c *resolverCycle) checkStockTurn(ctx context.Context, turn refreshTurn, tc
 		}
 		channel = c.connectManagement(ctx, job, turn, *edit, tc)
 	} else {
-		channel = c.connectUpdater(job, turn, tc.name)
+		channel = c.connectUpdater(job, turn, tc)
 	}
-	// Change only delivery of a real response. Each simulated child exits
-	// successfully, so rejection must come from the reply boundary.
+	// Alter delivery of a real response independently of worker retirement.
 	if tc.invalidReply() || tc.name == "fragmented-eof" {
 		channel.fault = tc.name
 		respond := channel.consume
@@ -345,15 +361,16 @@ func (c *resolverCycle) checkStockTurn(ctx context.Context, turn refreshTurn, tc
 			case "reply-short":
 				channel.Truncate(channel.Len() - 1)
 			case "reply-repeat":
+				channel.frameSize = channel.Len()
 				channel.Buffer.Write(bytes.Clone(channel.Bytes()))
 			}
 			return nil
 		}
 	}
-	if tc.name == "close-unknown" {
-		channel.fault = "close"
+	if tc.retirement == "close-unknown" {
+		channel.failClose = true
 	}
-	if tc.name == "release-unknown" {
+	if tc.retirement == "release-unknown" {
 		job.calls.release = func(*os.Process) error { return ErrUnavailable }
 	}
 	helpers := *c.owner.calls.control
@@ -436,12 +453,15 @@ func (c *resolverCycle) checkStockTurn(ctx context.Context, turn refreshTurn, tc
 		c.checkRefreshRestart(ctx, s)
 		return
 	}
+	if tc.invalidReply() && (!channel.sawReplyFault || job.edit != nil || len(job.manifest.Sources) != 0 || len(job.manifest.Runs) != 0) {
+		t.Fatal("worker reply fault missed or publisher inputs populated")
+	}
 	if tc.unresolvedExit() {
-		closeFailed := tc.name == "close-unknown"
+		closeFailed := tc.retirement == "close-unknown"
 		var durable filterState
 		if err != ErrUnavailable || starts != 0 || control.count != 0 || channel.writes != 1 || channel.closeCount != 1 ||
 			job.terminal || job.charged == 0 || !job.child.uncertain || job.osChild.unknown != !closeFailed ||
-			job.osChild.reaped != (tc.name != "wait-unknown") || job.osChild.released != closeFailed ||
+			job.osChild.reaped != (tc.retirement != "wait-unknown") || job.osChild.released != closeFailed ||
 			(job.child.channel != nil) != closeFailed ||
 			job.closed || job.work.closed || job.work.retired || job.work.guard() != nil ||
 			job.work.manual.attempted || job.work.catalog.attempted || job.work.rpz.attempted {
@@ -504,7 +524,7 @@ func (c *resolverCycle) checkStockTurn(ctx context.Context, turn refreshTurn, tc
 		}
 	}
 	if tc.invalidReply() {
-		if !job.success || !job.work.retired || job.edit != nil || len(job.manifest.Sources) != 0 || len(job.manifest.Runs) != 0 ||
+		if !job.success || !job.work.retired ||
 			job.work.manual.attempted || job.work.catalog.attempted || job.work.rpz.attempted ||
 			job.work.currentCatalog.attempted || job.work.manualNext.attempted {
 			t.Fatal("invalid reply accepted or worker did not retire normally")
