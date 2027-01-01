@@ -1514,3 +1514,10 @@ manual block leaves an empty manual file. At the next daily boundary both
 feeds restore the withdrawn name as one trigger with two source bits. Each
 successful publication checks the catalog, manual file and RPZ after guarded
 restart. No installed resolver or live feed was used.
+
+In the intercepted protected-name test, authenticated manual blocks for
+`x.lan.`, the infrastructure host and the enrolled feed host persist across
+guarded restarts. All three keep the protected catalog reason and emit no
+RPZ trigger when the feed lists, withdraws and relists them. Their source
+bits follow the feed. Children of the two exact hosts and `x.plan.` remain
+blocked. These checks inspect generated files without querying a live resolver.
