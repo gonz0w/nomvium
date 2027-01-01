@@ -1085,13 +1085,13 @@ func TestResolverInterruptedSeedRefresh(t *testing.T) {
 			if o.active != old || c.starts != 1 || c.stops != 0 || c.helpers != 9 {
 				t.Fatal("interruption disturbed the original resolver")
 			}
-			c.checkPendingRestart(ctx, pending, tc.name == "clean-readback")
+			c.checkUnresolvedRestart(ctx, pending, tc.name == "clean-readback")
 			checkFiles()
 		})
 	}
 }
 
-func (c *resolverCycle) checkPendingRestart(ctx context.Context, pending filterState, wantStage bool) {
+func (c *resolverCycle) checkUnresolvedRestart(ctx context.Context, unresolved filterState, wantStage bool) {
 	t := c.t
 	t.Helper()
 	o, old := c.owner, c.owner.active
@@ -1105,7 +1105,7 @@ func (c *resolverCycle) checkPendingRestart(ctx context.Context, pending filterS
 	if stage != nil {
 		staged = bytes.Clone(stage.data)
 		var clean filterState
-		if json.Unmarshal(staged, &clean) != nil || !pending.acceptsCompletion(clean) {
+		if json.Unmarshal(staged, &clean) != nil || unresolved.Phase != "Pending" || !unresolved.acceptsCompletion(clean) {
 			t.Fatal("missing proposed Clean completion")
 		}
 	}
@@ -1127,6 +1127,6 @@ func (c *resolverCycle) checkPendingRestart(ctx context.Context, pending filterS
 		t.Fatal("refusal wrote a ledger, discarded staging or leaked a descriptor")
 	}
 	if !bytes.Equal(ledger, after.nodes[filterNames()[8]].data) {
-		t.Fatal("restart refusal changed Pending")
+		t.Fatal("restart refusal changed the unresolved ledger")
 	}
 }

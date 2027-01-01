@@ -175,6 +175,11 @@ func (c *resolverCycle) connectUpdater(job *filterUpdaterJob, turn refreshTurn, 
 		response := filtering.WorkerResponse{Version: 1, Binding: req.Binding, Kind: "Rejected"}
 		if err == nil {
 			response.Kind, response.Manifest = "Compiled", &manifest
+		} else if fault == "partial-run" {
+			info, statErr := writers[0].Stat()
+			if statErr != nil || info.Size() != int64(len("ads.example.\t0\n")) || len(manifest.Runs) != 0 || len(manifest.Sources) != 0 {
+				t.Fatal("expected a populated run without a usable manifest", statErr)
+			}
 		} else if fault != "malformed" {
 			t.Fatal(err)
 		}
@@ -215,6 +220,15 @@ func (c *resolverCycle) connectUpdater(job *filterUpdaterJob, turn refreshTurn, 
 		// The reply has already committed to the original run bytes. Model
 		// final writes on the inherited descriptors before the child exits.
 		switch fault {
+		case "exit-nonzero", "exit-signal", "wait-unknown", "release-unknown":
+			const run = "second.example.\t0\n"
+			if len(job.manifest.Runs) != 1 || job.manifest.Runs[0].SHA256 != publisherDigest([]byte(run)) ||
+				len(job.manifest.Sources) != 1 || job.manifest.Sources[0].SHA256 != publisherDigest([]byte(turn.feeds[0])) {
+				t.Fatal("worker fault preceded the compiled reply")
+			}
+			if fault == "wait-unknown" {
+				return 0, syscall.ECHILD
+			}
 		case "short-run", "extra-run", "changed-run", "two-runs":
 			const first = "ads.example.\t0\n"
 			const second = first + "second.example.\t0\n"
@@ -241,7 +255,16 @@ func (c *resolverCycle) connectUpdater(job *filterUpdaterJob, turn refreshTurn, 
 		}
 		closeWriters()
 		*status = 0
+		switch fault {
+		case "exit-nonzero":
+			*status = 1 << 8
+		case "exit-signal":
+			*status = syscall.WaitStatus(syscall.SIGTERM)
+		}
 		return pid, nil
+	}
+	if fault == "release-unknown" {
+		calls.release = func(*os.Process) error { return ErrUnavailable }
 	}
 	job.calls = &calls
 	return channel

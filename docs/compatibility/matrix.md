@@ -1521,3 +1521,34 @@ guarded restarts. All three keep the protected catalog reason and emit no
 RPZ trigger when the feed lists, withdraws and relists them. Their source
 bits follow the feed. Children of the two exact hosts and `x.plan.` remain
 blocked. These checks inspect generated files without querying a live resolver.
+
+The [exact-name test](../../internal/adminauth/filter_update_management_unix_test.go)
+checks generated RPZ triggers after authenticated edits and guarded restarts.
+When the overlap between two feeds moves from the alias to its target, the
+exception stays on the alias. A separate target exception survives replacing
+the alias exception with a block. Removing the target exception restores its
+trigger. The alias child remains blocked throughout. The fixture uses independent
+names and intercepted commands. Native CNAME traversal remains unverified.
+
+The [intercepted HTTPS worker](../../internal/feedfetch/completion_test.go)
+writes one sorted run before requesting a second feed. A late range trailer,
+read failure, close failure or unsupported rule yields a single rejection
+without a manifest. Both bodies close and the third request never starts.
+The complete case returns all three source receipts and both runs.
+
+The separate [publisher test](../../internal/adminauth/filter_update_control_unix_test.go)
+rejects a malformed hosts feed after a first run reaches the inherited file.
+The worker retires and the workspace is discarded before compilation or
+resolver control. The last good policy survives guarded restart. A retry one
+second early is refused and the complete update succeeds at 86,400 seconds.
+Transport and process boundaries are simulated. No live fetch or native
+resolver execution was exercised.
+
+The [updater exit test](../../internal/adminauth/filter_update_control_unix_test.go)
+intercepts a nonzero exit, signal, wait error or release error after the
+publisher receives a compiled reply. Confirmed unsuccessful exits discard
+the workspace and allow a complete retry one day later. Unconfirmed retirement
+retains the writer, resource charge and run file in Updating. Simulated
+publisher exit leaves the ledger intact. Cold startup and guarded restart
+refuse that state. All four cases preserve the prior policy without starting
+resolver control. No real process was launched or signalled.

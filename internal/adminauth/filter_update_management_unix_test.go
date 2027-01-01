@@ -88,6 +88,59 @@ func (c *resolverCycle) checkRestartedRules(manual, catalog string) {
 	}
 }
 
+func TestStockRefreshExactAliasException(t *testing.T) {
+	hosts := filtering.EnrolledSource{Source: filtering.Source{ID: "two", Format: "hosts"}, URL: "https://hosts.example/list"}
+	c := resolverCycleWithRoles(t, true, "", true, hosts)
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+
+	// These are independent QNAME triggers. Following a CNAME chain is a
+	// separate native resolver check.
+	const (
+		alias         = "alias.ads.example."
+		target        = "target.ads.example."
+		aliasTrigger  = "alias.ads.example CNAME .\n"
+		neighbors     = "child.alias.ads.example CNAME .\nother.example CNAME .\n"
+		targetTrigger = "target.ads.example CNAME .\n"
+		ads           = "ads.example.\texcept\n"
+		other         = "other.example.\tblock\n"
+		exceptAlias   = ads + alias + "\texcept\n" + other
+		exceptTarget  = target + "\texcept\n"
+		prefix        = "ads.example.\t00\texcept\nalias.ads.example.\t"
+		middle        = "\nchild.alias.ads.example.\t01\tfeed\nother.example.\t00\tmanual\ntarget.ads.example.\t"
+	)
+	initial := refreshTurn{"a", "b", "nomvium-rpz-a.\tserial 1\nnomvium-rpz-b.\tserial 2\n", 2, 100,
+		[]string{"alias.ads.example\nchild.alias.ads.example\n", ":: ALIAS.ads.example target.ads.example\n"}}
+	c.checkStockTurn(ctx, initial, refreshFault{}, nil, aliasTrigger+neighbors+targetTrigger)
+	c.checkRestartedRules(ads+other, prefix+"03\tfeed"+middle+"02\tfeed\n")
+
+	edit := filtering.ManualEdit{Name: alias, Action: "except"}
+	c.checkStockTurn(ctx, refreshTurn{"b", "a", "nomvium-rpz-a.\tserial 3\nnomvium-rpz-b.\tserial 2\n", 3, 101, nil},
+		refreshFault{}, &edit, neighbors+targetTrigger)
+	c.checkRestartedRules(exceptAlias, prefix+"03\texcept"+middle+"02\tfeed\n")
+
+	// Moving the overlap to the target must not move the exception.
+	next := refreshTurn{"a", "b", "nomvium-rpz-a.\tserial 3\nnomvium-rpz-b.\tserial 4\n", 4, 86500,
+		[]string{"child.alias.ads.example\ntarget.ads.example\n", "0.0.0.0 target.ads.example alias.ads.example\n"}}
+	c.checkStockTurn(ctx, next, refreshFault{}, nil, neighbors+targetTrigger)
+	c.checkRestartedRules(exceptAlias, prefix+"02\texcept"+middle+"03\tfeed\n")
+
+	edit = filtering.ManualEdit{Name: target, Action: "except"}
+	c.checkStockTurn(ctx, refreshTurn{"b", "a", "nomvium-rpz-a.\tserial 5\nnomvium-rpz-b.\tserial 4\n", 5, 86501, nil},
+		refreshFault{}, &edit, neighbors)
+	c.checkRestartedRules(exceptAlias+exceptTarget, prefix+"02\texcept"+middle+"03\texcept\n")
+
+	edit = filtering.ManualEdit{Name: alias, Action: "block"}
+	c.checkStockTurn(ctx, refreshTurn{"a", "b", "nomvium-rpz-a.\tserial 5\nnomvium-rpz-b.\tserial 6\n", 6, 86502, nil},
+		refreshFault{}, &edit, aliasTrigger+neighbors)
+	c.checkRestartedRules(ads+alias+"\tblock\n"+other+exceptTarget, prefix+"02\tmanual"+middle+"03\texcept\n")
+
+	edit = filtering.ManualEdit{Name: target, Action: "remove"}
+	c.checkStockTurn(ctx, refreshTurn{"b", "a", "nomvium-rpz-a.\tserial 7\nnomvium-rpz-b.\tserial 6\n", 7, 86503, nil},
+		refreshFault{}, &edit, aliasTrigger+neighbors+targetTrigger)
+	c.checkRestartedRules(ads+alias+"\tblock\n"+other, prefix+"02\tmanual"+middle+"03\tfeed\n")
+}
+
 func TestStockRefreshProtectedManualBlocks(t *testing.T) {
 	c := resolverCycleWithRoles(t, true, "", true)
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
