@@ -805,6 +805,37 @@ func TestResolverSequentialUnknownForbidsNewLaunch(t *testing.T) {
 	}
 }
 
+func (c *resolverCycle) publishedRotationCheck() func() {
+	t := c.t
+	t.Helper()
+	ledger := bytes.Clone(c.files.nodes[filterNames()[8]].data)
+	var state filterState
+	if json.Unmarshal(ledger, &state) != nil || state.Phase != "Clean" || state.AckGeneration != 3 ||
+		state.Slot != "a" || state.Previous == nil || state.Previous.Slot != "b" {
+		t.Fatal("missing published A and previous B")
+	}
+	db, manual, rpz := c.paths[filterNames()[6]], c.paths[filterNames()[2]], c.paths["/var/unbound/nomvium"]
+	files := map[string]string{
+		filepath.Join(db, "filter.catalog"):             state.Catalog.SHA256,
+		filepath.Join(db, "filter.catalog.previous"):    state.Previous.Catalog.SHA256,
+		filepath.Join(manual, "filter.manual"):          state.AckManual,
+		filepath.Join(manual, "filter.manual.previous"): state.Previous.Manual,
+		filepath.Join(rpz, "filter-a.rpz"):              state.RPZ.SHA256,
+		filepath.Join(rpz, "filter-b.rpz"):              state.Previous.RPZ.SHA256,
+	}
+	return func() {
+		t.Helper()
+		if !bytes.Equal(ledger, c.files.nodes[filterNames()[8]].data) || c.files.nodes[filterNext] != nil {
+			t.Fatal("failed restart changed publication evidence")
+		}
+		for path, digest := range files {
+			if data, err := os.ReadFile(path); err != nil || publisherDigest(data) != digest {
+				t.Fatal("lost published or previous artifact", filepath.Base(path), err)
+			}
+		}
+	}
+}
+
 // Once retirement starts, a failed restart cannot be treated as a refusal
 // that leaves the original resolver available for another request.
 func TestStockRefreshRetirement(t *testing.T) {
@@ -820,21 +851,7 @@ func TestStockRefreshRetirement(t *testing.T) {
 			o := c.owner
 			old := o.active
 			request := c.queueAcrossRotation(ctx)
-			ledger := bytes.Clone(c.files.nodes[filterNames()[8]].data)
-			var state filterState
-			if json.Unmarshal(ledger, &state) != nil || state.Phase != "Clean" || state.AckGeneration != 3 ||
-				state.Slot != "a" || state.Previous == nil || state.Previous.Slot != "b" {
-				t.Fatal("missing published A and previous B")
-			}
-			db, manual, rpz := c.paths[filterNames()[6]], c.paths[filterNames()[2]], c.paths["/var/unbound/nomvium"]
-			files := map[string]string{
-				filepath.Join(db, "filter.catalog"):             state.Catalog.SHA256,
-				filepath.Join(db, "filter.catalog.previous"):    state.Previous.Catalog.SHA256,
-				filepath.Join(manual, "filter.manual"):          state.AckManual,
-				filepath.Join(manual, "filter.manual.previous"): state.Previous.Manual,
-				filepath.Join(rpz, "filter-a.rpz"):              state.RPZ.SHA256,
-				filepath.Join(rpz, "filter-b.rpz"):              state.Previous.RPZ.SHA256,
-			}
+			checkPublished := c.publishedRotationCheck()
 			c.fault, c.cancel = fault, cancel
 			if fault == "native-tail" {
 				c.qualification.retirementErr = ErrNativeQualification
@@ -866,14 +883,92 @@ func TestStockRefreshRetirement(t *testing.T) {
 					t.Fatal("uncertain retirement permitted replacement")
 				}
 			}
-			if !bytes.Equal(ledger, c.files.nodes[filterNames()[8]].data) || c.files.nodes[filterNext] != nil {
-				t.Fatal("failed restart changed publication evidence")
+			checkPublished()
+		})
+	}
+}
+
+// The replacement can acquire a real process identity before cancellation
+// is observed. A reused PID must never transfer the old child's receipt.
+func TestStockRefreshLaunchCancellation(t *testing.T) {
+	for _, fault := range []string{"open", "start", "close", "partial", "close-error", "wait", "wrong", "stopped", "release"} {
+		t.Run(fault, func(t *testing.T) {
+			c := resolverCycleWithRoles(t, true, "", true)
+			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+			defer cancel()
+			o := c.owner
+			old := o.active
+			request := c.queueAcrossRotation(ctx)
+			checkPublished := c.publishedRotationCheck()
+			helpers := c.helpers
+			open, start, closeNull := o.calls.openNull, o.calls.start, o.calls.closeNull
+			closes := 0
+			o.calls.openNull = func() (*os.File, error) {
+				if fault == "open" {
+					cancel()
+				}
+				return open()
 			}
-			for path, digest := range files {
-				if data, err := os.ReadFile(path); err != nil || publisherDigest(data) != digest {
-					t.Fatal("lost published or previous artifact", filepath.Base(path), err)
+			o.calls.start = func(path string, argv []string, attr *os.ProcAttr) (*os.Process, error) {
+				child, err := start(path, argv, attr)
+				if fault != "close" && fault != "close-error" {
+					cancel()
+				}
+				switch fault {
+				case "partial":
+					return child, ErrUnavailable
+				case "wait", "wrong", "stopped", "release":
+					// Reuse the wait/release fault only after the original retired.
+					c.fault = "old-" + fault
+				}
+				return child, err
+			}
+			o.calls.closeNull = func(f *os.File) error {
+				closes++
+				if fault == "close" || fault == "close-error" {
+					cancel()
+				}
+				if fault == "close-error" {
+					return ErrUnavailable
+				}
+				return closeNull(f)
+			}
+			err := o.restart(ctx, request, c.stock, c.requests)
+			next := o.active
+			if ctx.Err() != context.Canceled || closes != 1 || !old.fullyRetired() || o.previous != old ||
+				next == old || next.loaded || c.helpers != helpers || o.transitioning || o.pending != nil ||
+				len(c.requests) != 0 || o.requestRestart() != nil || o.restart(t.Context(), request, c.stock, c.requests) != ErrNativeQualification {
+				t.Fatal("cancellation lost retirement evidence or admitted more work", err)
+			}
+			if fault != "open" && (c.starts != 2 || next.original.process == old.original.process || next.original.startPID != old.original.startPID) {
+				t.Fatal("expected distinct children with the same PID")
+			}
+			switch fault {
+			case "open", "start", "close":
+				if err != context.Canceled || !o.shutdown || o.uncertain || c.files.lockHeld || len(c.files.fd) != 0 ||
+					next.opening != nil || next.borrowed != nil || !next.inputsClosed() {
+					t.Fatal("known cancellation lost cleanup", err)
+				}
+				if fault == "open" {
+					if c.starts != 1 || c.stops != 1 || c.releases != 1 || next.launchAttempted || next.receipt() != nil {
+						t.Fatal("invented a replacement before launch")
+					}
+				} else if c.stops != 2 || c.releases != 2 || !next.fullyRetired() || next.receipt() == old.receipt() {
+					t.Fatal("replacement did not retire independently")
+				}
+			default:
+				if err != ErrUnavailable || !o.uncertain || !next.uncertain || next.receipt() != nil {
+					t.Fatal("cancellation concealed uncertain setup or cleanup", err)
+				}
+				if fault == "partial" || fault == "close-error" {
+					if c.stops != 1 || c.releases != 1 || next.setupKnown {
+						t.Fatal("partial launch treated as confirmed")
+					}
+				} else if c.stops != 2 || !next.original.unknown || next.original.reaped != (fault == "release") {
+					t.Fatal("lost replacement wait or release outcome")
 				}
 			}
+			checkPublished()
 		})
 	}
 }

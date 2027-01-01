@@ -1705,3 +1705,12 @@ original retirement failures prevent replacement, and six replacement
 failures prevent acknowledgement. All 14 intercepted cases check duplicate
 drainage, replay refusal, the unchanged ledger and both revisions’ catalog,
 manual and RPZ digests. Native retirement and recovery remain unqualified.
+
+`TestStockRefreshLaunchCancellation` injects cancellation at descriptor
+open, process start and descriptor close after the original resolver retires.
+Before launch there is no replacement receipt. After a confirmed launch
+the intercepted replacement reuses the PID but retires with its own receipt.
+Partial launch, descriptor close failure, wait error, wrong PID, stopped
+status and failed release remain uncertain. All nine cases check that no
+load helper runs, replay fails and the ledger and six artifact digests stay
+intact. Native process identity, cancellation and recovery remain unqualified.
