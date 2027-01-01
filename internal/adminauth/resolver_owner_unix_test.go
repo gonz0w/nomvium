@@ -457,7 +457,12 @@ func resolverCycleFixtureMode(t *testing.T, prepared bool) *resolverCycle {
 }
 func resolverCycleWithFault(t *testing.T, prepared bool, drift string, extra ...filtering.EnrolledSource) *resolverCycle {
 	t.Helper()
-	s, files, currentCalls, paths := currentFilesFixture(t, "b", true, extra...)
+	return resolverCycleWithRoles(t, prepared, drift, false, extra...)
+}
+
+func resolverCycleWithRoles(t *testing.T, prepared bool, drift string, management bool, extra ...filtering.EnrolledSource) *resolverCycle {
+	t.Helper()
+	s, files, currentCalls, paths := currentFilesWithRoles(t, "b", true, management, extra...)
 	if prepared {
 		// Exercise both actual recordStore commits, not a fabricated loaded mark.
 		p, _ := s.policy.compilerPolicy()
