@@ -1677,3 +1677,12 @@ preserves feed health and removes the exact trigger. Both paths check the
 loaded ledger, manual rules, source masks, active triggers and prior B
 triggers. One replacement drains the duplicate and rejects replay. The
 fixture controls ordering and does not qualify native scheduling or DNS.
+
+`TestStockRefreshRevisionDrift` queues a restart across a feed publication
+and a manual exception that returns to slot A. Each case overwrites one
+current or previous catalog, manual file or RPZ with the other revision’s
+bytes on the same inode. The intercepted restart refuses before retirement,
+drains the duplicate and leaves the mismatched file and ledger unchanged.
+Only the fixture restores the file. A fresh request survives replay of the
+spent request and loads generation 3 once. The checks cover both slots,
+rules and source masks. Native recovery and live DNS remain unqualified.
