@@ -161,6 +161,9 @@ func workerHandoffFaults(feed bool) []refreshFault {
 		for _, input := range []string{"ledger", "policy", "enrollment", "directory", "lock"} {
 			faults = append(faults, refreshFault{name: reply, reservation: input})
 		}
+		for _, stage := range []string{"stage-empty", "stage-partial", "stage-prior-clean"} {
+			faults = append(faults, refreshFault{name: reply, reservation: stage})
+		}
 		for _, retirement := range []string{"wait-unknown", "release-unknown", "close-unknown"} {
 			faults = append(faults, refreshFault{name: reply, retirement: retirement})
 		}
@@ -170,7 +173,9 @@ func workerHandoffFaults(feed bool) []refreshFault {
 
 func (f refreshFault) handoffName() string {
 	suffix := f.retirement
-	if f.reservation != "" {
+	if f.unexpectedStage() {
+		suffix = f.reservation
+	} else if f.reservation != "" {
 		suffix = "replace-" + f.reservation
 	}
 	if f.workspace != "" {
@@ -194,6 +199,10 @@ func (f refreshFault) retryDelivery() refreshFault {
 		return refreshFault{name: "fragmented-eof"}
 	}
 	return refreshFault{}
+}
+
+func (f refreshFault) unexpectedStage() bool {
+	return strings.HasPrefix(f.reservation, "stage-")
 }
 
 func (f refreshFault) checksWorkspace() bool {
@@ -399,6 +408,23 @@ func (c *resolverCycle) checkStockTurn(ctx context.Context, turn refreshTurn, tc
 		job.calls.release = func(*os.Process) error { return ErrUnavailable }
 	}
 	var checkMembers func()
+	var stage *filterNode
+	if tc.unexpectedStage() {
+		if s.state.Phase != "Clean" || c.files.nodes[filterNext] != nil {
+			t.Fatal("expected clean initial ledger")
+		}
+		data := bytes.Clone(c.files.nodes[filterNames()[8]].data)
+		switch tc.reservation {
+		case "stage-empty":
+			data = nil
+		case "stage-partial":
+			data = data[:len(data)/2]
+		case "stage-prior-clean":
+		default:
+			t.Fatal("unexpected stage fixture")
+		}
+		stage = &filterNode{facts: verifierFacts{device: 1, inode: 900001, mode: 0o100600, links: 1, size: int64(len(data))}, data: data}
+	}
 	if tc.checksWorkspace() {
 		release := job.calls.release
 		job.calls.release = func(proc *os.Process) error {
@@ -409,7 +435,7 @@ func (c *resolverCycle) checkStockTurn(ctx context.Context, turn refreshTurn, tc
 				if !s.updatingCurrent() {
 					t.Fatal("reservation lost before worker release")
 				}
-				checkMembers = c.replaceReservationInput(job.work, edit == nil, tc.reservation)
+				checkMembers = c.changeReservation(job.work, edit == nil, tc.reservation, stage)
 			} else {
 				checkMembers = c.changeWorkspace(job.work, edit == nil, tc.workspace)
 			}
@@ -561,7 +587,11 @@ func (c *resolverCycle) checkStockTurn(ctx context.Context, turn refreshTurn, tc
 		} else if durable.LastAttempt != turn.now || durable.Failure != "" {
 			t.Fatal("unresolved update changed feed attempt or failure")
 		}
-		c.checkUnresolvedRestart(ctx, durable, false)
+		if stage != nil {
+			c.checkRestartRefusal(ctx, stage)
+		} else {
+			c.checkUnresolvedRestart(ctx, durable, false)
+		}
 		if tc.checksWorkspace() {
 			checkMembers()
 			return
@@ -750,29 +780,42 @@ func (c *resolverCycle) checkRefreshRestart(ctx context.Context, s *filterStore)
 	}
 }
 
-// Replace one named input without changing its bytes. The held writer
+// Replace a named input or introduce an unrelated stage. The held writer
 // must remain bound to the original lock even if its name now differs.
-func (c *resolverCycle) replaceReservationInput(work *filterWork, feed bool, input string) func() {
+func (c *resolverCycle) changeReservation(work *filterWork, feed bool, input string, stage *filterNode) func() {
 	t := c.t
 	t.Helper()
 	f := c.files
 	writer := f.fd[f.lockFD]
 	ledger := bytes.Clone(f.nodes[filterNames()[8]].data)
-	idx := map[string]int{"ledger": 8, "policy": 3, "enrollment": 9, "directory": 6, "lock": 7}[input]
-	if idx == 0 || writer == nil {
-		t.Fatal("invalid reservation fixture", input)
+	if writer == nil {
+		t.Fatal("missing writer")
 	}
-	name := filterNames()[idx]
-	prior := f.nodes[name]
-	originalBytes := bytes.Clone(prior.data)
-	f.replaceInput(input)
+	name := filterNext
+	if stage != nil {
+		if f.nodes[name] != nil {
+			t.Fatal("existing stage before fixture injection")
+		}
+		f.nodes[name] = stage
+	} else {
+		idx := map[string]int{"ledger": 8, "policy": 3, "enrollment": 9, "directory": 6, "lock": 7}[input]
+		if idx == 0 {
+			t.Fatal("invalid reservation fixture", input)
+		}
+		name = filterNames()[idx]
+		prior := f.nodes[name]
+		originalBytes := bytes.Clone(prior.data)
+		f.replaceInput(input)
+		if prior.facts.inode == f.nodes[name].facts.inode || !bytes.Equal(originalBytes, f.nodes[name].data) {
+			t.Fatal("expected different identity with identical input bytes")
+		}
+	}
 	replacement := f.nodes[name]
-	if prior.facts.inode == replacement.facts.inode || !bytes.Equal(originalBytes, replacement.data) {
-		t.Fatal("expected different identity with identical input bytes")
-	}
+	facts := replacement.facts
+	expected := bytes.Clone(replacement.data)
 	checkFiles := c.changeWorkspace(work, feed, "")
 	return func() {
-		if f.nodes[name] != replacement || !bytes.Equal(originalBytes, replacement.data) ||
+		if f.nodes[name] != replacement || replacement.facts != facts || !bytes.Equal(expected, replacement.data) ||
 			!f.lockHeld || f.fd[f.lockFD] != writer || !bytes.Equal(ledger, f.nodes[filterNames()[8]].data) {
 			t.Fatal("replacement, original writer or Updating bytes changed")
 		}

@@ -1094,20 +1094,33 @@ func TestResolverInterruptedSeedRefresh(t *testing.T) {
 func (c *resolverCycle) checkUnresolvedRestart(ctx context.Context, unresolved filterState, wantStage bool) {
 	t := c.t
 	t.Helper()
-	o, old := c.owner, c.owner.active
-	starts, stops, helpers := c.starts, c.stops, c.helpers
-	ledger := bytes.Clone(c.files.nodes[filterNames()[8]].data)
 	stage := c.files.nodes[filterNext]
 	if (stage != nil) != wantStage {
 		t.Fatal("unexpected final ledger stage")
 	}
+	if stage != nil {
+		var clean filterState
+		if json.Unmarshal(stage.data, &clean) != nil || unresolved.Phase != "Pending" || !unresolved.acceptsCompletion(clean) {
+			t.Fatal("missing proposed Clean completion")
+		}
+	}
+	c.checkRestartRefusal(ctx, stage)
+}
+
+// An unexpected stage during Updating is not a proposed Pending completion.
+// In either case startup must leave the exact staged entry untouched.
+func (c *resolverCycle) checkRestartRefusal(ctx context.Context, stage *filterNode) {
+	t := c.t
+	t.Helper()
+	o, old := c.owner, c.owner.active
+	starts, stops, helpers := c.starts, c.stops, c.helpers
+	ledger := bytes.Clone(c.files.nodes[filterNames()[8]].data)
+	if c.files.nodes[filterNext] != stage {
+		t.Fatal("unexpected stage before restart")
+	}
 	var staged []byte
 	if stage != nil {
 		staged = bytes.Clone(stage.data)
-		var clean filterState
-		if json.Unmarshal(staged, &clean) != nil || unresolved.Phase != "Pending" || !unresolved.acceptsCompletion(clean) {
-			t.Fatal("missing proposed Clean completion")
-		}
 	}
 	// Only the in-memory descriptor table disappears at process exit.
 	// Do not call the product's unlock path or grant recovery authority.

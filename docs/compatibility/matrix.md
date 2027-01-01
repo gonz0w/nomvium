@@ -1618,3 +1618,12 @@ Updating bytes and workspace without opening protected rules or starting
 resolver control. The tests check the replacement and workspace before
 and after restart refusal. These cases simulate file identities and worker
 release. Native OpenBSD recovery remains unqualified.
+
+The intercepted feed and management exit tests introduce an unexpected
+`filter.next` at process release. The stage is empty, contains half the
+prior Clean ledger or contains that complete record. Each case runs with
+a valid reply and three delivery failures. In all 24 cases the publisher
+retires the worker and releases its charge but retains the original writer,
+Updating record and workspace. Cold startup and guarded restart refuse the
+stage. Its identity, metadata and bytes remain unchanged, and the original
+resolver keeps the acknowledged policy. Native recovery remains unqualified.
