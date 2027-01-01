@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -285,8 +286,15 @@ func TestStockRefreshRunHandoff(t *testing.T) {
 	}
 }
 
+type refreshRestartTiming int
+
+const (
+	restartAtRename refreshRestartTiming = iota + 1 // Zero requests a fresh restart after unlock.
+	restartQueuedBeforeWriter
+)
+
 type refreshFault struct {
-	busyRestart bool // Inject a restart at every ledger rename.
+	restart     refreshRestartTiming
 	reservation string
 	workspace   string
 	retirement  string // Independent failure after reading the reply.
@@ -313,6 +321,14 @@ func (c *resolverCycle) checkRefreshTurn(ctx context.Context, turn refreshTurn, 
 func (c *resolverCycle) checkStockTurn(ctx context.Context, turn refreshTurn, tc refreshFault, edit *filtering.ManualEdit, triggers string) {
 	t := c.t
 	t.Helper()
+	var queued *resolverRestartRequest
+	if tc.restart == restartQueuedBeforeWriter {
+		queued = c.owner.observeRestart(syscall.SIGUSR1)
+		if queued == nil || c.files.lockHeld || len(c.requests) != 0 {
+			t.Fatal("expected a restart request before publication")
+		}
+		c.requests <- syscall.SIGUSR1
+	}
 	until, _ := ctx.Deadline()
 	s, err := openFilterStore(c.files)
 	if err != nil {
@@ -345,7 +361,7 @@ func (c *resolverCycle) checkStockTurn(ctx context.Context, turn refreshTurn, tc
 	}
 	var spent *resolverRestartRequest
 	var observed []string
-	if tc.busyRestart {
+	if tc.restart == restartAtRename {
 		previous := c.files.afterRename
 		defer func() { c.files.afterRename = previous }()
 		c.files.afterRename = func(phase string) {
@@ -362,10 +378,10 @@ func (c *resolverCycle) checkStockTurn(ctx context.Context, turn refreshTurn, tc
 	}
 	checkRestart := func() {
 		t.Helper()
-		if tc.busyRestart && (spent == nil || !slices.Equal(observed, c.files.trace)) {
+		if tc.restart == restartAtRename && (spent == nil || !slices.Equal(observed, c.files.trace)) {
 			t.Fatalf("restart phases %v, expected %v", observed, c.files.trace)
 		}
-		c.checkRefreshRestart(ctx, s, spent)
+		c.checkRefreshRestart(ctx, s, spent, queued)
 	}
 	control, err := newStockFilterControl(s, c.owner.installation, q, until)
 	if err != nil {
@@ -795,11 +811,23 @@ func (c *resolverCycle) checkSlotTriggers(slot, triggers string) {
 	}
 }
 
-func (c *resolverCycle) checkRefreshRestart(ctx context.Context, s *filterStore, spent *resolverRestartRequest) {
+func (c *resolverCycle) checkRefreshRestart(ctx context.Context, s *filterStore, spent, queued *resolverRestartRequest) {
 	c.t.Helper()
 	ledger := bytes.Clone(c.files.nodes[filterNames()[8]].data)
 	old, starts, stops := c.owner.active, c.starts, c.stops
-	if err := c.retryRestart(ctx, spent); err != nil ||
+	var err error
+	if queued == nil {
+		err = c.retryRestart(ctx, spent)
+	} else {
+		if c.files.lockHeld || c.owner.pending != queued || queued.life != old || len(c.requests) != 1 || c.owner.requestRestart() != nil {
+			c.t.Fatal("publication lost or displaced the queued restart")
+		}
+		err = c.owner.restart(ctx, queued, c.stock, c.requests)
+		if err == nil && c.owner.restart(ctx, queued, c.stock, c.requests) != ErrNativeQualification {
+			c.t.Fatal("consumed request reused after publication")
+		}
+	}
+	if err != nil || c.owner.pending != nil || len(c.requests) != 0 || c.owner.uncertain || c.owner.transitioning ||
 		c.owner.active == old || !old.fullyRetired() || c.starts != starts+1 || c.stops != stops+1 ||
 		!c.owner.active.loaded || !sameFilterState(*s.state, *c.owner.active.control.root.state) ||
 		!bytes.Equal(ledger, c.files.nodes[filterNames()[8]].data) {
