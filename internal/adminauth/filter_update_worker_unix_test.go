@@ -175,6 +175,11 @@ func (c *resolverCycle) connectUpdater(job *filterUpdaterJob, turn refreshTurn, 
 		response := filtering.WorkerResponse{Version: 1, Binding: req.Binding, Kind: "Rejected"}
 		if err == nil {
 			response.Kind, response.Manifest = "Compiled", &manifest
+		} else if fault == "partial-run" {
+			info, statErr := writers[0].Stat()
+			if statErr != nil || info.Size() != int64(len("ads.example.\t0\n")) || len(manifest.Runs) != 0 || len(manifest.Sources) != 0 {
+				t.Fatal("expected a populated run without a usable manifest", statErr)
+			}
 		} else if fault != "malformed" {
 			t.Fatal(err)
 		}
