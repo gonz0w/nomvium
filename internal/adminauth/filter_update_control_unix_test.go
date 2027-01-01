@@ -158,6 +158,9 @@ func workerHandoffFaults(feed bool) []refreshFault {
 				faults = append(faults, refreshFault{name: reply, workspace: change})
 			}
 		}
+		for _, input := range []string{"ledger", "policy", "enrollment", "directory", "lock"} {
+			faults = append(faults, refreshFault{name: reply, reservation: input})
+		}
 		for _, retirement := range []string{"wait-unknown", "release-unknown", "close-unknown"} {
 			faults = append(faults, refreshFault{name: reply, retirement: retirement})
 		}
@@ -167,6 +170,9 @@ func workerHandoffFaults(feed bool) []refreshFault {
 
 func (f refreshFault) handoffName() string {
 	suffix := f.retirement
+	if f.reservation != "" {
+		suffix = "replace-" + f.reservation
+	}
 	if f.workspace != "" {
 		suffix = f.workspace
 	}
@@ -190,8 +196,12 @@ func (f refreshFault) retryDelivery() refreshFault {
 	return refreshFault{}
 }
 
+func (f refreshFault) checksWorkspace() bool {
+	return f.workspace != "" || f.reservation != ""
+}
+
 func (f refreshFault) needsRecovery() bool {
-	return f.workspace != "" || f.retirement != ""
+	return f.checksWorkspace() || f.retirement != ""
 }
 
 func TestStockRefreshWorkerExit(t *testing.T) {
@@ -267,10 +277,11 @@ func TestStockRefreshRunHandoff(t *testing.T) {
 }
 
 type refreshFault struct {
-	workspace  string
-	retirement string // Independent failure after reading the reply.
-	name       string
-	stop       int // Inject a control fault at this command, zero for no control fault.
+	reservation string
+	workspace   string
+	retirement  string // Independent failure after reading the reply.
+	name        string
+	stop        int // Inject a control fault at this command, zero for no control fault.
 }
 
 type refreshTurn struct {
@@ -388,13 +399,20 @@ func (c *resolverCycle) checkStockTurn(ctx context.Context, turn refreshTurn, tc
 		job.calls.release = func(*os.Process) error { return ErrUnavailable }
 	}
 	var checkMembers func()
-	if tc.workspace != "" {
+	if tc.checksWorkspace() {
 		release := job.calls.release
 		job.calls.release = func(proc *os.Process) error {
 			if err := release(proc); err != nil {
 				return err
 			}
-			checkMembers = c.changeWorkspace(job.work, edit == nil, tc.workspace)
+			if tc.reservation != "" {
+				if !s.updatingCurrent() {
+					t.Fatal("reservation lost before worker release")
+				}
+				checkMembers = c.replaceReservationInput(job.work, edit == nil, tc.reservation)
+			} else {
+				checkMembers = c.changeWorkspace(job.work, edit == nil, tc.workspace)
+			}
 			return nil
 		}
 		job.workCalls.manualStat = func() (os.FileInfo, error) {
@@ -491,13 +509,21 @@ func (c *resolverCycle) checkStockTurn(ctx context.Context, turn refreshTurn, tc
 			job.work.manual.attempted || job.work.catalog.attempted || job.work.rpz.attempted {
 			t.Fatalf("unexpected worker handoff: err=%v starts=%d", err, starts)
 		}
-		if tc.workspace != "" {
+		if tc.checksWorkspace() {
 			w := job.work
 			if checkMembers == nil || !job.osChild.reaped || !job.osChild.released || job.osChild.unknown || !job.child.channelClosed ||
 				w.manual.file != nil || w.currentCatalog.file != nil || w.manualNext.file != nil || w.catalog.file != nil || w.rpz.file != nil {
 				t.Fatal("workspace drift reached protected inputs or outputs or missed worker release")
 			}
-			if tc.workspace == "extra-member" {
+			if tc.reservation != "" {
+				// Retirement checks the held lock first. Other inputs are
+				// checked after retirement and before compilation or disposal.
+				lostLock := tc.reservation == "lock"
+				if job.closed || w.closed || w.guard() != nil || job.terminal == lostLock || w.retired == lostLock ||
+					job.child.uncertain != lostLock || (job.charged != 0) != lostLock || s.disk.uncertain != lostLock {
+					t.Fatal("incorrect worker accounting after reservation drift")
+				}
+			} else if tc.workspace == "extra-member" {
 				if !job.terminal || !job.success || !w.retired || job.charged != 0 || !job.closed || !job.uncertain || !w.closed || !w.uncertain {
 					t.Fatal("unexpected file did not stop disposal after confirmed worker exit")
 				}
@@ -520,7 +546,7 @@ func (c *resolverCycle) checkStockTurn(ctx context.Context, turn refreshTurn, tc
 			}
 		}
 		if !c.files.lockHeld || c.files.lockFD != writer || s.disk.held[7] != writer ||
-			!slices.Equal(c.files.trace, []string{"Updating"}) || !s.updatingCurrent() ||
+			!slices.Equal(c.files.trace, []string{"Updating"}) || s.updatingCurrent() != (tc.reservation == "") ||
 			json.Unmarshal(c.files.nodes[filterNames()[8]].data, &durable) != nil || !sameFilterState(durable, *s.state) ||
 			durable.Phase != "Updating" || durable.MaxGeneration != turn.generation ||
 			durable.acknowledged() != prior || durable.Settlement != proof || durable.LastSuccess != success ||
@@ -536,7 +562,7 @@ func (c *resolverCycle) checkStockTurn(ctx context.Context, turn refreshTurn, tc
 			t.Fatal("unresolved update changed feed attempt or failure")
 		}
 		c.checkUnresolvedRestart(ctx, durable, false)
-		if tc.workspace != "" {
+		if tc.checksWorkspace() {
 			checkMembers()
 			return
 		}
@@ -724,6 +750,36 @@ func (c *resolverCycle) checkRefreshRestart(ctx context.Context, s *filterStore)
 	}
 }
 
+// Replace one named input without changing its bytes. The held writer
+// must remain bound to the original lock even if its name now differs.
+func (c *resolverCycle) replaceReservationInput(work *filterWork, feed bool, input string) func() {
+	t := c.t
+	t.Helper()
+	f := c.files
+	writer := f.fd[f.lockFD]
+	ledger := bytes.Clone(f.nodes[filterNames()[8]].data)
+	idx := map[string]int{"ledger": 8, "policy": 3, "enrollment": 9, "directory": 6, "lock": 7}[input]
+	if idx == 0 || writer == nil {
+		t.Fatal("invalid reservation fixture", input)
+	}
+	name := filterNames()[idx]
+	prior := f.nodes[name]
+	originalBytes := bytes.Clone(prior.data)
+	f.replaceInput(input)
+	replacement := f.nodes[name]
+	if prior.facts.inode == replacement.facts.inode || !bytes.Equal(originalBytes, replacement.data) {
+		t.Fatal("expected different identity with identical input bytes")
+	}
+	checkFiles := c.changeWorkspace(work, feed, "")
+	return func() {
+		if f.nodes[name] != replacement || !bytes.Equal(originalBytes, replacement.data) ||
+			!f.lockHeld || f.fd[f.lockFD] != writer || !bytes.Equal(ledger, f.nodes[filterNames()[8]].data) {
+			t.Fatal("replacement, original writer or Updating bytes changed")
+		}
+		checkFiles()
+	}
+}
+
 // Simulate directory drift after the worker exits. Check both identity and
 // contents after disposal and restart have been refused.
 func (c *resolverCycle) changeWorkspace(work *filterWork, feed bool, change string) func() {
@@ -755,7 +811,7 @@ func (c *resolverCycle) changeWorkspace(work *filterWork, feed bool, change stri
 		if err := os.WriteFile(filepath.Join(dir, "unexpected"), []byte(want["unexpected"]), 0600); err != nil {
 			t.Fatal(err)
 		}
-	} else {
+	} else if change != "" {
 		// Move the original outside the workspace, keeping its link count and
 		// the publisher's held descriptor intact. A replacement has identical bytes.
 		index := 0
