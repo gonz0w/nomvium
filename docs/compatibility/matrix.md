@@ -1529,3 +1529,17 @@ exception stays on the alias. A separate target exception survives replacing
 the alias exception with a block. Removing the target exception restores its
 trigger. The alias child remains blocked throughout. The fixture uses independent
 names and intercepted commands. Native CNAME traversal remains unverified.
+
+The [intercepted HTTPS worker](../../internal/feedfetch/completion_test.go)
+writes one sorted run before requesting a second feed. A late range trailer,
+read failure, close failure or unsupported rule yields a single rejection
+without a manifest. Both bodies close and the third request never starts.
+The complete case returns all three source receipts and both runs.
+
+The separate [publisher test](../../internal/adminauth/filter_update_control_unix_test.go)
+rejects a malformed hosts feed after a first run reaches the inherited file.
+The worker retires and the workspace is discarded before compilation or
+resolver control. The last good policy survives guarded restart. A retry one
+second early is refused and the complete update succeeds at 86,400 seconds.
+Transport and process boundaries are simulated. No live fetch or native
+resolver execution was exercised.

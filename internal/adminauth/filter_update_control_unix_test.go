@@ -143,6 +143,32 @@ func TestStockRefreshMultiSource(t *testing.T) {
 	checkCatalog("NVFILTER2\nads.example.\t01\texcept\nfeeds.example.\t01\tprotected\nother.example.\t00\tmanual\nsecond.example.\t02\tfeed\n", 2, 1)
 }
 
+func TestStockRefreshPartialRunRejection(t *testing.T) {
+	hosts := filtering.EnrolledSource{Source: filtering.Source{ID: "two", Format: "hosts"}, URL: "https://hosts.example/list"}
+	c := resolverCycleWithFault(t, true, "", hosts)
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	first := refreshTurn{"a", "b", "nomvium-rpz-a.\tserial 1\nnomvium-rpz-b.\tserial 2\n", 2, 100,
+		[]string{"first.example\n", ":: first.example\n"}}
+	c.checkRefreshTurn(ctx, first, refreshFault{})
+	const manual = "ads.example.\texcept\nother.example.\tblock\n"
+	const prior = "ads.example.\t00\texcept\nfirst.example.\t03\tfeed\nother.example.\t00\tmanual\n"
+	c.checkRestartedRules(manual, prior)
+
+	// Source one writes a compacted run before source two fails.
+	raw := strings.Repeat("ads.example\n", 250001)
+	c.checkRefreshTurn(ctx, refreshTurn{"b", "a", "", 3, 86500, []string{raw, ":: invalid!\n"}}, refreshFault{name: "partial-run"})
+	c.checkRestartedRules(manual, prior)
+	c.checkSlotTriggers("b", "first.example CNAME .\nother.example CNAME .\n")
+	c.checkRefreshTurn(ctx, refreshTurn{now: 172899}, refreshFault{name: "early"})
+	c.checkRestartedRules(manual, prior)
+
+	retry := refreshTurn{"b", "a", "nomvium-rpz-a.\tserial 4\nnomvium-rpz-b.\tserial 2\n", 4, 172900,
+		[]string{raw, ":: second.example\n"}}
+	c.checkRefreshTurn(ctx, retry, refreshFault{})
+	c.checkRestartedRules(manual, "ads.example.\t01\texcept\nother.example.\t00\tmanual\nsecond.example.\t02\tfeed\n")
+}
+
 func TestStockRefreshRunHandoff(t *testing.T) {
 	c := resolverCycleFixtureMode(t, true)
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
@@ -348,6 +374,10 @@ func (c *resolverCycle) checkStockTurn(ctx context.Context, turn refreshTurn, tc
 		}
 	}
 	switch tc.name {
+	case "partial-run":
+		if !job.success || !job.work.retired || job.work.manual.attempted || job.work.catalog.attempted || job.work.rpz.attempted {
+			t.Fatal("partial run reached compilation or worker did not retire normally")
+		}
 	case "short-run", "extra-run", "changed-run", "two-runs":
 		compiled := tc.name == "changed-run" || tc.name == "two-runs"
 		if !job.success || !job.work.retired || job.work.manual.attempted != compiled ||
@@ -365,7 +395,7 @@ func (c *resolverCycle) checkStockTurn(ctx context.Context, turn refreshTurn, tc
 		checkHealth(s.state)
 		c.checkRefreshRestart(ctx, s)
 		return
-	case "malformed", "stale-worker", "missing-receipt", "reversed-receipts", "short-run", "extra-run", "changed-run":
+	case "partial-run", "malformed", "stale-worker", "missing-receipt", "reversed-receipts", "short-run", "extra-run", "changed-run":
 		if err != ErrInput || starts != 0 || control.count != 0 || c.files.lockHeld ||
 			!slices.Equal(c.files.trace, []string{"Updating", "Clean"}) || s.state.Failure != "source-rejected" ||
 			s.state.acknowledged() != prior || !slices.Equal(s.state.Sources, receipts) ||

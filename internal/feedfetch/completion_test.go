@@ -425,6 +425,79 @@ func TestWorkerRejectsIncompleteFeedBeforeNextRequest(t *testing.T) {
 	}
 }
 
+func TestWorkerRejectsAfterFirstRun(t *testing.T) {
+	// One row beyond a full sort chunk forces a write before source two.
+	first := strings.Repeat("a.b\n", 250001)
+	for _, fault := range []string{"late-range", "read-failure", "close-failure", "element-rule", "complete"} {
+		t.Run(fault, func(t *testing.T) {
+			c := &workerChannel{}
+			binding := filtering.Binding{Policy: strings.Repeat("a", 64), Incarnation: "cold-one", Generation: 5}
+			request := filtering.WorkerRequest{Version: 1, Binding: binding, Sources: []filtering.EnrolledSource{
+				{Source: filtering.Source{ID: "one", Format: "domains"}, URL: "https://feeds.example/one"},
+				{Source: filtering.Source{ID: "two", Format: "domains"}, URL: "https://feeds.example/two"},
+				{Source: filtering.Source{ID: "three", Format: "domains"}, URL: "https://feeds.example/three"},
+			}}
+			if err := filtering.WriteWorkerRequest(&c.request, request); err != nil {
+				t.Fatal(err)
+			}
+			var runs [filtering.MaxSources]bytes.Buffer
+			var out [filtering.MaxSources]io.Writer
+			for i := range runs {
+				out[i] = &runs[i]
+			}
+			var requests, closes int
+			factory := func(context.Context, string) *http.Client {
+				return &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+					if requests >= len(request.Sources) || req.URL.String() != request.Sources[requests].URL || closes != requests {
+						t.Fatal("out-of-order request or unclosed body")
+					}
+					requests++
+					resp := &http.Response{StatusCode: 200, ContentLength: -1}
+					closed := func() { closes++ }
+					switch requests {
+					case 1:
+						resp.Body = &observedBody{Reader: strings.NewReader(first), afterClose: closed}
+					case 2:
+						if runs[0].String() != "a.b.\t0\n" {
+							t.Fatal("second request did not follow a completed run")
+						}
+						resp.Body = &terminalBody{resp: resp, fault: fault, onClose: closed}
+					case 3:
+						resp.Body = &observedBody{Reader: strings.NewReader("last.example\n"), afterClose: closed}
+					}
+					return resp, nil
+				})}
+			}
+			prepare := func(ctx context.Context, s []filtering.EnrolledSource, w [filtering.MaxSources]io.Writer) (filtering.Manifest, error) {
+				return prepareHTTPS(ctx, s, w, factory)
+			}
+			if err := worker(t.Context(), c, out, prepare); err != nil {
+				t.Fatal(err)
+			}
+			got, err := filtering.ReadWorkerResponse(&c.response, binding)
+			if err != nil || c.response.Len() != 0 || requests != closes || runs[0].String() != "a.b.\t0\n" {
+				t.Fatalf("response error=%v requests=%d closes=%d", err, requests, closes)
+			}
+			if fault == "complete" {
+				if requests != 3 || got.Kind != "Compiled" || got.Manifest == nil || len(got.Manifest.Sources) != 3 ||
+					got.Manifest.Sources[0].Names != 250001 || len(got.Manifest.Runs) != 2 ||
+					runs[1].String() != "a.b.\t0\nads.example.\t1\nlast.example.\t2\n" {
+					t.Fatal("complete worker did not return both runs and all receipts")
+				}
+				return
+			}
+			if requests != 2 || got.Kind != "Rejected" || got.Manifest != nil {
+				t.Fatal("late rejection exposed a partial manifest or fetched another source")
+			}
+			for i := 1; i < len(runs); i++ {
+				if runs[i].Len() != 0 {
+					t.Fatal("unexpected output after rejection", i)
+				}
+			}
+		})
+	}
+}
+
 // Supply the final bytes and the terminal status in the same read.
 type terminalBody struct {
 	resp    *http.Response
