@@ -804,6 +804,80 @@ func TestResolverSequentialUnknownForbidsNewLaunch(t *testing.T) {
 		})
 	}
 }
+
+// Once retirement starts, a failed restart cannot be treated as a refusal
+// that leaves the original resolver available for another request.
+func TestStockRefreshRetirement(t *testing.T) {
+	for _, fault := range []string{
+		"cancel-after-stop", "cancel-after-ordinal", "cancel-before-start",
+		"old-wait", "old-wrong", "old-stopped", "old-release", "native-tail",
+		"new-partial", "new-admission", "new-profile", "new-command", "new-reader", "new-writer",
+	} {
+		t.Run(fault, func(t *testing.T) {
+			c := resolverCycleWithRoles(t, true, "", true)
+			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+			defer cancel()
+			o := c.owner
+			old := o.active
+			request := c.queueAcrossRotation(ctx)
+			ledger := bytes.Clone(c.files.nodes[filterNames()[8]].data)
+			var state filterState
+			if json.Unmarshal(ledger, &state) != nil || state.Phase != "Clean" || state.AckGeneration != 3 ||
+				state.Slot != "a" || state.Previous == nil || state.Previous.Slot != "b" {
+				t.Fatal("missing published A and previous B")
+			}
+			db, manual, rpz := c.paths[filterNames()[6]], c.paths[filterNames()[2]], c.paths["/var/unbound/nomvium"]
+			files := map[string]string{
+				filepath.Join(db, "filter.catalog"):             state.Catalog.SHA256,
+				filepath.Join(db, "filter.catalog.previous"):    state.Previous.Catalog.SHA256,
+				filepath.Join(manual, "filter.manual"):          state.AckManual,
+				filepath.Join(manual, "filter.manual.previous"): state.Previous.Manual,
+				filepath.Join(rpz, "filter-a.rpz"):              state.RPZ.SHA256,
+				filepath.Join(rpz, "filter-b.rpz"):              state.Previous.RPZ.SHA256,
+			}
+			c.fault, c.cancel = fault, cancel
+			if fault == "native-tail" {
+				c.qualification.retirementErr = ErrNativeQualification
+			}
+			err := o.restart(ctx, request, c.stock, c.requests)
+			if strings.HasPrefix(fault, "cancel-") && (!o.shutdown || o.uncertain || !old.fullyRetired()) {
+				t.Fatalf("canceled transition: shutdown=%v uncertain=%v retired=%v", o.shutdown, o.uncertain, old.fullyRetired())
+			}
+			if err == nil || o.transitioning || o.pending != nil || len(c.requests) != 0 || c.stops != 1 ||
+				o.requestRestart() != nil || o.restart(t.Context(), request, c.stock, c.requests) != ErrNativeQualification {
+				t.Fatal("failed transition retained restart authority", err)
+			}
+			switch {
+			case strings.HasPrefix(fault, "cancel-"):
+				if err != context.Canceled || o.uncertain || c.starts != 1 || c.releases != 1 || !old.fullyRetired() ||
+					c.files.lockHeld || len(c.files.fd) != 0 {
+					t.Fatal("cancellation lost known retirement or leaked the writer", err)
+				}
+				if (o.active == old) != (fault == "cancel-after-stop") ||
+					o.active != old && (o.active.launchAttempted || o.active.receipt() != nil || o.active.borrowed != nil || o.active.opening != nil) {
+					t.Fatal("unexpected launch or wait authority after cancellation")
+				}
+			case strings.HasPrefix(fault, "new-"):
+				if !o.uncertain || o.active == old || o.previous != old || !old.fullyRetired() || c.starts != 2 || o.active.loaded {
+					t.Fatal("uncertain replacement acknowledged or lost the retired original")
+				}
+			default:
+				if !o.uncertain || o.active != old || c.starts != 1 || old.fullyRetired() {
+					t.Fatal("uncertain retirement permitted replacement")
+				}
+			}
+			if !bytes.Equal(ledger, c.files.nodes[filterNames()[8]].data) || c.files.nodes[filterNext] != nil {
+				t.Fatal("failed restart changed publication evidence")
+			}
+			for path, digest := range files {
+				if data, err := os.ReadFile(path); err != nil || publisherDigest(data) != digest {
+					t.Fatal("lost published or previous artifact", filepath.Base(path), err)
+				}
+			}
+		})
+	}
+}
+
 func TestResolverSequentialCancellationPriority(t *testing.T) {
 	for _, when := range []string{"before-request", "before-stop", "after-stop", "after-ordinal", "before-start"} {
 		t.Run(when, func(t *testing.T) {

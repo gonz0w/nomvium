@@ -1695,3 +1695,13 @@ the unchanged serving lifetime and ledger, duplicate drainage and release
 of the store lock and descriptors. The consumed request cannot displace a
 fresh request, which loads generation 3 once. Both slots retain their expected
 triggers. Native resource limits, process behavior and DNS remain unqualified.
+
+`TestStockRefreshRetirement` reproduced cancellation immediately after
+original release leaving restart admission open on a retired lifetime.
+A subsequent request turned that known stop into uncertainty. The owner
+now uses the same shutdown path as cancellation after ordinal allocation.
+Three cancellation cases check known retirement without replacement, five
+original retirement failures prevent replacement, and six replacement
+failures prevent acknowledgement. All 14 intercepted cases check duplicate
+drainage, replay refusal, the unchanged ledger and both revisions’ catalog,
+manual and RPZ digests. Native retirement and recovery remain unqualified.
