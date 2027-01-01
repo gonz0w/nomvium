@@ -475,8 +475,7 @@ func (c *resolverCycle) checkStockTurn(ctx context.Context, turn refreshTurn, tc
 func (c *resolverCycle) checkSlotTriggers(slot, triggers string) {
 	t := c.t
 	t.Helper()
-	// The manual block persists, the exception suppresses ads.example,
-	// and neither private names nor the feed host may become triggers.
+	// Count all triggers so an unexpected earlier entry cannot hide behind a matching suffix.
 	data, err := os.ReadFile(filepath.Join(c.paths["/var/unbound/nomvium"], "filter-"+slot+".rpz"))
 	if err != nil || bytes.Count(data, []byte(" CNAME ")) != strings.Count(triggers, " CNAME ") || !bytes.HasSuffix(data, []byte(triggers)) {
 		t.Fatalf("unexpected slot %s triggers: %q, %v", slot, data, err)
