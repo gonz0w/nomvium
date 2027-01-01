@@ -1658,3 +1658,13 @@ health on feed rejection, without rewriting the ledger. The owner drains
 the duplicate, replaces the resolver once and refuses replay. The same
 sequence checks feed timing and the retained exception. This controlled
 ordering does not establish native signal delivery or scheduling.
+
+`TestStockRefreshQueuedRefusal` covers 14 interruptions each for intercepted
+feed and manual publication. Three uncertain worker retirement outcomes and
+three unexpected stages leave Updating. Seven control failures and a failed
+Clean stage readback leave Pending. After simulated publisher exit, cold
+startup and the earlier queued restart refuse the unresolved state. The
+duplicate notice drains and replay cannot displace a fresh request, which
+also refuses. The original resolver retains its acknowledged policy and
+slot B triggers. Ledger and stage bytes remain intact. Native recovery,
+signal delivery and daemon behavior remain unqualified.
