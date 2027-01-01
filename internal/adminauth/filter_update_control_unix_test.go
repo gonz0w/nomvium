@@ -629,9 +629,9 @@ func (c *resolverCycle) checkStockTurn(ctx context.Context, turn refreshTurn, tc
 			t.Fatal("unresolved update changed feed attempt or failure")
 		}
 		if stage != nil {
-			c.checkRestartRefusal(ctx, stage)
+			c.checkRestartRefusal(ctx, stage, queued)
 		} else {
-			c.checkUnresolvedRestart(ctx, durable, false)
+			c.checkUnresolvedRestart(ctx, durable, false, queued)
 		}
 		if tc.checksWorkspace() {
 			checkMembers()
@@ -736,7 +736,7 @@ func (c *resolverCycle) checkStockTurn(ctx context.Context, turn refreshTurn, tc
 			t.Fatal("interrupted refresh lost the attempt timestamp")
 		}
 		if turn.to == "a" {
-			c.checkUnresolvedRestart(ctx, durable, staged)
+			c.checkUnresolvedRestart(ctx, durable, staged, queued)
 			if edit != nil {
 				if c.owner.active.control.root.state.acknowledged() != prior {
 					t.Fatal("restart refusal changed the loaded revision")

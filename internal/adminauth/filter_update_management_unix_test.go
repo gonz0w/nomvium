@@ -50,6 +50,41 @@ func checkPublicationRestart(t *testing.T, timing refreshRestartTiming) {
 		"ads.example.\t00\texcept\nfirst.example.\t01\texcept\nother.example.\t00\tmanual\n")
 }
 
+func TestStockRefreshQueuedRefusal(t *testing.T) {
+	faults := interruptedReturnFaults()
+	for _, f := range workerHandoffFaults(false) {
+		if f.name == "" && (f.retirement != "" || f.unexpectedStage()) {
+			faults = append(faults, f)
+		}
+	}
+	for _, role := range []string{"feed", "manual"} {
+		for _, fault := range faults {
+			t.Run(role+"/"+fault.handoffName(), func(t *testing.T) {
+				c := resolverCycleWithRoles(t, true, "", true)
+				ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+				defer cancel()
+				first := refreshTurn{"a", "b", "nomvium-rpz-a.\tserial 1\nnomvium-rpz-b.\tserial 2\n", 2, 100, []string{"first.example\n"}}
+				c.checkRefreshTurn(ctx, first, refreshFault{})
+				old := c.owner.active
+				prior := old.control.root.state.acknowledged()
+				fault.restart = restartQueuedBeforeWriter
+				next := refreshTurn{"b", "a", "nomvium-rpz-a.\tserial 3\nnomvium-rpz-b.\tserial 2\n", 3, 86500, nil}
+				if role == "feed" {
+					next.feeds = []string{"second.example\n"}
+					c.checkRefreshTurn(ctx, next, fault)
+				} else {
+					edit := filtering.ManualEdit{Name: "first.example.", Action: "except"}
+					c.checkStockTurn(ctx, next, fault, &edit, "other.example CNAME .\n")
+				}
+				if c.owner.active != old || old.control.root.state.acknowledged() != prior || c.owner.pending != nil || len(c.requests) != 0 {
+					t.Fatal("interrupted publication displaced the acknowledged resolver or retained a request")
+				}
+				c.checkSlotTriggers("b", "first.example CNAME .\nother.example CNAME .\n")
+			})
+		}
+	}
+}
+
 func TestStockRefreshManagementExit(t *testing.T) {
 	for _, fault := range workerHandoffFaults(false) {
 		t.Run(fault.handoffName(), func(t *testing.T) {

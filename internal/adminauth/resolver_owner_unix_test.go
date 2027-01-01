@@ -1086,7 +1086,7 @@ func TestResolverInterruptedSeedRefresh(t *testing.T) {
 			if o.active != old || c.starts != 1 || c.stops != 0 || c.helpers != 9 {
 				t.Fatal("interruption disturbed the original resolver")
 			}
-			c.checkUnresolvedRestart(ctx, pending, tc.name == "clean-readback")
+			c.checkUnresolvedRestart(ctx, pending, tc.name == "clean-readback", nil)
 			checkFiles()
 		})
 	}
@@ -1175,7 +1175,7 @@ func TestStockRefreshBusyRestart(t *testing.T) {
 	}
 }
 
-func (c *resolverCycle) checkUnresolvedRestart(ctx context.Context, unresolved filterState, wantStage bool) {
+func (c *resolverCycle) checkUnresolvedRestart(ctx context.Context, unresolved filterState, wantStage bool, queued *resolverRestartRequest) {
 	t := c.t
 	t.Helper()
 	stage := c.files.nodes[filterNext]
@@ -1188,12 +1188,12 @@ func (c *resolverCycle) checkUnresolvedRestart(ctx context.Context, unresolved f
 			t.Fatal("missing proposed Clean completion")
 		}
 	}
-	c.checkRestartRefusal(ctx, stage)
+	c.checkRestartRefusal(ctx, stage, queued)
 }
 
 // An unexpected stage during Updating is not a proposed Pending completion.
 // In either case startup must leave the exact staged entry untouched.
-func (c *resolverCycle) checkRestartRefusal(ctx context.Context, stage *filterNode) {
+func (c *resolverCycle) checkRestartRefusal(ctx context.Context, stage *filterNode, queued *resolverRestartRequest) {
 	t := c.t
 	t.Helper()
 	o, old := c.owner, c.owner.active
@@ -1212,7 +1212,11 @@ func (c *resolverCycle) checkRestartRefusal(ctx context.Context, stage *filterNo
 	if !c.files.lockHeld || c.files.fd[c.files.lockFD] == nil {
 		t.Fatal("lost writer before restart")
 	}
-	if c.files.fd[c.files.lockFD] == c.files.nodes[filterNames()[7]] {
+	if queued != nil {
+		if o.pending != queued || queued.life != old || len(c.requests) != 1 || o.requestRestart() != nil {
+			t.Fatal("lost queued restart before publisher exit")
+		}
+	} else if c.files.fd[c.files.lockFD] == c.files.nodes[filterNames()[7]] {
 		spent = c.checkBusyRestart(ctx)
 		if !bytes.Equal(ledger, c.files.nodes[filterNames()[8]].data) || c.files.nodes[filterNext] != stage || stage != nil && !bytes.Equal(staged, stage.data) {
 			t.Fatal("busy restart modified recovery evidence")
@@ -1227,7 +1231,15 @@ func (c *resolverCycle) checkRestartRefusal(ctx context.Context, stage *filterNo
 		opening.current != nil || opening.seed != nil || !opening.reject() {
 		t.Fatal("cold startup did not refuse unresolved publication cleanly", opening.err)
 	}
-	if err := c.retryRestart(ctx, spent); err != ErrUnavailable ||
+	if queued != nil {
+		if err := o.restart(ctx, queued, c.stock, c.requests); err != ErrUnavailable ||
+			o.pending != nil || o.transitioning || o.uncertain || o.active != old || old.opening != nil ||
+			!old.loaded || old.frozen || len(c.requests) != 0 || len(after.fd) != 0 || after.lockHeld {
+			t.Fatal("queued restart did not refuse unresolved publication cleanly", err)
+		}
+		spent = queued
+	}
+	if err := c.retryRestart(ctx, spent); err != ErrUnavailable || o.pending != nil || o.transitioning || old.opening != nil ||
 		o.active != old || !old.loaded || old.frozen || o.uncertain || c.starts != starts || c.stops != stops || c.helpers != helpers {
 		t.Fatal("restart disturbed the original resolver", err)
 	}
