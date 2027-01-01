@@ -1649,3 +1649,12 @@ request cannot displace a fresh request, which retires the old resolver
 once and loads the resulting state. The manual retry preserves the feed
 deadline and the exception survives refresh. This fixture does not qualify
 native lock timing, signals or daemon behavior.
+
+`TestStockRefreshQueuedRestart` observes a restart before opening the
+intercepted writer and delays processing until unlock. The pending request
+and a queued duplicate survive successful and rejected feed and manual
+turns. The resolver loads the resulting Clean state, including changed
+health on feed rejection, without rewriting the ledger. The owner drains
+the duplicate, replaces the resolver once and refuses replay. The same
+sequence checks feed timing and the retained exception. This controlled
+ordering does not establish native signal delivery or scheduling.
