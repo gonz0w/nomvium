@@ -43,9 +43,9 @@ func TestStockCurrentStartupCommands(t *testing.T) {
 	}
 }
 
-func currentCompileFixture(t *testing.T, slot string, extra ...filtering.EnrolledSource) (*filterStore, string, string, filtering.Candidate) {
+func currentCompileFixture(t *testing.T, slot string, management bool, extra ...filtering.EnrolledSource) (*filterStore, string, string, filtering.Candidate) {
 	t.Helper()
-	s, _ := filterStoreWithRoles(t, false, extra...)
+	s, _ := filterStoreWithRoles(t, management, extra...)
 	s.policy.ResolverMode = filtering.StockResolverMode
 	pb, _ := json.Marshal(s.policy)
 	s.policyHash = publisherDigest(pb)
@@ -81,7 +81,7 @@ func currentCompileFixture(t *testing.T, slot string, extra ...filtering.Enrolle
 }
 func TestStockCurrentRetainedCompile(t *testing.T) {
 	for _, slot := range []string{"a", "b"} {
-		s, cat, manual, want := currentCompileFixture(t, slot)
+		s, cat, manual, want := currentCompileFixture(t, slot, false)
 		c, err := compileCurrentFilter(s, strings.NewReader(cat), strings.NewReader(manual))
 		if err != nil || c != want || c.Generation != 7 || c.Slot != slot {
 			t.Fatal("ACK/slot replaced by maximum/parity", err)
@@ -134,7 +134,12 @@ func (f *currentStoreFiles) close(fd int) error {
 }
 func currentFilesFixture(t *testing.T, slot string, previous bool, extra ...filtering.EnrolledSource) (*filterStore, *currentStoreFiles, *filterCurrentCalls, map[string]string) {
 	t.Helper()
-	s, cat, manual, _ := currentCompileFixture(t, slot, extra...)
+	return currentFilesWithRoles(t, slot, previous, false, extra...)
+}
+
+func currentFilesWithRoles(t *testing.T, slot string, previous, management bool, extra ...filtering.EnrolledSource) (*filterStore, *currentStoreFiles, *filterCurrentCalls, map[string]string) {
+	t.Helper()
+	s, cat, manual, _ := currentCompileFixture(t, slot, management, extra...)
 	disk := s.disk.files.(*filterFilesFixture)
 	f := &currentStoreFiles{filterFilesFixture: disk, failClose: -1, closeCalls: make(map[int]int)}
 	s.disk.files = f

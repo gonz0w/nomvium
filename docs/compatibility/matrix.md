@@ -1490,3 +1490,13 @@ lifetime, Pending ledger, both RPZ slots and the candidate and rollback
 catalogs and manual files. It distinguishes retained workspaces from a
 staged Clean record after workspace disposal. Process exit and commands
 are simulated. Native crash recovery and serving behavior remain unverified.
+
+The [manual exception and feed refresh test](../../internal/adminauth/filter_update_management_unix_test.go)
+uses the one-request CLI handler with a synthetic login after a daily feed
+rejection. It rejects a stale revision, then publishes an exception against
+the last good catalog. The durable feed timestamps, failure and receipts
+survive both edits. A retry one second early leaves the ledger unchanged.
+At the original daily boundary the next feed clears the failure and adds a
+trigger. After restart the excepted name keeps its source bit and remains
+absent from the RPZ triggers. Worker launches and resolver control are
+intercepted. Installed role admission and native DNS behavior remain unverified.

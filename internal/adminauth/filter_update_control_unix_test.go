@@ -175,6 +175,15 @@ type refreshTurn struct {
 }
 
 func (c *resolverCycle) checkRefreshTurn(ctx context.Context, turn refreshTurn, tc refreshFault) {
+	c.t.Helper()
+	triggers := "first.example CNAME .\nother.example CNAME .\n"
+	if turn.to == "a" {
+		triggers = "other.example CNAME .\nsecond.example CNAME .\n"
+	}
+	c.checkStockTurn(ctx, turn, tc, nil, triggers)
+}
+
+func (c *resolverCycle) checkStockTurn(ctx context.Context, turn refreshTurn, tc refreshFault, edit *filtering.ManualEdit, triggers string) {
 	t := c.t
 	t.Helper()
 	until, _ := ctx.Deadline()
@@ -185,7 +194,28 @@ func (c *resolverCycle) checkRefreshTurn(ctx context.Context, turn refreshTurn, 
 	writer := s.disk.held[7]
 	prior, proof, success := s.state.acknowledged(), s.state.Settlement, s.state.LastSuccess
 	receipts := slices.Clone(s.state.Sources)
-	q := refreshQualification{c.stock}
+	attempt, failure := s.state.LastAttempt, s.state.Failure
+	checkHealth := func(state *filterState) {
+		t.Helper()
+		if state.LastAttempt != attempt || state.LastSuccess != success || state.Failure != failure ||
+			!slices.Equal(state.Sources, receipts) {
+			t.Fatal("manual publication changed feed health or provenance")
+		}
+	}
+	var q filterStockInstalledQualification = refreshQualification{c.stock}
+	var management *stockManualQualification
+	if edit != nil {
+		management = c.manualQualification(s)
+		q = management
+		c.files.afterRename = func(phase string) {
+			var durable filterState
+			if json.Unmarshal(c.files.nodes[filterNames()[8]].data, &durable) != nil || durable.Phase != phase {
+				t.Fatal("missing durable manual transition", phase)
+			}
+			checkHealth(&durable)
+		}
+		defer func() { c.files.afterRename = nil }()
+	}
 	control, err := newStockFilterControl(s, c.owner.installation, q, until)
 	if err != nil {
 		t.Fatal(err)
@@ -215,11 +245,19 @@ func (c *resolverCycle) checkRefreshTurn(ctx context.Context, turn refreshTurn, 
 		t.Fatal(err)
 	}
 	job := inv.job
-	channel := c.connectUpdater(job, turn, tc.name)
+	var channel *filterChannelFixture
+	if edit != nil {
+		if err := inv.bindManual(management, management.input); err != nil {
+			t.Fatal(err)
+		}
+		channel = c.connectManagement(ctx, job, turn, *edit, tc.name == "stale-edit")
+	} else {
+		channel = c.connectUpdater(job, turn, tc.name)
+	}
 	helpers := *c.owner.calls.control
 	helpers.start = func(path string, argv []string, attr *os.ProcAttr) (*os.Process, error) {
 		if !job.terminal || !job.success || job.charged != 0 || !job.work.retired || channel.closeCount != 1 {
-			t.Fatal("control before updater retirement")
+			t.Fatal("control before worker retirement")
 		}
 		if starts >= len(want) || tc.stop != 0 && starts >= tc.stop {
 			t.Fatalf("unexpected command %v", argv)
@@ -233,6 +271,13 @@ func (c *resolverCycle) checkRefreshTurn(ctx context.Context, turn refreshTurn, 
 			ledger.Phase != "Pending" || ledger.Pending == nil || ledger.Pending.Generation != turn.generation ||
 			ledger.Pending.Slot != turn.to || ledger.acknowledged() != prior || !s.pendingCurrent() {
 			t.Fatal("helper started without the expected Pending writer")
+		}
+		if edit != nil {
+			checkHealth(&ledger)
+			if ledger.Operation != "Manual" || ledger.Manifest == nil || len(ledger.Manifest.Runs) != 0 ||
+				!slices.Equal(ledger.Manifest.Sources, receipts) {
+				t.Fatal("manual Pending lost feed binding")
+			}
 		}
 		if starts == 0 {
 			data, err := json.Marshal(ledger.Pending)
@@ -307,6 +352,15 @@ func (c *resolverCycle) checkRefreshTurn(ctx context.Context, turn refreshTurn, 
 		}
 	}
 	switch tc.name {
+	case "stale-edit":
+		if err != ErrInput || starts != 0 || control.count != 0 || c.files.lockHeld ||
+			!slices.Equal(c.files.trace, []string{"Updating", "Clean"}) ||
+			s.state.acknowledged() != prior || s.state.MaxGeneration != turn.generation || s.state.Settlement != proof {
+			t.Fatalf("stale manual edit reached publication: err=%v trace=%v", err, c.files.trace)
+		}
+		checkHealth(s.state)
+		c.checkRefreshRestart(ctx, s)
+		return
 	case "malformed", "stale-worker", "missing-receipt", "reversed-receipts", "short-run", "extra-run", "changed-run":
 		if err != ErrInput || starts != 0 || control.count != 0 || c.files.lockHeld ||
 			!slices.Equal(c.files.trace, []string{"Updating", "Clean"}) || s.state.Failure != "source-rejected" ||
@@ -375,11 +429,15 @@ func (c *resolverCycle) checkRefreshTurn(ctx context.Context, turn refreshTurn, 
 	}
 	if err != nil || starts != len(want) || control.count != starts || control.known() != nil ||
 		!slices.Equal(c.files.trace, []string{"Updating", "Pending", "Clean"}) || c.files.lockHeld ||
-		s.state.LastAttempt != turn.now || s.state.Failure != "" ||
 		s.state.Slot != turn.to || s.state.AckGeneration != turn.generation || s.state.Previous == nil ||
-		*s.state.Previous != prior || s.state.Settlement != publisherDigest(transcript) || s.state.LastSuccess != turn.now ||
-		len(s.state.Sources) != len(turn.feeds) {
+		*s.state.Previous != prior || s.state.Settlement != publisherDigest(transcript) {
 		t.Fatalf("switch to %s: err=%v starts=%d trace=%v", turn.to, err, starts, c.files.trace)
+	}
+	if edit != nil {
+		checkHealth(s.state)
+	} else if s.state.LastAttempt != turn.now || s.state.Failure != "" || s.state.LastSuccess != turn.now ||
+		len(s.state.Sources) != len(turn.feeds) {
+		t.Fatal("refresh did not acknowledge the expected attempt and sources")
 	}
 	for i, raw := range turn.feeds {
 		r := s.state.Sources[i]
@@ -390,12 +448,8 @@ func (c *resolverCycle) checkRefreshTurn(ctx context.Context, turn refreshTurn, 
 	c.checkRefreshRestart(ctx, s)
 	// The manual block persists, the exception suppresses ads.example,
 	// and neither private names nor the feed host may become triggers.
-	triggers := "first.example CNAME .\nother.example CNAME .\n"
-	if turn.to == "a" {
-		triggers = "other.example CNAME .\nsecond.example CNAME .\n"
-	}
 	data, err := os.ReadFile(filepath.Join(c.paths["/var/unbound/nomvium"], "filter-"+turn.to+".rpz"))
-	if err != nil || bytes.Count(data, []byte(" CNAME ")) != 2 || !bytes.HasSuffix(data, []byte(triggers)) {
+	if err != nil || bytes.Count(data, []byte(" CNAME ")) != strings.Count(triggers, " CNAME ") || !bytes.HasSuffix(data, []byte(triggers)) {
 		t.Fatalf("unexpected slot %s triggers: %q, %v", turn.to, data, err)
 	}
 }

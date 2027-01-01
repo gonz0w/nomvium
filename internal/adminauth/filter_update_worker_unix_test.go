@@ -118,13 +118,9 @@ func (q refreshQualification) executableDigest(path string) (string, error) {
 	return q.sequentialStockQualification.executableDigest(path)
 }
 
-// Intercept process creation, transport, metadata and sync. The publisher
-// writes its real request, closes its write ends and consumes the runs
-// produced through the simulated child's inherited descriptors.
-func (c *resolverCycle) connectUpdater(job *filterUpdaterJob, turn refreshTurn, fault string) *filterChannelFixture {
+func (c *resolverCycle) connectWork(job *filterUpdaterJob) {
 	t := c.t
 	t.Helper()
-	s := job.root
 	base := c.paths[filterNames()[6]]
 	manual := filepath.Join(c.paths[filterNames()[2]], "filter.manual")
 	job.workCalls = &filterWorkCalls{
@@ -135,6 +131,16 @@ func (c *resolverCycle) connectUpdater(job *filterUpdaterJob, turn refreshTurn, 
 		facts:      c.owner.currentCalls().facts,
 		sync:       func(*os.File) error { return nil },
 	}
+	t.Cleanup(func() { closeFilterWorkFixture(t, job.work) })
+}
+
+// Intercept process creation, transport, metadata and sync. The publisher
+// writes its real request, closes its write ends and consumes the runs
+// produced through the simulated child's inherited descriptors.
+func (c *resolverCycle) connectUpdater(job *filterUpdaterJob, turn refreshTurn, fault string) *filterChannelFixture {
+	c.connectWork(job)
+	t, s := c.t, job.root
+	t.Helper()
 	channel := &filterChannelFixture{}
 	var writers []*os.File
 	closeWriters := func() {
@@ -145,10 +151,7 @@ func (c *resolverCycle) connectUpdater(job *filterUpdaterJob, turn refreshTurn, 
 		}
 		writers = nil
 	}
-	t.Cleanup(func() {
-		closeWriters()
-		closeFilterWorkFixture(t, job.work)
-	})
+	t.Cleanup(closeWriters)
 	channel.consume = func(frame []byte) error {
 		req, err := filtering.ReadWorkerRequest(bytes.NewReader(frame))
 		want := filtering.Binding{Policy: s.policyHash, Incarnation: s.policy.Incarnation, Generation: turn.generation}
