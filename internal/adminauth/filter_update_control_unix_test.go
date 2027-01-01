@@ -53,11 +53,15 @@ func TestStockRefreshControl(t *testing.T) {
 	}
 }
 
-func TestStockRefreshInterruptedReturn(t *testing.T) {
-	for _, fault := range []refreshFault{
+func interruptedReturnFaults() []refreshFault {
+	return []refreshFault{
 		{"disable-standby", 1}, {"reload", 2}, {"stale-serial", 3}, {"enable", 4},
 		{"disable-active", 5}, {"requests", 6}, {"cache", 7}, {"clean-readback", 0},
-	} {
+	}
+}
+
+func TestStockRefreshInterruptedReturn(t *testing.T) {
+	for _, fault := range interruptedReturnFaults() {
 		t.Run(fault.name, func(t *testing.T) {
 			c := resolverCycleFixtureMode(t, true)
 			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
@@ -389,12 +393,27 @@ func (c *resolverCycle) checkStockTurn(ctx context.Context, turn refreshTurn, tc
 			json.Unmarshal(c.files.nodes[filterNames()[8]].data, &durable) != nil || !sameFilterState(durable, *s.state) ||
 			s.state.Phase != "Pending" || s.state.acknowledged() != prior || s.state.Settlement != proof ||
 			s.state.LastSuccess != success || !slices.Equal(s.state.Sources, receipts) ||
-			durable.Pending == nil || durable.Manifest == nil || durable.LastAttempt != turn.now ||
+			durable.Pending == nil || durable.Manifest == nil ||
 			durable.Pending.Generation != turn.generation || durable.Pending.Slot != turn.to {
 			t.Fatalf("failed control advanced publication: err=%v starts=%d trace=%v", err, starts, c.files.trace)
 		}
+		if edit != nil {
+			checkHealth(&durable)
+			if durable.Operation != "Manual" || durable.Manual == prior.Manual ||
+				len(durable.Manifest.Runs) != 0 || !slices.Equal(durable.Manifest.Sources, receipts) {
+				t.Fatal("interrupted edit lost manual candidate or feed binding")
+			}
+		} else if durable.LastAttempt != turn.now {
+			t.Fatal("interrupted refresh lost the attempt timestamp")
+		}
 		if turn.to == "a" {
 			c.checkPendingRestart(ctx, durable, staged)
+			if edit != nil {
+				if c.owner.active.control.root.state.acknowledged() != prior {
+					t.Fatal("restart refusal changed the loaded revision")
+				}
+				c.checkSlotTriggers(turn.to, triggers)
+			}
 			db, manual, rpz := c.paths[filterNames()[6]], c.paths[filterNames()[2]], c.paths["/var/unbound/nomvium"]
 			for path, digest := range map[string]string{
 				filepath.Join(db, "filter.catalog"):             durable.Pending.Catalog.SHA256,
@@ -419,7 +438,11 @@ func (c *resolverCycle) checkStockTurn(ctx context.Context, turn refreshTurn, tc
 		if _, err := job.work.stageEntries(); err != nil {
 			t.Fatal("lost pending workspace", err)
 		}
-		for name, digest := range map[string]string{"catalog": durable.Pending.Catalog.SHA256, "rpz": durable.Pending.RPZ.SHA256} {
+		artifacts := map[string]string{"catalog": durable.Pending.Catalog.SHA256, "rpz": durable.Pending.RPZ.SHA256}
+		if edit != nil {
+			artifacts["manual-next"] = durable.Manual
+		}
+		for name, digest := range artifacts {
 			data, err := os.ReadFile(filepath.Join(work, name))
 			if err != nil || publisherDigest(data) != digest {
 				t.Fatal("lost sealed artifact", name, err)
@@ -446,11 +469,17 @@ func (c *resolverCycle) checkStockTurn(ctx context.Context, turn refreshTurn, tc
 		}
 	}
 	c.checkRefreshRestart(ctx, s)
+	c.checkSlotTriggers(turn.to, triggers)
+}
+
+func (c *resolverCycle) checkSlotTriggers(slot, triggers string) {
+	t := c.t
+	t.Helper()
 	// The manual block persists, the exception suppresses ads.example,
 	// and neither private names nor the feed host may become triggers.
-	data, err := os.ReadFile(filepath.Join(c.paths["/var/unbound/nomvium"], "filter-"+turn.to+".rpz"))
+	data, err := os.ReadFile(filepath.Join(c.paths["/var/unbound/nomvium"], "filter-"+slot+".rpz"))
 	if err != nil || bytes.Count(data, []byte(" CNAME ")) != strings.Count(triggers, " CNAME ") || !bytes.HasSuffix(data, []byte(triggers)) {
-		t.Fatalf("unexpected slot %s triggers: %q, %v", turn.to, data, err)
+		t.Fatalf("unexpected slot %s triggers: %q, %v", slot, data, err)
 	}
 }
 

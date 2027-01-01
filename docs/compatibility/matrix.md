@@ -1498,5 +1498,10 @@ the last good catalog. The durable feed timestamps, failure and receipts
 survive both edits. A retry one second early leaves the ledger unchanged.
 At the original daily boundary the next feed clears the failure and adds a
 trigger. After restart the excepted name keeps its source bit and remains
-absent from the RPZ triggers. Worker launches and resolver control are
+absent from the RPZ triggers. Eight interruption cases cover each resolver
+command and proposed Clean readback during manual publication. Simulated
+publisher exit leaves Pending intact. Cold startup and guarded restart refuse
+the unresolved edit. The checks retain the rejected feed attempt, receipts,
+candidate exception and rollback files, including the sealed manual input
+on command failure. Worker launches and resolver control are
 intercepted. Installed role admission and native DNS behavior remain unverified.

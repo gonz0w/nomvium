@@ -188,6 +188,7 @@ Freeze independent literal expectations before implementation:
 | M cancellation followed by unconfirmed logout | report unknown cleanup even though the edit was withheld |
 | Manual success, rejection or uncertain retirement/settlement | the durable feed attempt, success and rejection fields retain their prior values |
 | After a good feed and a rejected daily refresh, submit a stale manual revision and then a valid exception through the authenticated CLI fixture | start no control on stale input. Give management no feed descriptors. Preserve feed health and receipts through every durable manual transition and guarded restart. Keep the excepted name's feed bit, refuse the feed one second early, then clear the rejection at the original daily boundary while retaining the exception and publishing the new trigger |
+| Interrupt that manual exception at each of seven resolver commands or during proposed Clean readback | retain Pending with the rejected attempt, prior success and receipts. Refuse cold startup and guarded restart without changing the ledger, candidate, rollback files or proposed Clean stage. Retain sealed manual, catalog and RPZ files on command failure |
 | Manual workspace | prepare no feed run files or feed endpoint descriptors |
 | Feed refresh succeeds after a recorded source rejection | acknowledge the new feed generation and clear its previous source rejection |
 | Manual response suffix/replay/feed-role magic | refuse before compilation/publication |
