@@ -211,6 +211,7 @@ Freeze independent literal expectations before implementation:
 | Manual job original wait/Release or resolver settlement failure | no acknowledgement; retain writer and charges on uncertainty |
 | Missing, replaced or unexpected workspace member, or a detached configured base directory at cleanup | refuse before removing any stage file and keep the owner for recovery |
 | Unexpected workspace member at feed or manual child retirement | do not open the protected rules or create compiler outputs. Keep Updating, the writer and the workspace |
+| Unexpected file at confirmed feed or manual worker exit with a valid, truncated, repeated or deadline-ending reply | release the worker charge, refuse disposal and restart, preserve the writer and acknowledged policy and check every file identity and byte before and after restart refusal |
 | Used run changes, an unused endpoint receives bytes or a timestamp changes after compiler handoff | withhold sealing or Pending and record source rejection only after verified disposal |
 | Extra feed or manual workspace entry at sealing or before Pending, replacement of an empty run or loss of the directory reader | retain the writer, Updating and all remaining files without resolver apply |
 | Run drift, replacement or unexpected feed or manual workspace member after Pending | release no resolver readers and retain Pending, the writer and staging |

@@ -35,7 +35,7 @@ func TestStockRefreshManagementExit(t *testing.T) {
 			c.checkRestartedRules("ads.example.\texcept\nother.example.\tblock\n",
 				"ads.example.\t00\texcept\nfirst.example.\t01\tfeed\nother.example.\t00\tmanual\n")
 			c.checkSlotTriggers("b", "first.example CNAME .\nother.example CNAME .\n")
-			if fault.unresolvedExit() {
+			if fault.needsRecovery() {
 				return
 			}
 

@@ -1578,3 +1578,12 @@ inputs or starts resolver control. The publisher reports unavailable and
 keeps the writer, resource charge and workspace in Updating. Restart refuses
 the unresolved operation and preserves the prior policy. The feed run remains
 intact and the manual workspace stays empty. No native processes were used.
+
+The two worker exit tests also insert an unexpected file when the simulated
+process is released. With a valid reply or any of the three delivery failures,
+both roles finish worker retirement and release its resource charge. The
+publisher refuses disposal, keeps the writer and Updating record, and leaves
+the acknowledged policy intact. No protected rule lookup or resolver control
+starts. Before and after restart refusal, all eight cases check the identity
+and contents of the unexpected file and, for feed updates, all eight run files.
+These are intercepted host tests. Native recovery remains unqualified.
