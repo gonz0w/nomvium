@@ -143,6 +143,29 @@ func TestStockRefreshMultiSource(t *testing.T) {
 	checkCatalog("NVFILTER2\nads.example.\t01\texcept\nfeeds.example.\t01\tprotected\nother.example.\t00\tmanual\nsecond.example.\t02\tfeed\n", 2, 1)
 }
 
+func TestStockRefreshWorkerExit(t *testing.T) {
+	for _, fault := range []string{"exit-nonzero", "exit-signal", "wait-unknown", "release-unknown"} {
+		t.Run(fault, func(t *testing.T) {
+			c := resolverCycleFixtureMode(t, true)
+			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+			defer cancel()
+			first := refreshTurn{"a", "b", "nomvium-rpz-a.\tserial 1\nnomvium-rpz-b.\tserial 2\n", 2, 100, []string{"first.example\n"}}
+			c.checkRefreshTurn(ctx, first, refreshFault{})
+			next := refreshTurn{"b", "a", "", 3, 86500, []string{"second.example\n"}}
+			c.checkRefreshTurn(ctx, next, refreshFault{name: fault})
+			c.checkRestartedRules("ads.example.\texcept\nother.example.\tblock\n",
+				"ads.example.\t00\texcept\nfirst.example.\t01\tfeed\nother.example.\t00\tmanual\n")
+			c.checkSlotTriggers("b", "first.example CNAME .\nother.example CNAME .\n")
+			if fault == "wait-unknown" || fault == "release-unknown" {
+				return
+			}
+			c.checkRefreshTurn(ctx, refreshTurn{now: 172899}, refreshFault{name: "early"})
+			retry := refreshTurn{"b", "a", "nomvium-rpz-a.\tserial 4\nnomvium-rpz-b.\tserial 2\n", 4, 172900, next.feeds}
+			c.checkRefreshTurn(ctx, retry, refreshFault{})
+		})
+	}
+}
+
 func TestStockRefreshPartialRunRejection(t *testing.T) {
 	hosts := filtering.EnrolledSource{Source: filtering.Source{ID: "two", Format: "hosts"}, URL: "https://hosts.example/list"}
 	c := resolverCycleWithFault(t, true, "", hosts)
@@ -364,6 +387,30 @@ func (c *resolverCycle) checkStockTurn(ctx context.Context, turn refreshTurn, tc
 		c.checkRefreshRestart(ctx, s)
 		return
 	}
+	if tc.name == "wait-unknown" || tc.name == "release-unknown" {
+		var durable filterState
+		if err != ErrUnavailable || starts != 0 || control.count != 0 || channel.writes != 1 || channel.closeCount != 1 ||
+			job.terminal || job.charged == 0 || !job.child.uncertain || !job.osChild.unknown ||
+			job.osChild.reaped != (tc.name == "release-unknown") || job.osChild.released ||
+			job.closed || job.work.closed || job.work.retired || job.work.guard() != nil ||
+			job.work.manual.attempted || job.work.catalog.attempted || job.work.rpz.attempted {
+			t.Fatalf("unexpected worker retirement or handoff: err=%v starts=%d", err, starts)
+		}
+		if !c.files.lockHeld || c.files.lockFD != writer || s.disk.held[7] != writer ||
+			!slices.Equal(c.files.trace, []string{"Updating"}) || !s.updatingCurrent() ||
+			json.Unmarshal(c.files.nodes[filterNames()[8]].data, &durable) != nil || !sameFilterState(durable, *s.state) ||
+			durable.Phase != "Updating" || durable.MaxGeneration != turn.generation || durable.LastAttempt != turn.now ||
+			durable.acknowledged() != prior || durable.Settlement != proof || durable.LastSuccess != success ||
+			durable.Failure != "" || !slices.Equal(durable.Sources, receipts) {
+			t.Fatalf("unconfirmed retirement lost its reservation: err=%v trace=%v", err, c.files.trace)
+		}
+		c.checkUnresolvedRestart(ctx, durable, false)
+		data, readErr := os.ReadFile(filepath.Join(c.paths[filterNames()[6]], job.work.name, "run0"))
+		if readErr != nil || string(data) != "second.example.\t0\n" {
+			t.Fatal("restart refusal lost the worker output", readErr)
+		}
+		return
+	}
 	if !job.terminal || job.charged != 0 || channel.writes != 1 || channel.closeCount != 1 {
 		t.Fatalf("worker handoff failed: err=%v trace=%v", err, c.files.trace)
 	}
@@ -374,6 +421,10 @@ func (c *resolverCycle) checkStockTurn(ctx context.Context, turn refreshTurn, tc
 		}
 	}
 	switch tc.name {
+	case "exit-nonzero", "exit-signal":
+		if job.success || !job.work.retired || job.work.manual.attempted || job.work.catalog.attempted || job.work.rpz.attempted {
+			t.Fatal("unsuccessful worker reached compilation or did not retire")
+		}
 	case "partial-run":
 		if !job.success || !job.work.retired || job.work.manual.attempted || job.work.catalog.attempted || job.work.rpz.attempted {
 			t.Fatal("partial run reached compilation or worker did not retire normally")
@@ -395,7 +446,7 @@ func (c *resolverCycle) checkStockTurn(ctx context.Context, turn refreshTurn, tc
 		checkHealth(s.state)
 		c.checkRefreshRestart(ctx, s)
 		return
-	case "partial-run", "malformed", "stale-worker", "missing-receipt", "reversed-receipts", "short-run", "extra-run", "changed-run":
+	case "exit-nonzero", "exit-signal", "partial-run", "malformed", "stale-worker", "missing-receipt", "reversed-receipts", "short-run", "extra-run", "changed-run":
 		if err != ErrInput || starts != 0 || control.count != 0 || c.files.lockHeld ||
 			!slices.Equal(c.files.trace, []string{"Updating", "Clean"}) || s.state.Failure != "source-rejected" ||
 			s.state.acknowledged() != prior || !slices.Equal(s.state.Sources, receipts) ||
@@ -437,7 +488,7 @@ func (c *resolverCycle) checkStockTurn(ctx context.Context, turn refreshTurn, tc
 			t.Fatal("interrupted refresh lost the attempt timestamp")
 		}
 		if turn.to == "a" {
-			c.checkPendingRestart(ctx, durable, staged)
+			c.checkUnresolvedRestart(ctx, durable, staged)
 			if edit != nil {
 				if c.owner.active.control.root.state.acknowledged() != prior {
 					t.Fatal("restart refusal changed the loaded revision")
