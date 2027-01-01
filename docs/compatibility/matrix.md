@@ -1715,6 +1715,14 @@ status and failed release remain uncertain. All nine cases check that no
 load helper runs, replay fails and the ledger and six artifact digests stay
 intact. Native process identity, cancellation and recovery remain unqualified.
 
+`TestStockRefreshRejectedGeneration` checks six intercepted zone lists
+after a successful feed on B and a rejected refresh one day later. Only
+serial 2 on B permits enablement in these cases. Serial 3 belongs to the
+rejected attempt. Both row orders succeed for B2. Reporting the seed serial,
+the rejected serial, a match only on A or no serial on B stops the load at
+`list_auth_zones`. All cases preserve both revisions, the ledger, the last
+success and the rejected attempt time. Native restart remains unqualified.
+
 `TestStockRefreshReplacementSerial` checks nine intercepted zone lists
 after a feed switches A to B and a manual exception returns to A. Reordered
 zones and valid metadata allow generation 3 on A to load. The original,
