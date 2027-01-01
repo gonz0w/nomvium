@@ -48,3 +48,13 @@ Zone/activity views follow M2 contracts; filtering and DHCP views follow M3/M4
 contracts and native evidence. M5 retains combined stability and explicit acceptance.
 The plan owns proposed budgets and stable DASH requirement/test IDs; it neither
 approves implementation nor chooses future API routes, storage or collectors.
+
+## Suite service reuse
+
+At milestone entry, check existing Suite services and planned capabilities before
+building a parallel implementation. Prefer qualified reuse. Record any gap, local
+fallback and recovery test in the owning issue. Preserve standalone operation and
+all native gates.
+
+- [#409](https://github.com/gonz0w/nomvium/issues/409) Prefer Aervium for Route 53 resource identity and change status (gonz0w/aervium-core#130). Nomvium owns publication. Preview one delegated private A record and reject manual or DHCP collisions. Future writes require independent authoritative observations and restart recovery.
+- [#78](https://github.com/gonz0w/nomvium/issues/78) Prefer Arxwall as a lease source where qualified. Keep lease authority with DHCP and DNS publication here. Verify expiry, address reuse and stale source behavior without disturbing manual records.
