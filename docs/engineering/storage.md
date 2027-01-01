@@ -83,6 +83,32 @@ Older three-cycle runners will refuse the changed store. Keep the compatible
 runner when rolling back other code. Retired detail cannot be reconstructed
 from the ledger. Never reset the store or switch homes to evade a refusal.
 
+### Reconcile a changed filesystem device number
+
+If the same volume is remounted with a different device number, ordinary
+runs still refuse changed identities. Stop concurrent use and independently
+confirm volume continuity and the retained evidence before proceeding.
+Device numbers and inode matches alone cannot establish volume identity.
+Use the original home and suite, on the original platform and architecture.
+
+1. Run `python3 -B tools/run_retained.py --reconcile-device SUITE` for a
+   read-only preview. Review both device numbers, suite, report count,
+   holds and ledger digests against the incident record.
+2. For a verified device-only change, run
+   `python3 -B tools/run_retained.py --reconcile-device SUITE --apply PLAN`
+   with that preview's plan digest. Retain the resulting receipt.
+3. Confirm normal inspection succeeds before resuming tests. On interruption,
+   inspect each suite separately. A completed update no longer accepts its
+   plan. Stop on unexpected files, changed inodes, content drift or any
+   uncertain outcome. Never edit the ledger or remove staging to retry.
+
+Both steps lock the existing directory, verify the ledger checksum, policy,
+suite, complete inventory and all retained log digests, including held logs.
+Apply atomically replaces the ledger with updated device numbers only for
+the directory and still-present files. It keeps retired identities, receipts
+and hold decisions intact and performs no retirement. It cannot recover a
+copied store or migrate a changed policy.
+
 ### Protection and limits
 
 Use only approved diagnostics. Do not share raw logs. Keep commands and exact

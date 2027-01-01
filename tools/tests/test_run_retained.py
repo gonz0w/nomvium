@@ -1,4 +1,6 @@
 """Exercise the real CLI with disposable copies, synthetic output and a private HOME."""
+import fcntl
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -117,6 +119,78 @@ rt.retire(store, rt.inspect(store)["plan"])
         self.migrate(125)
         self.assertEqual(ledger.read_bytes(), before)
         self.assertTrue((self.store / (rows[3]["id"] + ".log")).exists())
+
+    def simulate_remount(self, change=None):
+        # Only the disposable fixture is given a synthetic earlier device.
+        self.check("print(1234); raise SystemExit(17)", 17)
+        for _ in range(3):
+            self.check()
+        original = self.reports()
+        ledger = self.store / "cycles.json"
+        packet = json.loads(ledger.read_bytes())
+        state = packet["state"]
+        state["directory"][0] += 1
+        for row in state["reports"]:
+            row["file"][0] += 1
+        if change:
+            change(state)
+        encoded = json.dumps(state, sort_keys=True, separators=(",", ":")).encode()
+        packet["checksum"] = hashlib.sha256(encoded).hexdigest()
+        ledger.write_text(json.dumps(packet))
+        return original
+
+    def reconcile(self, *args, status=0):
+        p = subprocess.run([sys.executable, "-B", str(self.script), "--reconcile-device",
+                            "reader", *args], timeout=10, **self.options)
+        self.assertEqual(p.returncode, status, p.stderr)
+        if status == 0:
+            return json.loads(p.stdout)
+
+    def test_device_reconciliation_requires_preview_and_preserves_history(self):
+        original = self.simulate_remount()
+        ledger = self.store / "cycles.json"
+        before = ledger.read_bytes()
+        self.check("open('started','w').close()", 125)
+        self.assertFalse((self.base / "started").exists())
+        preview = self.reconcile()
+        self.assertFalse(preview["applied"])
+        self.assertEqual(preview["held"], [original[0]["id"]])
+        self.reconcile("--apply", "bad", status=125)
+        self.assertEqual(ledger.read_bytes(), before)
+        receipt = self.reconcile("--apply", preview["plan"])
+        self.assertEqual(receipt, dict(preview, applied=True))
+        original[1]["file"][0] += 1  # retired history keeps its original device
+        self.assertEqual(self.reports(), original)
+        self.reconcile("--apply", preview["plan"], status=125)
+        self.check()
+        self.assertEqual(self.reports()[0], original[0])
+
+    def test_device_reconciliation_rechecks_lock_plan_inventory_and_held_bytes(self):
+        rows = self.simulate_remount()
+        ledger = self.store / "cycles.json"
+        before = ledger.read_bytes()
+        fd = os.open(self.store, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            self.reconcile(status=125)
+        finally:
+            os.close(fd)
+        preview = self.reconcile()
+        ledger.write_bytes(before)
+        self.reconcile("--apply", preview["plan"], status=125)
+        preview = self.reconcile()
+        extra = self.store / "unknown"
+        extra.touch()
+        self.reconcile("--apply", preview["plan"], status=125)
+        extra.unlink()
+        held = self.store / (rows[0]["id"] + ".log")
+        held.write_bytes(b"x" * held.stat().st_size)
+        self.reconcile("--apply", preview["plan"], status=125)
+        self.assertEqual(ledger.read_bytes(), before)
+
+    def test_device_reconciliation_refuses_other_identity_changes(self):
+        self.simulate_remount(lambda s: s["directory"].__setitem__(1, 0))
+        self.reconcile(status=125)
 
     def test_window_holds_and_cleanup(self):
         p = self.check("import os,sys; print(os.environ['FIXTURE']); "
