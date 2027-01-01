@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"maps"
 	"math"
 	"os"
 	"path/filepath"
@@ -1091,6 +1092,89 @@ func TestResolverInterruptedSeedRefresh(t *testing.T) {
 	}
 }
 
+// The in-memory store returns ErrBusy. Translate an observed conflict on
+// the same lock to the errno returned by the nonblocking flock adapter.
+type contendedResolverFiles struct {
+	*currentStoreFiles
+	attempts int
+}
+
+func (f *contendedResolverFiles) lock(fd int) error {
+	f.attempts++
+	if fd != f.lockFD && f.fd[fd] == f.fd[f.lockFD] && f.currentStoreFiles.lock(fd) == ErrBusy {
+		return syscall.EWOULDBLOCK
+	}
+	return ErrUnavailable
+}
+
+func (c *resolverCycle) checkBusyRestart(ctx context.Context) *resolverRestartRequest {
+	t, o, f := c.t, c.owner, c.files
+	t.Helper()
+	writer := f.lockFD
+	if !f.lockHeld || f.fd[writer] == nil || f.fd[writer] != f.nodes[filterNames()[7]] {
+		t.Fatal("missing original named writer")
+	}
+	descriptors, trace := maps.Clone(f.fd), slices.Clone(f.trace)
+	old, ordinal := o.active, o.ordinal
+	starts, stops, helpers := c.starts, c.stops, c.helpers
+	files := &contendedResolverFiles{currentStoreFiles: f}
+	source := c.filesSource
+	c.filesSource = files
+	defer func() { c.filesSource = source }()
+	request := o.observeRestart(syscall.SIGUSR1)
+	if request == nil || o.requestRestart() != nil || len(c.requests) != 0 {
+		t.Fatal("restart did not coalesce")
+	}
+	c.requests <- syscall.SIGUSR1
+	err := o.restart(ctx, request, c.stock, c.requests)
+	if err != ErrBusy || files.attempts != 1 || !f.lockHeld || f.lockFD != writer || !maps.Equal(f.fd, descriptors) || !slices.Equal(f.trace, trace) {
+		t.Fatal("conflicting restart changed publisher ownership or leaked descriptors", err)
+	}
+	if o.pending != nil || o.transitioning || o.uncertain || o.active != old || o.ordinal != ordinal || !old.loaded || old.frozen || old.opening != nil ||
+		c.starts != starts || c.stops != stops || c.helpers != helpers || len(c.requests) != 0 {
+		t.Fatal("busy restart disturbed the serving resolver or retained a request")
+	}
+	return request
+}
+
+// A consumed request must not displace a fresh request for the same lifetime.
+func (c *resolverCycle) retryRestart(ctx context.Context, spent *resolverRestartRequest) error {
+	c.t.Helper()
+	o := c.owner
+	fresh := o.requestRestart()
+	if fresh == nil || fresh == spent {
+		c.t.Fatal("missing fresh restart request")
+	}
+	if spent != nil {
+		if err := o.restart(ctx, spent, c.stock, c.requests); err != ErrNativeQualification || o.pending != fresh {
+			c.t.Fatal("busy restart request reused or displaced its successor", err)
+		}
+	}
+	return o.restart(ctx, fresh, c.stock, c.requests)
+}
+
+func TestStockRefreshBusyRestart(t *testing.T) {
+	c := resolverCycleFixture(t)
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	s, err := openFilterStore(c.files)
+	if err != nil || s.state.Phase != "Clean" {
+		t.Fatal("expected Clean writer", err)
+	}
+	ledger := bytes.Clone(c.files.nodes[filterNames()[8]].data)
+	old := c.owner.active
+	spent := c.checkBusyRestart(ctx)
+	s.disk.closeLock()
+	if c.files.lockHeld {
+		t.Fatal("clean writer did not close")
+	}
+	if err := c.retryRestart(ctx, spent); err != nil || c.owner.active == old || !old.fullyRetired() || !c.owner.active.loaded ||
+		c.starts != 2 || c.stops != 1 || c.files.lockHeld || len(c.files.fd) != 0 || len(c.files.trace) != 0 ||
+		!bytes.Equal(ledger, c.files.nodes[filterNames()[8]].data) {
+		t.Fatal("clean retry failed or changed the ledger", err)
+	}
+}
+
 func (c *resolverCycle) checkUnresolvedRestart(ctx context.Context, unresolved filterState, wantStage bool) {
 	t := c.t
 	t.Helper()
@@ -1122,6 +1206,18 @@ func (c *resolverCycle) checkRestartRefusal(ctx context.Context, stage *filterNo
 	if stage != nil {
 		staged = bytes.Clone(stage.data)
 	}
+	// A replaced lock name no longer denotes the retained writer. Do not
+	// simulate contention on a different inode.
+	var spent *resolverRestartRequest
+	if !c.files.lockHeld || c.files.fd[c.files.lockFD] == nil {
+		t.Fatal("lost writer before restart")
+	}
+	if c.files.fd[c.files.lockFD] == c.files.nodes[filterNames()[7]] {
+		spent = c.checkBusyRestart(ctx)
+		if !bytes.Equal(ledger, c.files.nodes[filterNames()[8]].data) || c.files.nodes[filterNext] != stage || stage != nil && !bytes.Equal(staged, stage.data) {
+			t.Fatal("busy restart modified recovery evidence")
+		}
+	}
 	// Only the in-memory descriptor table disappears at process exit.
 	// Do not call the product's unlock path or grant recovery authority.
 	after := &filterFilesFixture{nodes: c.files.nodes, fd: make(map[int]*filterNode), next: c.files.next}
@@ -1131,7 +1227,7 @@ func (c *resolverCycle) checkRestartRefusal(ctx context.Context, stage *filterNo
 		opening.current != nil || opening.seed != nil || !opening.reject() {
 		t.Fatal("cold startup did not refuse unresolved publication cleanly", opening.err)
 	}
-	if err := o.restart(ctx, o.requestRestart(), c.stock, c.requests); err != ErrUnavailable ||
+	if err := c.retryRestart(ctx, spent); err != ErrUnavailable ||
 		o.active != old || !old.loaded || old.frozen || o.uncertain || c.starts != starts || c.stops != stops || c.helpers != helpers {
 		t.Fatal("restart disturbed the original resolver", err)
 	}
