@@ -23,6 +23,9 @@ M5 acceptance does not automatically authorize installing or migrating live DNS.
 
 ## Optional private DNS provider study
 
+Use the [pinned provider management standard](../providers/README.md) for
+this study. The local snapshot includes the schema and synthetic exchanges.
+
 [Provider research #409](https://github.com/gonz0w/nomvium/issues/409) builds
 on the [private record model](M2/records-PRD.md) and
 [owner semantics](M2/owner-state-semantics.md). At
