@@ -980,7 +980,7 @@ func TestStockRefreshLoadInterruption(t *testing.T) {
 		"auth_zone_reload nomvium-rpz-a.", "list_auth_zones", "rpz_enable nomvium-rpz-a.",
 		"flush_requestlist", "flush_zone .", "local_zone_remove .",
 	}
-	for _, fault := range []string{"reply", "cancel", "wait", "release"} {
+	for _, fault := range []string{"reply", "cancel", "wait", "release", "exit", "signal", "wrong-pid", "stopped", "partial", "partial-running"} {
 		for index, command := range commands {
 			t.Run(fault+"/"+command, func(t *testing.T) {
 				c := resolverCycleWithRoles(t, true, "", true)
@@ -994,7 +994,10 @@ func TestStockRefreshLoadInterruption(t *testing.T) {
 				start, wait, release := calls.start, calls.wait4, calls.release
 				helpers := c.helpers
 				var seen []string
-				waits, releases := 0, 0
+				waits, releases, kills := 0, 0, 0
+				var target *os.Process
+				partial := fault == "partial" || fault == "partial-running"
+				noReap := fault == "wait" || fault == "wrong-pid" || fault == "stopped"
 				calls.start = func(path string, argv []string, attr *os.ProcAttr) (*os.Process, error) {
 					if len(argv) < 5 || argv[2] != "-c" || argv[3] != filterControlConfig {
 						t.Fatal("unexpected helper arguments", argv)
@@ -1003,18 +1006,58 @@ func TestStockRefreshLoadInterruption(t *testing.T) {
 					if len(seen) == index+1 && fault == "reply" {
 						c.fault = "new-command"
 					}
-					return start(path, argv, attr)
+					p, err := start(path, argv, attr)
+					if len(seen) == index+1 {
+						target = p
+						if partial {
+							return p, ErrUnavailable
+						}
+					}
+					return p, err
+				}
+				calls.kill = func(p *os.Process) error {
+					kills++
+					if p != target || fault != "partial-running" || kills != 1 {
+						t.Fatal("unexpected helper stop")
+					}
+					return nil
 				}
 				calls.wait4 = func(pid int, status *syscall.WaitStatus, flags int, usage *syscall.Rusage) (int, error) {
 					waits++
-					if waits == index+1 && fault == "wait" {
-						return -1, syscall.ECHILD
+					if target != nil {
+						if pid != target.Pid || flags != syscall.WNOHANG {
+							t.Fatal("wait did not target the original helper")
+						}
+						switch fault {
+						case "wait":
+							return -1, syscall.ECHILD
+						case "wrong-pid":
+							return pid + 1, nil
+						case "stopped":
+							*status = syscall.WaitStatus((int(syscall.SIGSTOP) << 8) | 0177)
+							return pid, nil
+						case "exit":
+							*status = 1 << 8
+							return pid, nil
+						case "signal":
+							*status = syscall.WaitStatus(syscall.SIGTERM)
+							return pid, nil
+						case "partial-running":
+							if waits == index+1 {
+								return 0, nil
+							}
+							*status = syscall.WaitStatus(syscall.SIGKILL)
+							return pid, nil
+						}
 					}
 					return wait(pid, status, flags, usage)
 				}
 				calls.release = func(p *os.Process) error {
 					releases++
 					if releases == index+1 {
+						if p != target {
+							t.Fatal("released a different helper")
+						}
 						switch fault {
 						case "cancel":
 							cancel()
@@ -1032,13 +1075,17 @@ func TestStockRefreshLoadInterruption(t *testing.T) {
 					o.requestRestart() != nil || o.restart(t.Context(), request, c.stock, c.requests) != ErrNativeQualification {
 					t.Fatal("interrupted load acknowledged or allowed another restart", err)
 				}
-				wantReleases := index + 1
-				if fault == "wait" {
+				wantWaits, wantReleases, wantKills := index+1, index+1, 0
+				if fault == "partial-running" {
+					wantWaits++
+					wantKills++
+				}
+				if noReap {
 					wantReleases--
 				}
 				control := next.control
 				if !slices.Equal(seen, commands[:index+1]) || c.helpers != helpers+index+1 ||
-					waits != index+1 || releases != wantReleases || (ctx.Err() == context.Canceled) != (fault == "cancel") ||
+					target == nil || waits != wantWaits || kills != wantKills || releases != wantReleases || (ctx.Err() == context.Canceled) != (fault == "cancel") ||
 					control == nil || control.count != index+1 || !control.uncertain {
 					t.Fatalf("unexpected helper sequence %v, waits=%d releases=%d", seen, waits, releases)
 				}
@@ -1047,10 +1094,15 @@ func TestStockRefreshLoadInterruption(t *testing.T) {
 					t.Fatal("interrupted load lost the writer")
 				}
 				for i, a := range control.history[:control.count] {
-					unknown := i == index && (fault == "wait" || fault == "release")
-					if a == nil || !a.setupKnown || a.terminal == unknown || (a.charged != 0) != unknown ||
-						a.original.unknown != unknown || a.original.reaped != (i != index || fault != "wait") ||
-						a.original.released == unknown {
+					failed := i == index
+					unknown := failed && (noReap || fault == "release")
+					setup := !failed || !partial
+					success := !failed || fault != "exit" && fault != "signal" && fault != "partial-running"
+					terminal := setup && !unknown && success
+					if a == nil || a.setupKnown != setup || a.terminal != terminal || (a.charged == 0) != terminal ||
+						a.original.unknown != unknown || a.original.reaped != (!failed || !noReap) ||
+						a.original.released == unknown || a.original.status.known == unknown ||
+						a.original.status.success != (!unknown && success) || (a.original.receipt == nil) != unknown {
 						t.Fatal("wrong retirement or resource charge for helper", i)
 					}
 				}

@@ -1715,10 +1715,15 @@ status and failed release remain uncertain. All nine cases check that no
 load helper runs, replay fails and the ledger and six artifact digests stay
 intact. Native process identity, cancellation and recovery remain unqualified.
 
-`TestStockRefreshLoadInterruption` checks 36 intercepted cases from guard
+`TestStockRefreshLoadInterruption` checks 90 intercepted cases from guard
 installation through guard removal after slot reuse. A bad reply or
 cancellation during a successful helper release leaves that helper retired.
-Wait and release failures retain its charge. All cases check the exact
+Wait and release failures retain its charge. Valid output cannot override
+nonzero exit, signal, wrong PID, stopped status or partial launch. The
+fixture checks the exact child and distinguishes a terminal receipt from
+a successful command. A partial launch retains its charge even after
+cleanup reaps the helper, with one stop only if it was still running.
+All cases check the exact
 command prefix, wait and release counts, retained writer, refusal of further
 restarts and unchanged ledger and artifacts for both revisions. The owner
 keeps the replacement load uncertain. Native control effects, resolver
