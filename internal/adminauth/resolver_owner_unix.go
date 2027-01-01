@@ -658,16 +658,9 @@ func (o *resolverOwner) restart(ctx context.Context, r *resolverRestartRequest, 
 		return ErrUnavailable
 	}
 	if ctx.Err() != nil {
-		if !opening.reject() {
-			o.mu.Lock()
-			o.poisonLocked(old)
-			o.mu.Unlock()
-			return ErrUnavailable
-		}
-		o.mu.Lock()
-		old.opening = nil
-		o.mu.Unlock()
-		return ctx.Err()
+		// The original is retired. Close restart admission before a later
+		// notice can mistake this known stop for an unexpected exit.
+		return o.cancelTransition(ctx, old, opening)
 	}
 	o.mu.Lock()
 	if o.baseLocked() != nil || o.shutdown || opening.current.guard() != nil {
