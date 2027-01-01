@@ -436,6 +436,7 @@ func (q *sequentialStockQualification) stockProfile(s *filterStore) error {
 }
 
 type resolverCycle struct {
+	alterReply                       func(string) string
 	t                                *testing.T
 	owner                            *resolverOwner
 	qualification                    *resolverQualification
@@ -580,6 +581,9 @@ func resolverCycleWithRoles(t *testing.T, prepared bool, drift string, managemen
 			}
 			if l.ordinal > 1 && c.fault == "new-command" {
 				reply = "bad\n"
+			}
+			if c.alterReply != nil {
+				reply = c.alterReply(reply)
 			}
 			if _, err := p.Files[1].Write([]byte(reply)); err != nil {
 				t.Fatal(err)
@@ -980,7 +984,7 @@ func TestStockRefreshLoadInterruption(t *testing.T) {
 		"auth_zone_reload nomvium-rpz-a.", "list_auth_zones", "rpz_enable nomvium-rpz-a.",
 		"flush_requestlist", "flush_zone .", "local_zone_remove .",
 	}
-	for _, fault := range []string{"reply", "cancel", "wait", "release", "exit", "signal", "wrong-pid", "stopped", "partial", "partial-running"} {
+	for _, fault := range []string{"reply", "empty", "truncated", "repeated", "limit", "oversize", "cancel", "wait", "release", "exit", "signal", "wrong-pid", "stopped", "partial", "partial-running"} {
 		for index, command := range commands {
 			t.Run(fault+"/"+command, func(t *testing.T) {
 				c := resolverCycleWithRoles(t, true, "", true)
@@ -1003,8 +1007,24 @@ func TestStockRefreshLoadInterruption(t *testing.T) {
 						t.Fatal("unexpected helper arguments", argv)
 					}
 					seen = append(seen, strings.Join(argv[4:], " "))
-					if len(seen) == index+1 && fault == "reply" {
-						c.fault = "new-command"
+					if len(seen) == index+1 {
+						c.alterReply = func(reply string) string {
+							switch fault {
+							case "reply":
+								return "bad\n"
+							case "empty":
+								return ""
+							case "truncated":
+								return reply[:len(reply)-1]
+							case "repeated":
+								return reply + reply
+							case "limit":
+								return reply + strings.Repeat("x", 512-len(reply))
+							case "oversize":
+								return reply + strings.Repeat("x", 513-len(reply))
+							}
+							return reply
+						}
 					}
 					p, err := start(path, argv, attr)
 					if len(seen) == index+1 {
@@ -1098,7 +1118,8 @@ func TestStockRefreshLoadInterruption(t *testing.T) {
 					unknown := failed && (noReap || fault == "release")
 					setup := !failed || !partial
 					success := !failed || fault != "exit" && fault != "signal" && fault != "partial-running"
-					terminal := setup && !unknown && success
+					readFailed := failed && (fault == "empty" || fault == "oversize")
+					terminal := setup && !unknown && success && !readFailed
 					if a == nil || a.setupKnown != setup || a.terminal != terminal || (a.charged == 0) != terminal ||
 						a.original.unknown != unknown || a.original.reaped != (!failed || !noReap) ||
 						a.original.released == unknown || a.original.status.known == unknown ||
