@@ -1543,3 +1543,12 @@ resolver control. The last good policy survives guarded restart. A retry one
 second early is refused and the complete update succeeds at 86,400 seconds.
 Transport and process boundaries are simulated. No live fetch or native
 resolver execution was exercised.
+
+The [updater exit test](../../internal/adminauth/filter_update_control_unix_test.go)
+intercepts a nonzero exit, signal, wait error or release error after the
+publisher receives a compiled reply. Confirmed unsuccessful exits discard
+the workspace and allow a complete retry one day later. Unconfirmed retirement
+retains the writer, resource charge and run file in Updating. Simulated
+publisher exit leaves the ledger intact. Cold startup and guarded restart
+refuse that state. All four cases preserve the prior policy without starting
+resolver control. No real process was launched or signalled.
