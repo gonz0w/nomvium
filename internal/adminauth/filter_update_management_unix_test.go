@@ -20,7 +20,7 @@ import (
 )
 
 func TestStockRefreshManagementExit(t *testing.T) {
-	for _, fault := range workerHandoffFaults() {
+	for _, fault := range workerHandoffFaults(false) {
 		t.Run(fault.handoffName(), func(t *testing.T) {
 			c := resolverCycleWithRoles(t, true, "", true)
 			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
