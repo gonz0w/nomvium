@@ -1480,3 +1480,13 @@ and fails before publication. Guarded restarts retain the acknowledgement.
 The clean retry publishes the second run's trigger and retains the raw count.
 The fixture intercepts worker exit and resolver commands. This provides no
 native resource or capacity qualification.
+
+The [interrupted return test](../../internal/adminauth/filter_update_control_unix_test.go)
+first publishes generation two to B. On the return to A it injects a failure
+at each of the seven control steps or during readback of the proposed Clean
+ledger. After simulated publisher exit, cold startup and guarded restart
+refuse the unresolved publication. The test checks the original resolver
+lifetime, Pending ledger, both RPZ slots and the candidate and rollback
+catalogs and manual files. It distinguishes retained workspaces from a
+staged Clean record after workspace disposal. Process exit and commands
+are simulated. Native crash recovery and serving behavior remain unverified.
