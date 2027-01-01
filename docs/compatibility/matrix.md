@@ -1686,3 +1686,12 @@ drains the duplicate and leaves the mismatched file and ledger unchanged.
 Only the fixture restores the file. A fresh request survives replay of the
 spent request and loads generation 3 once. The checks cover both slots,
 rules and source masks. Native recovery and live DNS remain unqualified.
+
+`TestStockRefreshRestartGates` delays a restart across a feed publication
+and a manual exception. After slot A returns, the fixture injects unavailable
+or changed resource limits, admission refusal, profile refusal or cancellation
+during profile validation. Each case checks the calls made before refusal,
+the unchanged serving lifetime and ledger, duplicate drainage and release
+of the store lock and descriptors. The consumed request cannot displace a
+fresh request, which loads generation 3 once. Both slots retain their expected
+triggers. Native resource limits, process behavior and DNS remain unqualified.
