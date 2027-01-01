@@ -20,7 +20,7 @@ import (
 )
 
 func TestStockRefreshManagementExit(t *testing.T) {
-	for _, fault := range workerExitFaults() {
+	for _, fault := range workerHandoffFaults() {
 		t.Run(fault.name, func(t *testing.T) {
 			c := resolverCycleWithRoles(t, true, "", true)
 			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
@@ -42,7 +42,7 @@ func TestStockRefreshManagementExit(t *testing.T) {
 			// A confirmed failure spends only the manual generation. Retry the
 			// same edit immediately and keep the original feed retry deadline.
 			retry := refreshTurn{"b", "a", "nomvium-rpz-a.\tserial 5\nnomvium-rpz-b.\tserial 2\n", 5, 86502, nil}
-			c.checkStockTurn(ctx, retry, refreshFault{}, &edit, "other.example CNAME .\n")
+			c.checkStockTurn(ctx, retry, fault.retryDelivery(), &edit, "other.example CNAME .\n")
 			c.checkRefreshTurn(ctx, refreshTurn{now: 172899}, refreshFault{name: "early"})
 			next := refreshTurn{"a", "b", "nomvium-rpz-a.\tserial 5\nnomvium-rpz-b.\tserial 6\n", 6, 172900, []string{"first.example\n"}}
 			c.checkStockTurn(ctx, next, refreshFault{}, nil, "other.example CNAME .\n")
@@ -314,8 +314,8 @@ func (q *stockManualQualification) executableDigest(path string) (string, error)
 
 // Intercept the M process boundary. Use the real one-request CLI handler
 // with a synthetic login and the publisher's framed current revision.
-func (c *resolverCycle) connectManagement(ctx context.Context, job *filterUpdaterJob, turn refreshTurn, edit filtering.ManualEdit, fault string) *filterChannelFixture {
-	stale := fault == "stale-edit"
+func (c *resolverCycle) connectManagement(ctx context.Context, job *filterUpdaterJob, turn refreshTurn, edit filtering.ManualEdit, fault refreshFault) *filterChannelFixture {
+	stale := fault.name == "stale-edit"
 	t, s := c.t, job.root
 	t.Helper()
 	c.connectWork(job)
@@ -374,11 +374,11 @@ func (c *resolverCycle) connectManagement(ctx context.Context, job *filterUpdate
 		if pid != 322 || !completed {
 			t.Fatal("unexpected management wait")
 		}
-		if !stale && (job.edit == nil || *job.edit != edit) {
+		if !stale && !fault.invalidReply() && (job.edit == nil || *job.edit != edit) {
 			t.Fatal("management wait preceded the authenticated edit")
 		}
 		*status = 0
-		switch fault {
+		switch fault.name {
 		case "wait-unknown":
 			return 0, syscall.ECHILD
 		case "stale-edit", "exit-nonzero":

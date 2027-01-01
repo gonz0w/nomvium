@@ -143,8 +143,22 @@ func TestStockRefreshMultiSource(t *testing.T) {
 	checkCatalog("NVFILTER2\nads.example.\t01\texcept\nfeeds.example.\t01\tprotected\nother.example.\t00\tmanual\nsecond.example.\t02\tfeed\n", 2, 1)
 }
 
-func workerExitFaults() []refreshFault {
-	return []refreshFault{{name: "exit-nonzero"}, {name: "exit-signal"}, {name: "wait-unknown"}, {name: "release-unknown"}, {name: "close-unknown"}}
+func workerHandoffFaults() []refreshFault {
+	return []refreshFault{
+		{name: "exit-nonzero"}, {name: "exit-signal"}, {name: "wait-unknown"}, {name: "release-unknown"}, {name: "close-unknown"},
+		{name: "reply-short"}, {name: "reply-repeat"}, {name: "reply-error"},
+	}
+}
+
+func (f refreshFault) invalidReply() bool {
+	return f.name == "reply-short" || f.name == "reply-repeat" || f.name == "reply-error"
+}
+
+func (f refreshFault) retryDelivery() refreshFault {
+	if f.invalidReply() {
+		return refreshFault{name: "fragmented-eof"}
+	}
+	return refreshFault{}
 }
 
 func (f refreshFault) unresolvedExit() bool {
@@ -152,7 +166,7 @@ func (f refreshFault) unresolvedExit() bool {
 }
 
 func TestStockRefreshWorkerExit(t *testing.T) {
-	for _, fault := range workerExitFaults() {
+	for _, fault := range workerHandoffFaults() {
 		t.Run(fault.name, func(t *testing.T) {
 			c := resolverCycleFixtureMode(t, true)
 			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
@@ -169,7 +183,7 @@ func TestStockRefreshWorkerExit(t *testing.T) {
 			}
 			c.checkRefreshTurn(ctx, refreshTurn{now: 172899}, refreshFault{name: "early"})
 			retry := refreshTurn{"b", "a", "nomvium-rpz-a.\tserial 4\nnomvium-rpz-b.\tserial 2\n", 4, 172900, next.feeds}
-			c.checkRefreshTurn(ctx, retry, refreshFault{})
+			c.checkRefreshTurn(ctx, retry, fault.retryDelivery())
 		})
 	}
 }
@@ -311,9 +325,30 @@ func (c *resolverCycle) checkStockTurn(ctx context.Context, turn refreshTurn, tc
 		if err := inv.bindManual(management, management.input); err != nil {
 			t.Fatal(err)
 		}
-		channel = c.connectManagement(ctx, job, turn, *edit, tc.name)
+		channel = c.connectManagement(ctx, job, turn, *edit, tc)
 	} else {
 		channel = c.connectUpdater(job, turn, tc.name)
+	}
+	// Change only delivery of a real response. Each simulated child exits
+	// successfully, so rejection must come from the reply boundary.
+	if tc.invalidReply() || tc.name == "fragmented-eof" {
+		channel.fault = tc.name
+		respond := channel.consume
+		channel.consume = func(frame []byte) error {
+			if err := respond(frame); err != nil {
+				return err
+			}
+			if channel.Len() == 0 {
+				t.Fatal("missing worker response")
+			}
+			switch tc.name {
+			case "reply-short":
+				channel.Truncate(channel.Len() - 1)
+			case "reply-repeat":
+				channel.Buffer.Write(bytes.Clone(channel.Bytes()))
+			}
+			return nil
+		}
 	}
 	if tc.name == "close-unknown" {
 		channel.fault = "close"
@@ -468,7 +503,14 @@ func (c *resolverCycle) checkStockTurn(ctx context.Context, turn refreshTurn, tc
 			t.Fatalf("%s: unexpected compiler handoff after worker retirement", tc.name)
 		}
 	}
-	if edit != nil && (tc.name == "stale-edit" || tc.name == "exit-nonzero" || tc.name == "exit-signal") {
+	if tc.invalidReply() {
+		if !job.success || !job.work.retired || job.edit != nil || len(job.manifest.Sources) != 0 || len(job.manifest.Runs) != 0 ||
+			job.work.manual.attempted || job.work.catalog.attempted || job.work.rpz.attempted ||
+			job.work.currentCatalog.attempted || job.work.manualNext.attempted {
+			t.Fatal("invalid reply accepted or worker did not retire normally")
+		}
+	}
+	if edit != nil && (tc.invalidReply() || tc.name == "stale-edit" || tc.name == "exit-nonzero" || tc.name == "exit-signal") {
 		if err != ErrInput || starts != 0 || control.count != 0 || c.files.lockHeld ||
 			!slices.Equal(c.files.trace, []string{"Updating", "Clean"}) ||
 			s.state.acknowledged() != prior || s.state.MaxGeneration != turn.generation || s.state.Settlement != proof {
@@ -479,7 +521,7 @@ func (c *resolverCycle) checkStockTurn(ctx context.Context, turn refreshTurn, tc
 		return
 	}
 	switch tc.name {
-	case "exit-nonzero", "exit-signal", "partial-run", "malformed", "stale-worker", "missing-receipt", "reversed-receipts", "short-run", "extra-run", "changed-run":
+	case "reply-short", "reply-repeat", "reply-error", "exit-nonzero", "exit-signal", "partial-run", "malformed", "stale-worker", "missing-receipt", "reversed-receipts", "short-run", "extra-run", "changed-run":
 		if err != ErrInput || starts != 0 || control.count != 0 || c.files.lockHeld ||
 			!slices.Equal(c.files.trace, []string{"Updating", "Clean"}) || s.state.Failure != "source-rejected" ||
 			s.state.acknowledged() != prior || !slices.Equal(s.state.Sources, receipts) ||
