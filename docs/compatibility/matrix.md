@@ -1731,6 +1731,15 @@ loads A4. Generations 1 through 3 on A and a match only on B stop before
 enablement. The recovered feed digest, size, timestamps, ledger and both
 revisions survive either outcome. Native recovery remains unqualified.
 
+`TestStockRefreshQueuedManualRecovery` covers fourteen intercepted cases.
+One restart spans a rejected feed, a stale edit and a successful exception.
+The edit preserves the original retry deadline. At that deadline the feed
+publishes B6 with or without the excepted name. Only the source bit changes
+for that rule. Both row orders load B6. Serials 2 through 5 on B or a match
+only on A stop before enablement. Each outcome preserves the manual rules,
+catalog, feed receipt, timestamps, ledger and A5 rollback. Native restart
+remains unqualified.
+
 `TestStockRefreshReplacementSerial` checks nine intercepted zone lists
 after a feed switches A to B and a manual exception returns to A. Reordered
 zones and valid metadata allow generation 3 on A to load. The original,

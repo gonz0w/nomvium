@@ -386,6 +386,63 @@ func checkManualException(t *testing.T, fault refreshFault) {
 	checkRules(prefix + "next.example.\t01\tfeed\nother.example.\t00\tmanual\n")
 }
 
+func TestStockRefreshQueuedManualRecovery(t *testing.T) {
+	const (
+		manual  = "ads.example.\texcept\nfirst.example.\texcept\nother.example.\tblock\n"
+		edited  = "nomvium-rpz-a.\tserial 5\n"
+		current = "nomvium-rpz-b.\tserial 6\n"
+	)
+	for _, feed := range []struct{ name, data, mask string }{
+		{"retained", "first.example\nnext.example\n", "01"},
+		{"withdrawn", "next.example\n", "00"},
+	} {
+		for _, tc := range []struct {
+			name, reply string
+			accept      bool
+		}{
+			{"current", edited + current, true},
+			{"reordered", current + edited, true},
+			{"prior-feed", edited + "nomvium-rpz-b.\tserial 2\n", false},
+			{"rejected-feed", edited + "nomvium-rpz-b.\tserial 3\n", false},
+			{"stale-edit", edited + "nomvium-rpz-b.\tserial 4\n", false},
+			{"manual", edited + "nomvium-rpz-b.\tserial 5\n", false},
+			{"wrong-slot", "nomvium-rpz-a.\tserial 6\nnomvium-rpz-b.\tserial 2\n", false},
+		} {
+			t.Run(feed.name+"/"+tc.name, func(t *testing.T) {
+				c := resolverCycleWithRoles(t, true, "", true)
+				ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+				defer cancel()
+				request := c.queueThroughFeed(ctx)
+				hold := refreshFault{restart: keepRestartQueued}
+				c.checkRefreshTurn(ctx, refreshTurn{generation: 3, now: 86500, feeds: []string{"bad.example\n"}},
+					refreshFault{name: "malformed", restart: keepRestartQueued})
+				edit := filtering.ManualEdit{Name: "first.example.", Action: "except"}
+				c.checkStockTurn(ctx, refreshTurn{generation: 4, now: 86501},
+					refreshFault{name: "stale-edit", restart: keepRestartQueued}, &edit, "")
+				c.checkStockTurn(ctx, refreshTurn{"b", "a", edited + "nomvium-rpz-b.\tserial 2\n", 5, 86502, nil},
+					hold, &edit, "other.example CNAME .\n")
+				checkEdited := c.publishedPairCheck("a", "b", 5)
+				c.checkRefreshTurn(ctx, refreshTurn{now: 172899}, refreshFault{name: "early", restart: keepRestartQueued})
+				checkEdited()
+				c.checkStockTurn(ctx, refreshTurn{"a", "b", edited + current, 6, 172900, []string{feed.data}},
+					hold, nil, "next.example CNAME .\nother.example CNAME .\n")
+				checkRecovered := c.publishedPairCheck("b", "a", 6)
+				c.checkReplacementSerial(ctx, request, "b", 6, tc.reply, tc.accept)
+				checkRecovered()
+				c.checkSlotTriggers("a", "other.example CNAME .\n")
+				c.checkRestartedRules(manual, "ads.example.\t00\texcept\nfirst.example.\t"+feed.mask+
+					"\texcept\nnext.example.\t01\tfeed\nother.example.\t00\tmanual\n")
+				state := c.owner.active.control.root.state
+				if state.LastAttempt != 172900 || state.LastSuccess != 172900 || state.Failure != "" ||
+					len(state.Sources) != 1 || state.Sources[0].Bytes != int64(len(feed.data)) ||
+					state.Sources[0].SHA256 != publisherDigest([]byte(feed.data)) {
+					t.Fatal("replacement lost recovered feed health or receipt")
+				}
+			})
+		}
+	}
+}
+
 func (c *resolverCycle) checkRestartedRules(manual, catalog string) {
 	t := c.t
 	t.Helper()
