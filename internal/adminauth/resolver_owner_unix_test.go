@@ -1059,6 +1059,54 @@ func TestStockRefreshRejectedGeneration(t *testing.T) {
 	}
 }
 
+func TestStockRefreshRetryGeneration(t *testing.T) {
+	const (
+		current  = "nomvium-rpz-a.\tserial 4\n"
+		rollback = "nomvium-rpz-b.\tserial 2\n"
+		feed     = "second.example\n"
+	)
+	for _, fault := range []string{"malformed", "stale-worker"} {
+		for _, tc := range []struct {
+			name, reply string
+			accept      bool
+		}{
+			{"recovered", current + rollback, true},
+			{"reordered", rollback + current, true},
+			{"rejected", "nomvium-rpz-a.\tserial 3\n" + rollback, false},
+			{"rollback", "nomvium-rpz-a.\tserial 2\n" + rollback, false},
+			{"seed", "nomvium-rpz-a.\tserial 1\n" + rollback, false},
+			{"wrong-slot", "nomvium-rpz-a.\tserial 3\nnomvium-rpz-b.\tserial 4\n", false},
+		} {
+			t.Run(fault+"/"+tc.name, func(t *testing.T) {
+				c := resolverCycleWithRoles(t, true, "", true)
+				ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+				defer cancel()
+				request := c.queueThroughFeed(ctx)
+				c.checkRefreshTurn(ctx, refreshTurn{generation: 3, now: 86500, feeds: []string{"rejected.example\n"}},
+					refreshFault{name: fault, restart: keepRestartQueued})
+				checkRejected := c.publishedPairCheck("b", "a", 2)
+				for _, now := range []uint64{86499, 172899} {
+					c.checkRefreshTurn(ctx, refreshTurn{now: now}, refreshFault{name: "early", restart: keepRestartQueued})
+					checkRejected()
+				}
+				c.checkRefreshTurn(ctx, refreshTurn{"b", "a", current + rollback, 4, 172900, []string{feed}},
+					refreshFault{restart: keepRestartQueued})
+				checkRecovered := c.publishedPairCheck("a", "b", 4)
+				c.checkReplacementSerial(ctx, request, "a", 4, tc.reply, tc.accept)
+				state := c.owner.active.control.root.state
+				if state.MaxGeneration != 4 || state.AckGeneration != 4 || state.Slot != "a" ||
+					state.LastAttempt != 172900 || state.LastSuccess != 172900 || state.Failure != "" ||
+					len(state.Sources) != 1 || state.Sources[0].Bytes != int64(len(feed)) ||
+					state.Sources[0].SHA256 != publisherDigest([]byte(feed)) {
+					t.Fatal("replacement lost the successful retry or source receipt")
+				}
+				checkRecovered()
+				c.checkSlotTriggers("b", "first.example CNAME .\nother.example CNAME .\n")
+			})
+		}
+	}
+}
+
 func (c *resolverCycle) checkReplacementSerial(ctx context.Context, request *resolverRestartRequest, slot string, generation uint32, reply string, accept bool) {
 	t := c.t
 	t.Helper()
