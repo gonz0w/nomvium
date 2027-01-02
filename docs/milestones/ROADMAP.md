@@ -21,6 +21,29 @@ milestone becomes active; avoid speculative detailed future APIs. M1 answers the
 native questions that determine M2's apply, privilege and persistence contracts.
 M5 acceptance does not automatically authorize installing or migrating live DNS.
 
+## Optional private DNS provider study
+
+Use the [pinned provider management standard](../providers/README.md) for
+this study. The local snapshot includes the schema and synthetic exchanges.
+
+[Provider research #409](https://github.com/gonz0w/nomvium/issues/409) builds
+on the [private record model](M2/records-PRD.md) and
+[owner semantics](M2/owner-state-semantics.md). At
+[Aervium M7 entry](https://github.com/gonz0w/aervium-core/issues/130), evaluate
+a single non-apex A record in an isolated, pre-bound private zone. Aervium
+owns tenant identity, hosted-zone association and change status. Nomvium
+retains local record ownership checks, publication and recovery.
+
+Evaluate strict versioned JSON over HTTPS with mutual TLS for discovery,
+observation and generation-bound preview only. Reject stale state, manual
+and DHCP conflicts, overlapping scopes and split views. Keep publication
+acknowledgement separate from independent DNS answers. Review the shared
+schema and native failure cases before any adapter work.
+
+This optional study adds no first-release gate, listener, write path or
+runtime dependency. Keep standalone DNS available during management loss.
+[Public hosting #27](https://github.com/gonz0w/nomvium/issues/27) stays deferred.
+
 ## Release sequence
 
 Use the [execution queue](https://github.com/users/gonz0w/projects/3/views/6)
