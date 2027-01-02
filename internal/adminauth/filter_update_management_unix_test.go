@@ -386,6 +386,37 @@ func checkManualException(t *testing.T, fault refreshFault) {
 	checkRules(prefix + "next.example.\t01\tfeed\nother.example.\t00\tmanual\n")
 }
 
+func (c *resolverCycle) queueThroughManualRecovery(ctx context.Context, data string) *resolverRestartRequest {
+	c.t.Helper()
+	const edited = "nomvium-rpz-a.\tserial 5\n"
+	const current = "nomvium-rpz-b.\tserial 6\n"
+	request := c.queueThroughFeed(ctx)
+	hold := refreshFault{restart: keepRestartQueued}
+	c.checkRefreshTurn(ctx, refreshTurn{generation: 3, now: 86500, feeds: []string{"bad.example\n"}},
+		refreshFault{name: "malformed", restart: keepRestartQueued})
+	edit := filtering.ManualEdit{Name: "first.example.", Action: "except"}
+	c.checkStockTurn(ctx, refreshTurn{generation: 4, now: 86501},
+		refreshFault{name: "stale-edit", restart: keepRestartQueued}, &edit, "")
+	c.checkStockTurn(ctx, refreshTurn{"b", "a", edited + "nomvium-rpz-b.\tserial 2\n", 5, 86502, nil},
+		hold, &edit, "other.example CNAME .\n")
+	checkEdited := c.publishedPairCheck("a", "b", 5)
+	c.checkRefreshTurn(ctx, refreshTurn{now: 172899}, refreshFault{name: "early", restart: keepRestartQueued})
+	checkEdited()
+	c.checkStockTurn(ctx, refreshTurn{"a", "b", edited + current, 6, 172900, []string{data}},
+		hold, nil, "next.example CNAME .\nother.example CNAME .\n")
+	return request
+}
+
+func (c *resolverCycle) checkRecoveredFeed(data string) {
+	c.t.Helper()
+	state := c.owner.active.control.root.state
+	if state.LastAttempt != 172900 || state.LastSuccess != 172900 || state.Failure != "" ||
+		len(state.Sources) != 1 || state.Sources[0].Bytes != int64(len(data)) ||
+		state.Sources[0].SHA256 != publisherDigest([]byte(data)) {
+		c.t.Fatal("replacement lost recovered feed health or receipt")
+	}
+}
+
 func TestStockRefreshQueuedManualRecovery(t *testing.T) {
 	const (
 		manual  = "ads.example.\texcept\nfirst.example.\texcept\nother.example.\tblock\n"
@@ -412,32 +443,55 @@ func TestStockRefreshQueuedManualRecovery(t *testing.T) {
 				c := resolverCycleWithRoles(t, true, "", true)
 				ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 				defer cancel()
-				request := c.queueThroughFeed(ctx)
-				hold := refreshFault{restart: keepRestartQueued}
-				c.checkRefreshTurn(ctx, refreshTurn{generation: 3, now: 86500, feeds: []string{"bad.example\n"}},
-					refreshFault{name: "malformed", restart: keepRestartQueued})
-				edit := filtering.ManualEdit{Name: "first.example.", Action: "except"}
-				c.checkStockTurn(ctx, refreshTurn{generation: 4, now: 86501},
-					refreshFault{name: "stale-edit", restart: keepRestartQueued}, &edit, "")
-				c.checkStockTurn(ctx, refreshTurn{"b", "a", edited + "nomvium-rpz-b.\tserial 2\n", 5, 86502, nil},
-					hold, &edit, "other.example CNAME .\n")
-				checkEdited := c.publishedPairCheck("a", "b", 5)
-				c.checkRefreshTurn(ctx, refreshTurn{now: 172899}, refreshFault{name: "early", restart: keepRestartQueued})
-				checkEdited()
-				c.checkStockTurn(ctx, refreshTurn{"a", "b", edited + current, 6, 172900, []string{feed.data}},
-					hold, nil, "next.example CNAME .\nother.example CNAME .\n")
+				request := c.queueThroughManualRecovery(ctx, feed.data)
 				checkRecovered := c.publishedPairCheck("b", "a", 6)
 				c.checkReplacementSerial(ctx, request, "b", 6, tc.reply, tc.accept)
 				checkRecovered()
 				c.checkSlotTriggers("a", "other.example CNAME .\n")
 				c.checkRestartedRules(manual, "ads.example.\t00\texcept\nfirst.example.\t"+feed.mask+
 					"\texcept\nnext.example.\t01\tfeed\nother.example.\t00\tmanual\n")
-				state := c.owner.active.control.root.state
-				if state.LastAttempt != 172900 || state.LastSuccess != 172900 || state.Failure != "" ||
-					len(state.Sources) != 1 || state.Sources[0].Bytes != int64(len(feed.data)) ||
-					state.Sources[0].SHA256 != publisherDigest([]byte(feed.data)) {
-					t.Fatal("replacement lost recovered feed health or receipt")
-				}
+				c.checkRecoveredFeed(feed.data)
+			})
+		}
+	}
+}
+
+func TestStockRefreshQueuedExceptionRemoval(t *testing.T) {
+	const (
+		current  = "nomvium-rpz-a.\tserial 7\n"
+		previous = "nomvium-rpz-b.\tserial 6\n"
+		base     = "next.example CNAME .\nother.example CNAME .\n"
+	)
+	for _, feed := range []struct{ name, data, triggers, row string }{
+		{"retained", "first.example\nnext.example\n", "first.example CNAME .\n" + base, "first.example.\t01\tfeed\n"},
+		{"withdrawn", "next.example\n", base, ""},
+	} {
+		for _, tc := range []struct {
+			name, reply string
+			accept      bool
+		}{
+			{"current", current + previous, true},
+			{"reordered", previous + current, true},
+			{"old-exception", "nomvium-rpz-a.\tserial 5\n" + previous, false},
+			{"rollback", "nomvium-rpz-a.\tserial 6\n" + previous, false},
+			{"wrong-slot", "nomvium-rpz-a.\tserial 5\nnomvium-rpz-b.\tserial 7\n", false},
+		} {
+			t.Run(feed.name+"/"+tc.name, func(t *testing.T) {
+				c := resolverCycleWithRoles(t, true, "", true)
+				ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+				defer cancel()
+				request := c.queueThroughManualRecovery(ctx, feed.data)
+				remove := filtering.ManualEdit{Name: "first.example.", Action: "remove"}
+				c.checkStockTurn(ctx, refreshTurn{"b", "a", current + previous, 7, 172901, nil},
+					refreshFault{restart: keepRestartQueued}, &remove, feed.triggers)
+				checkPublished := c.publishedPairCheck("a", "b", 7)
+				c.checkReplacementSerial(ctx, request, "a", 7, tc.reply, tc.accept)
+				checkPublished()
+				c.checkSlotTriggers("a", feed.triggers)
+				c.checkSlotTriggers("b", base)
+				c.checkRestartedRules("ads.example.\texcept\nother.example.\tblock\n",
+					"ads.example.\t00\texcept\n"+feed.row+"next.example.\t01\tfeed\nother.example.\t00\tmanual\n")
+				c.checkRecoveredFeed(feed.data)
 			})
 		}
 	}
