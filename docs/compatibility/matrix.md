@@ -1740,6 +1740,14 @@ only on A stop before enablement. Each outcome preserves the manual rules,
 catalog, feed receipt, timestamps, ledger and A5 rollback. Native restart
 remains unqualified.
 
+`TestStockRefreshQueuedExceptionRemoval` covers ten intercepted cases.
+After feed recovery to B6, removing the exception publishes A7 before the
+queued restart runs. A retained name regains its feed trigger. A withdrawn
+name disappears from the catalog and stays absent from the trigger set.
+Both zone orders load A7. Serials 5 or 6 on A and a match only on B stop
+before enablement. Both outcomes preserve the recovered feed receipt,
+timestamps and B6 rollback. Native restart remains unqualified.
+
 `TestStockRefreshReplacementSerial` checks nine intercepted zone lists
 after a feed switches A to B and a manual exception returns to A. Reordered
 zones and valid metadata allow generation 3 on A to load. The original,
