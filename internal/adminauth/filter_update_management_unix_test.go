@@ -95,7 +95,7 @@ func TestStockRefreshSlotRotation(t *testing.T) {
 	}
 }
 
-func (c *resolverCycle) queueAcrossRotation(ctx context.Context) *resolverRestartRequest {
+func (c *resolverCycle) queueThroughFeed(ctx context.Context) *resolverRestartRequest {
 	t := c.t
 	t.Helper()
 	request := c.owner.observeRestart(syscall.SIGUSR1)
@@ -106,6 +106,13 @@ func (c *resolverCycle) queueAcrossRotation(ctx context.Context) *resolverRestar
 	hold := refreshFault{restart: keepRestartQueued}
 	first := refreshTurn{"a", "b", "nomvium-rpz-a.\tserial 1\nnomvium-rpz-b.\tserial 2\n", 2, 100, []string{"first.example\n"}}
 	c.checkRefreshTurn(ctx, first, hold)
+	return request
+}
+
+func (c *resolverCycle) queueAcrossRotation(ctx context.Context) *resolverRestartRequest {
+	c.t.Helper()
+	request := c.queueThroughFeed(ctx)
+	hold := refreshFault{restart: keepRestartQueued}
 	back := refreshTurn{"b", "a", "nomvium-rpz-a.\tserial 3\nnomvium-rpz-b.\tserial 2\n", 3, 101, nil}
 	edit := filtering.ManualEdit{Name: "first.example.", Action: "except"}
 	c.checkStockTurn(ctx, back, hold, &edit, "other.example CNAME .\n")

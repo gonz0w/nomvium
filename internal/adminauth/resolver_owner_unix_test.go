@@ -810,13 +810,18 @@ func TestResolverSequentialUnknownForbidsNewLaunch(t *testing.T) {
 }
 
 func (c *resolverCycle) publishedRotationCheck() func() {
+	c.t.Helper()
+	return c.publishedPairCheck("a", "b", 3)
+}
+
+func (c *resolverCycle) publishedPairCheck(active, previous string, generation uint32) func() {
 	t := c.t
 	t.Helper()
 	ledger := bytes.Clone(c.files.nodes[filterNames()[8]].data)
 	var state filterState
-	if json.Unmarshal(ledger, &state) != nil || state.Phase != "Clean" || state.AckGeneration != 3 ||
-		state.Slot != "a" || state.Previous == nil || state.Previous.Slot != "b" {
-		t.Fatal("missing published A and previous B")
+	if json.Unmarshal(ledger, &state) != nil || state.Phase != "Clean" || state.AckGeneration != generation ||
+		state.Slot != active || state.Previous == nil || state.Previous.Slot != previous {
+		t.Fatal("unexpected published revisions")
 	}
 	db, manual, rpz := c.paths[filterNames()[6]], c.paths[filterNames()[2]], c.paths["/var/unbound/nomvium"]
 	files := map[string]string{
@@ -824,13 +829,13 @@ func (c *resolverCycle) publishedRotationCheck() func() {
 		filepath.Join(db, "filter.catalog.previous"):    state.Previous.Catalog.SHA256,
 		filepath.Join(manual, "filter.manual"):          state.AckManual,
 		filepath.Join(manual, "filter.manual.previous"): state.Previous.Manual,
-		filepath.Join(rpz, "filter-a.rpz"):              state.RPZ.SHA256,
-		filepath.Join(rpz, "filter-b.rpz"):              state.Previous.RPZ.SHA256,
+		filepath.Join(rpz, "filter-"+active+".rpz"):     state.RPZ.SHA256,
+		filepath.Join(rpz, "filter-"+previous+".rpz"):   state.Previous.RPZ.SHA256,
 	}
 	return func() {
 		t.Helper()
 		if !bytes.Equal(ledger, c.files.nodes[filterNames()[8]].data) || c.files.nodes[filterNext] != nil {
-			t.Fatal("failed restart changed publication evidence")
+			t.Fatal("restart changed publication evidence")
 		}
 		for path, digest := range files {
 			if data, err := os.ReadFile(path); err != nil || publisherDigest(data) != digest {
@@ -978,10 +983,10 @@ func TestStockRefreshLaunchCancellation(t *testing.T) {
 }
 
 // Keep the expected prefix independent of startupStockCommands.
-func replacementLoadCommands() []string {
+func replacementLoadCommands(slot string) []string {
 	return []string{
 		"local_zone . refuse", "rpz_disable nomvium-rpz-a.", "rpz_disable nomvium-rpz-b.",
-		"auth_zone_reload nomvium-rpz-a.", "list_auth_zones", "rpz_enable nomvium-rpz-a.",
+		"auth_zone_reload nomvium-rpz-" + slot + ".", "list_auth_zones", "rpz_enable nomvium-rpz-" + slot + ".",
 		"flush_requestlist", "flush_zone .", "local_zone_remove .",
 	}
 }
@@ -1010,60 +1015,102 @@ func TestStockRefreshReplacementSerial(t *testing.T) {
 			c := resolverCycleWithRoles(t, true, "", true)
 			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 			defer cancel()
-			o := c.owner
-			old := o.active
 			request := c.queueAcrossRotation(ctx)
 			checkPublished := c.publishedRotationCheck()
-			var commands []string
-			start := o.calls.control.start
-			o.calls.control.start = func(path string, argv []string, attr *os.ProcAttr) (*os.Process, error) {
-				if len(argv) < 5 {
-					t.Fatal("missing control command")
-				}
-				command := strings.Join(argv[4:], " ")
-				commands = append(commands, command)
-				if command == "list_auth_zones" {
-					c.alterReply = func(string) string { return tc.reply }
-					defer func() { c.alterReply = nil }()
-				}
-				return start(path, argv, attr)
-			}
-			err := o.restart(ctx, request, c.stock, c.requests)
-			next := o.active
-			want := replacementLoadCommands()
-			if !tc.accept {
-				want = want[:5]
-			}
-			if !slices.Equal(commands, want) || next.control == nil || next.control.count != len(want) ||
-				c.starts != 2 || c.stops != 1 || next == old || !old.fullyRetired() ||
-				o.pending != nil || len(c.requests) != 0 || o.transitioning || !next.loadAttempted || next.loaded != tc.accept {
-				t.Fatal("unexpected replacement load", commands, err)
-			}
-			for _, a := range next.control.history[:len(want)] {
-				if a == nil || !a.terminal || a.charged != 0 {
-					t.Fatal("successful helper did not retire")
-				}
-			}
-			if tc.accept {
-				if err != nil || o.uncertain || next.uncertain || c.files.lockHeld ||
-					next.control.root.state.Slot != "a" || next.control.root.state.AckGeneration != 3 {
-					t.Fatal("current serial did not load cleanly", err)
-				}
-			} else if err != ErrUnavailable || !o.uncertain || !next.uncertain || !next.frozen ||
-				!c.files.lockHeld || next.borrowed == nil || next.borrowed != next.control.root || c.files.lockFD != next.borrowed.disk.held[7] ||
-				o.requestRestart() != nil {
-				t.Fatal("rejected serial lost writer or allowed restart", err)
-			}
-			if o.restart(ctx, request, c.stock, c.requests) == nil {
-				t.Fatal("consumed restart replayed")
+			c.checkReplacementSerial(ctx, request, "a", 3, tc.reply, tc.accept)
+			checkPublished()
+		})
+	}
+}
+
+func TestStockRefreshRejectedGeneration(t *testing.T) {
+	const (
+		seed      = "nomvium-rpz-a.\tserial 1\n"
+		published = "nomvium-rpz-b.\tserial 2\n"
+		rejected  = "nomvium-rpz-b.\tserial 3\n"
+	)
+	for _, tc := range []struct {
+		name, reply string
+		accept      bool
+	}{
+		{"acknowledged", seed + published, true},
+		{"reordered", published + seed, true},
+		{"rejected", seed + rejected, false},
+		{"seed", seed + "nomvium-rpz-b.\tserial 1\n", false},
+		{"wrong-slot", "nomvium-rpz-a.\tserial 2\n" + rejected, false},
+		{"missing", seed + "nomvium-rpz-b.\tno serial\n", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := resolverCycleWithRoles(t, true, "", true)
+			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+			defer cancel()
+			request := c.queueThroughFeed(ctx)
+			c.checkRefreshTurn(ctx, refreshTurn{generation: 3, now: 86500, feeds: []string{"bad.example\n"}},
+				refreshFault{name: "malformed", restart: keepRestartQueued})
+			checkPublished := c.publishedPairCheck("b", "a", 2)
+			c.checkReplacementSerial(ctx, request, "b", 2, tc.reply, tc.accept)
+			state := c.owner.active.control.root.state
+			if state.MaxGeneration != 3 || state.AckGeneration != 2 || state.Slot != "b" ||
+				state.LastSuccess != 100 || state.LastAttempt != 86500 || state.Failure != "source-rejected" {
+				t.Fatal("replacement lost the last good feed or rejection")
 			}
 			checkPublished()
 		})
 	}
 }
 
+func (c *resolverCycle) checkReplacementSerial(ctx context.Context, request *resolverRestartRequest, slot string, generation uint32, reply string, accept bool) {
+	t := c.t
+	t.Helper()
+	o := c.owner
+	old := o.active
+	var commands []string
+	start := o.calls.control.start
+	o.calls.control.start = func(path string, argv []string, attr *os.ProcAttr) (*os.Process, error) {
+		if len(argv) < 5 {
+			t.Fatal("missing control command")
+		}
+		command := strings.Join(argv[4:], " ")
+		commands = append(commands, command)
+		if command == "list_auth_zones" {
+			c.alterReply = func(string) string { return reply }
+			defer func() { c.alterReply = nil }()
+		}
+		return start(path, argv, attr)
+	}
+	err := o.restart(ctx, request, c.stock, c.requests)
+	next := o.active
+	want := replacementLoadCommands(slot)
+	if !accept {
+		want = want[:5]
+	}
+	if !slices.Equal(commands, want) || next.control == nil || next.control.count != len(want) ||
+		c.starts != 2 || c.stops != 1 || next == old || !old.fullyRetired() ||
+		o.pending != nil || len(c.requests) != 0 || o.transitioning || !next.loadAttempted || next.loaded != accept {
+		t.Fatal("unexpected replacement load", commands, err)
+	}
+	for _, a := range next.control.history[:len(want)] {
+		if a == nil || !a.terminal || a.charged != 0 {
+			t.Fatal("successful helper did not retire")
+		}
+	}
+	if accept {
+		if err != nil || o.uncertain || next.uncertain || c.files.lockHeld ||
+			next.control.root.state.Slot != slot || next.control.root.state.AckGeneration != generation {
+			t.Fatal("current serial did not load cleanly", err)
+		}
+	} else if err != ErrUnavailable || !o.uncertain || !next.uncertain || !next.frozen ||
+		!c.files.lockHeld || next.borrowed == nil || next.borrowed != next.control.root || c.files.lockFD != next.borrowed.disk.held[7] ||
+		o.requestRestart() != nil {
+		t.Fatal("rejected serial lost writer or allowed restart", err)
+	}
+	if o.restart(ctx, request, c.stock, c.requests) == nil {
+		t.Fatal("consumed restart replayed")
+	}
+}
+
 func TestStockRefreshLoadInterruption(t *testing.T) {
-	commands := replacementLoadCommands()
+	commands := replacementLoadCommands("a")
 	for _, fault := range []string{"reply", "empty", "truncated", "repeated", "limit", "oversize", "cancel", "wait", "release", "exit", "signal", "wrong-pid", "stopped", "partial", "partial-running"} {
 		for index, command := range commands {
 			t.Run(fault+"/"+command, func(t *testing.T) {
