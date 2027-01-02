@@ -1723,6 +1723,14 @@ the rejected serial, a match only on A or no serial on B stops the load at
 `list_auth_zones`. All cases preserve both revisions, the ledger, the last
 success and the rejected attempt time. Native restart remains unqualified.
 
+`TestStockRefreshRetryGeneration` keeps a restart queued across a malformed
+feed or stale worker reply. A backward clock and a retry one second early
+leave B2 and its rollback intact. Exactly 86,400 seconds after rejection,
+the retry publishes A4. Across twelve intercepted cases, either row order
+loads A4. Generations 1 through 3 on A and a match only on B stop before
+enablement. The recovered feed digest, size, timestamps, ledger and both
+revisions survive either outcome. Native recovery remains unqualified.
+
 `TestStockRefreshReplacementSerial` checks nine intercepted zone lists
 after a feed switches A to B and a manual exception returns to A. Reordered
 zones and valid metadata allow generation 3 on A to load. The original,
